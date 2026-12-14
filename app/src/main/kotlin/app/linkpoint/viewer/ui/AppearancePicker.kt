@@ -312,60 +312,6 @@ fun LazyListScope.appearanceSettingsItems(
     }
 }
 
-/**
- * Inline (non-sheet) appearance settings panel for the Settings screen:
- * same preview/combos/layout/colour sections as [appearanceSettingsItems],
- * composed in a plain Column so it can sit inside a LazyColumn item.
- */
-@Composable
-fun AppearanceSettingsPanel(
-    currentLayoutKey: String,
-    currentPaletteKey: String,
-    selectedFamily: PaletteFamily,
-    onSelectFamily: (PaletteFamily) -> Unit,
-    onSelectLayout: (String) -> Unit,
-    onSelectPalette: (String) -> Unit,
-    crtEffectsEnabled: Boolean = true,
-    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
-    glassEffectsEnabled: Boolean = true,
-    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LiveDesignPreviewCard(
-            activeLayout = LayoutPacks.byKey(currentLayoutKey),
-            activePalette = Palettes.byKey(currentPaletteKey),
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
-        )
-        FeaturedDesignCombosStrip(
-            currentLayoutKey = currentLayoutKey,
-            currentPaletteKey = currentPaletteKey,
-            onSelectCombo = { combo ->
-                onSelectLayout(combo.layoutKey)
-                onSelectPalette(combo.paletteKey)
-            },
-        )
-        AppearanceLayoutPackSection(
-            currentLayoutKey = currentLayoutKey,
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
-            onSelectLayout = onSelectLayout,
-            onToggleCrtEffects = onToggleCrtEffects,
-            onToggleGlassEffects = onToggleGlassEffects,
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
-        AppearanceColourPackSection(
-            currentPaletteKey = currentPaletteKey,
-            selectedFamily = selectedFamily,
-            onSelectFamily = onSelectFamily,
-            onSelectPalette = onSelectPalette,
-        )
-    }
-}
-
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
 private fun LiveDesignPreviewCard(

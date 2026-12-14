@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,7 @@ FIXTURE_DIRS = (
 FIXTURE_FILES = (
     ".coderabbit.yaml",
     "AGENTS.md",
+    "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle/libs.versions.toml",
@@ -381,6 +383,55 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ".githooks/pre-push: must enforce non-fast-forward ancestry checks with git merge-base --is-ancestor",
             result.stderr,
         )
+
+    def test_fails_when_main_protection_omits_merge_queue_rule(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        ruleset["rules"] = [r for r in ruleset["rules"] if r.get("type") != "merge_queue"]
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('main-protection.json: missing required rule "merge_queue"', result.stderr)
+
+    def test_fails_when_merge_queue_grouping_strategy_is_not_allgreen(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        for rule in ruleset["rules"]:
+            if rule.get("type") == "merge_queue":
+                rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("merge_queue.grouping_strategy must be ALLGREEN", result.stderr)
+
+    def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
+        fixture = self._create_repo_fixture()
+        manifest_path = fixture / "app/src/main/AndroidManifest.xml"
+        content = manifest_path.read_text(encoding="utf-8")
+        target = '        android:enableOnBackInvokedCallback="true"\n'
+        replacement = (
+            '        android:enableOnBackInvokedCallback="true"\n'
+            '        android:enableOnBackInvokedCallback="true"\n'
+        )
+        self.assertIn(target, content)
+        manifest_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/src/main/AndroidManifest.xml is not well-formed XML", result.stderr)
+        self.assertIn("duplicate attribute", result.stderr)
+
+    def test_fails_when_android_manifest_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        (fixture / "app/src/main/AndroidManifest.xml").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required file 'app/src/main/AndroidManifest.xml' is missing", result.stderr)
 
 
 if __name__ == "__main__":

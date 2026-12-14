@@ -125,7 +125,6 @@ verify_live_ruleset() {
         exp_types = exp_rules.map { |r| r["type"] }
         live_rules = live["rules"] || []
         live_types = live_rules.map { |r| r["type"] }
-
         exp_types.each do |req_type|
             errors << "missing rule type #{req_type}" unless live_types.include?(req_type)
         end
@@ -133,6 +132,20 @@ verify_live_ruleset() {
         %w[deletion pull_request].each do |forbidden_type|
             if !exp_types.include?(forbidden_type) && live_types.include?(forbidden_type)
                 errors << "unexpected rule type #{forbidden_type} (must be excluded)"
+            end
+        end
+
+        exp_mq = exp_rules.find { |r| r["type"] == "merge_queue" }
+        if exp_mq
+            mq = live_rules.find { |r| r["type"] == "merge_queue" }
+            if mq
+                mq_params = mq["parameters"] || {}
+                exp_mq_params = exp_mq["parameters"] || {}
+                %w[merge_method grouping_strategy check_response_timeout_minutes].each do |key|
+                    unless mq_params[key] == exp_mq_params[key]
+                        errors << "merge_queue.#{key} mismatch: live=#{mq_params[key].inspect}, expected=#{exp_mq_params[key].inspect}"
+                    end
+                end
             end
         end
 
