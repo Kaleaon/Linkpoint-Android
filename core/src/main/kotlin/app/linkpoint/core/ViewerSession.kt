@@ -439,6 +439,7 @@ class ViewerSession(
 
     /** Session-scoped Teleport Back / Forward navigation stack. */
     val teleportHistory: StateFlow<TeleportHistoryState> = _teleportHistory
+    private val autoPilotLock = Any()
     private val _autoPilot = MutableStateFlow<AutoPilotState>(AutoPilotState.Idle)
 
     /** Session-level Auto-Pilot walk-to or Follow-Avatar state. */
@@ -2166,8 +2167,10 @@ class ViewerSession(
     private fun sendTeleportRequest(msg: Outgoing) {
         if (teleportCancelled && _teleportSession.value == null) return
         cancelPendingSit()
-        if (_autoPilot.value !is AutoPilotState.Idle) {
-            _autoPilot.value = AutoPilotState.Idle
+        synchronized(autoPilotLock) {
+            if (_autoPilot.value !is AutoPilotState.Idle) {
+                _autoPilot.value = AutoPilotState.Idle
+            }
         }
         clearFlightState(clearPending = true)
         clearReconciledPosture()
@@ -6785,7 +6788,7 @@ class ViewerSession(
             name: String,
             description: String,
         ): String? {
-            val activeCircuit = circuit ?: return null
+            val activeCircuit = circuit ?: throw IllegalStateException("Not connected to simulator circuit")
             val callbackId = nextInventoryLinkCallbackId()
             val transactionId = UUID.randomUUID()
             val deferred = CompletableDeferred<UUID?>()
@@ -9701,8 +9704,14 @@ class ViewerSession(
             return OutfitActionResult.NotConnected
         }
         return try {
+            val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
             purgeInventoryFolderAsync(folderId)
             removeInventoryFolderAsync(folderId)
+            if (currentOutfitFolderId() != null) {
+                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
+                }
+            }
             OutfitActionResult.Success(detail = "Deleted folder")
         } catch (e: CancellationException) {
             throw e
@@ -10807,6 +10816,16 @@ class ViewerSession(
             ?: if (targetId != itemId) wornAttachmentTracker.resolvePointId(itemId, scene, selfId) else null
     }
 
+    private data class BatchedLinkCreationOutcome(
+        val confirmedCount: Int,
+        val unconfirmedCount: Int,
+        val failedCount: Int,
+        val needsFolderRefresh: Boolean,
+        val firstError: Throwable?,
+    ) {
+        val savedCount: Int get() = confirmedCount + unconfirmedCount
+    }
+
     private fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> {
         if (raw.isEmpty()) return emptyMap()
         val parsed = LinkedHashMap<UUID, Int>(raw.size)
@@ -10832,6 +10851,111 @@ class ViewerSession(
             }
             if (changed) st.copy(folders = nextFolders) else st
         }
+    }
+
+    private suspend fun createInventoryLinksBatched(
+        folderId: UUID,
+        links: List<AisLinkRequest>,
+    ): BatchedLinkCreationOutcome {
+        if (links.isEmpty()) {
+            return BatchedLinkCreationOutcome(
+                confirmedCount = 0,
+                unconfirmedCount = 0,
+                failedCount = 0,
+                needsFolderRefresh = false,
+                firstError = null,
+            )
+        }
+        val repo = inventoryRepository()
+        var confirmedCount = 0
+        var unconfirmedCount = 0
+        var failedCount = 0
+        var needsFolderRefresh = false
+        var firstError: Throwable? = null
+
+        for (chunk in links.chunked(AisClient.MAX_LINKS_PER_BATCH)) {
+            val batchResult = try {
+                repo.createLinksWithVersions(folderId.toString(), chunk)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AisHttpException) {
+                if (e.statusCode in 200..299) {
+                    unconfirmedCount += chunk.size
+                    needsFolderRefresh = true
+                    continue
+                }
+                failedCount += chunk.size
+                if (firstError == null) firstError = e
+                continue
+            } catch (e: Exception) {
+                failedCount += chunk.size
+                if (firstError == null) firstError = e
+                continue
+            }
+
+            val versions = parseCategoryVersionUuids(batchResult.categoryVersions)
+            if (versions.isNotEmpty()) {
+                applyCategoryVersions(versions)
+            }
+
+            var chunkConfirmed = 0
+            var chunkNull = 0
+            var chunkInvalid = 0
+            for (index in chunk.indices) {
+                val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
+                if (rawId.isEmpty()) {
+                    chunkNull++
+                    continue
+                }
+                val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
+                val isValid = parsed != null &&
+                    parsed != Messages.NULL_UUID &&
+                    parsed != folderId &&
+                    !rawId.equals(chunk[index].targetId, ignoreCase = true)
+                if (isValid) {
+                    chunkConfirmed++
+                } else if (batchResult.usedAis) {
+                    chunkInvalid++
+                    if (firstError == null) {
+                        firstError = IllegalStateException("Inventory service returned invalid outfit link UUID: '$rawId'")
+                    }
+                } else {
+                    chunkNull++
+                }
+            }
+
+            if (!batchResult.usedAis) {
+                confirmedCount += chunkConfirmed
+                if (chunkNull > 0) {
+                    unconfirmedCount += chunkNull
+                    needsFolderRefresh = true
+                }
+                failedCount += chunkInvalid
+            } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
+                // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
+                unconfirmedCount += chunk.size
+                needsFolderRefresh = true
+            } else {
+                confirmedCount += chunkConfirmed
+                val chunkFailed = chunkNull + chunkInvalid
+                if (chunkFailed > 0) {
+                    failedCount += chunkFailed
+                    if (firstError == null) {
+                        firstError = IllegalStateException(
+                            "Inventory service confirmed $chunkConfirmed of ${chunk.size} outfit links",
+                        )
+                    }
+                }
+            }
+        }
+
+        return BatchedLinkCreationOutcome(
+            confirmedCount = confirmedCount,
+            unconfirmedCount = unconfirmedCount,
+            failedCount = failedCount,
+            needsFolderRefresh = needsFolderRefresh,
+            firstError = firstError,
+        )
     }
 
     private fun hasItemFetchCapability(): Boolean = !_capabilities.value["FetchInventory2"].isNullOrBlank() ||
@@ -16254,24 +16378,34 @@ class ViewerSession(
 
     /**
      * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
-     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`) using inventory links
-     * via [InventoryRepository.createLinksWithVersions] (AISv3 with UDP fallback) and update the COF base-outfit link.
+     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`) using batched
+     * [InventoryRepository.createLinksWithVersions] (AISv3 with UDP fallback), returning a typed
+     * [SaveOutfitResult]. Rolls back an empty outfit folder when worn items exist and zero links
+     * succeed, and only updates the COF `AT_LINK_FOLDER` base-outfit marker on full success.
      */
-    suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
-        requireConnected()
+    suspend fun saveCurrentOutfitResult(outfitName: String): SaveOutfitResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return SaveOutfitResult.NotConnected
+        }
         val cleanName = outfitName.trim().ifBlank { "New Outfit" }.take(63)
-        val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
+        val parentId = myOutfitsFolderId() ?: _inventory.value.rootId
+            ?: run {
+                val msg = "Inventory root folder is not available."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
+            }
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
             appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
                 val _ = cofCoordinator.ensureCofLoaded(cofId)
             }
         }
-        val newFolderId = createInventoryFolderAsync(parentId, cleanName, folderType = 47)
+
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
         val linkedTargetIds = HashSet<UUID>()
-        val linkRequests = ArrayList<AisLinkRequest>(wornItems.size)
+        val linkRequests = ArrayList<AisLinkRequest>(wornItems.size + _wornWearables.value.size)
         for (item in wornItems) {
             if (item.assetType == AT_LINK_FOLDER) continue
             val resolved = inv.resolveItem(item)
@@ -16301,36 +16435,92 @@ class ViewerSession(
                 )
             }
         }
-        var sentCount = 0
-        if (linkRequests.isNotEmpty()) {
-            val batchResult = try {
-                inventoryRepository().createLinksWithVersions(newFolderId.toString(), linkRequests)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+
+        val newFolderId = try {
+            createInventoryFolderAsync(parentId, cleanName, folderType = 47)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not create outfit folder \"$cleanName\"."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
+        }
+
+        val linkOutcome = createInventoryLinksBatched(newFolderId, linkRequests)
+
+        if (linkRequests.isNotEmpty() && linkOutcome.savedCount == 0) {
+            val rolledBack = try {
+                try {
+                    purgeInventoryFolderAsync(newFolderId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort purge; still attempt folder removal below.
+                }
+                removeInventoryFolderAsync(newFolderId)
+                true
+            } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                null
+                false
             }
-            if (batchResult != null) {
-                sentCount = linkRequests.size
-                val versions = parseCategoryVersionUuids(batchResult.categoryVersions)
-                if (versions.isNotEmpty()) {
-                    applyCategoryVersions(versions)
-                }
-            }
+            val msg = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+                ?: "Could not save outfit \"$cleanName\": all ${linkRequests.size} item links failed."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            system("Failed to save outfit \"$cleanName\": $msg")
+            return SaveOutfitResult.Failed(reason = msg, rolledBack = rolledBack)
         }
+
         updateInventoryState { st, index ->
             st.items[newFolderId]?.forEach { item ->
                 if (index[item.id] == newFolderId) index.remove(item.id)
             }
             st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
         }
+
+        if (linkOutcome.failedCount > 0) {
+            val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+            val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
+            _notices.tryEmit(ViewerNotice.Error(warning))
+            system(warning)
+            return SaveOutfitResult.PartialFailure(
+                folderId = newFolderId,
+                outfitName = cleanName,
+                linkedItemCount = linkOutcome.savedCount,
+                failedItemCount = linkOutcome.failedCount,
+                reason = reason,
+            )
+        }
+
         val savedFolder = _inventory.value.folders[newFolderId]
             ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
+        var cofUpdated = false
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+            cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         }
-        system("Saved outfit \"$cleanName\" ($sentCount linked items)")
-        return newFolderId
+        system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
+        return SaveOutfitResult.Success(
+            folderId = newFolderId,
+            outfitName = cleanName,
+            linkedItemCount = linkOutcome.savedCount,
+            unconfirmedItemCount = linkOutcome.unconfirmedCount,
+            cofUpdated = cofUpdated,
+        )
+    }
+
+    /**
+     * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
+     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`). Delegates to
+     * [saveCurrentOutfitResult] for backward compatibility with existing callers and tests.
+     */
+    suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
+        requireConnected()
+        return when (val result = saveCurrentOutfitResult(outfitName)) {
+            is SaveOutfitResult.Success -> result.folderId
+            is SaveOutfitResult.PartialFailure -> result.folderId
+            is SaveOutfitResult.Failed -> null
+            SaveOutfitResult.NotConnected -> throw IllegalStateException("Not connected to Second Life")
+        }
     }
 
     /**
@@ -20310,14 +20500,16 @@ class ViewerSession(
             ?: names[targetId]
             ?: coarseAv?.name
             ?: "Resident"
-        autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
-        val dist = computeDistanceToAvatar(targetId) ?: 0f
-        _autoPilot.value = AutoPilotState.Following(
-            targetId = targetId,
-            targetName = resolvedName,
-            distanceMeters = dist,
-        )
-        stepAutoPilot()
+        synchronized(autoPilotLock) {
+            autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
+            val dist = computeDistanceToAvatar(targetId) ?: 0f
+            _autoPilot.value = AutoPilotState.Following(
+                targetId = targetId,
+                targetName = resolvedName,
+                distanceMeters = dist,
+            )
+            stepAutoPilot()
+        }
         system("Following $resolvedName")
         return true
     }
@@ -20344,16 +20536,19 @@ class ViewerSession(
         val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
-        autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
-        _autoPilot.value = AutoPilotState.WalkingTo(
-            label = destLabel,
-            targetX = tx,
-            targetY = ty,
-            targetZ = tz,
-            distanceMeters = dist,
-        )
-        stepAutoPilot()
-        if (announce && _autoPilot.value !is AutoPilotState.Idle) {
+        val shouldAnnounce = synchronized(autoPilotLock) {
+            autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
+            _autoPilot.value = AutoPilotState.WalkingTo(
+                label = destLabel,
+                targetX = tx,
+                targetY = ty,
+                targetZ = tz,
+                distanceMeters = dist,
+            )
+            stepAutoPilot()
+            announce && _autoPilot.value !is AutoPilotState.Idle
+        }
+        if (shouldAnnounce) {
             system("Auto-Pilot walking to $destLabel")
         }
         return true
@@ -20361,18 +20556,21 @@ class ViewerSession(
 
     /** Cancel any active Auto-Pilot walk-to or Follow-Avatar session and halt movement. */
     fun stopAutoPilot(reason: String? = null) {
-        if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
-            pendingSitRequest = null
+        val stopped = synchronized(autoPilotLock) {
+            if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
+                pendingSitRequest = null
+            }
+            if (_autoPilot.value is AutoPilotState.Idle) return@synchronized false
+            _autoPilot.value = AutoPilotState.Idle
+            if (_state.value == ConnectionState.CONNECTED) {
+                setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
+            } else {
+                controlFlags = if (_isFlying.value) AgentControl.FLY else 0L
+                transientRunActive = false
+            }
+            true
         }
-        if (_autoPilot.value is AutoPilotState.Idle) return
-        _autoPilot.value = AutoPilotState.Idle
-        if (_state.value == ConnectionState.CONNECTED) {
-            setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
-        } else {
-            controlFlags = if (_isFlying.value) AgentControl.FLY else 0L
-            transientRunActive = false
-        }
-        if (!reason.isNullOrBlank()) {
+        if (stopped && !reason.isNullOrBlank()) {
             system(reason)
         }
     }
@@ -20407,108 +20605,116 @@ class ViewerSession(
     }
 
     internal fun stepAutoPilot() {
-        val ap = _autoPilot.value
-        if (ap is AutoPilotState.Idle) return
-        if (_state.value != ConnectionState.CONNECTED) {
-            pendingSitRequest = null
-            _autoPilot.value = AutoPilotState.Idle
-            return
-        }
-        if (_isSeated.value) {
-            stopAutoPilot()
-            return
-        }
-        val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
-        if (activeSitWalk != null && monotonicClock() >= activeSitWalk.deadlineMs) {
-            pendingSitRequest = null
-            stopAutoPilot()
-            return
-        }
-        val myPos = _agentPosition.value ?: return
-        val mx = myPos.x
-        val my = myPos.y
-        val mz = myPos.z
-
-        val tx: Float
-        val ty: Float
-        val tz: Float?
-        when (ap) {
-            is AutoPilotState.WalkingTo -> {
-                tx = ap.targetX
-                ty = ap.targetY
-                tz = ap.targetZ
+        var systemMessage: String? = null
+        var sitToConfirm: Incoming.AvatarSitResponse? = null
+        synchronized(autoPilotLock) {
+            val ap = _autoPilot.value
+            if (ap is AutoPilotState.Idle) return@synchronized
+            if (_state.value != ConnectionState.CONNECTED) {
+                pendingSitRequest = null
+                _autoPilot.value = AutoPilotState.Idle
+                return@synchronized
             }
+            if (_isSeated.value) {
+                stopAutoPilot()
+                return@synchronized
+            }
+            val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
+            if (activeSitWalk != null && monotonicClock() >= activeSitWalk.deadlineMs) {
+                pendingSitRequest = null
+                stopAutoPilot()
+                return@synchronized
+            }
+            val myPos = _agentPosition.value ?: return@synchronized
+            val mx = myPos.x
+            val my = myPos.y
+            val mz = myPos.z
 
-            is AutoPilotState.Following -> {
-                val targetPos = resolveAvatarWorldPosition(ap.targetId)
-                if (targetPos == null) {
-                    stopAutoPilot("${ap.targetName} is no longer nearby")
-                    return
+            val tx: Float
+            val ty: Float
+            val tz: Float?
+            when (ap) {
+                is AutoPilotState.WalkingTo -> {
+                    tx = ap.targetX
+                    ty = ap.targetY
+                    tz = ap.targetZ
                 }
-                tx = targetPos.x
-                ty = targetPos.y
-                tz = targetPos.z
-            }
-        }
 
-        val dx = tx - mx
-        val dy = ty - my
-        val hasTargetZ = tz != null
-        val dz = if (tz != null) tz - mz else 0f
-        val horizDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        val totalDist = if (hasTargetZ) {
-            kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
-        } else {
-            horizDist
-        }
-        val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-        val canFly = rlva.canFly()
-        val wasFlying = canFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
-        val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
-
-        when (ap) {
-            is AutoPilotState.WalkingTo -> {
-                _autoPilot.value = ap.copy(distanceMeters = totalDist)
-                if (horizDist <= autoPilotStopDistance && verticalArrived) {
-                    val sitResp = activeSitWalk?.response
-                    if (sitResp != null) {
-                        pendingSitRequest = null
+                is AutoPilotState.Following -> {
+                    val targetPos = resolveAvatarWorldPosition(ap.targetId)
+                    if (targetPos == null) {
                         stopAutoPilot()
-                        confirmSit(sitResp)
-                    } else {
-                        stopAutoPilot("Arrived at ${ap.label}")
+                        systemMessage = "${ap.targetName} is no longer nearby"
+                        return@synchronized
                     }
-                    return
+                    tx = targetPos.x
+                    ty = targetPos.y
+                    tz = targetPos.z
                 }
             }
 
-            is AutoPilotState.Following -> {
-                val latestName = names[ap.targetId] ?: ap.targetName
-                _autoPilot.value = ap.copy(targetName = latestName, distanceMeters = totalDist)
-                if (horizDist <= autoPilotStopDistance && verticalArrived) {
-                    // Within follow distance: face the target and pause walking until they move again.
-                    setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
-                    return
+            val dx = tx - mx
+            val dy = ty - my
+            val hasTargetZ = tz != null
+            val dz = if (tz != null) tz - mz else 0f
+            val horizDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            val totalDist = if (hasTargetZ) {
+                kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+            } else {
+                horizDist
+            }
+            val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
+            val canFly = rlva.canFly()
+            val wasFlying = canFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
+            val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
+
+            when (ap) {
+                is AutoPilotState.WalkingTo -> {
+                    _autoPilot.value = ap.copy(distanceMeters = totalDist)
+                    if (horizDist <= autoPilotStopDistance && verticalArrived) {
+                        val sitResp = activeSitWalk?.response
+                        if (sitResp != null) {
+                            pendingSitRequest = null
+                            stopAutoPilot()
+                            sitToConfirm = sitResp
+                        } else {
+                            stopAutoPilot()
+                            systemMessage = "Arrived at ${ap.label}"
+                        }
+                        return@synchronized
+                    }
+                }
+
+                is AutoPilotState.Following -> {
+                    val latestName = names[ap.targetId] ?: ap.targetName
+                    _autoPilot.value = ap.copy(targetName = latestName, distanceMeters = totalDist)
+                    if (horizDist <= autoPilotStopDistance && verticalArrived) {
+                        // Within follow distance: face the target and pause walking until they move again.
+                        setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
+                        return@synchronized
+                    }
                 }
             }
-        }
 
-        val shouldFly = canFly && (wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
-        val up = when {
-            shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
-            shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
-            else -> 0
+            val shouldFly = canFly && (wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
+            val up = when {
+                shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
+                shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
+                else -> 0
+            }
+            val forward = if (horizDist > autoPilotStopDistance) 1 else 0
+            setMovement(
+                forward = forward,
+                strafe = 0,
+                up = up,
+                yaw = yaw,
+                fly = shouldFly,
+                fast = horizDist > 8.0f,
+                fromAutoPilot = true,
+            )
         }
-        val forward = if (horizDist > autoPilotStopDistance) 1 else 0
-        setMovement(
-            forward = forward,
-            strafe = 0,
-            up = up,
-            yaw = yaw,
-            fly = shouldFly,
-            fast = horizDist > 8.0f,
-            fromAutoPilot = true,
-        )
+        sitToConfirm?.let { confirmSit(it) }
+        systemMessage?.let { system(it) }
     }
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
@@ -20732,9 +20938,11 @@ class ViewerSession(
         recentOptimisticCofRemovals.clear()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
-        _autoPilot.value = AutoPilotState.Idle
-        controlFlags = 0L
-        transientRunActive = false
+        synchronized(autoPilotLock) {
+            _autoPilot.value = AutoPilotState.Idle
+            controlFlags = 0L
+            transientRunActive = false
+        }
         lastSentAlwaysRun = false
         lastTeleportRequest = null
         agentUpdateCoordinator.clearCameraPose()
@@ -20908,27 +21116,29 @@ class ViewerSession(
         clearFlight: Boolean,
         clearSeatedState: Boolean,
     ) {
-        if (_autoPilot.value !is AutoPilotState.Idle) {
-            _autoPilot.value = AutoPilotState.Idle
-        }
-        controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
-        transientRunActive = false
-        if (clearFlight) {
-            primaryFireHeld = false
-            primaryFireMouselook = false
-            pendingFireUpFlags = 0L
-        }
-        _locomotion.update { cur ->
-            if (cur.forward == 0 && cur.strafe == 0 && cur.up == 0 && cur.turn == 0 && !cur.isRunning) {
-                cur
-            } else {
-                cur.copy(
-                    forward = 0,
-                    strafe = 0,
-                    up = 0,
-                    turn = 0,
-                    isRunning = false,
-                )
+        synchronized(autoPilotLock) {
+            if (_autoPilot.value !is AutoPilotState.Idle) {
+                _autoPilot.value = AutoPilotState.Idle
+            }
+            controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
+            transientRunActive = false
+            if (clearFlight) {
+                primaryFireHeld = false
+                primaryFireMouselook = false
+                pendingFireUpFlags = 0L
+            }
+            _locomotion.update { cur ->
+                if (cur.forward == 0 && cur.strafe == 0 && cur.up == 0 && cur.turn == 0 && !cur.isRunning) {
+                    cur
+                } else {
+                    cur.copy(
+                        forward = 0,
+                        strafe = 0,
+                        up = 0,
+                        turn = 0,
+                        isRunning = false,
+                    )
+                }
             }
         }
         pendingSitRequest = null
@@ -21057,8 +21267,10 @@ class ViewerSession(
         primaryFire: Boolean = false,
     ) {
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
-            if (_autoPilot.value !is AutoPilotState.Idle) {
-                _autoPilot.value = AutoPilotState.Idle
+            synchronized(autoPilotLock) {
+                if (_autoPilot.value !is AutoPilotState.Idle) {
+                    _autoPilot.value = AutoPilotState.Idle
+                }
             }
             pendingGroundSitAfterStand = false
             cancelPendingSit()

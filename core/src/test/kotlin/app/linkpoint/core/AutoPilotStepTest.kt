@@ -211,6 +211,38 @@ class AutoPilotStepTest {
     }
 
     @Test
+    fun concurrentStepAutoPilotDoesNotResurrectCancelledAutoPilot() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+            val stepper = kotlin.concurrent.thread(name = "autopilot-step-race") {
+                while (!stop.get()) {
+                    s.stepAutoPilot()
+                }
+            }
+            try {
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                repeat(2_000) {
+                    assertTrue(s.startAutoPilotTo(160f, 160f, z = null, label = "Mini-Map", announce = false))
+                    s.setMovement(forward = 1, strafe = 0, fromAutoPilot = false)
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+
+                    assertTrue(s.startAutoPilotTo(160f, 160f, z = null, label = "Mini-Map", announce = false))
+                    assertTrue(s.teleportLocal(140f, 140f, 25f, recordHistory = false))
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                }
+            } finally {
+                stop.set(true)
+                stepper.join(5_000L)
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
     fun seatedTargetAvatarResolvesWorldPositionForDistanceAutoPilotAndTeleportAndFallsBackToCoarse() = runBlocking {
         FakeSim().use { sim ->
             val (s, sc) = connectSession(sim)
