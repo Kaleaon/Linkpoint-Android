@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.PredictiveTextureUsage
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -837,5 +838,87 @@ class PredictiveTexturePreloaderTest {
         } finally {
             collectJob.cancel()
         }
+    }
+
+    @Test
+    fun planPreloadsClassifiesColorAndLinearDataTextureUsage() {
+        val preloader = PredictiveTexturePreloader()
+        val store = SceneStore()
+        val pose =
+            CameraPose(
+                eye = Vec3(0f, 0f, 20f),
+                center = Vec3(1f, 0f, 20f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+
+        val bakedHeadTex = UUID.randomUUID()
+        val diffuseTex = UUID.randomUUID()
+        val baseColorTex = UUID.randomUUID()
+        val emissiveTex = UUID.randomUUID()
+        val normalTex = UUID.randomUUID()
+        val mrTex = UUID.randomUUID()
+        val materialId = UUID.randomUUID()
+
+        val avatarId = UUID.randomUUID()
+        store.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-8f, 0f, 20f),
+                textures =
+                TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        AvatarTextureSlots.HEAD_BAKED to FaceAppearance(
+                            bakedHeadTex,
+                            floatArrayOf(1f, 1f, 1f, 1f),
+                            1f,
+                            1f,
+                            0f,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 11L,
+                position = Vec3(-9f, 2f, 20f),
+                textures = solidTexEntry(diffuseTex),
+                materialIds = listOf(materialId),
+            ),
+        )
+
+        val pbrMaterial =
+            GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.EMISSIVE to emissiveTex,
+                    TextureSlot.NORMAL to normalTex,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTex,
+                ),
+            )
+
+        val (_, plan) =
+            preloader.planPreloads(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                peekMaterial = { id -> if (id == materialId) pbrMaterial else null },
+                maxRequests = 16,
+            )
+
+        val usageById = plan.associate { it.textureId to it.usage }
+        assertEquals(PredictiveTextureUsage.SRGB_COLOR, usageById[bakedHeadTex])
+        assertEquals(PredictiveTextureUsage.SRGB_COLOR, usageById[diffuseTex])
+        assertEquals(PredictiveTextureUsage.SRGB_COLOR, usageById[baseColorTex])
+        assertEquals(PredictiveTextureUsage.SRGB_COLOR, usageById[emissiveTex])
+        assertEquals(PredictiveTextureUsage.LINEAR_DATA, usageById[normalTex])
+        assertEquals(PredictiveTextureUsage.LINEAR_DATA, usageById[mrTex])
     }
 }

@@ -510,6 +510,11 @@
     <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
     <string name="world_always_run_state_on">On</string>
     <string name="world_always_run_state_off">Off</string>
+    <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
+    <string name="world_always_run_state_locked">Locked by RLVa</string>
+    <string name="world_rlva_locked_state">Locked by RLVa</string>
+    <string name="world_action_sit_blocked_rlva">Sit blocked by RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Sit blocked by RLVa (max %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Joystick horizontal mode: Turn. Tap to switch to Strafe</string>
     <string name="world_joystick_mode_strafe_cd">Joystick horizontal mode: Strafe. Tap to switch to Turn</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>

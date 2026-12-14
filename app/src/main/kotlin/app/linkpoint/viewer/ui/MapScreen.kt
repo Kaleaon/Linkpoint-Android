@@ -1656,11 +1656,10 @@ fun MapScreen(host: ViewerHost) {
                     }
 
                     if (showSlurlQrSheet) {
-                        val pos = host.session.agentPosition.value
                         val qrRegion = parsedDestination?.region ?: sel?.regionName ?: (r.name?.takeIf { it.isNotBlank() } ?: "Region")
                         val qrX = parsedDestination?.x ?: resolvedX.toInt()
                         val qrY = parsedDestination?.y ?: resolvedY.toInt()
-                        val qrZ = parsedDestination?.z ?: (pos?.z?.toInt() ?: resolvedZ.toInt())
+                        val qrZ = parsedDestination?.z ?: (snapshotAgentZ(host)?.toInt() ?: resolvedZ.toInt())
                         val qrGridHost = parsedDestination?.gridHost
                         val canonicalSlurl = PairingPayloadCodec.encodeSlurl(
                             regionName = qrRegion,
