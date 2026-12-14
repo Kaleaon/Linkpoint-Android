@@ -39,7 +39,9 @@ class ZhaoAoNotecardParserTest {
             [ Sitting ] Lounge Sit
             [ Sitting On Ground ] Crossed Legs
             [ Jumping ] Leap High
+            [ Falling ] Sky Dive
             [ Crouching ] Crouch Low
+            [ Crouch Walking ] Sneak Forward
             [ Turning Left ] Pivot Left
             [ Turning Right ] Pivot Right
             """.trimIndent()
@@ -56,11 +58,14 @@ class ZhaoAoNotecardParserTest {
         assertEquals(listOf("Lounge Sit"), parsed.slots[AoSlot.SIT])
         assertEquals(listOf("Crossed Legs"), parsed.slots[AoSlot.GROUND_SIT])
         assertEquals(listOf("Leap High"), parsed.slots[AoSlot.JUMP])
+        assertEquals(listOf("Sky Dive"), parsed.slots[AoSlot.FALL])
         assertEquals(listOf("Crouch Low"), parsed.slots[AoSlot.CROUCH])
+        assertEquals(listOf("Sneak Forward"), parsed.slots[AoSlot.CROUCH_WALK])
         assertEquals(listOf("Pivot Left"), parsed.slots[AoSlot.TURN_LEFT])
         assertEquals(listOf("Pivot Right"), parsed.slots[AoSlot.TURN_RIGHT])
-        assertEquals(13, parsed.slots.size)
-        assertEquals(15, parsed.totalReferencedCount)
+        assertEquals(15, parsed.slots.size)
+        assertEquals(AoSlot.entries.toSet(), parsed.slots.keys)
+        assertEquals(17, parsed.totalReferencedCount)
         assertTrue(parsed.ignoredHeaders.isEmpty())
     }
 
@@ -77,8 +82,10 @@ class ZhaoAoNotecardParserTest {
                 Float Up 1
                 Float Up 2 | Float Up 1
                 [  sitting   on   GROUND ] Ground Pose
-                [ Falling ] Fall Anim
-                Ignored Under Falling
+                [  Falling   Down ] Fall Anim
+                [ Crouch   Walk ] Sneak 1
+                [ Soft Landing ] Land Anim
+                Ignored Under Soft Landing
                 [ walking ] Walk 1
                 """.trimIndent()
 
@@ -87,9 +94,32 @@ class ZhaoAoNotecardParserTest {
         assertEquals(listOf("Stand A", "Stand B", "Stand C"), parsed.slots[AoSlot.STAND])
         assertEquals(listOf("Float Up 1", "Float Up 2"), parsed.slots[AoSlot.FLY_UP])
         assertEquals(listOf("Ground Pose"), parsed.slots[AoSlot.GROUND_SIT])
+        assertEquals(listOf("Fall Anim"), parsed.slots[AoSlot.FALL])
+        assertEquals(listOf("Sneak 1"), parsed.slots[AoSlot.CROUCH_WALK])
         assertEquals(listOf("Walk 1"), parsed.slots[AoSlot.WALK])
-        assertEquals(4, parsed.slots.size)
-        assertEquals(listOf("Falling"), parsed.ignoredHeaders)
+        assertEquals(6, parsed.slots.size)
+        assertEquals(listOf("Soft Landing"), parsed.ignoredHeaders)
+    }
+
+    @Test
+    fun `parse merges falling and crouch-walk aliases without duplicates while ignoring unsupported headers`() {
+        val notecard =
+            """
+            [ Falling ] Fall 1 | Fall 2
+            [ Falling Down ] fall 1 | Fall 3
+            [ Fall ] FALL 2 | Fall 4
+            [ Crouch Walking ] Sneak A
+            [ Crouch Walk ] sneak a | Sneak B
+            [ CrouchWalking ] Sneak B | Sneak C
+            [ Swimming Forward ] Swim 1
+            """.trimIndent()
+
+        val parsed = ZhaoAoNotecardParser.parse(notecard)
+
+        assertEquals(listOf("Fall 1", "Fall 2", "Fall 3", "Fall 4"), parsed.slots[AoSlot.FALL])
+        assertEquals(listOf("Sneak A", "Sneak B", "Sneak C"), parsed.slots[AoSlot.CROUCH_WALK])
+        assertEquals(2, parsed.slots.size)
+        assertEquals(listOf("Swimming Forward"), parsed.ignoredHeaders)
     }
 
     @Test
