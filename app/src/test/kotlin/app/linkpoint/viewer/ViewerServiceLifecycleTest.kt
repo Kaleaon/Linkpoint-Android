@@ -7,13 +7,18 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.ServiceCompat
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -649,6 +654,189 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `resolveForegroundServiceConnectionState maps DISCONNECTED to CONNECTING during active login`() {
+        val resolvedWhileWorking = resolveForegroundServiceConnectionState(
+            connectionState = ConnectionState.DISCONNECTED,
+            loginInProgress = true,
+        )
+        assertEquals(ConnectionState.CONNECTING, resolvedWhileWorking)
+        assertEquals(
+            ConnectionState.DISCONNECTED,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.DISCONNECTED,
+                loginInProgress = false,
+            ),
+        )
+        for (otherState in listOf(
+            ConnectionState.CONNECTING,
+            ConnectionState.RECONNECTING,
+            ConnectionState.CONNECTED,
+            ConnectionState.LOGGING_OUT,
+        )) {
+            assertEquals(
+                otherState,
+                resolveForegroundServiceConnectionState(otherState, loginInProgress = true),
+            )
+            assertEquals(
+                otherState,
+                resolveForegroundServiceConnectionState(otherState, loginInProgress = false),
+            )
+        }
+
+        val notificationInfo = ConnectionNotificationInfo(
+            connectionState = resolvedWhileWorking,
+            gridName = "Second Life",
+        )
+        assertEquals("Linkpoint · Connecting to Second Life", notificationInfo.formatTitle())
+        assertEquals("Connecting to grid…", notificationInfo.formatContentText())
+    }
+
+    @Test
+    fun `reconcileForegroundServiceOnForegroundReturn recovers service when loginInProgress is true`() {
+        val startOrder = mutableListOf<String>()
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = false,
+                loginInProgress = true,
+                onStartService = { status -> startOrder += "start:$status" },
+                onSync = { status -> startOrder += "sync:$status" },
+            ),
+        )
+        assertEquals(listOf("start:Connecting…", "sync:Connecting…"), startOrder)
+
+        val runningOrder = mutableListOf<String>()
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = true,
+                loginInProgress = true,
+                onStartService = { status -> runningOrder += "start:$status" },
+                onSync = { status -> runningOrder += "sync:$status" },
+            ),
+        )
+        assertEquals(listOf("sync:Connecting…"), runningOrder)
+
+        assertFalse(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = false,
+                loginInProgress = false,
+                onStartService = { error("Idle disconnected state must not start service") },
+                onSync = { error("Idle disconnected state must not sync") },
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldSyncForegroundServiceAtLoginStart gates foreground start vs background auto-reconnect`() {
+        assertTrue(shouldSyncForegroundServiceAtLoginStart(appInForeground = true, serviceRunning = false))
+        assertTrue(shouldSyncForegroundServiceAtLoginStart(appInForeground = true, serviceRunning = true))
+        assertTrue(shouldSyncForegroundServiceAtLoginStart(appInForeground = false, serviceRunning = true))
+        assertFalse(shouldSyncForegroundServiceAtLoginStart(appInForeground = false, serviceRunning = false))
+    }
+
+    @Test
+    fun `shouldStopForegroundServiceOnLoginAbort stops service unless reconnecting, active, or superseded`() {
+        assertTrue(
+            shouldStopForegroundServiceOnLoginAbort(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = false,
+                replacedByNewerLogin = false,
+            ),
+        )
+        assertFalse(
+            shouldStopForegroundServiceOnLoginAbort(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = true,
+                replacedByNewerLogin = false,
+            ),
+        )
+        assertFalse(
+            shouldStopForegroundServiceOnLoginAbort(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = false,
+                replacedByNewerLogin = true,
+            ),
+        )
+        for (activeState in listOf(
+            ConnectionState.CONNECTING,
+            ConnectionState.RECONNECTING,
+            ConnectionState.CONNECTED,
+            ConnectionState.LOGGING_OUT,
+        )) {
+            assertFalse(
+                shouldStopForegroundServiceOnLoginAbort(
+                    connectionState = activeState,
+                    autoReconnectActive = false,
+                    replacedByNewerLogin = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `ViewerHost starts ViewerService eagerly at login on Main immediate and cleans up on cancel and logout`() {
+        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+
+        val loginFn = hostSrc.substringAfter("fun login(").substringBefore("fun cancelLogin()")
+        val loginPreamble = loginFn.substringBefore("loginJob = scope.launch")
+        assertTrue(
+            "ViewerHost.login() must gate eager ViewerService sync with shouldSyncForegroundServiceAtLoginStart()",
+            loginPreamble.contains("shouldSyncForegroundServiceAtLoginStart("),
+        )
+        assertTrue(
+            "ViewerHost.login() must call syncForegroundService() before launching loginJob",
+            loginPreamble.contains("syncForegroundService()"),
+        )
+
+        val cancelCatch = loginFn
+            .substringAfter("catch (e: kotlinx.coroutines.CancellationException)")
+            .substringBefore("catch (e: LoginFailure)")
+        assertTrue(
+            "CancellationException branch in ViewerHost.login() must check shouldStopForegroundServiceOnLoginAbort()",
+            cancelCatch.contains("shouldStopForegroundServiceOnLoginAbort("),
+        )
+        assertTrue(
+            "CancellationException branch in ViewerHost.login() must call stopSessionForegroundService()",
+            cancelCatch.contains("stopSessionForegroundService()"),
+        )
+
+        val syncFn = hostSrc
+            .substringAfter("private fun syncForegroundService(")
+            .substringBefore("private fun stopSessionForegroundService()")
+        assertTrue(
+            "syncForegroundService() must resolve connecting state during LoginUi.Working",
+            syncFn.contains("resolveForegroundServiceConnectionState("),
+        )
+        assertTrue(
+            "syncForegroundService() must dispatch startForegroundService on Dispatchers.Main.immediate",
+            syncFn.contains("scope.launch(Dispatchers.Main.immediate)") &&
+                syncFn.contains("app.startForegroundService(intent)"),
+        )
+
+        val voiceSyncFn = hostSrc
+            .substringAfter("private fun syncVoiceAndMediaForegroundService(")
+            .substringBefore("private fun activeGridLabel()")
+        assertTrue(
+            "syncVoiceAndMediaForegroundService() must pass loginInProgress to reconcileForegroundServiceOnForegroundReturn()",
+            voiceSyncFn.contains("loginInProgress = loginUi.value is LoginUi.Working"),
+        )
+
+        val logoutFn = hostSrc
+            .substringAfter("fun logout()")
+            .substringBefore("fun openPaymentModal(")
+        assertTrue(
+            "ViewerHost.logout() must cancel any in-flight loginJob",
+            logoutFn.contains("loginJob?.cancel()"),
+        )
+        assertTrue(
+            "ViewerHost.logout() must reset loginUi.value = LoginUi.Idle",
+            logoutFn.contains("loginUi.value = LoginUi.Idle"),
+        )
+    }
+
+    @Test
     fun `microphone promotion SecurityException falls back to remoteMessaging without crashing`() {
         val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
         service.startForegroundThrower = { fgsType ->
@@ -1149,5 +1337,29 @@ class ViewerServiceLifecycleTest {
         val direct = File(relativePath)
         if (direct.exists()) return direct
         return File("app/$relativePath")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "fr")
+class ViewerServiceDisconnectingNotificationRobolectricTest {
+
+    @Test
+    fun `createSessionNotification renders localized disconnecting status instead of English sentinel`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedLocalized = context.getString(R.string.service_status_disconnecting)
+        assertNotEquals(ViewerService.DISCONNECTING_STATUS, expectedLocalized)
+
+        val notification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DISCONNECTING_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            connectionState = ConnectionState.LOGGING_OUT,
+        )
+
+        val contentText = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        assertEquals(expectedLocalized, contentText)
     }
 }

@@ -1304,4 +1304,44 @@ class NotificationCenterAndLoadUrlTest {
         }
         sc.cancel()
     }
+
+    @Test
+    fun busyPresenceActivatesDoNotDisturbAndRestoresManualStateOnExit() = runBlocking {
+        val store = InMemoryNotificationStore()
+        val sc = scope()
+        val session = ViewerSession(noHttp, sc, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+
+        // Default: Online + DND off.
+        assertEquals(app.linkpoint.core.tools.PresenceStatus.ONLINE, session.presenceConfig.value.status)
+        assertFalse(session.doNotDisturb.value)
+
+        // Entering BUSY activates effective DND automatically.
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+
+        // Leaving BUSY to AWAY or ONLINE restores prior manual DND state (false).
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.AWAY)
+        assertFalse(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.ONLINE)
+        assertFalse(session.doNotDisturb.value)
+
+        // Manual DND=true is preserved across entering and leaving BUSY.
+        session.setDoNotDisturb(true)
+        assertTrue(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.ONLINE)
+        assertTrue("Manual DND must remain enabled after leaving BUSY", session.doNotDisturb.value)
+
+        // Turning off DND while BUSY resets presence to ONLINE and clears effective DND.
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+        session.setDoNotDisturb(false)
+        assertEquals(app.linkpoint.core.tools.PresenceStatus.ONLINE, session.presenceConfig.value.status)
+        assertFalse(session.doNotDisturb.value)
+
+        sc.cancel()
+    }
 }

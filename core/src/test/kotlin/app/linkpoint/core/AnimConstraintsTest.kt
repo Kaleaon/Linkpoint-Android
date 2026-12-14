@@ -9,14 +9,14 @@ import app.linkpoint.core.scene.BlendedPose
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
-import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import kotlin.math.sqrt
 
 /**
  * Pins `.anim` joint-constraint application — the Phase 1 open item (run 24):
@@ -247,13 +247,22 @@ class AnimConstraintsTest {
         val srcVol = ByteArray(16)
         "L_HAND".toByteArray(Charsets.UTF_8).copyInto(srcVol)
         buf.put(srcVol)
-        buf.putFloat(0.01f); buf.putFloat(0.05f); buf.putFloat(0f) // source offset
+        buf.putFloat(0.01f)
+        buf.putFloat(0.05f)
+        buf.putFloat(0f) // source offset
         val tgtVol = ByteArray(16)
         "R_HAND".toByteArray(Charsets.UTF_8).copyInto(tgtVol)
         buf.put(tgtVol)
-        buf.putFloat(0.01f); buf.putFloat(-0.05f); buf.putFloat(0f) // target offset
-        buf.putFloat(0f); buf.putFloat(0f); buf.putFloat(1f) // target dir
-        buf.putFloat(0f); buf.putFloat(1f); buf.putFloat(9f); buf.putFloat(10f) // ease windows
+        buf.putFloat(0.01f)
+        buf.putFloat(-0.05f)
+        buf.putFloat(0f) // target offset
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        buf.putFloat(1f) // target dir
+        buf.putFloat(0f)
+        buf.putFloat(1f)
+        buf.putFloat(9f)
+        buf.putFloat(10f) // ease windows
         val decoded = AnimDecoder.decode(buf.array())
         assertEquals(1, decoded.constraints.size)
         val c = decoded.constraints[0]

@@ -14,6 +14,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PCode
@@ -720,6 +721,93 @@ class AvatarSitHandshakeTest {
                     it == AutoPilotState.Idle
                 }
                 assertEquals("Timed-out walk-to-sit must not confirm AgentSit", 1, grid.agentSitCount.get())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun groundSitToObjectSitPreservesCameraOffsetsAndForcedMouselookAcrossDelayedParenting() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Sit Cam", "pw", deviceId = "ground-sit-cam"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val selfAgentId = UUID.fromString(login.agentId)
+                val _ = session.scene.awaitObject(40L)
+
+                // Start in an active ground-sit state.
+                assertTrue(session.sitOnGround())
+                val _ = session.scene.awaitSceneValue(what = "ground-sit animation in scene") { scene ->
+                    val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                    if (AvatarAnimations.isGroundSitting(anims)) true else null
+                }
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+
+                // Sit on an object with custom camera offsets + forced mouselook while parenting is delayed.
+                val benchId = UUID(0x1234, 1L)
+                val eyeOffset = Vec3(-3.25f, 0.5f, 1.75f)
+                val atOffset = Vec3(0.25f, -0.1f, 0.9f)
+                grid.deferAgentSitParenting = true
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = eyeOffset,
+                        cameraAtOffset = atOffset,
+                        forceMouselook = true,
+                    )
+                }
+
+                assertTrue(session.sitOn(benchId))
+                grid.awaitCondition(what = "AgentSit sent from ground sit") { it.agentSitCount.get() == 1 }
+                val _ = session.sitCamera.awaitState(what = "sitCamera applied on confirmSit") { it != null }
+
+                // Re-deliver ground-sit animation while still unparented; followOwnAvatar must preserve sitCamera.
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.SIT_GROUND_IDS.first()))
+                session.followOwnAvatar()
+                val pendingCam = session.sitCamera.value
+                assertNotNull("sitCamera must not be cleared by ground-sit animation before parenting", pendingCam)
+                assertEquals(eyeOffset, pendingCam!!.cameraEyeOffset)
+                assertEquals(atOffset, pendingCam.cameraAtOffset)
+                assertTrue(pendingCam.forceMouselook)
+                assertFalse(session.isGroundSitting.value)
+
+                // Deliver delayed parenting update and verify CameraRig receives the preserved offsets and mouselook.
+                grid.sendAvatarParentUpdate(1L)
+                grid.groundSeated = false
+                grid.sendAvatarAnimations(emptyList())
+                val _ = session.scene.awaitSceneValue(what = "delayed parenting applied") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 1L }
+                }
+                session.followOwnAvatar()
+
+                val confirmedCam = session.sitCamera.value
+                assertNotNull("sitCamera must stay populated after delayed parenting completes", confirmedCam)
+                assertEquals(eyeOffset, confirmedCam!!.cameraEyeOffset)
+                assertEquals(atOffset, confirmedCam.cameraAtOffset)
+                assertTrue(confirmedCam.forceMouselook)
+                assertTrue(session.isSeated.value)
+                assertFalse(session.isGroundSitting.value)
+
+                val rig = CameraRig()
+                rig.applySitCamera(confirmedCam.cameraEyeOffset, confirmedCam.cameraAtOffset, confirmedCam.forceMouselook)
+                assertEquals(CameraMode.MOUSELOOK, rig.mode)
+                rig.applySitCamera(confirmedCam.cameraEyeOffset, confirmedCam.cameraAtOffset, forceMouselook = false)
+                val pose = rig.resolveMono(Vec3(100f, 100f, 25f))
+                assertEquals(Vec3(96.75f, 100.5f, 26.75f), pose.eye)
+                assertEquals(Vec3(100.25f, 99.9f, 25.9f), pose.center)
 
                 session.logout()
             } finally {

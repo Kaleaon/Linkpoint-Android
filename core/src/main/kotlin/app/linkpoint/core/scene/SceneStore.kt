@@ -540,22 +540,33 @@ class SceneStore(
         version++
     }
 
-    /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active animations or sources change. */
+    /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active animations, sequences, or sources change. */
     fun applyAvatarAnimation(
         avatarId: java.util.UUID,
         animations: List<java.util.UUID>,
         animationSources: List<java.util.UUID> = emptyList(),
+        animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
     ) {
         val cleanSources = animationSources.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }.distinct()
+        val resolvedSequences = if (animationSequences.isNotEmpty() || animations.isEmpty()) {
+            animationSequences.toList()
+        } else {
+            animations.mapIndexed { index, id -> id to index }
+        }
         var changed = false
         avatarStates.compute(avatarId) { _, prev ->
-            if (prev != null && prev.animations == animations && prev.animationSources == cleanSources) {
+            if (prev != null &&
+                prev.animations == animations &&
+                prev.animationSequences == resolvedSequences &&
+                prev.animationSources == cleanSources
+            ) {
                 prev
             } else {
                 changed = true
                 (prev ?: AvatarAppearanceState(avatarId)).copy(
                     animations = animations.toList(),
                     animationSources = cleanSources,
+                    animationSequences = resolvedSequences,
                     revision = (prev?.revision ?: 0L) + 1L,
                 )
             }
