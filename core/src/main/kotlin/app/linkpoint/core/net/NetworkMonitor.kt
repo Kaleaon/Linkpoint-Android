@@ -23,10 +23,10 @@ class BasicNetworkMonitor(initialOnline: Boolean = true) : NetworkMonitor {
 
     override fun setOnlineStatus(online: Boolean) {
         val wasOnline = _isOnline.value
-        _isOnline.value = online
         if (!wasOnline && online) {
             _networkGeneration.value += 1L
         }
+        _isOnline.value = online
     }
 
     override fun notifyNetworkHandover() {

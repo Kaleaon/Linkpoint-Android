@@ -81,34 +81,96 @@ internal data class BodyShapeEditorState(
 
     fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState {
         val next = VisualParams.writeSlider(params, spec, normalized)
+        val slot = spec.wearableType
+        val nextDraftWearables = activeWearableFor(slot)?.let { wearable ->
+            draftWearables + (slot to wearable.withSliderNormalized(spec, normalized))
+        } ?: draftWearables
         return copy(
             params = next,
             dirty = true,
+            dirtySlots = dirtySlots + slot,
+            draftWearables = nextDraftWearables,
         )
     }
 
+    fun snapshot(): BodyShapeEditorState = copy(
+        baselineParams = baselineParams?.copyOf(),
+        params = params.copyOf(),
+    )
+
     fun onRevert(): BodyShapeEditorState {
+        val restored = (baselineParams ?: VisualParams.defaultParams()).copyOf()
+        val remainingDirty = dirtySlots - WearableType.SHAPE
+        val savedShape = savedWearables[WearableType.SHAPE]
+        val nextDraftWearables = if (savedShape != null) {
+            draftWearables + (WearableType.SHAPE to savedShape)
+        } else {
+            draftWearables - WearableType.SHAPE
+        }
+        return copy(
+            params = restored,
+            dirty = remainingDirty.isNotEmpty(),
+            dirtySlots = remainingDirty,
+            draftWearables = nextDraftWearables,
+            syncPending = false,
+        )
+    }
+
+    fun onDiscardAll(): BodyShapeEditorState {
         val restored = (baselineParams ?: VisualParams.defaultParams()).copyOf()
         return copy(
             params = restored,
             dirty = false,
+            dirtySlots = emptySet(),
+            draftWearables = savedWearables.toMap(),
+            syncPending = false,
         )
     }
 
     fun onResetNeutral(): BodyShapeEditorState {
         val neutral = VisualParams.defaultParams()
-        val isDirty = baselineParams != null && !neutral.contentEquals(baselineParams)
+        val isShapeDirty = baselineParams != null && !neutral.contentEquals(baselineParams)
+        val nextDirtySlots = if (isShapeDirty) dirtySlots + WearableType.SHAPE else dirtySlots - WearableType.SHAPE
+        val nextDraftWearables = activeWearableFor(WearableType.SHAPE)?.let { base ->
+            var updated = base
+            for (spec in VisualParams.EDITABLE_SLIDERS) {
+                updated = updated.withSliderNormalized(spec, spec.defaultNormalized)
+            }
+            draftWearables + (WearableType.SHAPE to updated)
+        } ?: draftWearables
         return copy(
             params = neutral,
-            dirty = isDirty,
+            dirty = isShapeDirty || nextDirtySlots.isNotEmpty(),
+            dirtySlots = nextDirtySlots,
+            draftWearables = nextDraftWearables,
         )
     }
 
-    fun onSyncedToGrid(): BodyShapeEditorState = copy(
-        baselineParams = params.copyOf(),
-        dirty = false,
-        syncPending = false,
-    )
+    fun onSyncedToGrid(): BodyShapeEditorState {
+        val remainingDirty = dirtySlots - WearableType.SHAPE
+        val activeShape = activeWearableFor(WearableType.SHAPE)
+        return copy(
+            baselineParams = params.copyOf(),
+            dirty = remainingDirty.isNotEmpty(),
+            dirtySlots = remainingDirty,
+            syncPending = false,
+            wearableLoadStates = if (activeShape != null) {
+                wearableLoadStates + (WearableType.SHAPE to WearableLoadState.Loaded(activeShape))
+            } else {
+                wearableLoadStates
+            },
+            savedWearables = if (activeShape != null) {
+                savedWearables + (WearableType.SHAPE to activeShape)
+            } else {
+                savedWearables
+            },
+            draftWearables = if (activeShape != null) {
+                draftWearables + (WearableType.SHAPE to activeShape)
+            } else {
+                draftWearables
+            },
+        )
+    }
 
     fun onSyncStarted(): BodyShapeEditorState = copy(syncPending = true)
 
@@ -167,6 +229,7 @@ internal data class BodyShapeEditorState(
             baselineParams = params.copyOf(),
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
+            syncPending = if (slot == WearableType.SHAPE) false else syncPending,
             wearableLoadStates = if (savedWearable != null) {
                 wearableLoadStates + (slot to WearableLoadState.Loaded(savedWearable))
             } else {

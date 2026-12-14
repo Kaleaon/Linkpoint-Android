@@ -3,7 +3,13 @@ package app.linkpoint.viewer.widgets
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Build
 import android.service.quicksettings.Tile
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.SizeMode
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
@@ -11,11 +17,13 @@ import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.SessionPresenceThrottler
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.tiles.handleAwayTileClick
 import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
 import app.linkpoint.viewer.tiles.mapAwayTileState
 import app.linkpoint.viewer.tiles.mapVoiceMuteTileState
 import app.linkpoint.viewer.tiles.nextAwayToggleStatus
+import app.linkpoint.viewer.tiles.resolveTileLabel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,8 +36,88 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class PresenceWidgetAndTilesTest {
-    private class StubContext : ContextWrapper(null) {
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val values = mutableMapOf<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = HashMap(values)
+
+        override fun getString(key: String?, defValue: String?): String? = values[key] as? String ?: defValue
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = values[key] as? MutableSet<String> ?: defValues
+
+        override fun getInt(key: String?, defValue: Int): Int = values[key] as? Int ?: defValue
+
+        override fun getLong(key: String?, defValue: Long): Long = values[key] as? Long ?: defValue
+
+        override fun getFloat(key: String?, defValue: Float): Float = values[key] as? Float ?: defValue
+
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = values[key] as? Boolean ?: defValue
+
+        override fun contains(key: String?): Boolean = values.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor = EditorImpl()
+
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        private inner class EditorImpl : SharedPreferences.Editor {
+            private val pending = mutableMapOf<String, Any?>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = values?.toMutableSet()
+            }
+
+            override fun putInt(key: String?, value: Int): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putLong(key: String?, value: Long): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun remove(key: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = null
+            }
+
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearAll = true
+            }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clearAll) values.clear()
+                for ((k, v) in pending) {
+                    if (v == null) values.remove(k) else values[k] = v
+                }
+            }
+        }
+    }
+
+    private class StubContext(
+        val prefs: SharedPreferences = InMemorySharedPreferences(),
+    ) : ContextWrapper(null) {
         override fun getApplicationContext(): Context = this
+
+        override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
     }
 
     private class FakeIntent(
@@ -205,6 +293,189 @@ class PresenceWidgetAndTilesTest {
     }
 
     @Test
+    fun `throttled friend counts and cleared unread IM badges flush after cooldown and cancel on offline`() {
+        val context = StubContext()
+        var now = 10_000L
+        val widgetSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        val tileSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        val scheduledDelays = mutableListOf<Long>()
+        val scheduledTasks = mutableListOf<() -> Unit>()
+        val cancelledFlags = mutableListOf<Boolean>()
+
+        SessionPresenceStore.clockMs = { now }
+        SessionPresenceStore.widgetRefreshDispatcher = { _, snap -> widgetSnapshots += snap }
+        SessionPresenceStore.tileRefreshDispatcher = { _, snap -> tileSnapshots += snap }
+        SessionPresenceStore.trailingFlushScheduler = { delayMs, task ->
+            val index = scheduledTasks.size
+            scheduledDelays += delayMs
+            scheduledTasks += task
+            cancelledFlags += false
+            { cancelledFlags[index] = true }
+        }
+
+        val initial = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+            unreadImCount = 3,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        assertTrue(SessionPresenceStore.publish(context, initial))
+        assertEquals(1, widgetSnapshots.size)
+        assertTrue(scheduledTasks.isEmpty())
+
+        // Friend count burst and unread IM badge clearing within the 750ms cooldown are deferred.
+        now = 10_200L
+        assertFalse(SessionPresenceStore.publish(context, initial.copy(onlineFriendsCount = 5)))
+        assertEquals(listOf(550L), scheduledDelays)
+        assertEquals(1, scheduledTasks.size)
+
+        // Subsequent deferred update coalesces into the same scheduled trailing flush.
+        now = 10_400L
+        assertFalse(
+            SessionPresenceStore.publish(
+                context,
+                initial.copy(onlineFriendsCount = 8, unreadImCount = 0),
+            ),
+        )
+        assertEquals(1, scheduledTasks.size)
+        assertEquals(1, widgetSnapshots.size)
+
+        // Advancing past cooldown and running the trailing flush delivers coalesced friends and cleared IM badge.
+        now = 10_750L
+        scheduledTasks[0].invoke()
+        assertEquals(2, widgetSnapshots.size)
+        assertEquals(2, tileSnapshots.size)
+        assertEquals(8, widgetSnapshots.last().onlineFriendsCount)
+        assertEquals(0, widgetSnapshots.last().unreadImCount)
+        assertNull(mapWidgetPresentation(widgetSnapshots.last()).unreadImBadge)
+
+        // Defer another update, then immediately publish OFFLINE: pending flush must be cancelled.
+        now = 10_900L
+        assertFalse(SessionPresenceStore.publish(context, initial.copy(onlineFriendsCount = 9, unreadImCount = 0)))
+        assertEquals(2, scheduledTasks.size)
+        assertFalse(cancelledFlags[1])
+
+        now = 10_950L
+        assertTrue(SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true))
+        assertTrue(cancelledFlags[1])
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+
+        // Even if the stale timer callback fires late, offline state must not be overwritten.
+        now = 12_000L
+        scheduledTasks[1].invoke()
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+    }
+
+    @Test
+    fun `readEffective hydrates offline and clears stale connected prefs after process restart`() {
+        val context = StubContext()
+        // Simulate persisted connected snapshot left on disk after unexpected process death.
+        ViewerService.isRunning = true
+        assertTrue(
+            SessionPresenceStore.publish(
+                context,
+                SessionPresenceSnapshot(
+                    connected = true,
+                    regionName = "Caledon",
+                    onlineFriendsCount = 6,
+                    unreadImCount = 2,
+                    presenceStatus = PresenceStatus.AWAY,
+                ),
+            ),
+        )
+        assertTrue(context.prefs.getBoolean("connected", false))
+
+        // Simulate cold process restart with ViewerService not running.
+        SessionPresenceStore.resetForTesting()
+        ViewerService.isRunning = false
+
+        val hydrated = SessionPresenceStore.readEffective(context, isServiceRunning = ViewerService.isRunning)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, hydrated)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertFalse("Stale persisted connected flag must be cleared on cold offline hydration", context.prefs.getBoolean("connected", true))
+
+        val presentation = mapWidgetPresentation(hydrated)
+        assertFalse(presentation.isConnected)
+        assertEquals("Offline", presentation.regionTitle)
+        assertEquals("Offline", presentation.statusBadge)
+        assertNull(presentation.unreadImBadge)
+    }
+
+    @Test
+    fun `ViewerService publishes offline snapshots during CONNECTING and RECONNECTING and Away tile blocks click`() {
+        val context = StubContext()
+        var now = 20_000L
+        val widgetSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        SessionPresenceStore.clockMs = { now }
+        SessionPresenceStore.widgetRefreshDispatcher = { _, snap -> widgetSnapshots += snap }
+        SessionPresenceStore.tileRefreshDispatcher = { _, _ -> }
+
+        ViewerService.isRunning = true
+
+        // CONNECTING must publish OFFLINE even when ViewerService is running.
+        assertTrue(
+            ViewerService.publishPresenceSnapshot(
+                context = context,
+                connectionState = ConnectionState.CONNECTING,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+                unreadImCount = 1,
+                voiceActive = false,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+
+        // CONNECTED transitions to live online snapshot.
+        now = 20_100L
+        assertTrue(
+            ViewerService.publishPresenceSnapshot(
+                context = context,
+                connectionState = ConnectionState.CONNECTED,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+                unreadImCount = 1,
+                voiceActive = false,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+        assertTrue(SessionPresenceStore.snapshot.value.connected)
+        assertEquals("Ahern", SessionPresenceStore.snapshot.value.regionName)
+
+        // RECONNECTING transitions back to OFFLINE immediately so tiles and widgets do not appear online.
+        now = 20_200L
+        assertTrue(
+            ViewerService.publishPresenceSnapshot(
+                context = context,
+                connectionState = ConnectionState.RECONNECTING,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+                unreadImCount = 1,
+                voiceActive = false,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+
+        // Away tile click must no-op when live session state is not CONNECTED even if a stale snapshot looks connected.
+        val setStatuses = mutableListOf<PresenceStatus>()
+        assertNull(
+            handleAwayTileClick(
+                snapshot = SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
+                isSessionConnected = false,
+            ) { setStatuses += it },
+        )
+        assertTrue(setStatuses.isEmpty())
+    }
+
+    @Test
     fun `mapWidgetPresentation formats connected, unknown region, unread IM badge, and offline states`() {
         val offline = mapWidgetPresentation(SessionPresenceSnapshot.OFFLINE)
         assertFalse(offline.isConnected)
@@ -257,10 +528,65 @@ class PresenceWidgetAndTilesTest {
     }
 
     @Test
+    fun `PresenceWidgetColors meets WCAG AA 4_5 to 1 contrast for every widget foreground and background pair`() {
+        assertEquals(Color(0xFF9A5800), PresenceWidgetColors.accentAway)
+        assertTrue(
+            "Away/Busy badge must achieve at least 4.5:1 contrast",
+            ColorContrast.contrastRatio(Color(0xFFF3F6FA), PresenceWidgetColors.accentAway) >= ColorContrast.WCAG_AA_TEXT,
+        )
+        for ((pairName, foreground, background) in PresenceWidgetColors.contrastPairs) {
+            val ratio = ColorContrast.contrastRatio(foreground, background)
+            assertTrue(
+                "$pairName contrast ratio $ratio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun `PresenceGlanceWidget uses responsive compact and expanded size buckets with 48dp minimum chip targets`() {
+        val widget = PresenceGlanceWidget()
+        val sizeMode = widget.sizeMode
+        assertTrue("Widget must use SizeMode.Responsive", sizeMode is SizeMode.Responsive)
+        val responsive = sizeMode as SizeMode.Responsive
+        assertEquals(
+            setOf(DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp)),
+            responsive.sizes,
+        )
+        assertTrue(
+            "Quick-launch chips must meet 48dp minimum touch target height",
+            PresenceGlanceWidget.MIN_TOUCH_TARGET_HEIGHT >= 48.dp,
+        )
+    }
+
+    @Test
+    fun `widget accessibility formatters produce full TalkBack labels for badges and quick links`() {
+        assertEquals("Status: Online", formatStatusBadgeContentDescription("Online"))
+        assertEquals("Status: Away", formatStatusBadgeContentDescription("Away"))
+        assertEquals("Status: Busy", formatStatusBadgeContentDescription("Busy"))
+        assertEquals("Status: Offline", formatStatusBadgeContentDescription("Offline"))
+
+        assertEquals("1 unread IM", formatUnreadImAccessibilityText("1"))
+        assertEquals("3 unread IMs", formatUnreadImAccessibilityText("3"))
+        assertEquals("99+ unread IMs", formatUnreadImAccessibilityText("99+"))
+
+        assertEquals("World", formatQuickLinkContentDescription(PresenceWidgetDestination.WORLD, null))
+        assertEquals("Chat", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, null))
+        assertEquals("Chat, 1 unread IM", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, "1"))
+        assertEquals("Chat, 3 unread IMs", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, "3"))
+        assertEquals("Chat, 99+ unread IMs", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, "99+"))
+        assertEquals("People", formatQuickLinkContentDescription(PresenceWidgetDestination.PEOPLE, null))
+    }
+
+    @Test
     fun `mapVoiceMuteTileState maps offline, voice-off, live unmuted, and live muted states`() {
         val offline = mapVoiceMuteTileState(SessionPresenceSnapshot.OFFLINE)
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
         assertEquals("Offline", offline.subtitle)
+        assertEquals("Offline", offline.stateDescription)
+        assertEquals("Linkpoint Voice, Offline", offline.contentDescription)
+        assertEquals("Voice: Offline", resolveTileLabel(offline, Build.VERSION_CODES.O))
+        assertEquals("Linkpoint Voice", resolveTileLabel(offline, Build.VERSION_CODES.Q))
         assertEquals(R.drawable.ic_qs_voice_mic_off, offline.iconRes)
 
         val voiceOff = mapVoiceMuteTileState(
@@ -268,12 +594,19 @@ class PresenceWidgetAndTilesTest {
         )
         assertEquals(Tile.STATE_UNAVAILABLE, voiceOff.state)
         assertEquals("Voice off", voiceOff.subtitle)
+        assertEquals("Voice off", voiceOff.stateDescription)
+        assertEquals("Linkpoint Voice, Voice off", voiceOff.contentDescription)
+        assertEquals("Voice: Off", resolveTileLabel(voiceOff, Build.VERSION_CODES.O))
+        assertEquals("Linkpoint Voice", resolveTileLabel(voiceOff, Build.VERSION_CODES.Q))
 
         val liveUnmuted = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = true, voiceMuted = false),
         )
         assertEquals(Tile.STATE_ACTIVE, liveUnmuted.state)
         assertEquals("Mic live", liveUnmuted.subtitle)
+        assertEquals("Mic live", liveUnmuted.stateDescription)
+        assertEquals("Linkpoint Voice, Mic live", liveUnmuted.contentDescription)
+        assertEquals("Linkpoint Voice", resolveTileLabel(liveUnmuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic, liveUnmuted.iconRes)
 
         val liveMuted = mapVoiceMuteTileState(
@@ -281,6 +614,9 @@ class PresenceWidgetAndTilesTest {
         )
         assertEquals(Tile.STATE_INACTIVE, liveMuted.state)
         assertEquals("Muted", liveMuted.subtitle)
+        assertEquals("Muted", liveMuted.stateDescription)
+        assertEquals("Linkpoint Voice, Muted", liveMuted.contentDescription)
+        assertEquals("Linkpoint Voice", resolveTileLabel(liveMuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic_off, liveMuted.iconRes)
     }
 
@@ -289,12 +625,19 @@ class PresenceWidgetAndTilesTest {
         val offline = mapAwayTileState(SessionPresenceSnapshot.OFFLINE)
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
         assertEquals("Offline", offline.subtitle)
+        assertEquals("Offline", offline.stateDescription)
+        assertEquals("Linkpoint Away, Offline", offline.contentDescription)
+        assertEquals("Away: Offline", resolveTileLabel(offline, Build.VERSION_CODES.O))
+        assertEquals("Linkpoint Away", resolveTileLabel(offline, Build.VERSION_CODES.Q))
 
         val online = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
         )
         assertEquals(Tile.STATE_INACTIVE, online.state)
         assertEquals("Online", online.subtitle)
+        assertEquals("Online", online.stateDescription)
+        assertEquals("Linkpoint Away, Online", online.contentDescription)
+        assertEquals("Linkpoint Away", resolveTileLabel(online, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_online, online.iconRes)
 
         val away = mapAwayTileState(
@@ -302,6 +645,9 @@ class PresenceWidgetAndTilesTest {
         )
         assertEquals(Tile.STATE_ACTIVE, away.state)
         assertEquals("Away", away.subtitle)
+        assertEquals("Away", away.stateDescription)
+        assertEquals("Linkpoint Away, Away", away.contentDescription)
+        assertEquals("Linkpoint Away", resolveTileLabel(away, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_away, away.iconRes)
 
         val busy = mapAwayTileState(
@@ -309,7 +655,10 @@ class PresenceWidgetAndTilesTest {
         )
         assertEquals(Tile.STATE_ACTIVE, busy.state)
         assertEquals("Busy", busy.subtitle)
+        assertEquals("Busy", busy.stateDescription)
         assertEquals("Linkpoint Busy", busy.label)
+        assertEquals("Linkpoint Busy, Busy", busy.contentDescription)
+        assertEquals("Linkpoint Busy", resolveTileLabel(busy, Build.VERSION_CODES.O))
     }
 
     @Test
@@ -389,6 +738,34 @@ class PresenceWidgetAndTilesTest {
         assertTrue(
             "Glance widget must be strictly push-driven (updatePeriodMillis=\"0\")",
             widgetInfoText.contains("""android:updatePeriodMillis="0""""),
+        )
+        assertTrue(
+            "Glance widget must keep minHeight=\"110dp\" for 4x2 resizing",
+            widgetInfoText.contains("""android:minHeight="110dp""""),
+        )
+        assertTrue(
+            "Glance widget must keep minResizeHeight=\"110dp\" for 4x2 resizing",
+            widgetInfoText.contains("""android:minResizeHeight="110dp""""),
+        )
+
+        val widgetInfoV31File = resolveAppFile("src/main/res/xml-v31/presence_widget_info.xml")
+        assertTrue("xml-v31/presence_widget_info.xml must exist", widgetInfoV31File.isFile)
+        val widgetInfoV31Text = widgetInfoV31File.readText()
+        assertTrue(
+            "API 31+ widget metadata must remain push-driven (updatePeriodMillis=\"0\")",
+            widgetInfoV31Text.contains("""android:updatePeriodMillis="0""""),
+        )
+        assertTrue(
+            "API 31+ widget metadata must default new placements to targetCellHeight=\"3\"",
+            widgetInfoV31Text.contains("""android:targetCellHeight="3""""),
+        )
+        assertTrue(
+            "API 31+ widget metadata must keep minHeight=\"110dp\"",
+            widgetInfoV31Text.contains("""android:minHeight="110dp""""),
+        )
+        assertTrue(
+            "API 31+ widget metadata must keep minResizeHeight=\"110dp\" for 4x2 resizing",
+            widgetInfoV31Text.contains("""android:minResizeHeight="110dp""""),
         )
     }
 

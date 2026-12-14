@@ -53,6 +53,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -99,9 +100,7 @@ internal fun BodyShapeStudioContent(
     val syncState by host.session.appearanceSyncState.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
     val isSyncInProgress = syncState.isActive
-    var editorState by remember(selfId) {
-        mutableStateOf(BodyShapeEditorState.initial(host.session.scene.avatarAppearance(selfId)))
-    }
+    val editorState by host.appearanceDraft.state.collectAsState()
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -110,16 +109,21 @@ internal fun BodyShapeStudioContent(
     val cs = MaterialTheme.colorScheme
 
     val revertedMessage = stringResource(R.string.settings_outfits_appearance_reverted_shape)
+    val restoredMessage = stringResource(R.string.settings_outfits_restored_shape_edits)
     val resetMessage = stringResource(R.string.settings_outfits_appearance_reset_local_shape)
     val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
 
+    LaunchedEffect(selfId) {
+        host.appearanceDraft.bindSelfId(selfId, host.session.scene.avatarAppearance(selfId))
+    }
+
     LaunchedEffect(selfId, appearanceRevision) {
         val latest = host.session.scene.avatarAppearance(selfId)
-        editorState = editorState.onAppearanceUpdate(latest)
+        host.appearanceDraft.onAppearanceUpdate(selfId, latest)
     }
 
     LaunchedEffect(syncState) {
-        editorState = editorState.onSyncStateChanged(syncState)
+        host.appearanceDraft.onSyncStateChanged(syncState)
     }
 
     fun applyParamsToScene(next: ByteArray) {
@@ -127,20 +131,25 @@ internal fun BodyShapeStudioContent(
     }
 
     fun handleRevert() {
-        val nextState = editorState.onRevert()
-        editorState = nextState
+        val previousState = host.appearanceDraft.state.value.snapshot()
+        val nextState = host.appearanceDraft.onRevert()
         applyParamsToScene(nextState.params)
         syncError = null
         localStatus = revertedMessage
+        val msg = ctx.getString(R.string.settings_outfits_revert_shape_undo)
+        val undoLabel = ctx.getString(R.string.shell_undo_action)
+        scope.launch {
+            val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                host.appearanceDraft.restoreStateSnapshot(previousState)
+                applyParamsToScene(previousState.params)
+                localStatus = restoredMessage
+            }
+        }
     }
 
     fun handleResetNeutral() {
-        val previousState = editorState.copy(
-            baselineParams = editorState.baselineParams?.copyOf(),
-            params = editorState.params.copyOf(),
-        )
-        val nextState = editorState.onResetNeutral()
-        editorState = nextState
+        val previousState = host.appearanceDraft.state.value.snapshot()
+        val nextState = host.appearanceDraft.onResetNeutral()
         applyParamsToScene(nextState.params)
         syncError = null
         localStatus = resetMessage
@@ -148,7 +157,7 @@ internal fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(R.string.shell_undo_action)
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                editorState = previousState
+                host.appearanceDraft.restoreStateSnapshot(previousState)
                 applyParamsToScene(previousState.params)
                 localStatus = revertedMessage
             }
@@ -156,21 +165,22 @@ internal fun BodyShapeStudioContent(
     }
 
     fun handleSyncToGrid() {
-        if (!canSyncBodyShapeToGrid(editorState.hydrated, isConnected, syncState)) return
+        val currentState = host.appearanceDraft.state.value
+        if (!canSyncBodyShapeToGrid(currentState.hydrated, isConnected, syncState)) return
         localStatus = null
         syncError = null
-        editorState = editorState.onSyncStarted()
+        host.appearanceDraft.onSyncStarted()
         host.session.clearAppearanceSyncStatus()
         scope.launch {
             val err = executeShapeSyncAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
             ) {
-                host.session.saveAndSyncShape(padVisualParams(editorState.params))
+                host.session.saveAndSyncShape(padVisualParams(host.appearanceDraft.state.value.params))
             }
             if (err != null) {
                 syncError = err
-                editorState = editorState.copy(syncPending = false)
+                host.appearanceDraft.onSyncFinishedWithError()
             }
         }
     }
@@ -352,8 +362,7 @@ internal fun BodyShapeStudioContent(
                             label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                             value = value,
                             onValueChange = { nextVal ->
-                                val nextState = editorState.onSliderChanged(spec, nextVal)
-                                editorState = nextState
+                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal)
                                 applyShapePreviewToScene(host, selfId, nextState.params, editedSpec = spec)
                             },
                             valueRange = 0f..1f,
@@ -640,7 +649,18 @@ fun BodyShapeStudioSheet(
     embeddedInSheet: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    val selfId = host.session.selfId
+    val editorState by host.appearanceDraft.state.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsState()
     var expanded by rememberSaveable { mutableStateOf(true) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val requestClose = {
+        when {
+            syncState.isActive -> Unit
+            editorState.hasAnyDirty -> showDiscardConfirm = true
+            else -> onClose()
+        }
+    }
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
@@ -655,7 +675,7 @@ fun BodyShapeStudioSheet(
     ThemedToolPanel(
         title = stringResource(R.string.settings_outfits_appearance_body_shape_studio),
         accentColor = cs.primary,
-        onClose = onClose,
+        onClose = requestClose,
         closeTestTag = "shape_sheet_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
         showBody = expanded,
@@ -685,6 +705,24 @@ fun BodyShapeStudioSheet(
             host = host,
             compactHeader = true,
             modifier = Modifier.weight(1f),
+        )
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_outfits_shape_discard_title),
+            message = stringResource(R.string.settings_outfits_shape_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                val reverted = host.appearanceDraft.onDiscardAll()
+                applyShapePreviewToScene(host, selfId, reverted.params)
+                onClose()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "shape_sheet_discard_confirm",
+            dismissTestTag = "shape_sheet_discard_cancel",
         )
     }
 }

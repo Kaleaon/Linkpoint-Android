@@ -63,6 +63,7 @@ object Caps {
         "ServerReleaseNotes",
         "UploadBakedTexture",
         "SendUserReportWithScreenshot",
+        "GroupBanList",
     )
 
     private val LOCAL_WANTED = listOf(
@@ -108,6 +109,8 @@ object Caps {
     const val MAX_SEED_RESPONSE_BYTES: Int = 8 * 1024 * 1024
     const val MAX_EVENT_QUEUE_RESPONSE_BYTES: Int = 8 * 1024 * 1024
 
+    private fun normalizeHost(host: String): String = host.trim().removeSurrounding("[", "]").lowercase()
+
     suspend fun fetchWithFeatures(
         http: Http,
         seedUrl: String,
@@ -115,7 +118,9 @@ object Caps {
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
         maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): SeedResult {
-        endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
+        val seedUri = endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
+        val hostAllowedCache = HashMap<String, Boolean>()
+        hostAllowedCache[normalizeHost(seedUri.host)] = true
         val r = http.post(
             seedUrl,
             Llsd.toXml(names).toByteArray(),
@@ -128,7 +133,24 @@ object Caps {
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
         val caps = map.mapNotNull { (k, v) ->
-            (v as? String)?.takeIf { endpointPolicy.isUrlAllowed(it) }?.let { k to it }
+            val url = v as? String ?: return@mapNotNull null
+            val uri = try {
+                EndpointPolicy.parseHttpUri(url)
+            } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            val normalizedHost = normalizeHost(uri.host)
+            val allowed = hostAllowedCache.getOrPut(normalizedHost) {
+                try {
+                    val _ = endpointPolicy.resolveAndValidate(uri.host)
+                    true
+                } catch (_: java.net.UnknownHostException) {
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (allowed) k to url else null
         }.toMap()
         val inlineFeatures = map["SimulatorFeatures"].asLlsdMap()
         return SeedResult(caps, inlineFeatures)
@@ -243,19 +265,15 @@ class EventQueue(
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (e: java.net.SocketTimeoutException) {
+            } catch (e: Exception) {
+                // Treat all transport errors—including both connect and read SocketTimeoutExceptions—
+                // as transient failures. Healthy idle long-polls return held HTTP 499/502 responses
+                // above; a silent read timeout indicates a half-open or blackholed socket and must
+                // not refresh liveness or reset the failure counter.
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
                     if (!scope.isActive) return EventQueueExit.CANCELLED
                     failures = 0
-                    continue
-                }
-                val isConnectTimeout = e.message?.contains("connect", ignoreCase = true) == true
-                if (!isConnectTimeout) {
-                    // Normal long-poll read timeout with no events: keep ack and re-poll.
-                    failures = 0
-                    onPollSuccess()
-                    if (baseBackoffMs > 0L) delay(minOf(baseBackoffMs, 250L))
                     continue
                 }
                 failures++
@@ -266,7 +284,7 @@ class EventQueue(
                 }
                 val backoff = transientBackoffMs(failures)
                 if (backoff > 0L) delay(backoff)
-            } catch (e: Exception) {
+            } catch (e: StackOverflowError) {
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
                     if (!scope.isActive) return EventQueueExit.CANCELLED
@@ -274,9 +292,10 @@ class EventQueue(
                     continue
                 }
                 failures++
-                onTransientFailure(failures, e.message)
+                val detail = e.message ?: e::class.simpleName
+                onTransientFailure(failures, detail)
                 if (failures >= maxTransientFailures) {
-                    onError("The event queue keeps failing: ${e.message}")
+                    onError("The event queue keeps failing: $detail")
                     return EventQueueExit.MAX_FAILURES
                 }
                 val backoff = transientBackoffMs(failures)

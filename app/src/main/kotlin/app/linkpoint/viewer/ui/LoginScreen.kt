@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
@@ -68,8 +70,14 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
+import app.linkpoint.viewer.PendingInboundUpload
+import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.security.BiometricAuthResult
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -83,6 +91,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -95,6 +104,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -257,6 +267,8 @@ fun LoginScreen(host: ViewerHost) {
 
     val customGrids by host.customGrids.collectAsState()
     val savedAccounts by host.savedAccounts.collectAsState()
+    val biometricAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    val context = LocalContext.current
     val presetGrids = remember { Grid.ALL }
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
@@ -264,10 +276,21 @@ fun LoginScreen(host: ViewerHost) {
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
     var savePassword by rememberSaveable { mutableStateOf(prefs.savePasswordEnabled) }
-    var password by remember { mutableStateOf(prefs.savedPassword(gridKey, name)) }
+    var unlockedAccountKey by remember { mutableStateOf<String?>(null) }
+    var biometricUnlockError by remember { mutableStateOf<String?>(null) }
+    var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
+    var password by remember {
+        val gateDecision = BiometricGatePolicy.evaluateSavedAccountGate(
+            enabled = biometricAccountUnlockEnabled,
+            hasSavedCredential = hasSavedPasswordForAccount,
+            capability = BiometricGate.capability(context),
+        )
+        mutableStateOf(
+            if (gateDecision is GateDecision.RequirePrompt) "" else prefs.savedPassword(gridKey, name),
+        )
+    }
     var passwordVisible by remember { mutableStateOf(false) }
     var passwordEditedManually by remember { mutableStateOf(false) }
-    var hasSavedPasswordForAccount by remember { mutableStateOf(password.isNotEmpty()) }
     var start by rememberSaveable { mutableStateOf(prefs.startLocation) }
     var customStartMode by rememberSaveable {
         mutableStateOf(prefs.startLocation.startsWith("uri:", ignoreCase = true))
@@ -292,6 +315,8 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
+    val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
+    val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
     var mfa by rememberSaveable { mutableStateOf("") }
     var lastAccountKey by rememberSaveable { mutableStateOf("$gridKey|$name") }
     // TPV compliance: the grid's Terms of Service must be presented and explicitly
@@ -336,24 +361,106 @@ fun LoginScreen(host: ViewerHost) {
         host.consumePendingLoginDestination()
     }
 
+    LaunchedEffect(pendingShortcutAction) {
+        if (pendingShortcutAction is PendingShortcutAction.TeleportHome) {
+            customStartMode = false
+            start = "home"
+            compactPane = CompactLoginPane.SIGN_IN
+        }
+    }
+
     LaunchedEffect(gridKey) {
         tosAccepted = prefs.tosAccepted(gridKey)
     }
 
-    LaunchedEffect(gridKey, name) {
+    val requestSavedAccountUnlock: (String, String) -> Unit = { targetGridKey, targetName ->
+        biometricUnlockError = null
+        val targetKey = "$targetGridKey|$targetName"
+        val hasStored = prefs.hasSavedPassword(targetGridKey, targetName)
+        val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+            enabled = biometricAccountUnlockEnabled,
+            hasSavedCredential = hasStored,
+            capability = BiometricGate.capability(context),
+        )
+        when (decision) {
+            GateDecision.AllowDirectly,
+            is GateDecision.FallbackUnavailable,
+            -> {
+                unlockedAccountKey = targetKey
+                val stored = prefs.savedPassword(targetGridKey, targetName)
+                if (stored.isNotEmpty()) {
+                    password = stored
+                    passwordEditedManually = false
+                }
+            }
+
+            GateDecision.RequirePrompt -> {
+                BiometricGate.authenticate(
+                    context = context,
+                    title = context.getString(R.string.shell_login_biometric_title),
+                    subtitle = context.getString(R.string.shell_login_biometric_subtitle, targetName),
+                ) { authResult ->
+                    when (authResult) {
+                        BiometricAuthResult.Succeeded,
+                        is BiometricAuthResult.NotAvailable,
+                        -> {
+                            unlockedAccountKey = targetKey
+                            val stored = prefs.savedPassword(targetGridKey, targetName)
+                            if (stored.isNotEmpty()) {
+                                password = stored
+                                passwordEditedManually = false
+                            }
+                            biometricUnlockError = null
+                        }
+
+                        BiometricAuthResult.Cancelled -> {
+                            biometricUnlockError = context.getString(R.string.shell_login_biometric_cancelled)
+                        }
+
+                        is BiometricAuthResult.Failed -> {
+                            biometricUnlockError = context.getString(
+                                R.string.shell_login_biometric_failed,
+                                authResult.message,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(gridKey, name, biometricAccountUnlockEnabled) {
         val currentAccountKey = "$gridKey|$name"
         val accountChanged = lastAccountKey != currentAccountKey
         lastAccountKey = currentAccountKey
-        val stored = prefs.savedPassword(gridKey, name)
-        hasSavedPasswordForAccount = stored.isNotEmpty()
-        if (stored.isNotEmpty()) {
-            password = stored
-            passwordEditedManually = false
+        val hasStored = prefs.hasSavedPassword(gridKey, name)
+        hasSavedPasswordForAccount = hasStored
+        val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+            enabled = biometricAccountUnlockEnabled,
+            hasSavedCredential = hasStored,
+            capability = BiometricGate.capability(context),
+        )
+        if (hasStored) {
+            if (decision is GateDecision.RequirePrompt && unlockedAccountKey != currentAccountKey) {
+                if (!passwordEditedManually) {
+                    password = ""
+                }
+            } else {
+                val stored = prefs.savedPassword(gridKey, name)
+                hasSavedPasswordForAccount = stored.isNotEmpty()
+                if (stored.isNotEmpty()) {
+                    password = stored
+                    passwordEditedManually = false
+                } else if (!passwordEditedManually) {
+                    password = ""
+                }
+            }
         } else if (!passwordEditedManually) {
             password = ""
         }
         if (accountChanged) {
             mfa = ""
+            biometricUnlockError = null
             host.clearLoginPrompt()
         }
     }
@@ -459,7 +566,11 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
-                Text(overlayTitle, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = overlayTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.linkpointHeading(),
+                )
             }
             HorizontalDivider(color = cs.outlineVariant)
             when (startupOverlay) {
@@ -863,6 +974,7 @@ fun LoginScreen(host: ViewerHost) {
                         text = brandHeader,
                         style = MaterialTheme.typography.headlineMedium,
                         color = cs.primary,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
@@ -876,6 +988,73 @@ fun LoginScreen(host: ViewerHost) {
 
             val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(grid.key)
             val effectiveTosAccepted = !requiresTos || tosAccepted
+
+            val queuedActionLabel: String? = when (val upload = pendingInboundUpload) {
+                is PendingInboundUpload.StagedImage ->
+                    stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
+
+                PendingInboundUpload.OpenTextureMode ->
+                    stringResource(R.string.inbound_share_login_ready_texture_mode)
+
+                is PendingInboundUpload.SharedText ->
+                    stringResource(R.string.inbound_share_login_ready_text)
+
+                null -> when (val shortcut = pendingShortcutAction) {
+                    PendingShortcutAction.TeleportHome ->
+                        stringResource(R.string.inbound_share_login_ready_home)
+
+                    is PendingShortcutAction.TeleportLandmark ->
+                        stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                    null -> null
+                }
+            }
+            if (queuedActionLabel != null) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.primaryContainer.copy(alpha = 0.2f),
+                    contentColor = cs.primary,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_pending_inbound_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (pendingInboundUpload != null) Icons.Filled.Image else Icons.Filled.Explore,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = queuedActionLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = { host.dismissPendingInboundActions() },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_pending_inbound_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.inbound_share_login_dismiss_cd),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
 
             if (autoReconnectState.isActive) {
                 val reconnectDetail = when (val st = autoReconnectState) {
@@ -909,6 +1088,7 @@ fun LoginScreen(host: ViewerHost) {
                             text = stringResource(R.string.login_auto_reconnecting_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         app.linkpoint.viewer.ui.components.LinkpointLoadingState(
                             modifier = Modifier.fillMaxWidth(),
@@ -1055,6 +1235,7 @@ fun LoginScreen(host: ViewerHost) {
                                         prefs.gridKey = account.gridKey
                                         name = account.residentName
                                         passwordEditedManually = false
+                                        biometricUnlockError = null
                                         start = account.startLocation
                                         customStartMode = account.startLocation.startsWith("uri:", ignoreCase = true)
                                         if (customStartMode) {
@@ -1065,6 +1246,21 @@ fun LoginScreen(host: ViewerHost) {
                                         } else {
                                             selectedDest = null
                                             customStartInput = ""
+                                        }
+                                        val accountKey = "${account.gridKey}|${account.residentName}"
+                                        val chipGateDecision = BiometricGatePolicy.evaluateSavedAccountGate(
+                                            enabled = biometricAccountUnlockEnabled,
+                                            hasSavedCredential = prefs.hasSavedPassword(
+                                                account.gridKey,
+                                                account.residentName,
+                                            ),
+                                            capability = BiometricGate.capability(context),
+                                        )
+                                        if (chipGateDecision is GateDecision.RequirePrompt &&
+                                            unlockedAccountKey != accountKey
+                                        ) {
+                                            password = ""
+                                            requestSavedAccountUnlock(account.gridKey, account.residentName)
                                         }
                                     }
                                 },
@@ -1159,7 +1355,7 @@ fun LoginScreen(host: ViewerHost) {
                 // Manifold world: display name + Enter. No password, MFA,
                 // splash or ToS — those are SL-login-only, and federated
                 // identity/cache stay segregated from SL credentials/cache.
-                OutlinedTextField(
+                ThemedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Display name") },
@@ -1172,9 +1368,8 @@ fun LoginScreen(host: ViewerHost) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Button(
+                ThemedButton(
                     onClick = { host.enterWorld(grid, name) },
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1255,6 +1450,44 @@ fun LoginScreen(host: ViewerHost) {
                         .linkpointAutofill(ContentType.Password)
                         .testTag("login_password_input"),
                 )
+                val savedPasswordLocked =
+                    hasSavedPasswordForAccount &&
+                        password.isEmpty() &&
+                        unlockedAccountKey != "$gridKey|$name" &&
+                        BiometricGatePolicy.evaluateSavedAccountGate(
+                            enabled = biometricAccountUnlockEnabled,
+                            hasSavedCredential = true,
+                            capability = BiometricGate.capability(context),
+                        ) is GateDecision.RequirePrompt
+                if (savedPasswordLocked) {
+                    ThemedButton(
+                        onClick = { requestSavedAccountUnlock(gridKey, name) },
+                        enabled = !working,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("login_unlock_saved_password_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Fingerprint,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.shell_login_unlock_saved_password))
+                    }
+                }
+                biometricUnlockError?.let { errText ->
+                    Text(
+                        text = errText,
+                        color = cs.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("login_biometric_unlock_error"),
+                    )
+                }
                 if (needsMfa != null) {
                     Text(
                         text = needsMfa.message,
@@ -1431,6 +1664,8 @@ fun LoginScreen(host: ViewerHost) {
                                 onClick = {
                                     host.clearSavedPasswordFor(grid.key, name)
                                     hasSavedPasswordForAccount = false
+                                    unlockedAccountKey = null
+                                    biometricUnlockError = null
                                     password = ""
                                     passwordEditedManually = false
                                 },
@@ -2090,7 +2325,7 @@ private fun AddCustomGridDialog(
     var probing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = { if (!probing) onDismiss() },
         shape = LocalLinkpointLook.current.panelShape,
         title = { Text(stringResource(R.string.shell_login_add_custom_grid_2)) },

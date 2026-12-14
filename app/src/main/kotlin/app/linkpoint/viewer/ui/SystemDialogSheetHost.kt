@@ -71,10 +71,12 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -224,10 +226,10 @@ fun AutoPilotFloatingChip(
     val cs = MaterialTheme.colorScheme
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
-            "Following ${autoPilot.targetName} · ${"%.1f".format(Locale.US, autoPilot.distanceMeters)} m"
+            "Following ${autoPilot.targetName} · ${LocaleFormatters.formatMeters(autoPilot.distanceMeters)}"
 
         is AutoPilotState.WalkingTo ->
-            "Walking to ${autoPilot.label} · ${"%.1f".format(Locale.US, autoPilot.distanceMeters)} m"
+            "Walking to ${autoPilot.label} · ${LocaleFormatters.formatMeters(autoPilot.distanceMeters)}"
 
         AutoPilotState.Idle -> ""
     }
@@ -470,6 +472,7 @@ private fun SystemDialogSheetContainer(
                         color = accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     if (queueSize > 1) {
                         Surface(
@@ -533,6 +536,7 @@ private fun RegionRestartSheetContent(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = record.body,
@@ -605,6 +609,7 @@ private fun SimulatorAlertSheetContent(
                 text = record.subtitle,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.linkpointHeading(),
             )
         }
         Text(
@@ -691,7 +696,9 @@ private fun OfferSheetContent(
                         text = offer.text.ifBlank { offer.assetTypeLabel },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointHeading(),
                     )
                     Surface(
                         shape = MaterialTheme.shapes.extraSmall,
@@ -720,6 +727,7 @@ private fun OfferSheetContent(
                     text = offer.groupName.ifBlank { "—" },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 Text(
                     text = stringResource(R.string.system_dialog_group_invited_by, displaySender),
@@ -764,6 +772,7 @@ private fun OfferSheetContent(
                     text = stringResource(R.string.system_dialog_offer_sender_action, displaySender, what),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 if (offer.text.isNotBlank()) {
                     Text(
@@ -860,6 +869,7 @@ private fun ScriptPermissionSheetContent(
             text = objectLabel,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.linkpointHeading(),
         )
         Text(
             text = stringResource(R.string.system_dialog_script_owner, ownerLabel),
@@ -934,6 +944,7 @@ private fun ScriptDialogSheetContent(
             text = dialog.objectName.ifBlank { "Object" },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.linkpointHeading(),
         )
         if (dialog.ownerName.isNotBlank()) {
             Text(

@@ -75,6 +75,10 @@ enum class GraphicsPreset(
     val shadowDetail: Int,
     val shadowResolutionScale: Float,
     val glowOn: Boolean,
+    /** Interior bounce-light level: 0 off, 1 dominant-colour tint, 2 strong (core/scene/InteriorLight.kt). */
+    val bounceLightLevel: Int,
+    /** Adaptive exposure + filmic tonemap (core/scene/InteriorLight.kt). */
+    val adaptiveExposure: Boolean,
     val dynamicSkyIbl: Boolean,
     val gpuSkinningEnabled: Boolean,
     val vramBudgetMb: Int,
@@ -97,6 +101,8 @@ enum class GraphicsPreset(
         shadowDetail = 0,
         shadowResolutionScale = 0.5f,
         glowOn = false,
+        bounceLightLevel = 0,
+        adaptiveExposure = false,
         dynamicSkyIbl = false,
         gpuSkinningEnabled = true,
         vramBudgetMb = 128,
@@ -119,6 +125,8 @@ enum class GraphicsPreset(
         shadowDetail = 0,
         shadowResolutionScale = 0.75f,
         glowOn = false,
+        bounceLightLevel = 0,
+        adaptiveExposure = false,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 192,
@@ -141,6 +149,8 @@ enum class GraphicsPreset(
         shadowDetail = 1,
         shadowResolutionScale = 0.75f,
         glowOn = true,
+        bounceLightLevel = 0,
+        adaptiveExposure = false,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 256,
@@ -163,6 +173,8 @@ enum class GraphicsPreset(
         shadowDetail = 1,
         shadowResolutionScale = 1.0f,
         glowOn = true,
+        bounceLightLevel = 1,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 320,
@@ -185,6 +197,8 @@ enum class GraphicsPreset(
         shadowDetail = 2,
         shadowResolutionScale = 1.0f,
         glowOn = true,
+        bounceLightLevel = 1,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 512,
@@ -207,6 +221,8 @@ enum class GraphicsPreset(
         shadowDetail = 2,
         shadowResolutionScale = 1.25f,
         glowOn = true,
+        bounceLightLevel = 2,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 768,
@@ -229,6 +245,8 @@ enum class GraphicsPreset(
         shadowDetail = 2,
         shadowResolutionScale = 1.5f,
         glowOn = true,
+        bounceLightLevel = 2,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 1024,
@@ -247,6 +265,8 @@ enum class GraphicsPreset(
         shadowDetail = shadowDetail,
         shadowResolutionScale = shadowResolutionScale,
         glowOn = glowOn,
+        bounceLightLevel = bounceLightLevel,
+        adaptiveExposure = adaptiveExposure,
         dynamicSkyIbl = dynamicSkyIbl,
         gpuSkinningEnabled = gpuSkinningEnabled,
         vramBudgetMb = vramBudgetMb,
@@ -280,6 +300,8 @@ data class GraphicsQualitySnapshot(
     val shadowDetail: Int,
     val shadowResolutionScale: Float,
     val glowOn: Boolean,
+    val bounceLightLevel: Int = 0,
+    val adaptiveExposure: Boolean = false,
     val dynamicSkyIbl: Boolean,
     val gpuSkinningEnabled: Boolean,
     val vramBudgetMb: Int,
@@ -294,6 +316,7 @@ data class GraphicsQualitySnapshot(
         lodFactor = WorldRenderOptimization.clampLodFactor(lodFactor),
         shadowDetail = shadowDetail.coerceIn(0, 2),
         shadowResolutionScale = shadowResolutionScale.coerceIn(0.5f, 1.5f),
+        bounceLightLevel = bounceLightLevel.coerceIn(0, 2),
         vramBudgetMb = vramBudgetMb.coerceIn(64, 1024),
         maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
     )
@@ -305,6 +328,8 @@ data class GraphicsQualitySnapshot(
         shadowDetail == other.shadowDetail &&
         abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
         glowOn == other.glowOn &&
+        bounceLightLevel == other.bounceLightLevel &&
+        adaptiveExposure == other.adaptiveExposure &&
         dynamicSkyIbl == other.dynamicSkyIbl &&
         gpuSkinningEnabled == other.gpuSkinningEnabled &&
         vramBudgetMb == other.vramBudgetMb &&
@@ -343,6 +368,8 @@ object SavedGraphicsPresetCodec {
                 .put("shadows", s.shadowDetail)
                 .put("shadowScale", s.shadowResolutionScale.toDouble())
                 .put("glow", s.glowOn)
+                .put("bounce", s.bounceLightLevel)
+                .put("adaptExp", s.adaptiveExposure)
                 .put("skyIbl", s.dynamicSkyIbl)
                 .put("gpuSkin", s.gpuSkinningEnabled)
                 .put("vram", s.vramBudgetMb)
@@ -372,6 +399,8 @@ object SavedGraphicsPresetCodec {
                     shadowDetail = obj.optInt("shadows", 1),
                     shadowResolutionScale = obj.optDouble("shadowScale", 1.0).toFloat(),
                     glowOn = obj.optBoolean("glow", true),
+                    bounceLightLevel = obj.optInt("bounce", 0),
+                    adaptiveExposure = obj.optBoolean("adaptExp", false),
                     dynamicSkyIbl = obj.optBoolean("skyIbl", true),
                     gpuSkinningEnabled = obj.optBoolean("gpuSkin", true),
                     vramBudgetMb = obj.optInt("vram", 256),
@@ -388,14 +417,95 @@ object SavedGraphicsPresetCodec {
 }
 
 /**
+ * Filament `ColorGrading.Builder` LUT precision tier selected for 3D post-processing.
+ *
+ * - [MEDIUM]: 32³ 10-bit integer LUT — fallback under Battery Saver or thermal throttling.
+ * - [HIGH]: 32³ 16-bit floating-point LUT — default precision to prevent EEP twilight banding.
+ * - [ULTRA]: 64³ 16-bit floating-point LUT — highest precision when Phototools grading is active.
+ */
+enum class ColorGradingLutQuality {
+    MEDIUM,
+    HIGH,
+    ULTRA,
+}
+
+/**
+ * Target display output color space for the Android window and Filament color grading pipeline.
+ */
+enum class DisplayOutputColorSpace {
+    SRGB,
+    DISPLAY_P3,
+}
+
+/**
  * Pure, JVM-testable heuristics for mobile Filament 3D rendering optimization:
  * shadow-caster filtering, SL-standard bounds clamping, preset matching, and dynamic resolution scale.
  */
 object WorldRenderOptimization {
 
+    /**
+     * Resolved Filament `ColorGrading` LUT quality, display output color space, and temporal
+     * dithering policy for [WorldRenderer] and [app.linkpoint.viewer.MainActivity].
+     */
+    data class ColorGradingOutputProfile(
+        val lutQuality: ColorGradingLutQuality,
+        val outputColorSpace: DisplayOutputColorSpace,
+        val wideColorGamutEnabled: Boolean,
+        val temporalDitheringEnabled: Boolean,
+    )
+
+    /**
+     * Resolve Filament `ColorGrading.Builder` LUT precision and Display P3 wide-color-gamut output.
+     *
+     * - Falls back to [ColorGradingLutQuality.MEDIUM] and [DisplayOutputColorSpace.SRGB] whenever
+     *   in-app Battery Saver, OS Power Save mode, or thermal throttling / headroom pressure is active.
+     * - Otherwise upgrades LUT precision to [ColorGradingLutQuality.ULTRA] when Phototools grading
+     *   is active or [ColorGradingLutQuality.HIGH] for normal EEP/world rendering, and enables
+     *   [DisplayOutputColorSpace.DISPLAY_P3] when the display reports `Display.isWideColorGamut`.
+     */
+    fun resolveColorGradingOutputProfile(
+        phototoolsGradingActive: Boolean,
+        displayWideColorGamut: Boolean,
+        batterySaverEnabled: Boolean = false,
+        osPowerSaveMode: Boolean = false,
+        thermalThrottling: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    ): ColorGradingOutputProfile {
+        val throttled =
+            batterySaverEnabled ||
+                osPowerSaveMode ||
+                thermalThrottling ||
+                thermalTier != ThermalHeadroomTier.NORMAL
+        if (throttled) {
+            return ColorGradingOutputProfile(
+                lutQuality = ColorGradingLutQuality.MEDIUM,
+                outputColorSpace = DisplayOutputColorSpace.SRGB,
+                wideColorGamutEnabled = false,
+                temporalDitheringEnabled = false,
+            )
+        }
+        val lutQuality = if (phototoolsGradingActive) {
+            ColorGradingLutQuality.ULTRA
+        } else {
+            ColorGradingLutQuality.HIGH
+        }
+        val outputColorSpace = if (displayWideColorGamut) {
+            DisplayOutputColorSpace.DISPLAY_P3
+        } else {
+            DisplayOutputColorSpace.SRGB
+        }
+        return ColorGradingOutputProfile(
+            lutQuality = lutQuality,
+            outputColorSpace = outputColorSpace,
+            wideColorGamutEnabled = displayWideColorGamut,
+            temporalDitheringEnabled = true,
+        )
+    }
+
     const val MIN_DRAW_DISTANCE_METERS = 32f
     const val MAX_DRAW_DISTANCE_METERS = 512f
     const val DEFAULT_DRAW_DISTANCE_METERS = 128f
+    const val MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS = 64f
 
     const val MIN_DRAWN_OBJECTS = 300
     const val MAX_DRAWN_OBJECTS = 2500
@@ -541,6 +651,23 @@ object WorldRenderOptimization {
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
+    /**
+     * Apply a governor [drawDistanceScale] to the user's configured [userDrawDistanceMeters]
+     * without mutating the saved preference, clamping above [MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS]
+     * (64 m) whenever the user's draw distance is at least 64 m so nearby avatars and terrain
+     * never disappear.
+     */
+    fun resolveEffectiveDrawDistanceMeters(
+        userDrawDistanceMeters: Float,
+        drawDistanceScale: Float,
+    ): Float {
+        val clampedUser = clampDrawDistance(userDrawDistanceMeters)
+        val safeScale = drawDistanceScale.coerceIn(0.1f, 1.0f)
+        if (safeScale >= 0.999f) return clampedUser
+        val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
+        return (clampedUser * safeScale).coerceAtLeast(floor)
+    }
+
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
@@ -615,41 +742,66 @@ object WorldRenderOptimization {
         batterySaverEnabled: Boolean,
         pictureInPictureMode: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
-    ): RenderResolutionProfile = when {
-        pictureInPictureMode -> RenderResolutionProfile(
-            enabled = true,
-            minScale = PIP_MIN_RES_SCALE,
-            maxScale = PIP_MAX_RES_SCALE,
-            highQualityUpscaling = false,
-            capOptionalPostFx = true,
-        )
-
-        batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> RenderResolutionProfile(
-            enabled = true,
-            minScale = THERMAL_PROTECT_MIN_RES_SCALE,
-            maxScale = THERMAL_PROTECT_MAX_RES_SCALE,
-            highQualityUpscaling = false,
-            capOptionalPostFx = true,
-        )
-
-        thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
-            val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
-            RenderResolutionProfile(
+        governorMaxScale: Float = 1.0f,
+        governorMinScale: Float? = null,
+    ): RenderResolutionProfile {
+        val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
+        val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
+        return when {
+            pictureInPictureMode -> RenderResolutionProfile(
                 enabled = true,
-                minScale = baseMin.coerceAtMost(THERMAL_PRE_THROTTLE_MAX_RES_SCALE),
-                maxScale = THERMAL_PRE_THROTTLE_MAX_RES_SCALE,
-                highQualityUpscaling = true,
+                minScale = PIP_MIN_RES_SCALE,
+                maxScale = PIP_MAX_RES_SCALE,
+                highQualityUpscaling = false,
                 capOptionalPostFx = true,
             )
-        }
 
-        else -> RenderResolutionProfile(
-            enabled = dynamicResolutionEnabled,
-            minScale = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects),
-            maxScale = 1.0f,
-            highQualityUpscaling = true,
-            capOptionalPostFx = false,
-        )
+            batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> {
+                val effectiveMax = minOf(THERMAL_PROTECT_MAX_RES_SCALE, clampedGovMax)
+                val effectiveMin = minOf(
+                    THERMAL_PROTECT_MIN_RES_SCALE,
+                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: THERMAL_PROTECT_MIN_RES_SCALE,
+                ).coerceAtMost(effectiveMax)
+                RenderResolutionProfile(
+                    enabled = true,
+                    minScale = effectiveMin,
+                    maxScale = effectiveMax,
+                    highQualityUpscaling = false,
+                    capOptionalPostFx = true,
+                )
+            }
+
+            thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
+                val effectiveMax = minOf(THERMAL_PRE_THROTTLE_MAX_RES_SCALE, clampedGovMax)
+                val effectiveMin = minOf(
+                    baseMin,
+                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: baseMin,
+                ).coerceAtMost(effectiveMax)
+                RenderResolutionProfile(
+                    enabled = true,
+                    minScale = effectiveMin,
+                    maxScale = effectiveMax,
+                    highQualityUpscaling = effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                    capOptionalPostFx = true,
+                )
+            }
+
+            else -> {
+                val governorScalingActive = clampedGovMax < 0.999f
+                val effectiveMin = if (governorScalingActive && governorMinScale != null) {
+                    minOf(baseMin, governorMinScale.coerceIn(0.50f, clampedGovMax))
+                } else {
+                    baseMin.coerceAtMost(clampedGovMax)
+                }
+                RenderResolutionProfile(
+                    enabled = dynamicResolutionEnabled || governorScalingActive,
+                    minScale = effectiveMin,
+                    maxScale = clampedGovMax,
+                    highQualityUpscaling = clampedGovMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                    capOptionalPostFx = governorScalingActive,
+                )
+            }
+        }
     }
 
     /**

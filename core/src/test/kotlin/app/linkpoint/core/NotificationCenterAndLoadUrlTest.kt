@@ -13,6 +13,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
@@ -20,8 +21,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.SimEvent
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class NotificationCenterAndLoadUrlTest {
 
@@ -73,8 +75,7 @@ class NotificationCenterAndLoadUrlTest {
         return w.toByteArray()
     }
 
-    private fun agentAlertMessageBody(agentId: UUID, modal: Boolean, message: String): ByteArray =
-        WireWriter().uuid(agentId).bool(modal).str1(message).toByteArray()
+    private fun agentAlertMessageBody(agentId: UUID, modal: Boolean, message: String): ByteArray = WireWriter().uuid(agentId).bool(modal).str1(message).toByteArray()
 
     private fun loadUrlBody(
         objectName: String,
@@ -863,5 +864,397 @@ class NotificationCenterAndLoadUrlTest {
             session.logout()
             sc.cancel()
         }
+    }
+
+    @Test
+    fun notificationCodecRoundTripsGroupNoticeAndDecodesLegacyPayload() {
+        val groupId = UUID.randomUUID().toString()
+        val noticeId = UUID.randomUUID().toString()
+        val record = NotificationRecord(
+            id = "group_notice_$noticeId",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.GROUP_NOTICE,
+            title = "Weekend Gallery Opening & Free Gift",
+            subtitle = "Caledon Arts Collective · From Aria Vance",
+            body = "Join us at secondlife://Caledon/128/128/24",
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+            senderName = "Aria Vance",
+            referenceId = noticeId,
+            groupId = groupId,
+            hasAttachment = true,
+            attachmentName = "Gallery Welcome Box",
+            attachmentTypeLabel = "Object",
+        )
+        val encoded = NotificationCodec.encode(
+            app.linkpoint.core.model.PersistedNotifications(
+                items = listOf(record),
+                doNotDisturb = false,
+            ),
+        )
+        val decoded = NotificationCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.items.size)
+        val restored = decoded.items.first()
+        assertEquals(NotificationKind.GROUP_NOTICE, restored.kind)
+        assertEquals(NotificationCategory.ACTIONABLE, restored.category)
+        assertEquals(groupId, restored.groupId)
+        assertTrue(restored.hasAttachment)
+        assertEquals("Gallery Welcome Box", restored.attachmentName)
+        assertEquals("Object", restored.attachmentTypeLabel)
+
+        // Legacy persisted record without groupId/attachment fields still decodes with safe defaults.
+        val legacyJson = """
+            {"items":[{"id":"alert:1","category":"ALERTS","kind":"SIMULATOR_ALERT","title":"Alert","body":"Old","timestampMs":1000}],"doNotDisturb":true}
+        """.trimIndent()
+        val legacyDecoded = NotificationCodec.decode(legacyJson)
+        assertNotNull(legacyDecoded)
+        assertTrue(legacyDecoded!!.doNotDisturb)
+        val legacyItem = legacyDecoded.items.single()
+        assertEquals(null, legacyItem.groupId)
+        assertFalse(legacyItem.hasAttachment)
+        assertEquals(null, legacyItem.attachmentName)
+        assertEquals(null, legacyItem.attachmentTypeLabel)
+    }
+
+    @Test
+    fun liveGroupNoticesRouteToNotificationCenterAndResolveOnAttachmentAction() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val liveEvents = mutableListOf<NotificationRecord>()
+            val collector = sc.launch {
+                session.liveNotifications.collect { record ->
+                    synchronized(liveEvents) { liveEvents.add(record) }
+                }
+            }
+            session.connect(login(sim))
+
+            val groupId = UUID.randomUUID()
+            val attachedNoticeId = UUID.randomUUID()
+            val textOnlyNoticeId = UUID.randomUUID()
+
+            // Live group notice WITH attachment -> ACTIONABLE
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE,
+                        sessionId = attachedNoticeId,
+                        fromName = "Aria Vance",
+                        message = "Weekend Gallery|Join us at secondlife://Caledon/128/128/24",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = true,
+                            assetType = 6,
+                            itemName = "Gallery Welcome Box",
+                        ),
+                    ),
+                    true,
+                ),
+            )
+
+            // Live text-only group notice -> ALERTS
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE,
+                        sessionId = textOnlyNoticeId,
+                        fromName = "Aria Vance",
+                        message = "Reminder|Doors open at 6 PM SLT",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = false,
+                        ),
+                    ),
+                    true,
+                ),
+            )
+
+            eventually { liveEvents.takeIf { synchronized(liveEvents) { it.size == 2 } } }
+            val byRef = session.notifications.value.associateBy { it.referenceId }
+
+            val attachedRecord = byRef[attachedNoticeId.toString()]
+            assertNotNull(attachedRecord)
+            assertEquals(NotificationKind.GROUP_NOTICE, attachedRecord!!.kind)
+            assertEquals(NotificationCategory.ACTIONABLE, attachedRecord.category)
+            assertEquals(NotificationStatus.UNREAD, attachedRecord.status)
+            assertEquals(groupId.toString(), attachedRecord.groupId)
+            assertTrue(attachedRecord.hasAttachment)
+            assertEquals("Gallery Welcome Box", attachedRecord.attachmentName)
+            assertEquals("Object", attachedRecord.attachmentTypeLabel)
+
+            val textOnlyRecord = byRef[textOnlyNoticeId.toString()]
+            assertNotNull(textOnlyRecord)
+            assertEquals(NotificationKind.GROUP_NOTICE, textOnlyRecord!!.kind)
+            assertEquals(NotificationCategory.ALERTS, textOnlyRecord.category)
+            assertFalse(textOnlyRecord.hasAttachment)
+            assertEquals(2, session.unreadNoticeCount.value)
+            assertEquals(2, session.unreadNotificationCount.value)
+
+            // Accepting attachment marks linked NotificationRecord as RESOLVED
+            val noticeWithAttachment = session.groupNotices.value.first { it.id == attachedNoticeId }
+            session.acceptGroupNoticeAttachment(noticeWithAttachment)
+            val resolvedRecord = session.notifications.value.first { it.referenceId == attachedNoticeId.toString() }
+            assertEquals(NotificationStatus.RESOLVED, resolvedRecord.status)
+            assertEquals("Saved to Inventory", resolvedRecord.resolutionSummary)
+            assertEquals(1, session.unreadNotificationCount.value)
+
+            // Declining attachment on another live notice marks it RESOLVED as Declined
+            val declineNoticeId = UUID.randomUUID()
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE,
+                        sessionId = declineNoticeId,
+                        fromName = "Aria Vance",
+                        message = "Promo Pack|Optional gift",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = true,
+                            assetType = 3,
+                            itemName = "Promo LM",
+                        ),
+                    ),
+                    true,
+                ),
+            )
+            val declineNotice = eventually {
+                val n = session.groupNotices.value.firstOrNull { it.id == declineNoticeId }
+                val hasNotif = session.notifications.value.any { it.referenceId == declineNoticeId.toString() }
+                if (n != null && hasNotif) n else null
+            }
+            session.declineGroupNoticeAttachment(declineNotice)
+            val declinedRecord = session.notifications.value.first { it.referenceId == declineNoticeId.toString() }
+            assertEquals(NotificationStatus.RESOLVED, declinedRecord.status)
+            assertEquals("Declined", declinedRecord.resolutionSummary)
+
+            collector.cancel()
+            session.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun requestedArchivedGroupNoticePopulatesSingleListWithoutUnreadOrLiveNotification() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val liveEvents = mutableListOf<NotificationRecord>()
+            val collector = sc.launch {
+                session.liveNotifications.collect { record ->
+                    synchronized(liveEvents) { liveEvents.add(record) }
+                }
+            }
+            session.connect(login(sim))
+
+            val groupId = UUID.randomUUID()
+            val archivedNoticeId = UUID.randomUUID()
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE_REQUESTED,
+                        sessionId = archivedNoticeId,
+                        fromName = "Archivist",
+                        message = "Old Event|See secondlife://Caledon/10/20/30",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = true,
+                            assetType = 3,
+                            itemName = "Old LM",
+                        ),
+                    ),
+                    true,
+                ),
+            )
+
+            val notice = eventually { session.groupNotices.value.firstOrNull { it.id == archivedNoticeId } }
+            assertEquals("Old Event", notice.subject)
+            assertTrue(notice.hasAttachment)
+            assertTrue("Archived notice must not write to legacy receivedGroupNotices", session.receivedGroupNotices.value.isEmpty())
+            assertEquals(0, session.unreadNoticeCount.value)
+            assertEquals(0, session.unreadNotificationCount.value)
+            assertTrue("Archived notice must not create Notification Center card", session.notifications.value.isEmpty())
+            assertTrue("Archived notice must not emit live notification toast", synchronized(liveEvents) { liveEvents.isEmpty() })
+
+            collector.cancel()
+            session.logout()
+            sc.cancel()
+        }
+    }
+
+    private fun decodeChatFromViewerPackets(sim: FakeSim): List<Triple<String, Int, Int>> = sim.packets
+        .filter { it.first == Msg.ChatFromViewer }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            val text = r.str2()
+            val chatType = r.u8()
+            val channel = r.s32()
+            Triple(text, chatType, channel)
+        }
+
+    @Test
+    fun outgoingLocalChatTypingSendsDeduplicatedPacketsRespectsRlvaAndResetsOnDisconnect() = runBlocking {
+        assertEquals(0, ChatType.WHISPER)
+        assertEquals(1, ChatType.NORMAL)
+        assertEquals(2, ChatType.SHOUT)
+        assertEquals(4, ChatType.START_TYPING)
+        assertEquals(5, ChatType.STOP_TYPING)
+
+        val sc = scope()
+        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        // Disconnected calls must safely no-op without throwing.
+        s.setLocalChatTyping(true)
+        s.setLocalChatTyping(false)
+
+        FakeSim().use { sim ->
+            s.connect(login(sim))
+
+            // Start typing -> one START_TYPING packet; repeated true is deduplicated.
+            s.setLocalChatTyping(true)
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 1 } }
+            delay(100)
+            assertEquals(listOf(Triple("", ChatType.START_TYPING, 0)), decodeChatFromViewerPackets(sim))
+
+            // Stop typing -> one STOP_TYPING packet; repeated false is deduplicated.
+            s.setLocalChatTyping(false)
+            s.setLocalChatTyping(false)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 2 } }
+            delay(100)
+            assertEquals(
+                listOf(
+                    Triple("", ChatType.START_TYPING, 0),
+                    Triple("", ChatType.STOP_TYPING, 0),
+                ),
+                decodeChatFromViewerPackets(sim),
+            )
+
+            // Sending local chat clears active local typing state with STOP_TYPING before chat.
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 3 } }
+            s.sendChat("hello world", chatType = ChatType.WHISPER, channel = 0)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 5 } }
+            assertEquals(Triple("", ChatType.STOP_TYPING, 0), decodeChatFromViewerPackets(sim)[3])
+            assertEquals(Triple("hello world", ChatType.WHISPER, 0), decodeChatFromViewerPackets(sim)[4])
+
+            // RLVa @sendchat=n blocks outgoing local typing packets without throwing.
+            s.setRlvaEnabled(true)
+            val rlvaObj = UUID.randomUUID()
+            sim.inject(
+                Outgoing(
+                    Msg.ChatFromSimulator,
+                    WireWriter()
+                        .str1("RLV Relay")
+                        .uuid(rlvaObj)
+                        .uuid(sim.agent)
+                        .u8(2) // object
+                        .u8(8) // owner say
+                        .u8(1)
+                        .vec3(0f, 0f, 0f)
+                        .str2("@sendchat=n")
+                        .toByteArray(),
+                    reliable = true,
+                ),
+            )
+            eventually { if (!s.rlva.canSendChat(0)) true else null }
+            val countBeforeRlva = decodeChatFromViewerPackets(sim).size
+            s.setLocalChatTyping(true)
+            s.setLocalChatTyping(false)
+            delay(120)
+            assertEquals(countBeforeRlva, decodeChatFromViewerPackets(sim).size)
+
+            // Disable RLVa, start typing, then disconnect and reconnect to verify state resets.
+            s.setRlvaEnabled(false)
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == countBeforeRlva + 1 } }
+            s.logout()
+        }
+
+        FakeSim().use { sim2 ->
+            s.connect(login(sim2))
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim2).takeIf { it.size == 1 } }
+            assertEquals(Triple("", ChatType.START_TYPING, 0), decodeChatFromViewerPackets(sim2).single())
+            s.logout()
+        }
+        sc.cancel()
+    }
+
+    @Test
+    fun outgoingImTypingSendsDeduplicatedPacketsClearsOnSendAndResetsOnDisconnect() = runBlocking {
+        val sc = scope()
+        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val pal = UUID.randomUUID()
+        // Disconnected calls must safely no-op without throwing.
+        s.setImTyping(pal, true)
+        s.setImTyping(pal, false)
+
+        FakeSim().use { sim ->
+            s.connect(login(sim))
+
+            // Self / null target must be ignored.
+            s.setImTyping(Messages.NULL_UUID, true)
+            s.setImTyping(sim.agent, true)
+
+            // Start typing -> one TYPING_START; repeated true is deduplicated.
+            s.setImTyping(pal, true)
+            s.setImTyping(pal, true)
+            eventually { sim.imsSent.takeIf { it.size == 1 } }
+            delay(100)
+            assertEquals(listOf(Triple(ImDialog.TYPING_START, pal, "")), sim.imsSent.toList())
+
+            // Stop typing -> one TYPING_STOP; repeated false is deduplicated.
+            s.setImTyping(pal, false)
+            s.setImTyping(pal, false)
+            eventually { sim.imsSent.takeIf { it.size == 2 } }
+            delay(100)
+            assertEquals(
+                listOf(
+                    Triple(ImDialog.TYPING_START, pal, ""),
+                    Triple(ImDialog.TYPING_STOP, pal, ""),
+                ),
+                sim.imsSent.toList(),
+            )
+
+            // Sending an IM clears typing state with TYPING_STOP before the message.
+            s.setImTyping(pal, true)
+            eventually { sim.imsSent.takeIf { it.size == 3 } }
+            s.sendInstantMessage(pal, "hi there")
+            eventually { sim.imsSent.takeIf { it.size == 5 } }
+            assertEquals(Triple(ImDialog.TYPING_STOP, pal, ""), sim.imsSent[3])
+            assertEquals(Triple(0, pal, "hi there"), sim.imsSent[4])
+
+            // Start typing again and disconnect to verify reset on reconnect.
+            s.setImTyping(pal, true)
+            eventually { sim.imsSent.takeIf { it.size == 6 } }
+            s.logout()
+        }
+
+        FakeSim().use { sim2 ->
+            s.connect(login(sim2))
+            s.setImTyping(pal, true)
+            eventually { sim2.imsSent.takeIf { it.size == 1 } }
+            assertEquals(Triple(ImDialog.TYPING_START, pal, ""), sim2.imsSent.single())
+            s.logout()
+        }
+        sc.cancel()
     }
 }

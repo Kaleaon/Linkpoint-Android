@@ -18,6 +18,7 @@ material {
     shadingModel : lit,
     blending : masked,
     maskThreshold : 0.5,
+    postLightingBlending : transparent,
     parameters : [
         { type : float4, name : uColor },
         { type : float,  name : uRoughness },
@@ -77,11 +78,14 @@ material {
         { type : float,  name : uProjFalloff },
         { type : float,  name : uProjSize },
         { type : float3, name : uProjCenter },
-        // Shadow factor for the diffuse term only (spotLightF:319 multiplies
-        // the diffuse by shadow; :330 leaves the ambiance unshadowed).
-        // Always 1.0 in this chunk: the bound projector is excluded from the
-        // spot shadow slots, so no shadow map exists for it yet.
+        // Shadow factor fallback for the diffuse term only (spotLightF:319
+        // multiplies the diffuse by shadow; :330 leaves the ambiance
+        // unshadowed). Used as 1.0 when uUseProjShadowMap is 0 (shadows
+        // disabled or Battery Saver active).
         { type : float,  name : uProjShadow },
+        { type : float,  name : uUseProjShadowMap },
+        { type : mat4,   name : uProjLightSpaceMatrix },
+        { type : sampler2d, name : uProjShadowMap },
         { type : sampler2d, name : uProjMap },
         // Water fog (design §6, underwater bullet; session 247, E-4; pinned
         // waterFogF.glsl at cf58687): the viewer fogs objects in the alpha
@@ -131,13 +135,22 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         // Texture-entry transform: rotate about the face centre, repeat, then offset
         // (identical to prim.mat, so a face looks the same whichever path serves it).
         vec2 uv = getUV0() - vec2(0.5);
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
+        // * 2.0 - 1.0, tangent space). Assigned before prepareMaterial so
+        // Filament transforms material.normal into world space for shading.
+        // Without the map material.normal stays at the geometric normal, which
+        // is what the viewer's flat-normal fallback decodes to.
+        if (materialParams.uUseNormalMap > 0.5) {
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
+        }
+        prepareMaterial(material);
         // Material KHR_texture_transform, applied after the TE transform (design §6,
         // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
         // when no material texture supplies one.
@@ -189,15 +202,9 @@ fragment {
             vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);
             emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);
         }
-        material.emissive = vec4(emissive, 1.0);
-        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
-        // * 2.0 - 1.0, tangent space). Without the map material.normal stays at
-        // the geometric normal, which is what the viewer's flat-normal fallback
-        // decodes to.
-        if (materialParams.uUseNormalMap > 0.5) {
-            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
-        }
+        material.emissive = vec4(emissive, 0.0);
+        vec3 worldNormal = getWorldNormalVector();
+        vec3 postAdd = vec3(0.0);
         // Spot-light projector postLighting term (design §6, E-3 material
         // pass, session 246; pinned spotLightF.glsl + deferredUtil.glsl at
         // cf58687). The viewer runs one deferred pass per spot; the trunk is
@@ -255,10 +262,32 @@ fragment {
                     float projDistAtten = projAtten * projAtten * 2.0;
                     // Half-vector light direction uses the ORIGIN (spotLightF:245).
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
-                    float projNl = max(dot(material.normal, projL), 0.0);
+                    float projNl = max(dot(worldNormal, projL), 0.0);
+                    // Dedicated 512x512 reversed-Z depth shadow map with 2x2 PCF
+                    // comparison; falls back to uProjShadow (1.0) when shadows
+                    // are disabled or Battery Saver is active.
+                    float projShadow = materialParams.uProjShadow;
+                    if (materialParams.uUseProjShadowMap > 0.5) {
+                        vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);
+                        if (projClip.w > 0.0) {
+                            vec3 projNdc = projClip.xyz / projClip.w;
+                            vec2 projShadowUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
+                            if (all(greaterThanEqual(projShadowUv, vec2(0.0))) && all(lessThanEqual(projShadowUv, vec2(1.0)))) {
+                                float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;
+                                float projRefDepth = projNdc.z + projBias;
+                                vec2 projTexel = vec2(1.0 / 512.0);
+                                float projPcf = 0.0;
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5,  0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5,  0.5) * projTexel).r, projRefDepth);
+                                projShadow = projPcf * 0.25;
+                            }
+                        }
+                    }
                     // PBR diffuse (spotLightF:319): intensity = dist_atten ×
                     // dlit × 3.25 × shadow; the forward BRDF is albedo/π × NdotL.
-                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * materialParams.uProjShadow
+                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * projShadow
                         * (material.baseColor.rgb / 3.14159265) * projNl;
                     // Ambiance (getProjectedLightAmbiance, :423-442): sampled at
                     // full projLod, NO focus ramp; radial falloff
@@ -278,7 +307,7 @@ fragment {
                     // Ambiance (spotLightF:330): amb_rgb × 3.25, unshadowed.
                     vec3 projAmb = projAmbDa * materialParams.uProjColor * projAmbRgb * 3.25
                         * (material.baseColor.rgb / 3.14159265);
-                    material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);
+                    postAdd += projDiffuse + projAmb;
                 }
             }
         }
@@ -290,53 +319,50 @@ fragment {
         // per-frame value (uAmblitGrey); the normal factor is the viewer's
         // ambientLighting(norm, light_dir) — min(|dot|, 1) * 0.5, squared,
         // 1 - that — applied per fragment with the (already normal-mapped)
-        // material.normal. The term is the Lambertian forward analogue
-        // (baseColor/π); it ACCUMULATES into postLightingColor (+=) after the
-        // projector block's plain `=` above — it must never overwrite the
-        // projector term. At the default probe scale the weight is 0 and this
-        // adds nothing. NOT emissive (amblit is dim irradiance, never trips
-        // bloom) and NOT ambientOcclusion (that already carries the ORM
-        // occlusion).
-        float amblitDot = min(abs(dot(material.normal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
+        // worldNormal. The term is the Lambertian forward analogue
+        // (baseColor/π); it ACCUMULATES into postAdd alongside the projector
+        // term before applying underwater fog via postLightingColor. At the
+        // default probe scale the weight is 0 and this adds nothing. NOT
+        // emissive (amblit is dim irradiance, never trips bloom) and NOT
+        // ambientOcclusion (that already carries the ORM occlusion).
+        float amblitDot = min(abs(dot(worldNormal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
         float amblitFactor = 1.0 - amblitDot * amblitDot;
         vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight
             * (material.baseColor.rgb / 3.14159265);
-        material.postLightingColor += vec4(amblitTerm, 0.0);
-    }
-
-    // Water fog (design §6, underwater bullet; session 247, E-4):
-    // getWaterFogViewNoClip + applyWaterFogViewLinear (waterFogF.glsl:40-73,
-    // :103-110), ported to world space. This is Filament's postLighting hook
-    // — the fog multiplies the lit colour by D and adds the linear fog colour
-    // × L, which postLightingColor (additive only) cannot express. The colour
-    // here is linear pre-tone-mapping, so the viewer formula applies
-    // verbatim. A fragment above the plane is returned unchanged (the viewer
-    // would run atmosFragLighting there; the trunk has no such term — E-2
-    // CLOSED). Open flag: the hook's order vs postLightingColor (the s246
-    // projector term) inside Filament 1.53.4 is not pinned — a textured spot
-    // shining on an underwater masked face may escape the fog.
-    void postLighting(inout vec4 color, vec2 uv) {
+        postAdd += amblitTerm;
+        // Water fog (design §6, underwater bullet; session 247, E-4):
+        // getWaterFogViewNoClip + applyWaterFogViewLinear (waterFogF.glsl:40-73,
+        // :103-110), ported to world space and applied through Filament's
+        // postLightingBlending : transparent (`post.rgb + lit.rgb * (1 - post.a)`).
+        // Above water, alpha 0.0 yields `lit + postAdd`; underwater, alpha
+        // `clamp(1.0 - D, 0.0, 1.0)` yields `(lit + postAdd) * D + fogAdd`.
         vec3 fragPos = getWorldPosition();
-        if (fragPos.z > materialParams.uWaterHeight) return;
-        vec3 eyePos = getWorldCameraPosition();
-        vec3 view = normalize(fragPos - eyePos);
-        float es = -view.z;
-        float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
-        // Ray–plane entry: the intersection when the eye is above, the eye
-        // itself when below (waterFogF.glsl:91). The denominator is clamped
-        // so the below-eye branch — where t is discarded by the mix — can
-        // never divide by zero.
-        float t = (materialParams.uWaterHeight - eyePos.z) / min(view.z, -1e-6);
-        vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight));
-        float depth = length(fragPos - int_v);
-        float l = max(depth, 0.1);
-        float kd = materialParams.uWaterFogDensity;
-        float ks = materialParams.uWaterFogKS;
-        float t1 = -kd * pow(0.98, ks * e0);
-        float t2 = kd + ks * es;
-        float t3 = pow(0.98, t2 * l) - 1.0;
-        float L = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
-        float D = pow(0.98, l * kd);
-        color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;
+        if (fragPos.z > materialParams.uWaterHeight) {
+            material.postLightingColor = vec4(postAdd, 0.0);
+        } else {
+            vec3 eyePos = getWorldCameraPosition();
+            vec3 view = normalize(fragPos - eyePos);
+            float es = -view.z;
+            float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
+            // Ray–plane entry: the intersection when the eye is above, the eye
+            // itself when below (waterFogF.glsl:91). The denominator is clamped
+            // so the below-eye branch — where t is discarded by the mix — can
+            // never divide by zero.
+            float t = (materialParams.uWaterHeight - eyePos.z) / min(view.z, -1e-6);
+            vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight));
+            float depth = length(fragPos - int_v);
+            float l = max(depth, 0.1);
+            float kd = materialParams.uWaterFogDensity;
+            float ks = materialParams.uWaterFogKS;
+            float t1 = -kd * pow(0.98, ks * e0);
+            float t2 = kd + ks * es;
+            float t3 = pow(0.98, t2 * l) - 1.0;
+            float L = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
+            float D = pow(0.98, l * kd);
+            material.postLightingColor = vec4(
+                postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,
+                clamp(1.0 - D, 0.0, 1.0)
+            );
+        }
     }
 }

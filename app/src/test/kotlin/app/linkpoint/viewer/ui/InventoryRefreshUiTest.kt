@@ -44,6 +44,22 @@ class InventoryRefreshUiTest {
     }
 
     @Test
+    fun inventoryFolderEffectsKeyOnLoadedMembershipToRefreshStaleOpenFolders() {
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+
+        assertTrue(
+            "Inventory browser LaunchedEffect must key on current in inv.loaded",
+            infoSrc.contains("LaunchedEffect(current, current in inv.loaded, inventoryLoadAttempt, forceRefreshNonce)"),
+        )
+        assertTrue(
+            "Inbox/Worn tab LaunchedEffect must key on inv.loaded membership",
+            infoSrc.contains(
+                "LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded)",
+            ),
+        )
+    }
+
+    @Test
     fun forceRefreshingLoadedFolderUpdatesDisplayedItemsAndCounts() {
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
@@ -85,5 +101,100 @@ class InventoryRefreshUiTest {
         val afterVisible = InventoryActionLogic.resolveVisibleEntries(afterRefresh, objectsId, "")
         assertEquals(2, afterVisible.items.size)
         assertEquals(listOf("Existing Box", "Remote Scripted Gift"), afterVisible.items.map { it.name })
+    }
+
+    @Test
+    fun unrelatedSubfolderUpdatesDoNotRestartInboxOrWornTabEagerLoad() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val inboxId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val crawledSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+
+        val beforeCrawl = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                inboxId to InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId),
+        )
+        val afterCrawlAddsSubfolder = beforeCrawl.copy(
+            folders = beforeCrawl.folders + (
+                crawledSubfolderId to InventoryFolder(crawledSubfolderId, rootId, "Discovered Subfolder", -1, 1)
+                ),
+        )
+
+        assertEquals(
+            inboxId,
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.INBOX),
+        )
+        assertEquals(
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.INBOX),
+            InventoryActionLogic.eagerLoadTargetFolderId(afterCrawlAddsSubfolder, InventoryTab.INBOX),
+        )
+        assertEquals(
+            cofId,
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.WORN),
+        )
+        assertEquals(
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.WORN),
+            InventoryActionLogic.eagerLoadTargetFolderId(afterCrawlAddsSubfolder, InventoryTab.WORN),
+        )
+        assertEquals(
+            null,
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.ALL),
+        )
+
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        assertTrue(
+            "Eager tab load must key on filterState.tab, resolved eagerTabTargetFolderId, and inv.loaded membership",
+            infoSrc.contains(
+                "LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded)",
+            ),
+        )
+        assertTrue(
+            "Eager tab load must not key directly on inv.folders",
+            !infoSrc.contains("LaunchedEffect(filterState.tab, inv.folders"),
+        )
+    }
+
+    @Test
+    fun itemRowWiresAttachedStatusSubtitleTintingAndWornTabAttachments() {
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+
+        assertTrue(
+            "InventoryScreen must pass wornAttachmentIds into resolveVisibleEntries",
+            infoSrc.contains("wornAttachmentIds = wornAttachmentIds"),
+        )
+        assertTrue(
+            "InventoryScreen must pass isAttached to ItemRow via InventoryActionLogic.isItemAttached",
+            infoSrc.contains("isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds)"),
+        )
+        assertTrue(
+            "ItemRow must accept isAttached parameter",
+            infoSrc.contains("isAttached: Boolean = false"),
+        )
+        assertTrue(
+            "ItemRow must combine wornWearable and isAttached into isWorn",
+            infoSrc.contains("val isWorn = wornWearable != null || isAttached"),
+        )
+        assertTrue(
+            "ItemRow must include isAttached in subtitle remember keys",
+            infoSrc.contains("remember(item, inv, showLocation, relativeAge, wornWearable, isAttached)"),
+        )
+        assertTrue(
+            "ItemRow must format attached items with Attached subtitle prefix",
+            infoSrc.contains("append(\"Attached · \")"),
+        )
+        assertTrue(
+            "ItemRow must render compact Attached badge on attached rows",
+            infoSrc.contains("testTag(\"inventory_item_attached_badge\")"),
+        )
+        assertTrue(
+            "ItemRow must tint supporting text and leading icons using isWorn",
+            infoSrc.contains("if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant"),
+        )
     }
 }

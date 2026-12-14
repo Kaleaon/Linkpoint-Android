@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -24,6 +25,7 @@ internal class GlesTexture(
     val height: Int,
     val isFullyTransparent: Boolean = false,
     val isPreviewMip: Boolean = false,
+    val targetMaxDimension: Int = maxOf(width, height),
 )
 
 /**
@@ -41,12 +43,22 @@ internal class GlesTextureCache(
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
 
+    /**
+     * Invoked immediately before [deleteGlTexture] is called for a live GL texture (preview-mip
+     * promotion, LRU eviction, or media texture replacement/pruning) so passes holding cached
+     * GL texture IDs can rebind or clear them before deletion.
+     */
+    var onBeforeDestroyTexture: ((textureId: UUID, oldGlId: Int, replacementGlId: Int?) -> Unit)? = null
+
     init {
         fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
+        val _ = sharedPool?.purgeTexturesWhere { it.pixelFormat != TexturePixelFormat.RGBA8 }
     }
 
     private val backend = object : TextureCacheBackend<GlesTexture> {
         override fun isPreviewMip(texture: GlesTexture): Boolean = texture.isPreviewMip
+        override fun targetMaxDimension(texture: GlesTexture): Int = texture.targetMaxDimension
+        override fun supportsFormat(format: TexturePixelFormat): Boolean = format == TexturePixelFormat.RGBA8
         override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
         override fun estimateBytes(data: TextureData): Long = estimatedGlBytes(data)
         override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadTexture(id, data)
@@ -55,16 +67,37 @@ internal class GlesTextureCache(
         override fun uploadMediaSubRect(texture: GlesTexture, frame: MediaFrame) {
             uploadPool.withScratch(frame.rgba.size) { buf ->
                 buf.put(frame.rgba).flip()
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.glId)
-                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, frame.dirtyX, frame.dirtyY, frame.dirtyWidth, frame.dirtyHeight, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                try {
+                    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                    GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, frame.dirtyX, frame.dirtyY, frame.dirtyWidth, frame.dirtyHeight, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                } finally {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                }
             }
         }
 
-        override fun destroyPromotedPreview(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) = deleteGlTexture(oldTexture.glId)
-        override fun destroyReplacedMedia(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) = deleteGlTexture(oldTexture.glId)
-        override fun destroyPrunedMedia(id: UUID, oldTexture: GlesTexture) = deleteGlTexture(oldTexture.glId)
-        override fun destroyEvictedTexture(id: UUID, oldTexture: GlesTexture) = deleteGlTexture(oldTexture.glId)
+        override fun destroyPromotedPreview(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, replacement.glId.takeIf { it != 0 })
+            deleteGlTexture(oldTexture.glId)
+        }
+
+        override fun destroyReplacedMedia(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, replacement.glId.takeIf { it != 0 })
+            deleteGlTexture(oldTexture.glId)
+        }
+
+        override fun destroyPrunedMedia(id: UUID, oldTexture: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, null)
+            deleteGlTexture(oldTexture.glId)
+        }
+
+        override fun destroyEvictedTexture(id: UUID, oldTexture: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, null)
+            deleteGlTexture(oldTexture.glId)
+        }
+
         override fun destroyOnTeardown(texture: GlesTexture) = deleteGlTexture(texture.glId)
     }
 
@@ -209,13 +242,18 @@ internal class GlesTextureCache(
         }
         uploadPool.withScratch(pixels.size) { buf ->
             buf.put(pixels).flip()
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            try {
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            } finally {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            }
         }
         return GlesTexture(texId, hasAlpha = true, width = width, height = height)
     }
@@ -242,30 +280,35 @@ internal class GlesTextureCache(
 
         uploadPool.withScratch(payload.size) { buf ->
             buf.put(payload).flip()
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (useRgb565) 2 else 1)
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D,
-                0,
-                if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
-                d.width,
-                d.height,
-                0,
-                if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
-                if (useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE,
-                buf,
-            )
-            if (useRgb565) {
-                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-            }
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            if (canMipmap) {
-                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
-            } else {
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            try {
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (useRgb565) 2 else 1)
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
+                    d.width,
+                    d.height,
+                    0,
+                    if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
+                    if (useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE,
+                    buf,
+                )
+                if (useRgb565) {
+                    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                }
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                if (canMipmap) {
+                    GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+                } else {
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                }
+            } finally {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             }
         }
         if (!d.isPreviewMip) {
@@ -278,6 +321,7 @@ internal class GlesTextureCache(
             height = d.height,
             isFullyTransparent = d.isFullyTransparent,
             isPreviewMip = d.isPreviewMip,
+            targetMaxDimension = d.targetMaxDimension,
         )
     }
 
@@ -298,12 +342,17 @@ internal class GlesTextureCache(
                 .put(b.toByte())
                 .put(a.toByte())
                 .flip()
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 1, 1, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            try {
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 1, 1, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            } finally {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            }
         }
         return texId
     }
