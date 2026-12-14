@@ -227,10 +227,9 @@ object AvatarTextureSlots {
     )
 
     /** Return the set of `*_BAKED` `ETextureIndex` slots affected by [wearableType]. */
-    fun affectedBakedSlots(wearableType: WearableType): Set<Int> =
-        WEARABLE_SLOTS_BY_TYPE[wearableType]
-            .orEmpty()
-            .mapNotNullTo(LinkedHashSet()) { bakedIndexToSlot(it.bakedIndex) }
+    fun affectedBakedSlots(wearableType: WearableType): Set<Int> = WEARABLE_SLOTS_BY_TYPE[wearableType]
+        .orEmpty()
+        .mapNotNullTo(LinkedHashSet()) { bakedIndexToSlot(it.bakedIndex) }
 
     fun isUnsetTexture(id: UUID): Boolean = id == FaceAppearance.NULL_ID || id == IMG_DEFAULT_AVATAR
 

@@ -568,7 +568,7 @@
     <string name="settings_keyword_alerts_enable_title">Attiva avvisi parole chiave</string>
     <string name="settings_keyword_alerts_enable_summary">Avvisa quando compaiono parole personalizzate in chat</string>
     <string name="settings_keyword_alerts_input_label">Parole chiave</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, musica, evento, teletrasporto</string>
     <string name="settings_keyword_alerts_input_hint">Separa le parole chiave con virgole o a capo</string>
     <string name="settings_keyword_alerts_include_avatar_title">Includi il nome del mio avatar</string>
     <string name="settings_keyword_alerts_whole_words_title">Solo parole intere</string>
@@ -580,5 +580,21 @@
     <string name="settings_keyword_highlight_alert">Avviso</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">Ehi Kalea, l\'evento di musica dal vivo inizia in piazza tra cinque minuti!</string>
+    <string name="settings_maturity_title">Classificazione account</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · Idoneo fino a %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">Attiva: %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">Non disponibile su questa grid</string>
+    <string name="settings_maturity_option_general">Generale</string>
+    <string name="settings_maturity_option_moderate">Moderato</string>
+    <string name="settings_maturity_option_adult">Adulti</string>
+    <string name="settings_maturity_desc_general">Solo regioni, parcelle e risultati di ricerca con classificazione Generale.</string>
+    <string name="settings_maturity_desc_moderate">Regioni, eventi e risultati di ricerca Generale e Moderato.</string>
+    <string name="settings_maturity_desc_adult">Regioni e risultati di ricerca Generale, Moderato e Adulti.</string>
+    <string name="settings_maturity_ineligible">Non disponibile per questo account (idoneo fino a %1$s).</string>
+    <string name="settings_maturity_syncing">Sincronizzazione della classificazione account con la grid…</string>
+    <string name="settings_maturity_synced">Classificazione account sincronizzata su %1$s.</string>
+    <string name="settings_maturity_sync_failed">Impossibile aggiornare la classificazione account: %1$s</string>
+    <string name="settings_maturity_notice_disconnected">Connettiti a una grid per visualizzare o aggiornare la classificazione account sincronizzata con il server.</string>
+    <string name="settings_maturity_notice_unsupported">Questa grid non ha annunciato controlli per le preferenze di classificazione. Le modifiche non sono disponibili qui.</string>
 </resources>

@@ -78,6 +78,19 @@ class InventoryMutationsSessionTest {
         InventoryFolder(childFolderId, userFolderId, "Drafts", -1, 1),
     )
 
+    private suspend fun syncInitialWearables(sim: FakeSim, session: ViewerSession) {
+        val w = WireWriter()
+            .uuid(sim.agent)
+            .uuid(UUID.randomUUID())
+            .u32(1L)
+            .u8(1)
+            .uuid(UUID.fromString("10000000-0000-4000-8000-0000000000fe"))
+            .uuid(UUID.fromString("20000000-0000-4000-8000-0000000000fe"))
+            .u8(WearableType.SHAPE.code)
+        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true))
+        val _ = session.wornWearables.awaitState(what = "initial worn shape") { WearableType.SHAPE in it }
+    }
+
     private fun buildLogin(sim: FakeSim, seedUrl: String) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
@@ -1581,6 +1594,7 @@ class InventoryMutationsSessionTest {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = foldersWithOutfit))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
+                syncInitialWearables(sim, session)
 
                 // Neither outfitFolderId nor currentOutfitId is loaded yet -> must batch into 1 POST
                 assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
@@ -2271,6 +2285,7 @@ class InventoryMutationsSessionTest {
                     val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = folders))
                     val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
+                    syncInitialWearables(sim, session)
 
                     assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
                     val _ = sim.awaitState(what = "RemoveInventoryItem") {
@@ -2972,6 +2987,7 @@ class InventoryMutationsSessionTest {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = folders))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
+                syncInitialWearables(sim, session)
 
                 // 52 items + 1 outfit folder link = 53 links total: chunk 1 (50) via AIS -> version 51,
                 // chunk 2 (3) returns HTTP 503 -> falls back to UDP and increments COF version 3 times to 54.
