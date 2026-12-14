@@ -241,7 +241,6 @@
     <string name="world_phototools_saved_camera_presets">저장된 사진기 Presets</string>
     <string name="world_poser_save_pose_name">Pose 이름 저장</string>
     <string name="world_poser_save">저장</string>
-    <string name="world_quick_prefs_hover_height">Hover 고도 · %1$s</string>
     <string name="world_quick_prefs_reset_0_00m">리셋 0.00m</string>
     <string name="world_sound_stream_status">시내 상태: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">사용자 정의 스트림 URL override (선택 사항)</string>
@@ -594,4 +593,19 @@
     <string name="world_quick_prefs_audio_offers">제안</string>
     <string name="world_quick_prefs_audio_world">월드</string>
     <string name="world_quick_prefs_audio_camera">카메라</string>
+    <string name="world_sound_world_audio_master">월드 마스터 오디오</string>
+    <string name="world_sound_world_audio_muted">월드 오디오 음소거됨</string>
+    <string name="world_sound_world_master_percent">월드 마스터 %1$d%%</string>
+    <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
+    <string name="world_sound_mute_world_audio">월드 오디오 음소거</string>
+    <string name="world_sound_world_master_volume">월드 마스터 볼륨</string>
+    <string name="world_sound_world_master_note">3D 사운드, 구획 음악 및 미디어를 음소거합니다. UI 알림음은 별도로 유지됩니다.</string>
+    <string name="world_sound_stereo_test">스테레오 L→R 테스트</string>
+    <string name="world_world_chat_bar_dictate_start">로컬 채팅 음성 입력</string>
+    <string name="world_world_chat_bar_dictate_stop">음성 입력 중지</string>
+    <string name="world_world_chat_bar_dictate_state_listening">듣는 중</string>
+    <string name="world_world_chat_bar_dictate_state_idle">대기 중</string>
+    <string name="world_world_chat_bar_dictate_listening">로컬 채팅 음성 듣는 중…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">듣는 중… 공간 음성이 일시적으로 음소거됨</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">음성 입력을 사용하려면 마이크 권한이 필요합니다.</string>
 </resources>

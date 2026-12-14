@@ -245,7 +245,6 @@
     <string name="world_phototools_saved_camera_presets">Préréglage de l\'appareil photo enregistré</string>
     <string name="world_poser_save_pose_name">Enregistrer le nom du pot</string>
     <string name="world_poser_save">Enregistrer</string>
-    <string name="world_quick_prefs_hover_height">Hauteur du Hover · %1$s</string>
     <string name="world_quick_prefs_reset_0_00m">Réinitialiser 0,00m</string>
     <string name="world_sound_stream_status">État du flux : %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Surpassement personnalisé de l\'URL du flux (optionnel)</string>
@@ -616,4 +615,19 @@
     <string name="world_quick_prefs_audio_offers">Offres</string>
     <string name="world_quick_prefs_audio_world">Monde</string>
     <string name="world_quick_prefs_audio_camera">Caméra</string>
+    <string name="world_sound_world_audio_master">Audio principal du monde</string>
+    <string name="world_sound_world_audio_muted">AUDIO DU MONDE COUPÉ</string>
+    <string name="world_sound_world_master_percent">Principal du monde %1$d%%</string>
+    <string name="world_sound_unmute_world_audio">Réactiver l\'audio du monde</string>
+    <string name="world_sound_mute_world_audio">Couper l\'audio du monde</string>
+    <string name="world_sound_world_master_volume">Volume principal du monde</string>
+    <string name="world_sound_world_master_note">Coupe le son 3D, la musique et les médias de parcelle. Les sons de l\'interface restent indépendants.</string>
+    <string name="world_sound_stereo_test">Test stéréo G→D</string>
+    <string name="world_world_chat_bar_dictate_start">Dicter le chat local</string>
+    <string name="world_world_chat_bar_dictate_stop">Arrêter la dictée vocale</string>
+    <string name="world_world_chat_bar_dictate_state_listening">Écoute</string>
+    <string name="world_world_chat_bar_dictate_state_idle">Inactif</string>
+    <string name="world_world_chat_bar_dictate_listening">Écoute pour le chat local…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">Écoute… Voix spatiale temporairement coupée</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">L\'autorisation du microphone est requise pour la dictée vocale.</string>
 </resources>

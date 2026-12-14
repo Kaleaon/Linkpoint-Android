@@ -378,4 +378,22 @@
     <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
     <string name="social_alt_switch_biometric_cancelled">生体認証によるロック解除がキャンセルされました。アカウント切替を中止しました。</string>
     <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
+    <string name="chat_conference_invite_title">カンファレンスへの招待</string>
+    <string name="chat_conference_invite_from">%1$s からの招待</string>
+    <string name="chat_conference_join">参加</string>
+    <string name="chat_conference_decline">辞退</string>
+    <string name="chat_conference_leave">退出</string>
+    <string name="chat_conference_roster">参加者</string>
+    <string name="chat_conference_roster_title">カンファレンス参加者</string>
+    <string name="chat_conference_roster_empty">まだ参加者が表示されていません。</string>
+    <string name="chat_conference_empty_transcript">このカンファレンスにはまだメッセージがありません。</string>
+    <string name="chat_conference_tap_to_open">タップしてカンファレンスを開く</string>
+    <string name="social_conference_select">カンファレンス</string>
+    <string name="social_conference_cancel">キャンセル</string>
+    <string name="social_conference_selected_hint">2人以上の住人を選択</string>
+    <string name="social_conference_start">カンファレンスを開始</string>
+    <string name="social_conference_start_count">カンファレンスを開始 (%1$d)</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="other">参加者 %1$d人</item>
+    </plurals>
 </resources>

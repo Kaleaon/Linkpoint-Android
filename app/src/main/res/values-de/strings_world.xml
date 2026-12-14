@@ -243,7 +243,6 @@
     <string name="world_phototools_saved_camera_presets">Gespeicherte Kamera Presets</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
     <string name="world_poser_save">Speichern</string>
-    <string name="world_quick_prefs_hover_height">Schwebehöhe · %1$s</string>
     <string name="world_quick_prefs_reset_0_00m">Zurücksetzen 0,00 m</string>
     <string name="world_sound_stream_status">Stream-Status: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Custom Stream URL Override (optional)</string>
@@ -605,4 +604,19 @@
     <string name="world_quick_prefs_audio_offers">Angebote</string>
     <string name="world_quick_prefs_audio_world">Welt</string>
     <string name="world_quick_prefs_audio_camera">Kamera</string>
+    <string name="world_sound_world_audio_master">Welt-Master-Audio</string>
+    <string name="world_sound_world_audio_muted">WELT-AUDIO STUMMGESCHALTET</string>
+    <string name="world_sound_world_master_percent">Welt-Master %1$d%%</string>
+    <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
+    <string name="world_sound_mute_world_audio">Welt-Audio stummschalten</string>
+    <string name="world_sound_world_master_volume">Welt-Master-Lautstärke</string>
+    <string name="world_sound_world_master_note">Schaltet 3D-Ton, Parzellenmusik und Parzellenmedien stumm. UI-Töne bleiben unabhängig.</string>
+    <string name="world_sound_stereo_test">Stereo-Test L→R</string>
+    <string name="world_world_chat_bar_dictate_start">Lokalen Chat diktieren</string>
+    <string name="world_world_chat_bar_dictate_stop">Sprachdiktat stoppen</string>
+    <string name="world_world_chat_bar_dictate_state_listening">Hört zu</string>
+    <string name="world_world_chat_bar_dictate_state_idle">Bereit</string>
+    <string name="world_world_chat_bar_dictate_listening">Hört für lokalen Chat zu…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">Hört zu… Räumliche Sprache vorübergehend stummgeschaltet</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">Für das Sprachdiktat ist die Mikrofonberechtigung erforderlich.</string>
 </resources>
