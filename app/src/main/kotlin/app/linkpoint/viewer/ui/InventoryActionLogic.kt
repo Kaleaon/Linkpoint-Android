@@ -155,7 +155,7 @@ data class InventorySelectionState(
 
     fun selectAll(visibleIds: Collection<UUID>): InventorySelectionState = copy(
         isMultiSelectMode = true,
-        selectedIds = selectedIds + visibleIds,
+        selectedIds = visibleIds.toSet(),
     )
 
     fun clearSelection(): InventorySelectionState = copy(
@@ -175,6 +175,8 @@ data class InventoryBulkCapabilities(
     val selectedCount: Int = 0,
     val canMove: Boolean = false,
     val canMoveToTrash: Boolean = false,
+    val canRestoreFromTrash: Boolean = false,
+    val canDeletePermanently: Boolean = false,
     val canWearOrAdd: Boolean = false,
     val canDetach: Boolean = false,
     val canShare: Boolean = false,
@@ -182,7 +184,13 @@ data class InventoryBulkCapabilities(
     val hasProtectedSelection: Boolean = false,
 ) {
     val hasAnyAction: Boolean
-        get() = canMove || canMoveToTrash || canWearOrAdd || canDetach || canShare
+        get() = canMove ||
+            canMoveToTrash ||
+            canRestoreFromTrash ||
+            canDeletePermanently ||
+            canWearOrAdd ||
+            canDetach ||
+            canShare
 }
 
 /**
@@ -752,6 +760,25 @@ object InventoryActionLogic {
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
+                var hasUnshareableDescendant = false
+                var hasNoCopyDescendant = false
+                if (!protected && !inTrash && !isTrashRoot) {
+                    val subtreeIds = state.subtreeFolderIds(folder.id)
+                    for (fid in subtreeIds) {
+                        val folderItems = state.items[fid] ?: continue
+                        for (item in folderItems) {
+                            if (item.isLink || !item.canOwnerTransfer) {
+                                hasUnshareableDescendant = true
+                                break
+                            }
+                            if (!item.canOwnerCopy) {
+                                hasNoCopyDescendant = true
+                            }
+                        }
+                        if (hasUnshareableDescendant) break
+                    }
+                }
+                val canShareFolder = !protected && !inTrash && !isTrashRoot && !hasUnshareableDescendant
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
@@ -764,8 +791,8 @@ object InventoryActionLogic {
                     canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
-                    canShare = !protected && !inTrash && !isTrashRoot,
-                    requiresNoCopyTransferConfirm = false,
+                    canShare = canShareFolder,
+                    requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     canViewProperties = false,
                     canUseItemActions = false,
                 )
@@ -857,6 +884,8 @@ object InventoryActionLogic {
 
         var canMove = true
         var canMoveToTrash = true
+        var canRestoreFromTrash = true
+        var canDeletePermanently = true
         var canWearOrAdd = true
         var canDetach = true
         var canShare = true
@@ -872,10 +901,14 @@ object InventoryActionLogic {
                 hasProtected = true
                 canMove = false
                 canMoveToTrash = false
+                canRestoreFromTrash = false
+                canDeletePermanently = false
                 canShare = false
             }
             if (!caps.canMove) canMove = false
             if (!caps.canMoveToTrash) canMoveToTrash = false
+            if (!caps.canRestoreFromTrash) canRestoreFromTrash = false
+            if (!caps.canDeletePermanentlyWithConfirm) canDeletePermanently = false
             if (!caps.canShare) canShare = false
             if (caps.requiresNoCopyTransferConfirm) requiresNoCopy = true
 
@@ -905,6 +938,8 @@ object InventoryActionLogic {
             selectedCount = targets.size,
             canMove = canMove,
             canMoveToTrash = canMoveToTrash,
+            canRestoreFromTrash = canRestoreFromTrash,
+            canDeletePermanently = canDeletePermanently,
             canWearOrAdd = canWearOrAdd,
             canDetach = canDetach,
             canShare = canShare,

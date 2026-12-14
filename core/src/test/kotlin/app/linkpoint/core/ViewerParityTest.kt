@@ -557,15 +557,6 @@ class ViewerParityTest {
             if (ch == channel) msg else null
         }
 
-    private suspend fun <T> waitUntil(timeoutMs: Long = 5_000L, predicate: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            predicate()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     @Test
     fun rlvaOwnerVerificationPoliciesAndKillObjectCleanupOverLoopback() = runBlocking {
         FakeSim("Origin", 1000, 1001).use { sim ->
@@ -592,7 +583,7 @@ class ViewerParityTest {
                     raw = emptyMap(),
                 )
                 session.connect(login)
-                waitUntil { session.region.value?.takeIf { it.name == "Origin" } }
+                val _ = session.region.awaitState(what = "Origin region") { it?.name == "Origin" }
                 session.setRlvaEnabled(true)
 
                 val objectLocalId = 77L
@@ -608,12 +599,12 @@ class ViewerParityTest {
                         reliable = true,
                     ),
                 )
-                waitUntil { session.scene.get(objectLocalId) }
+                val _ = session.scene.awaitObject(objectLocalId)
 
                 // 1. OWNER_ONLY (default): foreign owner command is ignored (no restriction, no reply on channel 2222).
                 val foreignCmd = "@sendchat=n,versionnum=2222"
                 sim.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Foreign Prim", objectFullId, foreignOwnerId, foreignCmd), reliable = true))
-                waitUntil { session.chat.value.firstOrNull { it.text == foreignCmd } }
+                val _ = session.chat.awaitState(what = "foreign RLVa chat") { it.any { c -> c.text == foreignCmd } }
                 delay(80)
                 assertTrue("OWNER_ONLY must reject foreign owner @sendchat=n", session.rlva.canSendChat(0))
                 assertTrue("OWNER_ONLY must not reply to foreign @versionnum=2222", chatRepliesOnChannel(sim, 2222).isEmpty())
@@ -627,13 +618,19 @@ class ViewerParityTest {
                         reliable = true,
                     ),
                 )
-                waitUntil { if (!session.rlva.canSendChat(0)) true else null }
-                waitUntil { chatRepliesOnChannel(sim, 2223).firstOrNull() }
+                val _ = session.rlvaRestrictions.awaitState(what = "owned RLVa sendchat restriction") {
+                    !session.rlva.canSendChat(0) && it.any { r -> r.objectId == objectFullId && r.behaviour == "sendchat" }
+                }
+                val _ = sim.awaitState(what = "RLVa reply on channel 2223") { f ->
+                    chatRepliesOnChannel(f, 2223).firstOrNull()
+                }
                 assertTrue(session.rlvaRestrictions.value.any { it.objectId == objectFullId && it.behaviour == "sendchat" })
                 assertTrue(session.rlvaVisionSphere.value.active)
 
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(objectLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canSendChat(0) && session.rlvaRestrictions.value.isEmpty() && !session.rlvaVisionSphere.value.active) true else null }
+                val _ = session.rlvaRestrictions.awaitState(what = "rlvaRestrictions cleared on KillObject") { it.isEmpty() }
+                val _ = session.rlvaVisionSphere.awaitState(what = "rlvaVisionSphere cleared on KillObject") { !it.active }
+                assertTrue(session.rlva.canSendChat(0))
                 assertTrue("KillObject must update exposed rlvaRestrictions", session.rlvaRestrictions.value.isEmpty())
                 assertFalse("KillObject must clear vision sphere state", session.rlvaVisionSphere.value.active)
 
@@ -650,22 +647,25 @@ class ViewerParityTest {
                         reliable = true,
                     ),
                 )
-                waitUntil { session.scene.get(trustedObjLocalId) }
+                val _ = session.scene.awaitObject(trustedObjLocalId)
 
                 val unlistedCmd = "@fly=n,versionnum=2224"
                 sim.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Unlisted Prim", trustedObjFullId, foreignOwnerId, unlistedCmd), reliable = true))
-                waitUntil { session.chat.value.firstOrNull { it.text == unlistedCmd } }
+                val _ = session.chat.awaitState(what = "unlisted RLVa chat") { it.any { c -> c.text == unlistedCmd } }
                 delay(80)
                 assertTrue("TRUSTED_OWNERS must reject unlisted foreign owner", session.rlva.canFly())
                 assertTrue(chatRepliesOnChannel(sim, 2224).isEmpty())
 
                 sim.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Trusted Prim", trustedObjFullId, trustedOwnerId, "@fly=n,versionnum=2225"), reliable = true))
-                waitUntil { if (!session.rlva.canFly()) true else null }
-                waitUntil { chatRepliesOnChannel(sim, 2225).firstOrNull() }
+                val _ = session.rlvaRestrictions.awaitState(what = "trusted RLVa fly restriction") { !session.rlva.canFly() && it.isNotEmpty() }
+                val _ = sim.awaitState(what = "RLVa reply on channel 2225") { f ->
+                    chatRepliesOnChannel(f, 2225).firstOrNull()
+                }
 
                 // KillObject still cleans up in TRUSTED_OWNERS mode.
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(trustedObjLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canFly() && session.rlvaRestrictions.value.isEmpty()) true else null }
+                val _ = session.rlvaRestrictions.awaitState(what = "trusted RLVa cleared on KillObject") { it.isEmpty() }
+                assertTrue(session.rlva.canFly())
                 assertTrue(session.rlvaRestrictions.value.isEmpty())
 
                 // 4. ALLOW_ALL accepts foreign-owned commands, and KillObject still cleans up.
@@ -679,14 +679,17 @@ class ViewerParityTest {
                         reliable = true,
                     ),
                 )
-                waitUntil { session.scene.get(anyObjLocalId) }
+                val _ = session.scene.awaitObject(anyObjLocalId)
 
                 sim.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Foreign Play Set", anyObjFullId, foreignOwnerId, "@sit=n,versionnum=2226"), reliable = true))
-                waitUntil { if (!session.rlva.canSit()) true else null }
-                waitUntil { chatRepliesOnChannel(sim, 2226).firstOrNull() }
+                val _ = session.rlvaRestrictions.awaitState(what = "ALLOW_ALL RLVa sit restriction") { !session.rlva.canSit() && it.isNotEmpty() }
+                val _ = sim.awaitState(what = "RLVa reply on channel 2226") { f ->
+                    chatRepliesOnChannel(f, 2226).firstOrNull()
+                }
 
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(anyObjLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canSit() && session.rlvaRestrictions.value.isEmpty()) true else null }
+                val _ = session.rlvaRestrictions.awaitState(what = "ALLOW_ALL RLVa cleared on KillObject") { it.isEmpty() }
+                assertTrue(session.rlva.canSit())
                 assertTrue(session.rlvaRestrictions.value.isEmpty())
 
                 session.logout()
@@ -700,25 +703,12 @@ class ViewerParityTest {
     fun regionTransitionClearsNonAttachedRlvaRestrictionsWhilePreservingWornAttachments() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
-                val queues = mapOf(
-                    "west" to ConcurrentLinkedQueue<Map<String, Any?>>(),
-                    "east" to ConcurrentLinkedQueue<Map<String, Any?>>(),
-                )
+                val queues = ScriptedEventQueues()
                 val http = FakeHttp { url, _ ->
                     val simName = url.removePrefix("http://caps.test/").substringBefore('/')
                     when {
                         url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$simName/eq")).toByteArray())
-
-                        url.endsWith("/eq") -> {
-                            val events = generateSequence { queues[simName]?.poll() }.toList()
-                            if (events.isEmpty()) {
-                                Thread.sleep(30)
-                                HttpResponse(499, ByteArray(0))
-                            } else {
-                                HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                            }
-                        }
-
+                        url.endsWith("/eq") -> queues.queue(simName).pollResponse()
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
@@ -744,7 +734,7 @@ class ViewerParityTest {
                         raw = emptyMap(),
                     )
                     session.connect(login)
-                    waitUntil { session.region.value?.takeIf { it.name == "West" } }
+                    val _ = session.region.awaitState(what = "West region") { it?.name == "West" }
                     session.setRlvaEnabled(true)
 
                     val rezzedFullId = UUID.randomUUID()
@@ -769,11 +759,13 @@ class ViewerParityTest {
                     // Issue one restriction from the rezzed world object and one from the worn attachment.
                     west.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Rezzed Cage", rezzedFullId, west.agent, "@sendchat=n"), reliable = true))
                     west.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Worn Collar", wornCollarFullId, west.agent, "@fly=n"), reliable = true))
-                    waitUntil { if (!session.rlva.canSendChat(0) && !session.rlva.canFly() && session.rlvaRestrictions.value.size == 2) true else null }
+                    val _ = session.rlvaRestrictions.awaitState(what = "2 RLVa restrictions") {
+                        !session.rlva.canSendChat(0) && !session.rlva.canFly() && it.size == 2
+                    }
                     assertEquals(2, session.rlvaRestrictions.value.size)
 
                     // Cross into East region -> enterSimulator clears non-attached objects while keeping worn attachments.
-                    queues.getValue("west").add(
+                    queues.queue("west").enqueue(
                         mapOf(
                             "message" to "CrossedRegion",
                             "body" to mapOf(
@@ -787,7 +779,7 @@ class ViewerParityTest {
                             ),
                         ),
                     )
-                    waitUntil { session.region.value?.takeIf { it.name == "East" } }
+                    val _ = session.region.awaitState(what = "East region") { it?.name == "East" }
 
                     assertTrue("Rezzed object @sendchat=n must clear on region crossing", session.rlva.canSendChat(0))
                     assertFalse("Worn attachment @fly=n must persist across region crossing", session.rlva.canFly())
@@ -796,6 +788,7 @@ class ViewerParityTest {
 
                     session.logout()
                 } finally {
+                    queues.closeAll()
                     scope.cancel()
                 }
             }
@@ -953,7 +946,7 @@ class ViewerParityTest {
                     raw = emptyMap(),
                 )
                 session.connect(login)
-                waitUntil { session.capabilities.value["ObjectMedia"] }
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMedia cap") { it["ObjectMedia"] }
 
                 val mediaObjectIds = (1..8).map { idx ->
                     val id = UUID(10L, idx.toLong())
@@ -973,7 +966,15 @@ class ViewerParityTest {
                     )
                     id
                 }
-                waitUntil { if (mediaObjectIds.all { session.mediaImplFor(it, 0) != null }) true else null }
+                val _ = session.scene.awaitSceneValue(what = "all 8 object media applied") {
+                    if (mediaObjectIds.all { id -> it.findByFullId(id)?.mediaEntries?.isNotEmpty() == true }) true else null
+                }
+                val mediaJobsField = ViewerSession::class.java.getDeclaredField("mediaFetchJobs").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val inFlightMediaJobs = (mediaJobsField.get(session) as Map<UUID, kotlinx.coroutines.Job>).values.toList()
+                inFlightMediaJobs.forEach { it.join() }
+                assertTrue("Expected all media impls to be initialized", mediaObjectIds.all { session.mediaImplFor(it, 0) != null })
 
                 val frame = ObjectMediaPlayback.MediaFrame(
                     textureWidth = 4,
@@ -1075,7 +1076,7 @@ class ViewerParityTest {
                         raw = emptyMap(),
                     )
                     session.connect(login)
-                    waitUntil { session.region.value?.takeIf { it.name == "RootSim" } }
+                    val _ = session.region.awaitStateValue(what = "RootSim region") { it?.takeIf { r -> r.name == "RootSim" } }
 
                     val startGate = CountDownLatch(1)
                     val callers = (1..8).map {
@@ -1087,9 +1088,7 @@ class ViewerParityTest {
                     startGate.countDown()
                     callers.awaitAll()
 
-                    waitUntil {
-                        neighborSim.packets.firstOrNull { it.first == Msg.UseCircuitCode }
-                    }
+                    val _ = neighborSim.awaitPacket(Msg.UseCircuitCode)
                     neighborSim.inject(
                         Outgoing(
                             Msg.RegionHandshake,
@@ -1103,9 +1102,7 @@ class ViewerParityTest {
                             reliable = true,
                         ),
                     )
-                    waitUntil {
-                        neighborSim.packets.firstOrNull { it.first == Msg.RegionHandshakeReply }
-                    }
+                    val _ = neighborSim.awaitPacket(Msg.RegionHandshakeReply)
                     val neighborCircuits = createdCircuits.filter { it.remote.port == neighborSim.socket.localPort }
                     assertTrue(neighborCircuits.isNotEmpty())
                     val openNeighborCircuits = neighborCircuits.filter { !it.isClosed && !it.isSocketClosed }
@@ -1126,6 +1123,7 @@ class ViewerParityTest {
         FakeSim("OriginSim", 1000, 1001).use { originSim ->
             DatagramSocket(0, InetAddress.getByName("127.0.0.1")).use { silentDest ->
                 val createdCircuits = CopyOnWriteArrayList<Circuit>()
+                val circuitSignal = TestSignal()
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 try {
                     val session = ViewerSession(
@@ -1136,7 +1134,10 @@ class ViewerParityTest {
                                 scope = s,
                                 remote = InetSocketAddress(InetAddress.getByName(h), p),
                                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                            ).also { createdCircuits += it }
+                            ).also {
+                                createdCircuits += it
+                                circuitSignal.signal()
+                            }
                         },
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     )
@@ -1159,7 +1160,7 @@ class ViewerParityTest {
                         raw = emptyMap(),
                     )
                     session.connect(login)
-                    waitUntil { session.region.value?.takeIf { it.name == "OriginSim" } }
+                    val _ = session.region.awaitStateValue(what = "OriginSim region") { it?.takeIf { r -> r.name == "OriginSim" } }
                     assertEquals(1, createdCircuits.size)
                     val previousCircuit = createdCircuits[0]
                     assertFalse(previousCircuit.isClosed)
@@ -1175,8 +1176,7 @@ class ViewerParityTest {
                             startCapabilities = false,
                         )
                     }
-                    waitUntil { createdCircuits.getOrNull(1) }
-                    val freshCircuit = createdCircuits[1]
+                    val freshCircuit = circuitSignal.awaitValue(what = "second circuit created") { createdCircuits.getOrNull(1) }
 
                     switchJob.cancelAndJoin()
 

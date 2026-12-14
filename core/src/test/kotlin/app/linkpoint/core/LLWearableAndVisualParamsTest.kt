@@ -361,10 +361,33 @@ class LLWearableAndVisualParamsTest {
             VisualParams.resolvePreviewHoverHeight(hoverSpec, raisedParams, previousHover).z,
             0.001f,
         )
-        // Reset/revert (editedSpec == null) refreshes hover height Z from params.
+        // Reset/revert (editedSpec == null) refreshes hover height Z from params when no Grid Hover Offset is active.
         assertEquals(
             raisedHover,
             VisualParams.resolvePreviewHoverHeight(null, raisedParams, previousHover).z,
+            0.001f,
+        )
+        // Reset/discard/undo (editedSpec == null) preserves active non-zero Grid Hover Offset instead of zeroing.
+        val neutralParams = VisualParams.defaultParams()
+        assertEquals(
+            0.25f,
+            VisualParams.resolvePreviewHoverHeight(
+                null,
+                neutralParams,
+                app.linkpoint.core.scene.Vec3(0f, 0f, 0.25f),
+                activeGridHoverZ = 0.25f,
+            ).z,
+            0.001f,
+        )
+        // Explicit Wearable Shape Hover slider edit still previews shape hover bytes even while Grid Hover Offset is non-zero.
+        assertEquals(
+            raisedHover,
+            VisualParams.resolvePreviewHoverHeight(
+                hoverSpec,
+                raisedParams,
+                app.linkpoint.core.scene.Vec3(0f, 0f, 0.25f),
+                activeGridHoverZ = 0.25f,
+            ).z,
             0.001f,
         )
     }

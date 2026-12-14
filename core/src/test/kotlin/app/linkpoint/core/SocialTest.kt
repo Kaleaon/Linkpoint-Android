@@ -23,15 +23,6 @@ class SocialTest {
         regionX = 256000, regionY = 256256, message = "", buddies = emptyList(), inventoryRootId = null, mfaHash = null, raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     private fun im(sim: FakeSim, from: UUID, name: String, dialog: Int, text: String) = sim.inject(
         Outgoing(
             Msg.ImprovedInstantMessage,
@@ -48,7 +39,7 @@ class SocialTest {
             s.connect(login(sim))
             val pal = UUID.randomUUID()
             s.sendFriendRequest(pal, "be my friend")
-            val sent = eventually { sim.imsSent.firstOrNull() }
+            val sent = sim.awaitState(what = "friend request IM") { sim.imsSent.firstOrNull() }
             assertEquals(38, sent.first)
             assertEquals(pal, sent.second)
             assertEquals("be my friend", sent.third)
@@ -65,7 +56,7 @@ class SocialTest {
             s.connect(login(sim))
             val pal = UUID.randomUUID()
             im(sim, pal, "Pal Friendly", 39, "")
-            val f = eventually { s.friends.value.firstOrNull { it.id == pal } }
+            val f = s.friends.awaitStateValue(what = "accepted friend") { it.firstOrNull { friend -> friend.id == pal } }
             assertEquals("Pal Friendly", f.name)
             assertTrue(s.chat.value.any { it.text.contains("accepted your friendship") })
             im(sim, pal, "Pal Friendly", 39, "") // a repeat must not duplicate
@@ -82,7 +73,7 @@ class SocialTest {
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             im(sim, UUID.randomUUID(), "Shy Person", 40, "")
-            eventually { s.chat.value.firstOrNull { it.text.contains("declined your friendship") } }
+            val _ = s.chat.awaitState(what = "declined friendship chat") { it.any { line -> line.text.contains("declined your friendship") } }
             assertTrue(s.friends.value.isEmpty())
             s.logout()
             sc.cancel()
@@ -96,7 +87,7 @@ class SocialTest {
             s.connect(login(sim))
             val pal = UUID.randomUUID()
             s.offerTeleport(pal, "come over")
-            val offer = eventually { sim.lureOffers.firstOrNull() }
+            val offer = sim.awaitState(what = "teleport offer") { sim.lureOffers.firstOrNull() }
             assertEquals(pal, offer.first)
             assertEquals("come over", offer.second)
             s.logout()
@@ -131,15 +122,6 @@ class MuteListTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     /** Loopback simulator that speaks the mute-list and Xfer packets on top of handshake traffic. */
     private class MuteSim(
         val agent: UUID = UUID.randomUUID(),
@@ -147,6 +129,7 @@ class MuteListTest {
         @Volatile var chunkSize: Int = 64,
         val onXferRequest: ((MuteSim, Long) -> Unit)? = null,
     ) : AutoCloseable {
+        val signal = TestSignal()
         val socket = java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val muteRequests = java.util.concurrent.CopyOnWriteArrayList<Long>()
         val xferRequests = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Int>>()
@@ -288,6 +271,7 @@ class MuteListTest {
                         send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
                     }
                 }
+                signal.signal()
             }
         }.apply {
             isDaemon = true
@@ -458,7 +442,14 @@ class MuteListTest {
         val mutedObject = UUID.randomUUID()
         val xferText = "1 $mutedAvatar Blocked Avatar|0\n2 $mutedObject Loud Vendor|0\n"
         val expectedCrc = MuteListCodec.crc32(xferText.toByteArray(Charsets.UTF_8))
-        val cacheStore = InMemoryMuteCacheStore()
+        val saveSignal = TestSignal()
+        val rawCacheStore = InMemoryMuteCacheStore()
+        val cacheStore = object : MuteCacheStore by rawCacheStore {
+            override fun save(agentId: UUID, rawText: String, crc: Long) {
+                rawCacheStore.save(agentId, rawText, crc)
+                saveSignal.signal()
+            }
+        }
 
         // Session 1: empty cache -> MuteCRC = 0 -> MuteListUpdate -> multi-packet Xfer download -> persisted CRC.
         MuteSim(agent = agent, muteFileText = xferText, chunkSize = 24).use { sim ->
@@ -466,17 +457,20 @@ class MuteListTest {
             val s1 = ViewerSession(noHttp, sc, muteCacheStore = cacheStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s1.connect(sim.login())
 
-            eventually { sim.muteRequests.firstOrNull() }
+            sim.signal.awaitCondition(what = "MuteListRequest") { sim.muteRequests.isNotEmpty() }
             assertEquals(0L, sim.muteRequests.first())
 
-            val entries = eventually { s1.muteList.value.takeIf { it.size == 2 } }
+            val entries = s1.muteList.awaitState(what = "2 synced mute entries") { it.size == 2 }
+            val _ = s1.mutedIds.awaitState(what = "2 synced mutedIds") { it == setOf(mutedAvatar, mutedObject) }
             assertEquals(setOf(mutedAvatar, mutedObject), s1.mutedIds.value)
             assertEquals("Blocked Avatar", entries.first { it.id == mutedAvatar }.name)
             assertEquals("Loud Vendor", entries.first { it.id == mutedObject }.name)
+            sim.signal.awaitCondition(what = "at least 2 Xfer confirms") { sim.xferConfirms.size >= 2 }
             assertTrue("Xfer should have split across multiple packets and been acked", sim.xferConfirms.size >= 2)
             assertEquals(Messages.XFER_FILE_PATH_CACHE, sim.xferRequests.single().third)
 
-            val saved = eventually { cacheStore.load(agent) }
+            saveSignal.awaitCondition(what = "saved mute cache") { cacheStore.load(agent) != null }
+            val saved = checkNotNull(cacheStore.load(agent))
             assertEquals(expectedCrc, saved.crc)
             assertEquals(xferText, saved.rawText)
 
@@ -490,9 +484,10 @@ class MuteListTest {
             val s2 = ViewerSession(noHttp, sc, muteCacheStore = cacheStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s2.connect(sim.login())
 
-            val sentCrc = eventually { sim.muteRequests.firstOrNull() }
+            sim.signal.awaitCondition(what = "cached MuteListRequest") { sim.muteRequests.isNotEmpty() }
+            val sentCrc = sim.muteRequests.first()
             assertEquals(expectedCrc, sentCrc)
-            eventually { sim.useCachedSent.takeIf { it == 1 } }
+            sim.signal.awaitCondition(what = "UseCachedMuteList sent") { sim.useCachedSent == 1 }
             assertTrue("UseCachedMuteList must skip Xfer download", sim.xferRequests.isEmpty())
             assertEquals(setOf(mutedAvatar, mutedObject), s2.mutedIds.value)
 
@@ -513,7 +508,8 @@ class MuteListTest {
             val s = ViewerSession(noHttp, sc, muteCacheStore = cacheStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(sim.login())
 
-            eventually { s.muteList.value.takeIf { it.isEmpty() } }
+            val _ = s.muteList.awaitState(what = "empty mute list") { it.isEmpty() }
+            val _ = s.mutedIds.awaitState(what = "empty mutedIds") { it.isEmpty() }
             assertTrue(s.mutedIds.value.isEmpty())
             assertEquals(0L, cacheStore.load(agent)?.crc ?: 0L)
 
@@ -538,21 +534,25 @@ class MuteListTest {
             s.muteXferTimeoutMs = 150L
             try {
                 s.connect(sim.login())
-                eventually { sim.xferRequests.firstOrNull() }
+                val _ = sim.signal.awaitValue(what = "initial mute xfer request") { sim.xferRequests.firstOrNull() }
                 assertEquals(1, s.activeMuteXferCount())
 
                 // Flood more MuteListUpdate packets than MAX_ACTIVE_MUTE_XFERS.
                 repeat(ViewerSession.MAX_ACTIVE_MUTE_XFERS + 4) { i ->
                     sim.inject(Messages.muteListUpdate(agent, "mute_flood_$i.tmp"))
                 }
-                eventually { sim.xferRequests.takeIf { it.size >= ViewerSession.MAX_ACTIVE_MUTE_XFERS + 5 } }
+                val _ = sim.signal.awaitValue(what = "flooded mute xfer requests") {
+                    sim.xferRequests.takeIf { it.size >= ViewerSession.MAX_ACTIVE_MUTE_XFERS + 5 }
+                }
                 assertTrue(
                     "Active mute xfers must be capped at ${ViewerSession.MAX_ACTIVE_MUTE_XFERS}, was ${s.activeMuteXferCount()}",
                     s.activeMuteXferCount() <= ViewerSession.MAX_ACTIVE_MUTE_XFERS,
                 )
 
                 // Wait for timeouts to clean up all stalled mute xfers.
-                eventually { s.activeMuteXferCount().takeIf { it == 0 } }
+                withTimeout(5_000L) {
+                    while (s.activeMuteXferCount() != 0) delay(25)
+                }
             } finally {
                 s.logout()
                 sc.cancel()
@@ -580,8 +580,10 @@ class MuteListTest {
             s.maxMuteListXferBytes = 64
             try {
                 s.connect(sim.login())
-                eventually { sim.xferRequests.firstOrNull() }
-                eventually { s.activeMuteXferCount().takeIf { it == 0 } }
+                val _ = sim.signal.awaitValue(what = "oversized mute xfer request") { sim.xferRequests.firstOrNull() }
+                withTimeout(5_000L) {
+                    while (s.activeMuteXferCount() != 0) delay(25)
+                }
                 assertTrue("Oversized mute list must not be applied", s.muteList.value.isEmpty())
                 assertTrue("Oversized mute xfer packet 0 must not be confirmed", sim.xferConfirms.isEmpty())
             } finally {
@@ -605,7 +607,7 @@ class MuteListTest {
             s.muteEntity(mutedAvatar, "Griefer Resident", isObject = false)
             s.muteEntity(mutedObject, "Spam Box", isObject = true)
             s.muteByName("Named Repeater")
-            eventually { sim.updatesReceived.takeIf { it.size == 3 } }
+            sim.signal.awaitCondition(what = "3 mute updates") { sim.updatesReceived.size == 3 }
 
             // 1) Muted resident chat (sourceType = 1) -> dropped.
             sim.inject(
@@ -662,7 +664,7 @@ class MuteListTest {
                 ),
             )
 
-            eventually { s.chat.value.firstOrNull { it.text == "hello there" } }
+            val _ = s.chat.awaitState(what = "unmuted hello there") { it.any { line -> line.text == "hello there" } }
             val texts = s.chat.value.map { it.text }
             assertTrue("Simulator system alerts (sourceType == 0) must never be filtered", "Region restart in 5 minutes" in texts)
             assertFalse("muted avatar chat" in texts)
@@ -672,7 +674,7 @@ class MuteListTest {
 
             // Unblocking restores chat delivery and sends RemoveMuteListEntry.
             s.unmuteEntity(mutedAvatar)
-            eventually { sim.removalsReceived.firstOrNull { it.first == mutedAvatar } }
+            sim.signal.awaitCondition(what = "RemoveMuteListEntry") { sim.removalsReceived.any { it.first == mutedAvatar } }
             sim.inject(
                 Outgoing(
                     Msg.ChatFromSimulator,
@@ -681,7 +683,7 @@ class MuteListTest {
                     true,
                 ),
             )
-            eventually { s.chat.value.firstOrNull { it.text == "apology message" } }
+            val _ = s.chat.awaitState(what = "apology message") { it.any { line -> line.text == "apology message" } }
 
             s.logout()
             sc.cancel()
@@ -705,10 +707,9 @@ class MuteListTest {
         MuteSim(muteFileText = initialMuteFile).use { sim ->
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val sounds = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.audio.SoundEvent>()
-            sc.launch(start = CoroutineStart.UNDISPATCHED) { s.soundEvents.collect { sounds += it } }
+            val sounds = s.soundEvents.recordIn(sc)
             s.connect(sim.login())
-            eventually { s.muteList.value.takeIf { it.size == 3 } }
+            val _ = s.muteList.awaitState(what = "3 initial mute entries") { it.size == 3 }
 
             fun injectIm(from: UUID, name: String, dialog: Int, text: String) {
                 sim.inject(
@@ -783,10 +784,12 @@ class MuteListTest {
             val legitObject = UUID.randomUUID()
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(legitObject, "Welcome Mat", unmutedAvatar), true))
 
-            eventually { s.dialogs.value.firstOrNull { it.objectId == legitObject } }
-            eventually { s.offers.value.firstOrNull { it.fromName == "Friendly Pal" } }
-            eventually { s.chat.value.firstOrNull { it.kind == ChatKind.IM && it.fromId == unmutedAvatar && it.text == "legit dm" } }
-            eventually { sounds.filterIsInstance<app.linkpoint.core.audio.SoundEvent.Trigger>().firstOrNull { it.soundId == allowedSound } }
+            val _ = s.dialogs.awaitState(what = "legit ScriptDialog") { it.any { d -> d.objectId == legitObject } }
+            val _ = s.offers.awaitState(what = "legit offer") { it.any { o -> o.fromName == "Friendly Pal" } }
+            val _ = s.chat.awaitState(what = "legit dm") { it.any { c -> c.kind == ChatKind.IM && c.fromId == unmutedAvatar && c.text == "legit dm" } }
+            val _ = sounds.awaitState(what = "allowed SoundTrigger") {
+                it.any { e -> e is app.linkpoint.core.audio.SoundEvent.Trigger && e.soundId == allowedSound }
+            }
 
             // Verify all muted items were suppressed.
             assertFalse(s.chat.value.any { it.kind == ChatKind.IM && it.fromId == mutedAvatar })
@@ -794,9 +797,9 @@ class MuteListTest {
             assertEquals(1, s.offers.value.size)
             assertEquals(listOf(legitObject), s.dialogs.value.map { it.objectId })
             assertTrue(s.scriptPermissions.value.isEmpty())
-            assertEquals(listOf(allowedSound), sounds.filterIsInstance<app.linkpoint.core.audio.SoundEvent.Trigger>().map { it.soundId })
-            assertTrue(sounds.filterIsInstance<app.linkpoint.core.audio.SoundEvent.Attached>().isEmpty())
-            assertTrue(sounds.filterIsInstance<app.linkpoint.core.audio.SoundEvent.Preload>().isEmpty())
+            assertEquals(listOf(allowedSound), sounds.value.filterIsInstance<app.linkpoint.core.audio.SoundEvent.Trigger>().map { it.soundId })
+            assertTrue(sounds.value.filterIsInstance<app.linkpoint.core.audio.SoundEvent.Attached>().isEmpty())
+            assertTrue(sounds.value.filterIsInstance<app.linkpoint.core.audio.SoundEvent.Preload>().isEmpty())
 
             // Blocking an entity whose dialog/offer is already visible immediately purges them from the active queues.
             s.muteEntity(unmutedAvatar, "Friendly Pal", isObject = false)
@@ -811,15 +814,6 @@ class MuteListTest {
 
 class RadarTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     /**
      * Real OpenSim layout, captured from a live OpenSim 0.9.3 packet: two locations, "you" is index 0, and the AgentData
@@ -846,13 +840,13 @@ class RadarTest {
                     false,
                 ),
             )
-            val near = eventually { s.nearby.value.takeIf { it.isNotEmpty() } }
+            val near = s.nearby.awaitState(what = "non-empty radar") { it.isNotEmpty() }
             assertEquals("only the other avatar is listed, never ourselves", listOf(other), near.map { it.id })
             assertEquals(128, near[0].x)
             assertEquals(28, near[0].z)
             // A later update where the neighbour left leaves an empty radar rather than a stale entry.
             sim.inject(Outgoing(Msg.CoarseLocationUpdate, WireWriter().u8(1).u8(0x7f).u8(0x7f).u8(6).u16(0).u16(0xFFFF).u8(1).uuid(sim.agent).toByteArray(), false))
-            eventually { s.nearby.value.takeIf { it.isEmpty() } }
+            val _ = s.nearby.awaitState(what = "empty radar") { it.isEmpty() }
             s.logout()
             sc.cancel()
         }
@@ -976,7 +970,7 @@ class RadarTest {
                 ),
             )
 
-            eventually { s.region.value?.takeIf { it.handle != 0L } }
+            val _ = s.region.awaitState(what = "region handle") { it != null && it.handle != 0L }
             val other = UUID.randomUUID()
             sim.inject(
                 Outgoing(
@@ -986,7 +980,7 @@ class RadarTest {
                     false,
                 ),
             )
-            eventually { s.nearby.value.firstOrNull { it.id == other } }
+            val _ = s.nearby.awaitState(what = "nearby other avatar") { it.any { a -> a.id == other } }
 
             // 1. Teleport to nearby avatar on radar moves near (140, 150, 32) and records teleport history
             s.teleportToAvatar(other)
@@ -1017,7 +1011,7 @@ class RadarTest {
 
             // 5. Request Teleport sends IM dialog 26; incoming dialog 26 surfaces PendingOffer.TeleportRequest
             s.requestTeleport(other, "Can I join you?")
-            val sentReq = eventually { sim.imsSent.firstOrNull { it.first == ImDialog.TELEPORT_REQUEST } }
+            val sentReq = sim.awaitState(what = "TELEPORT_REQUEST IM") { sim.imsSent.firstOrNull { it.first == ImDialog.TELEPORT_REQUEST } }
             assertEquals(other, sentReq.second)
 
             sim.inject(
@@ -1029,10 +1023,10 @@ class RadarTest {
                     true,
                 ),
             )
-            val offer = eventually { s.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().firstOrNull() }
+            val offer = s.offers.awaitStateValue(what = "TeleportRequest offer") { it.filterIsInstance<PendingOffer.TeleportRequest>().firstOrNull() }
             assertEquals(other, offer.fromId)
             s.acceptOffer(offer)
-            val lureSent = eventually { sim.lureOffers.firstOrNull { it.first == other } }
+            val lureSent = sim.awaitState(what = "lure offer sent") { sim.lureOffers.firstOrNull { it.first == other } }
             assertEquals(other, lureSent.first)
 
             s.logout()
@@ -1048,15 +1042,6 @@ class RadarTest {
  */
 class OfflineImTest {
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     private fun login(sim: FakeSim, seed: String = "", sessionId: UUID = UUID.randomUUID()) = LoginResult(
         agentId = sim.agent.toString(),
@@ -1232,15 +1217,15 @@ class OfflineImTest {
             val s = ViewerSession(http, sc, clock = { 1_800_000_000_000L }, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
 
-            val imEntry = eventually {
-                s.chat.value.firstOrNull { it.kind == ChatKind.IM && it.fromId == palId && it.text == "See you tomorrow" }
+            val imEntry = s.chat.awaitStateValue(what = "offline IM") {
+                it.firstOrNull { c -> c.kind == ChatKind.IM && c.fromId == palId && c.text == "See you tomorrow" }
             }
             assertEquals("Offline IM should preserve historical timestamp", imTs * 1000L, imEntry.timestampMs)
             assertEquals(listOf("application/llsd+xml"), acceptHeaders.toList())
 
-            eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.fromId == invSenderId } }
-            eventually { s.offers.value.filterIsInstance<PendingOffer.GroupInvitation>().firstOrNull { it.groupId == groupId } }
-            eventually { s.offers.value.filterIsInstance<PendingOffer.Friend>().firstOrNull { it.fromAgentId == friendSenderId } }
+            val _ = s.offers.awaitState(what = "offline InventoryOffer") { it.filterIsInstance<PendingOffer.InventoryOffer>().any { o -> o.fromId == invSenderId } }
+            val _ = s.offers.awaitState(what = "offline GroupInvitation") { it.filterIsInstance<PendingOffer.GroupInvitation>().any { o -> o.groupId == groupId } }
+            val _ = s.offers.awaitState(what = "offline Friend offer") { it.filterIsInstance<PendingOffer.Friend>().any { o -> o.fromAgentId == friendSenderId } }
 
             delay(150)
             assertFalse(
@@ -1259,7 +1244,7 @@ class OfflineImTest {
             val sid = UUID.randomUUID()
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "", sessionId = sid))
-            val pkt = eventually { sim.packets.firstOrNull { it.first == Msg.RetrieveInstantMessages } }
+            val pkt = sim.awaitState(what = "RetrieveInstantMessages packet") { sim.packets.firstOrNull { it.first == Msg.RetrieveInstantMessages } }
             val r = WireReader(pkt.second)
             assertEquals(sim.agent, r.uuid())
             assertEquals(sid, r.uuid())
@@ -1272,7 +1257,7 @@ class OfflineImTest {
             val sc = scope()
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
-            eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
+            val _ = sim.awaitPacket(Msg.RetrieveInstantMessages)
             s.logout()
             sc.cancel()
         }
@@ -1289,7 +1274,7 @@ class OfflineImTest {
             }
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
-            eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
+            val _ = sim.awaitPacket(Msg.RetrieveInstantMessages)
             s.logout()
             sc.cancel()
         }
@@ -1311,7 +1296,7 @@ class OfflineImTest {
             }
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
-            eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
+            val _ = sim.awaitPacket(Msg.RetrieveInstantMessages)
             s.logout()
             sc.cancel()
         }
@@ -1370,7 +1355,7 @@ class OfflineImTest {
             val s = ViewerSession(http, sc, muteCacheStore = muteStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
 
-            eventually { s.chat.value.firstOrNull { it.fromId == allowedId && it.text == "Only once please" } }
+            val _ = s.chat.awaitState(what = "offline IM from allowedId") { it.any { c -> c.fromId == allowedId && c.text == "Only once please" } }
 
             // Inject the exact same offline IM over UDP to simulate a race between HTTP and UDP paths.
             sim.inject(
@@ -1443,8 +1428,8 @@ class OfflineImTest {
             )
             s.connect(login(sim, seed = "http://caps.test/seed"))
 
-            eventually { s.chat.value.firstOrNull { it.fromId == palId && it.text == "Historical message" } }
-            eventually { s.offers.value.filterIsInstance<PendingOffer.Lure>().firstOrNull { it.fromAgentId == lureSenderId } }
+            val _ = s.chat.awaitState(what = "historical offline IM") { it.any { c -> c.fromId == palId && c.text == "Historical message" } }
+            val _ = s.offers.awaitState(what = "offline Lure") { it.filterIsInstance<PendingOffer.Lure>().any { o -> o.fromAgentId == lureSenderId } }
             delay(200)
             assertTrue(
                 "Offline IM must not trigger auto-reply",
@@ -1466,7 +1451,7 @@ class OfflineImTest {
                     true,
                 ),
             )
-            val autoReply = eventually {
+            val autoReply = sim.awaitState(what = "busy auto-reply") {
                 sim.imsSent.firstOrNull { it.first == ImDialog.BUSY_AUTO_RESPONSE && it.second == livePalId }
             }
             assertEquals("Currently busy", autoReply.third)
@@ -1479,6 +1464,7 @@ class OfflineImTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { target ->
                 val fetchCount = AtomicInteger(0)
+                val fetchSignal = TestSignal()
                 val emptyXml = Llsd.toXml(mapOf("msgs" to emptyList<Any?>())).toByteArray()
                 val http = FakeHttp { url, _ ->
                     when {
@@ -1492,6 +1478,7 @@ class OfflineImTest {
 
                         url.endsWith("/read-offline") -> {
                             fetchCount.incrementAndGet()
+                            fetchSignal.signal()
                             HttpResponse(200, emptyXml)
                         }
 
@@ -1502,7 +1489,7 @@ class OfflineImTest {
                 val sc = scope()
                 val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(login(origin, seed = "http://caps.test/origin/seed"))
-                eventually { fetchCount.get().takeIf { it == 1 } }
+                fetchSignal.awaitCondition(what = "initial ReadOfflineMsgs fetch") { fetchCount.get() == 1 }
 
                 // Teleport to a second simulator with its own seed capability
                 s.onEvent(
@@ -1519,7 +1506,7 @@ class OfflineImTest {
                         ),
                     ),
                 )
-                eventually { s.region.value?.takeIf { it.name == "Destination" } }
+                val _ = s.region.awaitState(what = "Destination region") { it?.name == "Destination" }
                 delay(200)
                 assertEquals("Teleport must not re-fetch ReadOfflineMsgs", 1, fetchCount.get())
                 assertFalse(
@@ -1530,7 +1517,7 @@ class OfflineImTest {
                 // A fresh login after logout resets the guard and fetches again
                 s.logout()
                 s.connect(login(origin, seed = "http://caps.test/origin/seed"))
-                eventually { fetchCount.get().takeIf { it == 2 } }
+                fetchSignal.awaitCondition(what = "second ReadOfflineMsgs fetch after relogin") { fetchCount.get() == 2 }
                 s.logout()
                 sc.cancel()
             }

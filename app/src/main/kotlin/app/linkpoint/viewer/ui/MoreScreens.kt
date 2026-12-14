@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Contacts
@@ -104,8 +105,13 @@ import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.scene.AreaSearchEngine
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.Ics
@@ -167,6 +173,7 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -1351,6 +1358,7 @@ internal fun SettingsScreen(
     var showLovenseControl by remember { mutableStateOf(false) }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
@@ -1587,6 +1595,20 @@ internal fun SettingsScreen(
                             checked = reduceMotionEnabled,
                             onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                             modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+                        )
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.settings_auto_send_dictated_chat_title),
+                            summary =
+                            stringResource(
+                                if (autoSendDictatedChat) {
+                                    R.string.settings_auto_send_dictated_chat_summary_on
+                                } else {
+                                    R.string.settings_auto_send_dictated_chat_summary_off
+                                },
+                            ),
+                            checked = autoSendDictatedChat,
+                            onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
+                            modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
                         )
                         ThemedCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -2542,6 +2564,124 @@ private enum class BlockFilter {
     OBJECTS,
 }
 
+/**
+ * Flip a single [MuteFlags] channel bit in the inverted Second Life mute bitmask
+ * (`0` = muted, `1` = allowed). Keeps the entry active with [MuteFlags.ALL] when
+ * all four channels are allowed so explicit unblock remains user-driven.
+ */
+internal fun toggleMutePropertyFlag(
+    currentFlags: Long,
+    propertyFlag: Long,
+): Long = (currentFlags xor propertyFlag) and 0xFFFFFFFFL
+
+internal data class BlockTargetResolution(
+    val uuid: UUID? = null,
+    val name: String = "",
+    val nameErrorRes: Int? = null,
+    val uuidErrorRes: Int? = null,
+)
+
+/**
+ * Resolve the target UUID and display name for [AddBlockDialog] in Resident, Object,
+ * or By-name mode, validating optional fallback UUID input and rejecting self-blocks.
+ */
+internal fun resolveBlockTarget(
+    type: MuteType,
+    query: String,
+    uuidInput: String,
+    selectedResident: ResidentSuggestion?,
+    selectedObject: AreaSearchItem?,
+    knownNames: Map<UUID, String>,
+    selfId: UUID?,
+): BlockTargetResolution {
+    val trimmedQuery = query.trim()
+    val trimmedUuid = uuidInput.trim()
+    if (type == MuteType.BY_NAME) {
+        return if (trimmedQuery.isEmpty()) {
+            BlockTargetResolution(nameErrorRes = R.string.shell_more_block_error_empty_name)
+        } else {
+            BlockTargetResolution(uuid = null, name = trimmedQuery)
+        }
+    }
+
+    val explicitUuid = if (trimmedUuid.isNotEmpty()) {
+        val parsed = parseFallbackUuid(trimmedUuid)
+            ?: return BlockTargetResolution(uuidErrorRes = R.string.shell_more_block_error_invalid_uuid)
+        parsed
+    } else {
+        null
+    }
+
+    val resolvedId: UUID? = when (type) {
+        MuteType.AGENT -> selectedResident?.agentId ?: explicitUuid ?: parseFallbackUuid(trimmedQuery)
+        MuteType.OBJECT -> selectedObject?.fullId ?: explicitUuid ?: parseFallbackUuid(trimmedQuery)
+        else -> explicitUuid ?: parseFallbackUuid(trimmedQuery)
+    }
+
+    if (resolvedId == null || resolvedId == MuteListCodec.NULL_UUID) {
+        return BlockTargetResolution(
+            nameErrorRes = if (type == MuteType.OBJECT) {
+                R.string.shell_more_block_error_select_object
+            } else {
+                R.string.shell_more_block_error_select_resident
+            },
+        )
+    }
+
+    if (type == MuteType.AGENT && selfId != null && resolvedId == selfId) {
+        return BlockTargetResolution(
+            nameErrorRes = if (explicitUuid == null) R.string.shell_more_block_error_self else null,
+            uuidErrorRes = if (explicitUuid != null) R.string.shell_more_block_error_self else null,
+        )
+    }
+
+    val resolvedName = when (type) {
+        MuteType.AGENT -> selectedResident?.name
+        MuteType.OBJECT -> selectedObject?.name
+        else -> null
+    } ?: knownNames[resolvedId]?.takeIf { it.isNotBlank() }
+        ?: trimmedQuery.takeIf { it.isNotEmpty() && parseFallbackUuid(it) == null }.orEmpty()
+
+    return BlockTargetResolution(uuid = resolvedId, name = resolvedName)
+}
+
+private data class MuteFlagChipSpec(
+    val flag: Long,
+    @param:StringRes val labelRes: Int,
+    val tagSuffix: String,
+)
+
+private val MUTE_FLAG_SPECS = listOf(
+    MuteFlagChipSpec(MuteFlags.TEXT_CHAT, R.string.shell_more_mute_flag_text, "text"),
+    MuteFlagChipSpec(MuteFlags.VOICE_CHAT, R.string.shell_more_mute_flag_voice, "voice"),
+    MuteFlagChipSpec(MuteFlags.PARTICLES, R.string.shell_more_mute_flag_particles, "particles"),
+    MuteFlagChipSpec(MuteFlags.OBJECT_SOUNDS, R.string.shell_more_mute_flag_sounds, "sounds"),
+)
+
+@Composable
+private fun MuteFlagChipsRow(
+    flags: Long,
+    tagPrefix: String,
+    onToggleFlag: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (spec in MUTE_FLAG_SPECS) {
+            val muted = (flags and spec.flag) == 0L
+            ThemedChip(
+                selected = muted,
+                onClick = { onToggleFlag(spec.flag) },
+                label = { Text(stringResource(spec.labelRes)) },
+                modifier = Modifier.testTag("${tagPrefix}_${spec.tagSuffix}"),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun BlockedListScreen(host: ViewerHost) {
     val entries by host.session.muteList.collectAsState()
@@ -2631,21 +2771,41 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                 append(entry.id)
                             }
                         }
-                    SafeListItem(
-                        headlineContent = {
-                            Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        supportingContent = {
-                            Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        trailingContent = {
-                            ThemedButton(
-                                onClick = { host.session.unmuteEntry(entry) },
-                                modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.shell_more_unblock)) }
-                        },
-                    )
+                    Column(Modifier.fillMaxWidth()) {
+                        SafeListItem(
+                            headlineContent = {
+                                Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            supportingContent = {
+                                Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            trailingContent = {
+                                ThemedButton(
+                                    onClick = { host.session.unmuteEntry(entry) },
+                                    modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) { Text(stringResource(R.string.shell_more_unblock)) }
+                            },
+                        )
+                        if (entry.type != MuteType.BY_NAME && entry.id != MuteListCodec.NULL_UUID) {
+                            MuteFlagChipsRow(
+                                flags = entry.flags,
+                                tagPrefix = "blocked_flag_${entry.id}",
+                                onToggleFlag = { flag ->
+                                    host.session.muteEntity(
+                                        id = entry.id,
+                                        name = entry.name,
+                                        isObject = entry.type == MuteType.OBJECT,
+                                        flags = toggleMutePropertyFlag(entry.flags, flag),
+                                        muteType = entry.type,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                            )
+                        }
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -2654,12 +2814,31 @@ internal fun BlockedListScreen(host: ViewerHost) {
 
     if (showAddDialog) {
         AddBlockDialog(
+            host = host,
             onDismiss = { showAddDialog = false },
-            onAdd = { uuid, name, type ->
+            onAdd = { uuid, name, type, flags ->
                 when (type) {
                     MuteType.BY_NAME -> host.session.muteByName(name)
-                    MuteType.OBJECT -> if (uuid != null) host.session.muteEntity(uuid, name, isObject = true)
-                    else -> if (uuid != null) host.session.muteEntity(uuid, name, isObject = false)
+
+                    MuteType.OBJECT -> if (uuid != null) {
+                        host.session.muteEntity(
+                            id = uuid,
+                            name = name,
+                            isObject = true,
+                            flags = flags,
+                            muteType = MuteType.OBJECT,
+                        )
+                    }
+
+                    else -> if (uuid != null) {
+                        host.session.muteEntity(
+                            id = uuid,
+                            name = name,
+                            isObject = false,
+                            flags = flags,
+                            muteType = type,
+                        )
+                    }
                 }
                 showAddDialog = false
             },
@@ -2669,14 +2848,72 @@ internal fun BlockedListScreen(host: ViewerHost) {
 
 @Composable
 private fun AddBlockDialog(
+    host: ViewerHost,
     onDismiss: () -> Unit,
-    onAdd: (uuid: java.util.UUID?, name: String, type: MuteType) -> Unit,
+    onAdd: (uuid: UUID?, name: String, type: MuteType, flags: Long) -> Unit,
 ) {
+    val ctx = LocalContext.current
+    val nearbyAvatars by host.session.nearby.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
+    val gridSearch by host.session.gridSearch.collectAsState()
+    val selfAgentPos by host.session.agentPosition.collectAsState()
+
     var selectedType by remember { mutableStateOf(MuteType.AGENT) }
-    var name by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
     var uuidInput by remember { mutableStateOf("") }
+    var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
+    var selectedObject by remember { mutableStateOf<AreaSearchItem?>(null) }
+    var flags by remember { mutableStateOf(MuteFlags.DEFAULT) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var uuidError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedType, query) {
+        if (selectedType == MuteType.AGENT) {
+            val trimmed = query.trim()
+            if (trimmed.length >= 2) {
+                delay(250)
+                host.session.searchPeople(trimmed)
+            }
+        }
+    }
+
+    val residentSuggestions =
+        remember(selectedType, query, gridSearch.people, nearbyAvatars, friends, knownNames, host.session.selfId) {
+            if (selectedType != MuteType.AGENT) {
+                emptyList()
+            } else {
+                buildResidentSuggestions(
+                    query = query,
+                    directoryPeople = gridSearch.people,
+                    nearbyAvatars = nearbyAvatars,
+                    friends = friends,
+                    knownNames = knownNames,
+                    selfId = host.session.selfId,
+                ).take(8)
+            }
+        }
+
+    val refPos = selfAgentPos ?: Vec3(128f, 128f, 30f)
+    val objectSuggestions =
+        remember(selectedType, query, knownNames, refPos) {
+            if (selectedType != MuteType.OBJECT) {
+                emptyList()
+            } else {
+                AreaSearchEngine.search(
+                    scene = host.session.scene,
+                    referencePos = refPos,
+                    query = AreaSearchQuery(
+                        text = query,
+                        includeObjects = true,
+                        includeAvatars = false,
+                    ),
+                    nameLookup = { host.session.knownName(it) },
+                ).filter { it.fullId != null && it.fullId != MuteListCodec.NULL_UUID }
+                    .sortedBy { it.distanceMeters }
+                    .take(8)
+            }
+        }
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
@@ -2696,29 +2933,49 @@ private fun AddBlockDialog(
                             selected = selectedType == t,
                             onClick = {
                                 selectedType = t
+                                selectedResident = null
+                                selectedObject = null
                                 nameError = null
                                 uuidError = null
                             },
                             label = { Text(t.label) },
+                            modifier = Modifier.testTag("block_type_${t.name.lowercase()}"),
                         )
                     }
                 }
                 ThemedTextField(
-                    value = name,
+                    value = query,
                     onValueChange = {
-                        name = it
+                        query = it
                         nameError = null
+                        val trimmed = it.trim()
+                        if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
+                            selectedResident = null
+                        }
+                        if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
+                            selectedObject = null
+                        }
                     },
                     label = {
                         Text(
-                            if (selectedType ==
-                                MuteType.BY_NAME
-                            ) {
-                                "Exact object/resident name"
-                            } else {
-                                "Display name (optional)"
-                            },
+                            stringResource(
+                                when (selectedType) {
+                                    MuteType.AGENT -> R.string.shell_more_block_search_residents
+                                    MuteType.OBJECT -> R.string.shell_more_block_search_objects
+                                    else -> R.string.shell_more_block_exact_name
+                                },
+                            ),
                         )
+                    },
+                    leadingIcon = if (selectedType != MuteType.BY_NAME) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                            )
+                        }
+                    } else {
+                        null
                     },
                     isError = nameError != null,
                     supportingText = nameError?.let { err -> { Text(err) } },
@@ -2729,14 +2986,155 @@ private fun AddBlockDialog(
                         .linkpointFieldError(nameError)
                         .testTag("block_name_input"),
                 )
+                if (selectedType == MuteType.AGENT) {
+                    if (residentSuggestions.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.shell_more_block_no_residents),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    } else {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                residentSuggestions.forEachIndexed { index, suggestion ->
+                                    val isSelected = selectedResident?.agentId == suggestion.agentId
+                                    SafeListItem(
+                                        headlineContent = {
+                                            Text(suggestion.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        },
+                                        supportingContent = {
+                                            Text(suggestion.source, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        },
+                                        trailingContent = if (isSelected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .background(
+                                                if (isSelected) {
+                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                            )
+                                            .clickable(role = Role.Button) {
+                                                selectedResident = suggestion
+                                                uuidInput = ""
+                                                nameError = null
+                                                uuidError = null
+                                            }
+                                            .testTag("block_resident_suggestion_${suggestion.agentId}"),
+                                    )
+                                    if (index < residentSuggestions.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedType == MuteType.OBJECT) {
+                    if (objectSuggestions.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.shell_more_block_no_objects),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    } else {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                objectSuggestions.forEachIndexed { index, obj ->
+                                    val objId = obj.fullId ?: return@forEachIndexed
+                                    val isSelected = selectedObject?.fullId == objId
+                                    val subtitle = buildString {
+                                        append("${obj.distanceMeters.roundToInt()} m")
+                                        obj.ownerName?.takeIf { it.isNotBlank() }?.let {
+                                            append(" · ")
+                                            append(it)
+                                        }
+                                    }
+                                    SafeListItem(
+                                        headlineContent = {
+                                            Text(obj.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        },
+                                        supportingContent = {
+                                            Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        },
+                                        trailingContent = if (isSelected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .background(
+                                                if (isSelected) {
+                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                            )
+                                            .clickable(role = Role.Button) {
+                                                selectedObject = obj
+                                                uuidInput = ""
+                                                nameError = null
+                                                uuidError = null
+                                            }
+                                            .testTag("block_object_suggestion_$objId"),
+                                    )
+                                    if (index < objectSuggestions.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (selectedType != MuteType.BY_NAME) {
+                    MuteFlagChipsRow(
+                        flags = flags,
+                        tagPrefix = "block_dialog_flag",
+                        onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     ThemedTextField(
                         value = uuidInput,
                         onValueChange = {
                             uuidInput = it
                             uuidError = null
+                            if (it.isNotBlank()) {
+                                selectedResident = null
+                                selectedObject = null
+                            }
                         },
-                        label = { Text("UUID") },
+                        label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
                         isError = uuidError != null,
                         supportingText = uuidError?.let { err -> { Text(err) } },
                         singleLine = true,
@@ -2752,19 +3150,25 @@ private fun AddBlockDialog(
         confirmButton = {
             ThemedButton(
                 onClick = {
-                    if (selectedType == MuteType.BY_NAME) {
-                        if (name.isBlank()) {
-                            nameError = "Enter a name to block."
-                        } else {
-                            onAdd(null, name.trim(), MuteType.BY_NAME)
-                        }
+                    val resolution = resolveBlockTarget(
+                        type = selectedType,
+                        query = query,
+                        uuidInput = uuidInput,
+                        selectedResident = selectedResident,
+                        selectedObject = selectedObject,
+                        knownNames = knownNames,
+                        selfId = host.session.selfId,
+                    )
+                    if (resolution.nameErrorRes != null || resolution.uuidErrorRes != null) {
+                        nameError = resolution.nameErrorRes?.let { ctx.getString(it) }
+                        uuidError = resolution.uuidErrorRes?.let { ctx.getString(it) }
                     } else {
-                        val parsed = runCatching { java.util.UUID.fromString(uuidInput.trim()) }.getOrNull()
-                        if (parsed == null || parsed == MuteListCodec.NULL_UUID) {
-                            uuidError = "Enter a valid non-null UUID."
-                        } else {
-                            onAdd(parsed, name.trim(), selectedType)
-                        }
+                        onAdd(
+                            resolution.uuid,
+                            resolution.name,
+                            selectedType,
+                            if (selectedType == MuteType.BY_NAME) MuteFlags.DEFAULT else flags,
+                        )
                     }
                 },
             ) { Text(stringResource(R.string.shell_more_block)) }

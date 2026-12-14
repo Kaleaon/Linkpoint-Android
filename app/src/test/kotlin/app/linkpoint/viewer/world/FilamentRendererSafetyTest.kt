@@ -326,10 +326,10 @@ class FilamentRendererSafetyTest {
         )
         assertTrue(
             "refreshTextures must re-resolve resident textures via peekResident before instanceForWithLabel",
-            normalized.contains("val liveTex = effectiveId?.let { gpuTextures.peekResident(it) } ?: tex") &&
-                normalized.contains("val liveNormalTex = normalId?.let { gpuTextures.peekResident(it) } ?: normalTex") &&
-                normalized.contains("val liveMrTex = mrId?.let { gpuTextures.peekResident(it) } ?: mrTex") &&
-                normalized.contains("val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex") &&
+            normalized.contains("val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) } ?: tex") &&
+                normalized.contains("val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) } ?: normalTex") &&
+                normalized.contains("val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) } ?: mrTex") &&
+                normalized.contains("val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) } ?: emissiveTex") &&
                 liveCallPattern.containsMatchIn(worldSrc),
         )
     }

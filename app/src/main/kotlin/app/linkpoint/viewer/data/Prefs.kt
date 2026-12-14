@@ -144,6 +144,9 @@ class Prefs(private val sp: SharedPreferences) {
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var autoSendDictatedChat: Boolean
+        get() = sp.getBoolean("auto_send_dictated_chat", false)
+        set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
@@ -1008,11 +1011,12 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
 
-    /** Saved quick hover-height offset in meters (`-0.50..+0.50`) per avatar UUID. */
-    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
+    /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID. */
+    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-2.0f, 2.0f)
 
     fun setAvatarHoverHeight(avatarId: UUID, zMeters: Float) {
-        sp.edit { putFloat("avatar_hover_z_$avatarId", zMeters.coerceIn(-0.5f, 0.5f)) }
+        val clamped = if (zMeters.isFinite()) zMeters.coerceIn(-2.0f, 2.0f) else 0f
+        sp.edit { putFloat("avatar_hover_z_$avatarId", clamped) }
     }
 
     /** On-screen World movement pad mode (`DPAD` or `JOYSTICK`). */
