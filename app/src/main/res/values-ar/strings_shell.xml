@@ -518,6 +518,7 @@
     <string name="shell_login_log_in">تسجيل الدخول</string>
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
     <string name="shell_login_password_not_saved_disclosure">تُرسل كلمات المرور فقط إلى خدمة تسجيل الدخول الخاصة بالشبكة ولا يتم حفظها على هذا الجهاز.</string>
+    <string name="shell_login_language_cd">اللغة: %1$s</string>
     <string name="shell_login_sound">الصوت</string>
     <string name="shell_login_tab_sign_in">تسجيل الدخول</string>
     <string name="shell_login_tab_splash_destinations">الواجهة والوجهات</string>
