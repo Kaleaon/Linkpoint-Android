@@ -1048,18 +1048,13 @@ data class InventoryState(
         var total = 0
         for ((folderId, folderItems) in items) {
             if (isLibraryFolder(folderId)) continue
-            total += folderItems.size
-        }
-        if (total == 0) return@lazy 0
-        val seen = HashSet<UUID>((total * 4) / 3 + 1)
-        for ((folderId, folderItems) in items) {
-            if (isLibraryFolder(folderId)) continue
-            for (item in folderItems) {
-                if (isLibraryItem(item)) continue
-                seen.add(item.id)
+            total += if (libraryOwnerId != null && folderId !in folders) {
+                folderItems.count { !isLibraryItem(it) }
+            } else {
+                folderItems.size
             }
         }
-        seen.size
+        total
     }
 
     private val unloadedFolderCountCached: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {

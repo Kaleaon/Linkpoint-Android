@@ -733,6 +733,8 @@
         <item quantity="many">Сброшено %1$d категорий настроек</item>
         <item quantity="other">Сброшено %1$d категории настроек</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">Максимальное разрешение текстур</string>
+    <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>
     <string name="frame_rate_cap_title">Ограничение частоты кадров</string>
     <string name="frame_rate_cap_summary">Ограничивает FPS области просмотра независимо от режима энергосбережения без снижения разрешения рендеринга или визуальных эффектов. Более строгие лимиты питания сохраняют приоритет.</string>
     <string name="frame_rate_cap_auto">Авто</string>
@@ -747,4 +749,36 @@
     <string name="inventory_library_read_only_badge">Только чтение</string>
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
+    <string name="notif_channel_radar_alerts_name">Присутствие на радаре</string>
+    <string name="notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре, когда Linkpoint работает в фоне</string>
+    <string name="sound_notif_channel_radar_alerts_title">Присутствие на радаре</string>
+    <string name="sound_notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре</string>
+    <string name="radar_alert_notice_title">Присутствие на радаре</string>
+    <string name="radar_alert_anonymous_resident">Кто-то</string>
+    <string name="radar_alert_unknown_resident">Житель</string>
+    <string name="radar_alert_entered_chat_range_dist">%1$s вошёл в зону чата (%2$d м)</string>
+    <string name="radar_alert_entered_chat_range">%1$s вошёл в зону чата</string>
+    <string name="radar_alert_left_chat_range_dist">%1$s покинул зону чата (%2$d м)</string>
+    <string name="radar_alert_left_chat_range">%1$s покинул зону чата</string>
+    <string name="radar_alert_entered_draw_distance_dist">%1$s вошёл в дальность прорисовки (%2$d м)</string>
+    <string name="radar_alert_entered_draw_distance">%1$s вошёл в дальность прорисовки</string>
+    <string name="radar_alert_left_draw_distance_dist">%1$s покинул дальность прорисовки (%2$d м)</string>
+    <string name="radar_alert_left_draw_distance">%1$s покинул дальность прорисовки</string>
+    <string name="radar_alert_entered_region">%1$s прибыл в регион</string>
+    <string name="radar_alert_left_region">%1$s покинул регион</string>
+    <string name="radar_alerts_chip_label">Оповещения</string>
+    <string name="radar_alerts_sheet_title">Оповещения радара</string>
+    <string name="radar_alerts_section_zones">Зоны оповещения</string>
+    <string name="radar_alerts_section_delivery">Доставка</string>
+    <string name="radar_alert_chat_range_title">Зона чата (20 м)</string>
+    <string name="radar_alert_chat_range_desc">Уведомлять при входе или выходе аватаров из радиуса речи</string>
+    <string name="radar_alert_draw_distance_title">Дальность прорисовки</string>
+    <string name="radar_alert_draw_distance_desc">Уведомлять при пересечении дальности прорисовки</string>
+    <string name="radar_alert_region_title">Вход и выход из региона</string>
+    <string name="radar_alert_region_desc">Уведомлять при прибытии или уходе аватаров из региона</string>
+    <string name="radar_alert_local_chat_title">Сообщения в локальном чате</string>
+    <string name="radar_alert_toast_title">Всплывающие уведомления</string>
+    <string name="radar_alert_sound_title">Звуковой сигнал</string>
+    <string name="radar_alert_background_title">Фоновые уведомления</string>
+    <string name="radar_alert_background_desc">По умолчанию выключено для снижения шума</string>
 </resources>

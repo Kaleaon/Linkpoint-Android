@@ -186,13 +186,18 @@ class InventoryRepository(
     suspend fun updateItemProperties(
         updatedItem: InventoryItem,
         update: InventoryItemPropertiesUpdate,
-    ): String = withFallback(
+    ): String = updateItemPropertiesWithVersions(updatedItem, update).value
+
+    suspend fun updateItemPropertiesWithVersions(
+        updatedItem: InventoryItem,
+        update: InventoryItemPropertiesUpdate,
+    ): AisMutationResult<String> = withFallback(
         operation = AisOperation.UPDATE_ITEM_PROPERTIES,
-        aisCall = { it.updateItemProperties(updatedItem.id.toString(), update) },
+        aisCall = { it.updateItemPropertiesWithVersions(updatedItem.id.toString(), update) },
         udpCall = {
-            udpDataSource.updateItemProperties(updatedItem).also {
-                onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
-            }
+            val id = udpDataSource.updateItemProperties(updatedItem)
+            onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
+            AisMutationResult(value = id, categoryVersions = emptyMap(), usedAis = false)
         },
     )
 

@@ -65,6 +65,10 @@ data class DeviceTierDefaults(
     val glassEffectsEnabled: Boolean,
     val cacheTotalLimitMb: Int,
     val recommendedGraphicsPresetKey: String,
+    val inventoryAutoCrawlAllFolders: Boolean,
+    val inventoryMaxLoadedItems: Int,
+    val inventoryMaxLoadedFolders: Int,
+    val inventoryMaxKnownIds: Int,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -76,6 +80,15 @@ data class DeviceTierDefaults(
         private const val DEFAULT_SHADOW_RESOLUTION_SCALE = 1.0f
         private const val FRAME_RATE_CAP_30_KEY = "30"
         private const val FRAME_RATE_CAP_AUTO_KEY = "auto"
+        const val CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS = 5_000
+        const val CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS = 128
+        const val CONSTRAINED_INVENTORY_MAX_KNOWN_IDS = 4_096
+        const val STANDARD_INVENTORY_MAX_LOADED_ITEMS = 75_000
+        const val STANDARD_INVENTORY_MAX_LOADED_FOLDERS = 10_000
+        const val STANDARD_INVENTORY_MAX_KNOWN_IDS = 32_768
+        const val HIGH_END_INVENTORY_MAX_LOADED_ITEMS = 200_000
+        const val HIGH_END_INVENTORY_MAX_LOADED_FOLDERS = 25_000
+        const val HIGH_END_INVENTORY_MAX_KNOWN_IDS = 65_536
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -96,6 +109,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = false,
             cacheTotalLimitMb = 512,
             recommendedGraphicsPresetKey = "low",
+            inventoryAutoCrawlAllFolders = false,
+            inventoryMaxLoadedItems = CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = CONSTRAINED_INVENTORY_MAX_KNOWN_IDS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -117,6 +134,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "mid",
+            inventoryAutoCrawlAllFolders = true,
+            inventoryMaxLoadedItems = STANDARD_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = STANDARD_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = STANDARD_INVENTORY_MAX_KNOWN_IDS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -138,6 +159,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "high",
+            inventoryAutoCrawlAllFolders = true,
+            inventoryMaxLoadedItems = HIGH_END_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = HIGH_END_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = HIGH_END_INVENTORY_MAX_KNOWN_IDS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

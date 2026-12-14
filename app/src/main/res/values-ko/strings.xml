@@ -685,6 +685,8 @@
     <plurals name="settings_backup_reset_success_undo">
         <item quantity="other">설정 카테고리 %1$d개를 기본값으로 초기화했습니다</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>
+    <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
     <string name="frame_rate_cap_title">프레임 속도 제한</string>
     <string name="frame_rate_cap_summary">배터리 절약 모드와 별개로 렌더링 해상도나 시각 효과를 낮추지 않고 뷰포트 FPS를 제한합니다. 더 낮은 전력 제한이 우선 적용됩니다.</string>
     <string name="frame_rate_cap_auto">자동</string>
@@ -699,4 +701,36 @@
     <string name="inventory_library_read_only_badge">읽기 전용</string>
     <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
     <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
+    <string name="notif_channel_radar_alerts_name">레이더 감지 알림</string>
+    <string name="notif_channel_radar_alerts_desc">Linkpoint가 백그라운드에 있을 때 레이더가 감지한 아바타 출입 알림</string>
+    <string name="sound_notif_channel_radar_alerts_title">레이더 감지 알림</string>
+    <string name="sound_notif_channel_radar_alerts_desc">레이더가 감지한 아바타 출입</string>
+    <string name="radar_alert_notice_title">레이더 감지</string>
+    <string name="radar_alert_anonymous_resident">누군가</string>
+    <string name="radar_alert_unknown_resident">거주민</string>
+    <string name="radar_alert_entered_chat_range_dist">%1$s 님이 채팅 범위에 들어왔습니다 (%2$dm)</string>
+    <string name="radar_alert_entered_chat_range">%1$s 님이 채팅 범위에 들어왔습니다</string>
+    <string name="radar_alert_left_chat_range_dist">%1$s 님이 채팅 범위를 벗어났습니다 (%2$dm)</string>
+    <string name="radar_alert_left_chat_range">%1$s 님이 채팅 범위를 벗어났습니다</string>
+    <string name="radar_alert_entered_draw_distance_dist">%1$s 님이 가시거리에 들어왔습니다 (%2$dm)</string>
+    <string name="radar_alert_entered_draw_distance">%1$s 님이 가시거리에 들어왔습니다</string>
+    <string name="radar_alert_left_draw_distance_dist">%1$s 님이 가시거리를 벗어났습니다 (%2$dm)</string>
+    <string name="radar_alert_left_draw_distance">%1$s 님이 가시거리를 벗어났습니다</string>
+    <string name="radar_alert_entered_region">%1$s 님이 지역에 입장했습니다</string>
+    <string name="radar_alert_left_region">%1$s 님이 지역을 떠났습니다</string>
+    <string name="radar_alerts_chip_label">알림</string>
+    <string name="radar_alerts_sheet_title">레이더 감지 알림</string>
+    <string name="radar_alerts_section_zones">알림 구역</string>
+    <string name="radar_alerts_section_delivery">전달 방식</string>
+    <string name="radar_alert_chat_range_title">채팅 범위 (20m)</string>
+    <string name="radar_alert_chat_range_desc">아바타가 일반 채팅 범위에 출입할 때 알림</string>
+    <string name="radar_alert_draw_distance_title">가시거리</string>
+    <string name="radar_alert_draw_distance_desc">아바타가 가시거리 경계를 넘을 때 알림</string>
+    <string name="radar_alert_region_title">지역 입장 및 퇴장</string>
+    <string name="radar_alert_region_desc">아바타가 지역에 도착하거나 떠날 때 알림</string>
+    <string name="radar_alert_local_chat_title">로컬 채팅 안내</string>
+    <string name="radar_alert_toast_title">플로팅 토스트</string>
+    <string name="radar_alert_sound_title">포그라운드 알림음</string>
+    <string name="radar_alert_background_title">백그라운드 알림</string>
+    <string name="radar_alert_background_desc">소음을 줄이기 위해 기본 꺼짐</string>
 </resources>
