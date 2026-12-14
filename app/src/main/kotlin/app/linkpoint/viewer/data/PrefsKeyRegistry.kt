@@ -132,6 +132,7 @@ object PrefsKeyRegistry {
         "mute_raw_",
         "mute_crc_",
         "notifications_",
+        "cached_favorites_",
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
     )
 
@@ -322,6 +323,7 @@ object PrefsKeyRegistry {
 
     /** Allowlisted dynamic prefixes for per-grid, per-account, or per-avatar preference keys. */
     val PREFIX_KEYS: List<PrefixPrefKeySpec> = listOf(
+        PrefixPrefKeySpec("avatar_overrides_v2_", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING),
         PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),

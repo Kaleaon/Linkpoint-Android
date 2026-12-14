@@ -242,6 +242,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import kotlin.random.Random
 
@@ -1328,7 +1329,9 @@ class ViewerHost(
      * Client-side Asset Blacklist store tracking session-only temporary derenders and
      * per-account/grid persisted permanent blacklist entries.
      */
-    val assetBlacklistStore = AssetBlacklistStore(initialPermanent = prefs.loadAssetBlacklist(activeAccountKey()))
+    val assetBlacklistStore = AssetBlacklistStore(
+        initialPermanent = prefs.loadAssetBlacklist(activeAccountKey(), legacyActiveAccountKey()),
+    )
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
@@ -2300,10 +2303,11 @@ class ViewerHost(
                         }
                     }
                     val accountKey = activeAccountKey()
+                    val legacyAccount = legacyActiveAccountKey()
                     chatDrafts.bindAccount(accountKey)
-                    aoProfile.value = prefs.loadAoProfile(accountKey)
+                    aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
-                        entries = prefs.loadAssetBlacklist(accountKey),
+                        entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
@@ -2313,8 +2317,8 @@ class ViewerHost(
                     val _ = flushOutboundChatQueueOnConnect()
                     chatHydrationJob?.cancel()
                     if (chatLogsEnabled.value && selfId != null) {
-                        val accountKey = activeAccountKey()
                         chatHydrationJob = scope.launch(Dispatchers.IO) {
+                            chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
                             val recent = chatLogStore.loadRecentByChannel(accountKey)
                             if (recent.isEmpty()) return@launch
                             val hydrated = ChatHistoryHydrator.hydrate(
@@ -2514,6 +2518,7 @@ class ViewerHost(
                     return@collect
                 }
                 val account = activeAccountKey()
+                val legacyAccount = legacyActiveAccountKey()
                 for (e in entries) {
                     if (e.isHistorical) continue
                     if (e.id <= lastRecordedChatId) continue
@@ -2548,6 +2553,7 @@ class ViewerHost(
                             message = e.text,
                             outgoing = e.outgoing,
                         ),
+                        legacyAccountKey = legacyAccount,
                     )
                 }
             }
@@ -2566,6 +2572,7 @@ class ViewerHost(
                     return@collect
                 }
                 val account = activeAccountKey()
+                val legacyAccount = legacyActiveAccountKey()
                 for ((gid, list) in byGroup) {
                     val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
                     for (g in list) {
@@ -2583,6 +2590,7 @@ class ViewerHost(
                                 message = g.text,
                                 outgoing = g.outgoing,
                             ),
+                            legacyAccountKey = legacyAccount,
                         )
                     }
                 }
@@ -3401,6 +3409,7 @@ class ViewerHost(
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
+        avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -3538,7 +3547,7 @@ class ViewerHost(
         }
     }
 
-    /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
+    /** Clear all cache buckets and ephemeral session caches for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
             clearActiveGridCachesOnIo()
@@ -3549,29 +3558,36 @@ class ViewerHost(
         withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
         backgroundCache.resetPendingWrites()
         clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+        val activeScope = caches.activeGridKey()
         caches.clearAll()
+        prefs.clearGridSessionCaches(activeScope)
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+        cachedFavoritesRevision.value += 1L
         cacheOverview.value = caches.overview()
         withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
     }
 
-    /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
+    /** Clear cached data and ephemeral session caches across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
     fun clearAllGridCaches() {
         scope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             caches.clearAllGrids()
+            prefs.clearAllGridSessionCaches()
+            recentTeleportLocations.value = emptyList()
+            cachedFavoritesRevision.value += 1L
             cacheOverview.value = caches.overview()
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
     }
 
     /**
-     * Clear cached data for a single grid identified by [gridKey].
+     * Clear cached data and ephemeral session caches for a single grid identified by [gridKey].
      * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
      * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
      * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
-     * inactive grid directory without disturbing active caches or media otherwise.
+     * inactive grid directory and its session caches without disturbing active caches or media otherwise.
      */
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
@@ -3581,6 +3597,7 @@ class ViewerHost(
                 return@launch
             }
             caches.clearGrid(targetKey)
+            prefs.clearGridSessionCaches(targetKey)
             cacheOverview.value = caches.overview()
         }
     }
@@ -3806,6 +3823,7 @@ class ViewerHost(
                     return@collect
                 }
                 val account = activeAccountKey()
+                val legacyAccount = legacyActiveAccountKey()
                 for (notice in notices) {
                     if (!seenNoticeIds.add(notice.id)) continue
                     if (chatLogsEnabled.value) {
@@ -3828,6 +3846,7 @@ class ViewerHost(
                                     message = logText,
                                     outgoing = false,
                                 ),
+                                legacyAccountKey = legacyAccount,
                             )
                         }
                     }
@@ -4742,7 +4761,11 @@ class ViewerHost(
             selfAvatarId = selfId,
         )
         if (added) {
-            prefs.saveAssetBlacklist(activeAccountKey(), assetBlacklistStore.state.value.permanentEntries)
+            prefs.saveAssetBlacklist(
+                activeAccountKey(),
+                assetBlacklistStore.state.value.permanentEntries,
+                legacyActiveAccountKey(),
+            )
         }
         return added
     }
@@ -4751,7 +4774,11 @@ class ViewerHost(
     fun removeFromAssetBlacklist(id: UUID): Boolean {
         val removed = assetBlacklistStore.remove(id)
         if (removed) {
-            prefs.saveAssetBlacklist(activeAccountKey(), assetBlacklistStore.state.value.permanentEntries)
+            prefs.saveAssetBlacklist(
+                activeAccountKey(),
+                assetBlacklistStore.state.value.permanentEntries,
+                legacyActiveAccountKey(),
+            )
         }
         return removed
     }
@@ -5656,21 +5683,34 @@ class ViewerHost(
     }
 
     fun deleteCustomGrid(key: String) {
-        val removed = customGrids.value.firstOrNull { it.key == key.trim().lowercase() }
+        val cleanKey = key.trim().lowercase(Locale.US)
+        if (cleanKey.isEmpty()) return
+        val removed = customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
+        val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val wasActiveGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+            activeGridCacheKey.value == removedCacheKey ||
+            prefs.activeGridCacheKey == removedCacheKey
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
+        savedAccounts.value = prefs.loadSavedAccounts()
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
-        val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
+        cachedFavoritesRevision.value += 1L
+        if (wasActiveGrid) {
+            avatarOverrides.value = prefs.loadAvatarOverrides()
+            recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+        }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
-                val isActiveCache = removedCacheKey == caches.activeGridKey() ||
+                val isActiveCache = wasActiveGrid ||
+                    removedCacheKey == caches.activeGridKey() ||
                     removedCacheKey == activeGridCacheKey.value ||
                     removedCacheKey == prefs.activeGridCacheKey
                 if (isActiveCache) {
                     switchActiveGridCacheLocked(Grid.AGNI)
                 }
                 caches.clearGrid(removedCacheKey)
+                chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                 cacheOverview.value = caches.overview()
             }
         }
@@ -5923,9 +5963,10 @@ class ViewerHost(
         rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
         lovenseConfig.value = prefs.loadLovenseConfig()
         val accountKey = activeAccountKey()
-        aoProfile.value = prefs.loadAoProfile(accountKey)
+        val legacyAccount = legacyActiveAccountKey()
+        aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         assetBlacklistStore.loadPermanent(
-            entries = prefs.loadAssetBlacklist(accountKey),
+            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
             clearTemporary = false,
             selfAvatarId = session.selfId,
         )
@@ -6470,9 +6511,26 @@ class ViewerHost(
         null
     }
 
+    private fun activeGridAndResident(): Pair<String, String> {
+        val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
+        val grid = if (connectedOrConnecting && activeSessionGridKey.isNotBlank()) {
+            activeSessionGridKey.trim()
+        } else {
+            prefs.gridKey.ifBlank { Grid.AGNI.key }
+        }
+        val name = connectedSelfName()
+            ?: (if (connectedOrConnecting) activeSessionResidentName.trim().takeIf { it.isNotEmpty() } else null)
+            ?: prefs.rememberedName.ifBlank { "resident" }
+        return grid to name
+    }
+
     fun activeAccountKey(): String {
-        val grid = prefs.gridKey.ifBlank { "agni" }
-        val name = connectedSelfName() ?: prefs.rememberedName.ifBlank { "resident" }
+        val (grid, name) = activeGridAndResident()
+        return prefs.canonicalAccountScope(grid, name)
+    }
+
+    internal fun legacyActiveAccountKey(): String {
+        val (grid, name) = activeGridAndResident()
         return "${grid}_$name"
     }
 
@@ -6519,13 +6577,13 @@ class ViewerHost(
     }
 
     suspend fun loadChatLogs(): List<ChatLogRecord> = withContext(Dispatchers.IO) {
-        chatLogStore.loadAll(activeAccountKey())
+        chatLogStore.loadAll(activeAccountKey(), legacyActiveAccountKey())
     }
 
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
         chatHydrationJob?.cancel()
         chatHydrationJob = null
-        chatLogStore.clear(activeAccountKey())
+        chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
     }
 
@@ -6547,7 +6605,7 @@ class ViewerHost(
     private fun updateAoProfile(transform: (AoProfile) -> AoProfile) {
         val updated = transform(aoProfile.value)
         aoProfile.value = updated
-        prefs.saveAoProfile(activeAccountKey(), updated)
+        prefs.saveAoProfile(activeAccountKey(), updated, legacyActiveAccountKey())
         if (session.state.value == ConnectionState.CONNECTED) {
             evaluateAoNow()
         } else {
