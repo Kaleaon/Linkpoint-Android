@@ -3422,6 +3422,7 @@ class ViewerHost(
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
+        prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
         audioSettings.value = n
     }
 

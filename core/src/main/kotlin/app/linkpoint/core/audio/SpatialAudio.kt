@@ -28,6 +28,26 @@ data class SpatialParams(val left: Float, val right: Float, val distance: Float,
 }
 
 /**
+ * 3D spatial state for an active sound channel in both world space and listener-local space.
+ *
+ * Listener-local coordinates use a right-handed basis derived from [Listener.forward] and [Listener.up]:
+ * - [relativeRight]: positive to the listener's right, negative to the left.
+ * - [relativeForward]: positive in front of the listener, negative behind.
+ * - [relativeUp]: positive above the listener, negative below.
+ *
+ * [attenuation] is the distance/radius-attenuated scalar gain (0..1, including master volume)
+ * before stereo panning, suitable for multichannel spatial rendering.
+ */
+data class ChannelSpatialState(
+    val worldPosition: Vec3,
+    val relativeRight: Float,
+    val relativeForward: Float,
+    val relativeUp: Float,
+    val distanceMeters: Float,
+    val attenuation: Float,
+)
+
+/**
  * Full 3D spatial pose for a single sound channel: world [position] in region metres, distance-attenuated scalar [gain]
  * (0..1, including master volume and distance/radius fade), [distance] in metres, and listener-relative [azimuthRad]
  * (`0` = front, `+PI/2` = right, `-PI/2` = left, `±PI` = back) and [elevationRad] (`+PI/2` = up, `-PI/2` = down).
@@ -90,6 +110,30 @@ object SpatialAudio {
         val l = min(1f, SQRT2 * cos(angle)) * level
         val r = min(1f, SQRT2 * sin(angle)) * level
         return SpatialParams(l, r, dist, true)
+    }
+
+    /**
+     * Computes 3D world and listener-local coordinates for [source] relative to [listener],
+     * paired with the distance and attenuated gain [attenuation] (0..1).
+     */
+    fun channelSpatialState(
+        listener: Listener,
+        source: Vec3,
+        distance: Float,
+        attenuation: Float,
+    ): ChannelSpatialState {
+        val to = source - listener.position
+        val fwd = listener.forward.normalizedOrZero()
+        val right = fwd.cross(listener.up).normalizedOrZero()
+        val up = right.cross(fwd).normalizedOrZero()
+        return ChannelSpatialState(
+            worldPosition = source,
+            relativeRight = to.dot(right),
+            relativeForward = to.dot(fwd),
+            relativeUp = to.dot(up),
+            distanceMeters = distance,
+            attenuation = attenuation.coerceIn(0f, 1f),
+        )
     }
 
     /**
