@@ -1296,16 +1296,18 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         }
                         ThemedButton(
                             onClick = {
-                                val snapshot = host.bugReporter.snapshotReports()
-                                val clearedCount = snapshot.reports.size
-                                host.bugReporter.clearAll()
-                                val msg = ctx.resources.getQuantityString(
-                                    R.plurals.shell_bug_report_cleared_undo,
-                                    clearedCount,
-                                    clearedCount,
-                                )
-                                val undoLabel = ctx.getString(R.string.shell_undo_action)
                                 scope.launch {
+                                    val snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        host.bugReporter.snapshotReports()
+                                    }
+                                    val clearedCount = snapshot.reports.size
+                                    host.bugReporter.clearAll()
+                                    val msg = ctx.resources.getQuantityString(
+                                        R.plurals.shell_bug_report_cleared_undo,
+                                        clearedCount,
+                                        clearedCount,
+                                    )
+                                    val undoLabel = ctx.getString(R.string.shell_undo_action)
                                     showUndoSnackbar(snack, msg, undoLabel) {
                                         host.bugReporter.restoreReports(snapshot)
                                     }
