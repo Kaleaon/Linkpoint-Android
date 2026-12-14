@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
@@ -1670,7 +1671,7 @@ class ViewerHost(
                 } else if (st == ConnectionState.RECONNECTING) {
                     bugReporter.recordBreadcrumb(
                         "network",
-                        "Network restored while reconnecting (gen=$gen); rebinding transport",
+                        "Network restored while reconnecting (gen=$gen); probing transport",
                     )
                 }
             },
@@ -1680,9 +1681,7 @@ class ViewerHost(
                 }
             },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
-            rebindTransport = {
-                val _ = session.rebindActiveTransport()
-            },
+            rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
             onParcelAudioReconnect = {
                 withContext(Dispatchers.Main) {
@@ -2664,19 +2663,13 @@ class ViewerHost(
         lastDisconnectNotice.value = null
     }
 
-    /** Manually retries pending recovery tasks and rebinds active transport if reconnecting. */
+    /** Manually retries pending recovery tasks and requests coordinated transport recovery if active. */
     fun retryActiveRecovery() {
         scope.launch {
             errorRecoveryManager.clearActiveError()
             errorRecoveryManager.processRetryQueue()
             if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
-                errorRecoveryManager.enqueueRetry(
-                    category = "network",
-                    code = "TRANSPORT_REBIND",
-                    description = "Reconnecting to region simulator",
-                ) {
-                    session.rebindActiveTransport()
-                }
+                session.requestTransportRecovery(TransportRecoveryTrigger.MANUAL)
             }
         }
     }
