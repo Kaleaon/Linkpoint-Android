@@ -533,13 +533,9 @@ fun InventoryScreen(host: ViewerHost) {
     }
 
     // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened or invalidated.
-    val tabTargetFolderId = when (filterState.tab) {
-        InventoryTab.INBOX -> inv.receivedItemsFolderId()
-        InventoryTab.WORN -> inv.currentOutfitFolderId()
-        else -> null
-    }
-    LaunchedEffect(filterState.tab, inv.folders, tabTargetFolderId != null && tabTargetFolderId in inv.loaded) {
-        val targetFolderId = tabTargetFolderId ?: return@LaunchedEffect
+    val eagerTabTargetFolderId = InventoryActionLogic.eagerLoadTargetFolderId(inv, filterState.tab)
+    LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded) {
+        val targetFolderId = eagerTabTargetFolderId ?: return@LaunchedEffect
         if (targetFolderId in inv.loaded) return@LaunchedEffect
         loading = true
         error = null
@@ -3870,7 +3866,6 @@ fun GroupsScreen(host: ViewerHost) {
     val banListsMap by host.session.groupBanLists.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
-    val receivedNotices by host.session.receivedGroupNotices.collectAsState()
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
@@ -3927,7 +3922,6 @@ fun GroupsScreen(host: ViewerHost) {
         val membersState = membersMap[current.id] ?: GroupMembersState(groupId = current.id)
         val archivedNotices = noticesMap[current.id].orEmpty()
         val groupLiveNotices = liveNotices.filter { it.groupId == current.id }
-        val liveBodies = receivedNotices.filter { it.groupId == current.id }
         val isActive = current.id == activeGroupId
         val effectivePowers = current.groupPowers or (profile?.powersMask ?: 0L)
         val canSendNotices = GroupPowers.hasPower(effectivePowers, GroupPowers.NOTICES_SEND)
@@ -4249,28 +4243,6 @@ fun GroupsScreen(host: ViewerHost) {
                             }
                             items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
                                 GroupNoticeCard(notice = notice, host = host, showGroupName = false)
-                            }
-                        }
-
-                        if (liveBodies.isNotEmpty()) {
-                            item(key = "grp_opened_notices") {
-                                ThemedSectionTitle("Opened & Live Notices")
-                            }
-                            items(liveBodies.take(10), key = { "${it.receivedAt}_${it.subject}" }) { msg ->
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = cs.secondaryContainer.copy(alpha = 0.45f),
-                                    border = BorderStroke(1.dp, cs.outlineVariant),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                        Text(stringResource(R.string.social_info_from_sender, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                        Text(msg.message, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
                             }
                         }
 

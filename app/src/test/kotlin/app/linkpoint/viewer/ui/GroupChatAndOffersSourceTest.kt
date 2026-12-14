@@ -95,4 +95,18 @@ class GroupChatAndOffersSourceTest {
         assertEquals(MuteType.GROUP, offerBlockMuteType(groupTaskOffer))
         assertEquals(MuteType.AGENT, offerBlockMuteType(avatarOffer))
     }
+
+    @Test
+    fun notificationCenterRendersGroupNoticeAndGroupsScreenRemovesDuplicatePlainTextSection() {
+        val notifSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt").readText()
+        assertTrue(notifSource.contains("NotificationKind.GROUP_NOTICE -> Icons.Filled.Campaign"))
+        assertTrue(notifSource.contains("LinkifiedMessageText("))
+        assertTrue(notifSource.contains("host.session.acceptGroupNoticeAttachment(liveGroupNotice)"))
+        assertTrue(notifSource.contains("host.session.declineGroupNoticeAttachment(liveGroupNotice)"))
+        assertTrue(notifSource.contains("host.openNotificationDrawer()"))
+
+        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        assertFalse(infoSource.contains("Opened & Live Notices"))
+        assertFalse(infoSource.contains("receivedGroupNotices"))
+    }
 }

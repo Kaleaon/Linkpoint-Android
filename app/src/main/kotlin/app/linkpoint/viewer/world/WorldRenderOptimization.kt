@@ -75,6 +75,10 @@ enum class GraphicsPreset(
     val shadowDetail: Int,
     val shadowResolutionScale: Float,
     val glowOn: Boolean,
+    /** Interior bounce-light level: 0 off, 1 dominant-colour tint, 2 strong (core/scene/InteriorLight.kt). */
+    val bounceLightLevel: Int,
+    /** Adaptive exposure + filmic tonemap (core/scene/InteriorLight.kt). */
+    val adaptiveExposure: Boolean,
     val dynamicSkyIbl: Boolean,
     val gpuSkinningEnabled: Boolean,
     val vramBudgetMb: Int,
@@ -97,6 +101,8 @@ enum class GraphicsPreset(
         shadowDetail = 0,
         shadowResolutionScale = 0.5f,
         glowOn = false,
+        bounceLightLevel = 0,
+        adaptiveExposure = false,
         dynamicSkyIbl = false,
         gpuSkinningEnabled = true,
         vramBudgetMb = 128,
@@ -119,6 +125,8 @@ enum class GraphicsPreset(
         shadowDetail = 0,
         shadowResolutionScale = 0.75f,
         glowOn = false,
+        bounceLightLevel = 0,
+        adaptiveExposure = false,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 192,
@@ -141,6 +149,8 @@ enum class GraphicsPreset(
         shadowDetail = 1,
         shadowResolutionScale = 0.75f,
         glowOn = true,
+        bounceLightLevel = 0,
+        adaptiveExposure = false,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 256,
@@ -163,6 +173,8 @@ enum class GraphicsPreset(
         shadowDetail = 1,
         shadowResolutionScale = 1.0f,
         glowOn = true,
+        bounceLightLevel = 1,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 320,
@@ -185,6 +197,8 @@ enum class GraphicsPreset(
         shadowDetail = 2,
         shadowResolutionScale = 1.0f,
         glowOn = true,
+        bounceLightLevel = 1,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 512,
@@ -207,6 +221,8 @@ enum class GraphicsPreset(
         shadowDetail = 2,
         shadowResolutionScale = 1.25f,
         glowOn = true,
+        bounceLightLevel = 2,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 768,
@@ -229,6 +245,8 @@ enum class GraphicsPreset(
         shadowDetail = 2,
         shadowResolutionScale = 1.5f,
         glowOn = true,
+        bounceLightLevel = 2,
+        adaptiveExposure = true,
         dynamicSkyIbl = true,
         gpuSkinningEnabled = true,
         vramBudgetMb = 1024,
@@ -247,6 +265,8 @@ enum class GraphicsPreset(
         shadowDetail = shadowDetail,
         shadowResolutionScale = shadowResolutionScale,
         glowOn = glowOn,
+        bounceLightLevel = bounceLightLevel,
+        adaptiveExposure = adaptiveExposure,
         dynamicSkyIbl = dynamicSkyIbl,
         gpuSkinningEnabled = gpuSkinningEnabled,
         vramBudgetMb = vramBudgetMb,
@@ -280,6 +300,8 @@ data class GraphicsQualitySnapshot(
     val shadowDetail: Int,
     val shadowResolutionScale: Float,
     val glowOn: Boolean,
+    val bounceLightLevel: Int = 0,
+    val adaptiveExposure: Boolean = false,
     val dynamicSkyIbl: Boolean,
     val gpuSkinningEnabled: Boolean,
     val vramBudgetMb: Int,
@@ -294,6 +316,7 @@ data class GraphicsQualitySnapshot(
         lodFactor = WorldRenderOptimization.clampLodFactor(lodFactor),
         shadowDetail = shadowDetail.coerceIn(0, 2),
         shadowResolutionScale = shadowResolutionScale.coerceIn(0.5f, 1.5f),
+        bounceLightLevel = bounceLightLevel.coerceIn(0, 2),
         vramBudgetMb = vramBudgetMb.coerceIn(64, 1024),
         maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
     )
@@ -305,6 +328,8 @@ data class GraphicsQualitySnapshot(
         shadowDetail == other.shadowDetail &&
         abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
         glowOn == other.glowOn &&
+        bounceLightLevel == other.bounceLightLevel &&
+        adaptiveExposure == other.adaptiveExposure &&
         dynamicSkyIbl == other.dynamicSkyIbl &&
         gpuSkinningEnabled == other.gpuSkinningEnabled &&
         vramBudgetMb == other.vramBudgetMb &&
@@ -343,6 +368,8 @@ object SavedGraphicsPresetCodec {
                 .put("shadows", s.shadowDetail)
                 .put("shadowScale", s.shadowResolutionScale.toDouble())
                 .put("glow", s.glowOn)
+                .put("bounce", s.bounceLightLevel)
+                .put("adaptExp", s.adaptiveExposure)
                 .put("skyIbl", s.dynamicSkyIbl)
                 .put("gpuSkin", s.gpuSkinningEnabled)
                 .put("vram", s.vramBudgetMb)
@@ -372,6 +399,8 @@ object SavedGraphicsPresetCodec {
                     shadowDetail = obj.optInt("shadows", 1),
                     shadowResolutionScale = obj.optDouble("shadowScale", 1.0).toFloat(),
                     glowOn = obj.optBoolean("glow", true),
+                    bounceLightLevel = obj.optInt("bounce", 0),
+                    adaptiveExposure = obj.optBoolean("adaptExp", false),
                     dynamicSkyIbl = obj.optBoolean("skyIbl", true),
                     gpuSkinningEnabled = obj.optBoolean("gpuSkin", true),
                     vramBudgetMb = obj.optInt("vram", 256),
