@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -115,7 +114,6 @@ internal fun WinampClassicShell(
                         Text(
                             text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             color = cs.onSurface,
                             maxLines = 1,
@@ -136,9 +134,8 @@ internal fun WinampClassicShell(
                                 ) {
                                     Text(
                                         text = glyph,
-                                        fontSize = 8.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurface,
-                                        lineHeight = 9.sp,
                                     )
                                 }
                             }
@@ -260,7 +257,6 @@ private fun WinampTransportTabButton(
             Text(
                 text = localizedTabLabel(destination, ShellTabLabelCasing.UPPERCASE, useRailLabel = useRailLabel),
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (active) cs.primary else cs.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -481,7 +477,6 @@ internal fun Win95ClassicShell(
                             Text(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                 color = cs.onSurface,
                                 maxLines = 1,
@@ -692,7 +687,6 @@ internal fun FrutigerAeroShell(
                             Text(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -761,7 +755,7 @@ internal fun PspXmbShell(
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
-                                badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = if (active) 24.dp else 19.dp,
                                 active = active,
@@ -848,7 +842,6 @@ internal fun PspXmbShell(
                                 Text(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
                                     color = if (active) cs.onBackground else cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -1023,7 +1016,6 @@ internal fun MacAquaShell(
                             Text(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,

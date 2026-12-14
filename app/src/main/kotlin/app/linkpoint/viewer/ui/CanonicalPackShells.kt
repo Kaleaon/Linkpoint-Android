@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 
@@ -93,7 +92,7 @@ internal fun SwissGridShell(
                 ) {
                     ShellBadgedTabIcon(
                         destination = dest,
-                        badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                        badgeCount = state.badgeCount(dest),
                         tint = if (active) cs.primary else cs.onSurfaceVariant,
                         iconSize = 20.dp,
                         active = active,
@@ -186,7 +185,7 @@ internal fun BrutalistShell(
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
-                                badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.onPrimary else cs.onSurface,
                                 iconSize = 18.dp,
                                 active = active,
@@ -267,7 +266,7 @@ internal fun BrutalistShell(
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimary else cs.onSurface,
                                     iconSize = 18.dp,
                                     active = active,
@@ -350,7 +349,7 @@ internal fun SkeuomorphShell(
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimary else cs.onSurface,
                                     iconSize = 18.dp,
                                     active = active,
@@ -439,7 +438,7 @@ internal fun SkeuomorphShell(
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
-                                        badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                        badgeCount = state.badgeCount(dest),
                                         tint = if (active) cs.onPrimary else cs.onSurfaceVariant,
                                         iconSize = 18.dp,
                                         active = active,
@@ -526,7 +525,7 @@ internal fun CyberpunkShell(
                     ) {
                         ShellBadgedTabIcon(
                             destination = dest,
-                            badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                            badgeCount = state.badgeCount(dest),
                             tint = if (active) cs.onPrimaryContainer else cs.secondary,
                             iconSize = 18.dp,
                             active = active,
@@ -534,7 +533,6 @@ internal fun CyberpunkShell(
                         Text(
                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                             softWrap = true,

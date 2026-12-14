@@ -54,13 +54,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -77,12 +78,19 @@ internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal fun shouldScrollCompactNavBar(
     windowWidthDp: Dp,
     fontScale: Float,
-): Boolean = fontScale > SHELL_LARGE_FONT_SCALE_THRESHOLD || windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD
+    largeTypeEnabled: Boolean = false,
+): Boolean = effectiveFontScale(fontScale, largeTypeEnabled) > SHELL_LARGE_FONT_SCALE_THRESHOLD ||
+    windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD
 
 internal fun shouldScrollCompactNavBar(
     screenWidthDp: Int,
     fontScale: Float,
-): Boolean = shouldScrollCompactNavBar(windowWidthDp = screenWidthDp.dp, fontScale = fontScale)
+    largeTypeEnabled: Boolean = false,
+): Boolean = shouldScrollCompactNavBar(
+    windowWidthDp = screenWidthDp.dp,
+    fontScale = fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+)
 
 @Composable
 internal fun rememberWindowWidthDp(): Dp {
@@ -94,8 +102,13 @@ internal fun rememberWindowWidthDp(): Dp {
 @Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
     val density = LocalDensity.current
+    val largeTypeEnabled = LocalLargeTypeEnabled.current
     val windowWidthDp = rememberWindowWidthDp()
-    return shouldScrollCompactNavBar(windowWidthDp = windowWidthDp, fontScale = density.fontScale)
+    return shouldScrollCompactNavBar(
+        windowWidthDp = windowWidthDp,
+        fontScale = density.fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    )
 }
 
 /**
@@ -109,8 +122,9 @@ internal fun computeAdaptiveRailWidth(
     windowWidthDp: Dp,
     maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
+    largeTypeEnabled: Boolean = false,
 ): Dp {
-    val effectiveScale = fontScale.coerceAtLeast(1f)
+    val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
     val scaled = baseWidth * effectiveScale
     val viewportCap = if (windowWidthDp > 0.dp) windowWidthDp * maxViewportFraction else maxWidth
     val cap = minOf(maxWidth, viewportCap).coerceAtLeast(baseWidth)
@@ -124,6 +138,7 @@ internal fun rememberAdaptiveRailWidth(
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
 ): Dp {
     val density = LocalDensity.current
+    val largeTypeEnabled = LocalLargeTypeEnabled.current
     val windowWidthDp = rememberWindowWidthDp()
     return computeAdaptiveRailWidth(
         baseWidth = baseWidth,
@@ -131,6 +146,7 @@ internal fun rememberAdaptiveRailWidth(
         windowWidthDp = windowWidthDp,
         maxWidth = maxWidth,
         maxViewportFraction = maxViewportFraction,
+        largeTypeEnabled = largeTypeEnabled,
     )
 }
 
@@ -274,29 +290,26 @@ internal data class ShellChromeState(
     val title: String,
     val subtitle: String,
     val balance: String,
-    val selectedTab: Tab,
     val isWide: Boolean,
     val snack: SnackbarHostState,
     val host: ViewerHost,
-    val tabBadges: Map<Tab, Int> = emptyMap(),
-    val onSelectTab: (Tab) -> Unit,
+    val destinationBadges: Map<NavDestination, Int> = emptyMap(),
     val onOpenBalance: () -> Unit,
     val onOpenMyProfile: () -> Unit,
     val onOpenAppearance: () -> Unit,
     val onLogout: () -> Unit,
-    val selectedDestination: NavDestination = NavDestination.fromCompatTab(selectedTab),
-    val onSelectDestination: (NavDestination) -> Unit = { onSelectTab(it.toCompatTab()) },
+    val selectedDestination: NavDestination,
+    val onSelectDestination: (NavDestination) -> Unit,
     val dockedDestination: NavDestination? = null,
 ) {
-    fun badgeCount(tab: Tab): Int = (tabBadges[tab] ?: 0).coerceAtLeast(0)
-    fun badgeCount(destination: NavDestination): Int = destination.badgeCount(tabBadges).coerceAtLeast(0)
+    fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
 }
 
 /**
- * Pure UI-layer tracker deriving live unread counts for [Tab.CHAT] from incoming non-outgoing
- * entries in [ViewerSession.chat] and [ViewerSession.groupChat] that arrive while [Tab.CHAT]
- * is not the active tab. Opening [Tab.CHAT] clears the unread counter.
+ * Pure UI-layer tracker deriving live unread counts for [NavDestination.CHAT] from incoming non-outgoing
+ * entries in [ViewerSession.chat] and [ViewerSession.groupChat] that arrive while [NavDestination.CHAT]
+ * is not the active destination. Opening [NavDestination.CHAT] clears the unread counter.
  */
 internal class ChatUnreadBadgeTracker {
     private var initialized: Boolean = false
@@ -308,7 +321,7 @@ internal class ChatUnreadBadgeTracker {
     fun update(
         chat: List<ChatEntry>,
         groupChat: Map<UUID, List<GroupChatEntry>>,
-        selectedTab: Tab,
+        selectedDestination: NavDestination,
     ): Int {
         val currentChatIds = chat.mapTo(HashSet(chat.size)) { it.id }
         val currentGroupKeys = HashSet<Pair<UUID, Long>>()
@@ -326,7 +339,7 @@ internal class ChatUnreadBadgeTracker {
             return unreadCount
         }
 
-        if (selectedTab == Tab.CHAT) {
+        if (selectedDestination == NavDestination.CHAT) {
             unreadCount = 0
             seenChatIds = currentChatIds
             seenGroupChatKeys = currentGroupKeys
@@ -358,20 +371,20 @@ internal class ChatUnreadBadgeTracker {
 
 /**
  * Observes [ViewerSession.chat] and [ViewerSession.groupChat] in the UI layer and returns
- * the current unread badge count for [Tab.CHAT].
+ * the current unread badge count for [NavDestination.CHAT].
  */
 @Composable
 internal fun rememberChatUnreadCount(
     session: ViewerSession,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
 ): Int {
     val chat by session.chat.collectAsState()
     val groupChat by session.groupChat.collectAsState()
     val tracker = remember(session) { ChatUnreadBadgeTracker() }
     var unread by remember(session) { mutableIntStateOf(0) }
 
-    LaunchedEffect(session, chat, groupChat, selectedTab) {
-        unread = tracker.update(chat = chat, groupChat = groupChat, selectedTab = selectedTab)
+    LaunchedEffect(session, chat, groupChat, selectedDestination) {
+        unread = tracker.update(chat = chat, groupChat = groupChat, selectedDestination = selectedDestination)
     }
 
     return unread
@@ -393,23 +406,6 @@ internal enum class ShellTabLabelCasing {
     DEFAULT,
     UPPERCASE,
     LOWERCASE,
-}
-
-/**
- * Resolves a [Tab]'s localized label from `strings_shell.xml` via `stringResource(tab.labelRes)`
- * and applies the requested [casing].
- */
-@Composable
-internal fun localizedTabLabel(
-    tab: Tab,
-    casing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
-): String {
-    val raw = stringResource(tab.labelRes)
-    return when (casing) {
-        ShellTabLabelCasing.DEFAULT -> raw
-        ShellTabLabelCasing.UPPERCASE -> raw.uppercase()
-        ShellTabLabelCasing.LOWERCASE -> raw.lowercase()
-    }
 }
 
 /**
@@ -437,37 +433,7 @@ internal fun localizedTabLabel(
 @Composable
 internal fun ShellTabBadge(
     count: Int,
-    tab: Tab,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-) {
-    ShellTabBadgeImpl(
-        count = count,
-        testTagKey = tab.name.lowercase(),
-        modifier = modifier,
-        active = active,
-    )
-}
-
-@Composable
-internal fun ShellTabBadge(
-    count: Int,
     destination: NavDestination,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-) {
-    ShellTabBadgeImpl(
-        count = count,
-        testTagKey = destination.testTagKey,
-        modifier = modifier,
-        active = active,
-    )
-}
-
-@Composable
-private fun ShellTabBadgeImpl(
-    count: Int,
-    testTagKey: String,
     modifier: Modifier = Modifier,
     active: Boolean = false,
 ) {
@@ -485,7 +451,7 @@ private fun ShellTabBadgeImpl(
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .clearAndSetSemantics { contentDescription = unreadSemantics }
-            .testTag("nav_tab_badge_$testTagKey"),
+            .testTag("nav_tab_badge_${destination.testTagKey}"),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -494,8 +460,6 @@ private fun ShellTabBadgeImpl(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
@@ -506,38 +470,6 @@ private fun ShellTabBadgeImpl(
 /**
  * Renders a primary navigation tab icon with an optional top-end [ShellTabBadge] overlay.
  */
-@Composable
-internal fun ShellBadgedTabIcon(
-    tab: Tab,
-    badgeCount: Int,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    iconSize: Dp = 20.dp,
-    active: Boolean = false,
-) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = tab.icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(iconSize),
-        )
-        if (badgeCount > 0) {
-            ShellTabBadge(
-                count = badgeCount,
-                tab = tab,
-                active = active,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 8.dp, y = (-5).dp),
-            )
-        }
-    }
-}
-
 @Composable
 internal fun ShellBadgedTabIcon(
     destination: NavDestination,
