@@ -49,6 +49,8 @@ import java.io.StringWriter
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Automatic crash, native-exit/ANR, coroutine, renderer, and user bug-reporting engine.
@@ -94,12 +96,17 @@ class AutoBugReporter(
     private val breadcrumbLock = Any()
     private val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
     private val storeLock = Any()
+    private val diskLoadLock = Any()
     private val uploadMutex = Mutex()
     private val autoExportedReportIds = HashSet<String>()
+    private val preUiCrashMarker = File(reportsDir, PRE_UI_CRASH_MARKER_NAME)
 
     @Volatile private var authRejectedDuringSession = false
 
-    private val previousExitInspected = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val diskLoaded = AtomicBoolean(false)
+    private val previousExitInspected = AtomicBoolean(false)
+    internal val diskLoadCount = AtomicInteger(0)
+    internal val startupFlushThreadJoinCount = AtomicInteger(0)
 
     private val _reports = MutableStateFlow<List<BugReport>>(emptyList())
     val reports: StateFlow<List<BugReport>> = _reports.asStateFlow()
@@ -197,8 +204,7 @@ class AutoBugReporter(
         }
         recordBreadcrumb("lifecycle", "AutoBugReporter initialized (v${appVersion.versionName})")
         scope.launch {
-            val _ = reportsDir.mkdirs()
-            loadFromDisk()
+            ensureLoadedFromDisk()
             inspectPreviousProcessExitReasons()
             // Launch flush first so any crash queue persisted by a previous run uploads in the background.
             if (shouldAutoUpload()) {
@@ -818,27 +824,56 @@ class AutoBugReporter(
     }
 
     /**
+     * Records a lightweight marker file indicating a pre-UI startup crash was persisted with
+     * `syncToDisk = true` (issue #577). Only when this marker exists will the next launch run
+     * [flushPendingReportsBlocking] synchronously on the main thread. Never throws.
+     */
+    fun markPreUiCrash() {
+        try {
+            val _ = reportsDir.mkdirs()
+            writeBytesDurably(preUiCrashMarker, byteArrayOf(1), forceSync = true)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed writing pre-UI crash marker", t)
+        }
+    }
+
+    private fun clearPreUiCrashMarker() {
+        try {
+            if (preUiCrashMarker.exists()) {
+                val _ = preUiCrashMarker.delete()
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed clearing pre-UI crash marker", t)
+        }
+    }
+
+    /**
      * Startup flush that cannot lose the race against a repeat pre-UI death
-     * (issue #577): loads persisted reports and previous-exit records, then —
-     * only when something is actually pending — waits a bounded time for the
-     * upload before the caller proceeds into heavy native/host init. A launch
-     * that dies the same way every time would otherwise starve the async
-     * launch upload forever and no report would ever leave the device.
-     * No-op (beyond the small disk load) when nothing is pending, auto-upload
-     * is off, or the endpoint/key is unconfigured. Never throws.
+     * (issue #577): gated strictly on [PRE_UI_CRASH_MARKER_NAME] so normal cold
+     * starts perform zero synchronous disk scans, IPC, or thread joins. When the
+     * marker is present, loads persisted reports and previous-exit records once,
+     * then — only when something is actually pending — waits a bounded time
+     * ([STARTUP_FLUSH_TIMEOUT_MS]) for the upload before the caller proceeds into
+     * heavy native/host init. Never throws.
      */
     fun flushPendingReportsBlocking(timeoutMs: Long = STARTUP_FLUSH_TIMEOUT_MS) {
         try {
-            val _ = reportsDir.mkdirs()
-            loadFromDisk()
+            if (!preUiCrashMarker.exists()) return
+            ensureLoadedFromDisk()
             inspectPreviousProcessExitReasons()
-            if (!shouldAutoUpload()) return
+            if (!shouldAutoUpload()) {
+                clearPreUiCrashMarker()
+                return
+            }
             val currentVersion = currentAppVersionLabel()
             val hasPending = _reports.value.any { r ->
                 r.status == BugReportStatus.PENDING ||
                     (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
             }
-            if (!hasPending) return
+            if (!hasPending) {
+                clearPreUiCrashMarker()
+                return
+            }
             // Blocking socket IO ignores coroutine cancellation, so bound the
             // wait with a daemon thread join instead: on timeout the upload
             // keeps running in the background and startup proceeds.
@@ -848,6 +883,7 @@ class AutoBugReporter(
                 isDaemon = true
                 name = "bug-report-startup-flush"
             }
+            startupFlushThreadJoinCount.incrementAndGet()
             flushThread.start()
             flushThread.join(timeoutMs)
             if (flushThread.isAlive) {
@@ -893,6 +929,7 @@ class AutoBugReporter(
                         (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
                 }
             if (pending.isEmpty()) {
+                clearPreUiCrashMarker()
                 _lastUploadSummary.value = "All captured reports have already been sent."
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
@@ -923,6 +960,9 @@ class AutoBugReporter(
                             failed++
                         }
                     }
+                }
+                if (failed == 0) {
+                    clearPreUiCrashMarker()
                 }
                 val summary =
                     when {
@@ -1900,7 +1940,18 @@ class AutoBugReporter(
         }
     }
 
+    private fun ensureLoadedFromDisk() {
+        if (diskLoaded.get()) return
+        synchronized(diskLoadLock) {
+            if (diskLoaded.get()) return
+            val _ = reportsDir.mkdirs()
+            loadFromDisk()
+            diskLoaded.set(true)
+        }
+    }
+
     private fun loadFromDisk() {
+        diskLoadCount.incrementAndGet()
         val loaded =
             reportsDir
                 .listFiles { f -> f.isFile && f.name.endsWith(".json") }
@@ -1941,8 +1992,11 @@ class AutoBugReporter(
         private const val MAX_BREADCRUMBS = 60
         private const val MAX_STORED_REPORTS = 50
 
-        /** Bounded wait for the pre-init startup flush; only paid when a report is pending. */
-        private const val STARTUP_FLUSH_TIMEOUT_MS = 4_000L
+        /** Lightweight marker file indicating a previous launch died pre-UI with a synced report. */
+        const val PRE_UI_CRASH_MARKER_NAME = ".pre_ui_crash"
+
+        /** Bounded wait for the marker-gated pre-init startup flush. */
+        internal const val STARTUP_FLUSH_TIMEOUT_MS = 500L
 
         /** Repeats of an uploaded fingerprint inside this window do not re-upload. */
         private const val REPEAT_UPLOAD_WINDOW_MS = 6L * 60L * 60L * 1000L

@@ -58,9 +58,9 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allPalettesHaveUniqueKeysPreserveOriginalsAndCompleteTokens() {
-        assertEquals(43, CanonicalPalettes.ALL.size)
+        assertEquals(45, CanonicalPalettes.ALL.size)
         assertEquals(19, AndroidExtensionPalettes.ALL.size)
-        assertEquals(62, Palettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
         val keys = Palettes.ALL.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(
@@ -68,8 +68,10 @@ class ThemeAndLayoutTest {
             keys.toSet().containsAll(originalPaletteKeys),
         )
         assertTrue(
-            "All 6 newly added canonical palettes must be registered",
-            keys.toSet().containsAll(setOf("vaporwave", "retro_os", "cassette", "bauhaus", "midcentury", "vaulttec")),
+            "All newly added canonical palettes including lcars_blue and metro_magenta must be registered",
+            keys.toSet().containsAll(
+                setOf("vaporwave", "retro_os", "cassette", "bauhaus", "midcentury", "vaulttec", "lcars_blue", "metro_magenta"),
+            ),
         )
 
         for (palette in Palettes.ALL) {
@@ -81,7 +83,19 @@ class ThemeAndLayoutTest {
             }
             assertEquals(palette.key, Palettes.byKey(palette.key).key)
         }
+        assertEquals("pipboy_green", Palettes.resolveKey("pipboy"))
+        assertEquals("pipboy_green", Palettes.resolveKey("pipboy_green"))
+        assertEquals("lcars_blue", Palettes.resolveKey("lcars-blue"))
+        assertEquals("metro_magenta", Palettes.resolveKey("metro-magenta"))
         assertEquals("pipboy_green", Palettes.byKey("pipboy").key)
+        assertEquals("lcars_blue", Palettes.byKey("lcars-blue").key)
+        assertEquals("metro_magenta", Palettes.byKey("metro-magenta").key)
+        assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("lcars_blue").family())
+        assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("metro_magenta").family())
+        assertTrue("Expected all 41 hyphenated Ktheme palette aliases + pipboy", Palettes.ALIASES.size >= 42)
+        for ((alias, target) in Palettes.ALIASES) {
+            assertEquals("Palette alias '$alias' must resolve to '$target'", target, Palettes.resolveKey(alias))
+        }
         assertEquals(Palettes.ALL.first().key, Palettes.byKey("nonexistent").key)
         assertEquals(Palettes.ALL.first().key, Palettes.byKey(null).key)
     }
@@ -179,9 +193,26 @@ class ThemeAndLayoutTest {
             assertEquals(shapes.small, shapes.extraSmall)
         }
         assertEquals(LayoutPacks.RULE_RAIL, LayoutPacks.byKey("art_deco"))
+        assertEquals(LayoutPacks.RULE_RAIL, LayoutPacks.byKey("art-deco"))
         assertEquals(LayoutPacks.LIQUID_GLASS, LayoutPacks.byKey("modern_glass"))
+        assertEquals(LayoutPacks.LIQUID_GLASS, LayoutPacks.byKey("modern-glass"))
         assertEquals(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.byKey("material3"))
         assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("retro_os"))
+        assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("retro-os"))
+        assertEquals(LayoutPacks.FRUTIGER_AERO, LayoutPacks.byKey("frutiger-aero"))
+        assertEquals(LayoutPacks.METRO, LayoutPacks.byKey("windows-phone-metro"))
+        assertEquals(LayoutPacks.TERMINAL, LayoutPacks.byKey("ink-terminal-modern"))
+        // Saved user preference keys remain backward-compatible
+        assertEquals("win95", LayoutPacks.resolveKey("win95"))
+        assertEquals("liquid_glass", LayoutPacks.resolveKey("liquid_glass"))
+        assertEquals("rule_rail", LayoutPacks.resolveKey("rule_rail"))
+        assertEquals("m3_expressive", LayoutPacks.resolveKey("m3_expressive"))
+        assertEquals("win95", LayoutPacks.resolveKey("retro-os"))
+        assertEquals("frutiger_aero", LayoutPacks.resolveKey("frutiger-aero"))
+        assertEquals("liquid_glass", LayoutPacks.resolveKey("modern-glass"))
+        for ((alias, target) in LayoutPacks.ALIASES) {
+            assertEquals("Layout alias '$alias' must resolve to '$target'", target, LayoutPacks.resolveKey(alias))
+        }
         assertEquals(LayoutPacks.DEFAULT, LayoutPacks.byKey("unknown"))
         assertEquals(LayoutPacks.DEFAULT, LayoutPacks.byKey(null))
     }
@@ -602,9 +633,9 @@ class ThemeAndLayoutTest {
         val metalJewel = Palettes.ALL.filter { it.family() == PaletteFamily.METAL_JEWEL }
         val daylight = Palettes.ALL.filter { it.family() == PaletteFamily.DAYLIGHT }
 
-        // Exact 62-palette family partition: 20 / 14 / 13 / 15
-        assertEquals(20, terminalNeon.size)
-        assertEquals(14, consoleAmber.size)
+        // Exact 64-palette family partition: 21 / 15 / 13 / 15
+        assertEquals(21, terminalNeon.size)
+        assertEquals(15, consoleAmber.size)
         assertEquals(13, metalJewel.size)
         assertEquals(15, daylight.size)
         assertTrue(daylight.all { it.light })
@@ -616,6 +647,32 @@ class ThemeAndLayoutTest {
             .map { it.key }
             .toSet()
         assertEquals(setOf("retro_os", "cassette"), lightNonDaylight)
+    }
+
+    @Test
+    fun everyPaletteByLayoutCombinationMaintainsPairwiseStatusSeparation() {
+        for (palette in Palettes.ALL) {
+            val rawPri = Color(palette.c.getValue("pri"))
+            val rawOk = Color(palette.c.getValue("ok"))
+            val rawWarn = Color(palette.c.getValue("warn"))
+            val rawErr = Color(palette.c.getValue("err"))
+
+            assertStatusPairDistinct("${palette.key} raw error vs primary", rawErr, rawPri, minHueDegrees = 15.0f)
+            assertStatusPairDistinct("${palette.key} raw ok vs warn", rawOk, rawWarn, minHueDegrees = 12.0f)
+            assertStatusPairDistinct("${palette.key} raw warn vs error", rawWarn, rawErr, minHueDegrees = 12.0f)
+            assertStatusPairDistinct("${palette.key} raw ok vs error", rawOk, rawErr, minHueDegrees = 15.0f)
+
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+
+                assertStatusPairDistinct("$tag resolved error vs primary", scheme.error, scheme.primary, minHueDegrees = 15.0f)
+                assertStatusPairDistinct("$tag resolved ok vs warn", extra.ok, extra.warn, minHueDegrees = 12.0f)
+                assertStatusPairDistinct("$tag resolved warn vs error", extra.warn, scheme.error, minHueDegrees = 12.0f)
+                assertStatusPairDistinct("$tag resolved ok vs error", extra.ok, scheme.error, minHueDegrees = 15.0f)
+            }
+        }
     }
 
     @Test
@@ -680,6 +737,29 @@ class ThemeAndLayoutTest {
         assertTrue(
             "$label drifted by ${"%.2f".format(diff)}° (raw=${"%.1f".format(rawHue)}°, clamped=${"%.1f".format(clampedHue)}°)",
             diff <= 15.0f,
+        )
+    }
+
+    private fun assertStatusPairDistinct(
+        label: String,
+        a: Color,
+        b: Color,
+        minHueDegrees: Float,
+        minContrastRatio: Double = 1.5,
+    ) {
+        val ratio = ColorContrast.contrastRatio(a, b)
+        val hueA = hueDegrees(a)
+        val hueB = hueDegrees(b)
+        val hueDelta = if (hueA != null && hueB != null) {
+            abs(hueA - hueB).let { if (it > 180f) 360f - it else it }
+        } else {
+            null
+        }
+        val passes = ratio >= minContrastRatio || (hueDelta != null && hueDelta >= minHueDegrees)
+        assertTrue(
+            "$label failed separation (hueDelta=${hueDelta?.let { "%.1f°".format(it) } ?: "achromatic"}, " +
+                "contrast=${"%.2f".format(ratio)}:1; require >= ${"%.0f".format(minHueDegrees)}° or >= $minContrastRatio:1)",
+            passes,
         )
     }
 
