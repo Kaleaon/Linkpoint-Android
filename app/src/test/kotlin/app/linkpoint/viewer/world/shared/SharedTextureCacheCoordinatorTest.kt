@@ -628,4 +628,95 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `live budget reduction evicts oldest eligible entries on next upload`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val texData = sampleTexture(32)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            coordinator.budgetBytes = oneTexBytes * 4L
+
+            val id1 = UUID.randomUUID()
+            val id2 = UUID.randomUUID()
+            val id3 = UUID.randomUUID()
+            val id4 = UUID.randomUUID()
+            for (id in listOf(id1, id2, id3, id4)) pool.putTexture(id, texData)
+
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id1))
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id2))
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id3))
+            assertEquals(oneTexBytes * 3L, coordinator.textureBytesUsed)
+
+            // Lower VRAM budget live to hold at most 2 textures; next upload must evict id1 and id2.
+            coordinator.budgetBytes = oneTexBytes * 2L
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id4))
+
+            assertNull(coordinator.peekResident(id1))
+            assertNull(coordinator.peekResident(id2))
+            assertNotNull(coordinator.peekResident(id3))
+            assertNotNull(coordinator.peekResident(id4))
+            assertEquals(oneTexBytes * 2L, coordinator.textureBytesUsed)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `warmPreviewMip admission is eligible for same-frame eviction unless touched`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val previewData = sampleTexture(16, isPreviewMip = true)
+            val fullData = sampleTexture(16, isPreviewMip = false)
+            val oneTexBytes = TextureEviction.gpuBytes(fullData)
+            coordinator.budgetBytes = oneTexBytes
+
+            val idPreview = UUID.randomUUID()
+            val idForeground = UUID.randomUUID()
+            pool.putTexture(idPreview, previewData)
+            pool.putTexture(idForeground, fullData)
+
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.warmPreviewMip(idPreview))
+            assertNotNull(coordinator.peekResident(idPreview))
+
+            // In the same frame, foreground upload needs the budget and can evict the unwatched preview mip.
+            assertNotNull(coordinator.get(idForeground))
+            assertNull(coordinator.peekResident(idPreview))
+            assertNotNull(coordinator.peekResident(idForeground))
+            assertEquals(oneTexBytes, coordinator.textureBytesUsed)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

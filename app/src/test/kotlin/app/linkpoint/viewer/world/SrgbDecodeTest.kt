@@ -105,7 +105,7 @@ class SrgbDecodeTest {
             assertTrue(
                 "$name: emissive RGB must be sampled directly from hardware sRGB texture",
                 src.contains("emissive *= texture(materialParams_uEmissiveMap, euv).rgb;") ||
-                    src.contains("emissive *= texture(materialParams_emissiveMap, uv).rgb;"),
+                    src.contains("emissive *= texture(materialParams_emissiveMap, euv).rgb;"),
             )
         }
     }
