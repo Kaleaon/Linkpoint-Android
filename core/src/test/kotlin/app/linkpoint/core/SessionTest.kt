@@ -51,6 +51,9 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     /** When true, UUIDNameRequest is not auto-answered with "Pal Friendly", for tests that inject their own UUIDNameReply. */
     @Volatile var suppressUuidNameReply = false
 
+    /** When true, LinkInventoryItem is not auto-answered with UpdateCreateInventoryItem, for tests simulating timeouts or custom replies. */
+    @Volatile var suppressLinkInventoryReply = false
+
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
@@ -286,7 +289,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     }
                 }
 
-                Msg.LinkInventoryItem -> {
+                Msg.LinkInventoryItem -> if (!suppressLinkInventoryReply) {
                     val r = WireReader(p.body)
                     r.uuid()
                     r.uuid()
