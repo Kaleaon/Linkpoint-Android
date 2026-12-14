@@ -1855,6 +1855,111 @@ data class DirClassifiedResult(
     val priceForListing: Int,
 )
 
+/** Standard Second Life / OpenSim parcel directory categories (`LLParcel::ECategory`). */
+enum class GridSearchPlaceCategory(
+    val id: Int,
+    val label: String,
+) {
+    ANY(-1, "Any"),
+    LINDEN(1, "Linden Location"),
+    ADULT(2, "Adult"),
+    ARTS(3, "Arts & Culture"),
+    BUSINESS(4, "Business"),
+    EDUCATIONAL(5, "Educational"),
+    GAMING(6, "Gaming"),
+    HANGOUT(7, "Hangout"),
+    NEWCOMER(8, "Newcomer Friendly"),
+    PARK(9, "Parks & Nature"),
+    RESIDENTIAL(10, "Residential"),
+    SHOPPING(11, "Shopping"),
+    STAGE(12, "Stage"),
+    OTHER(13, "Other"),
+    RENTAL(14, "Rental"),
+    ;
+
+    companion object {
+        fun fromId(id: Int): GridSearchPlaceCategory = entries.firstOrNull { it.id == id } ?: ANY
+    }
+}
+
+/** Wire-level constants and pagination helpers for Second Life / OpenSim `Dir*Query` messages. */
+object GridSearchDirectory {
+    /** Base dwell-sorted query flag used by Places, Events, and Groups directory queries. */
+    const val DFQ_BASE: Long = 0x00000401L
+
+    /** Base flag for `DirPeopleQuery` (`DFQ_PEOPLE`). */
+    const val DFQ_PEOPLE: Long = 0x00000001L
+
+    /** Include General (PG) maturity results in `DirPlacesQuery`, `DirEventsQuery`, and `DirGroupsQuery`. */
+    const val DFQ_INC_PG: Long = 0x01000000L
+
+    /** Include Moderate (Mature) maturity results in `DirPlacesQuery`, `DirEventsQuery`, and `DirGroupsQuery`. */
+    const val DFQ_INC_MATURE: Long = 0x02000000L
+
+    /** Include Adult maturity results in `DirPlacesQuery`, `DirEventsQuery`, and `DirGroupsQuery`. */
+    const val DFQ_INC_ADULT: Long = 0x04000000L
+
+    /** Include General (PG) maturity results in `DirClassifiedQuery`. */
+    const val CLASSIFIED_QUERY_INC_PG: Long = 0x00000004L
+
+    /** Include Moderate (Mature) maturity results in `DirClassifiedQuery`. */
+    const val CLASSIFIED_QUERY_INC_MATURE: Long = 0x00000008L
+
+    /** Include Adult maturity results in `DirClassifiedQuery`. */
+    const val CLASSIFIED_QUERY_INC_ADULT: Long = 0x00000040L
+
+    const val PLACE_CATEGORY_ANY: Int = -1
+    const val CLASSIFIED_CATEGORY_ANY: Long = 0L
+
+    const val DEFAULT_PAGE_SIZE: Int = 100
+    const val CLASSIFIED_PAGE_SIZE: Int = 16
+
+    fun pageSize(tab: GridSearchTab): Int = when (tab) {
+        GridSearchTab.CLASSIFIEDS -> CLASSIFIED_PAGE_SIZE
+
+        GridSearchTab.PLACES,
+        GridSearchTab.EVENTS,
+        GridSearchTab.GROUPS,
+        GridSearchTab.PEOPLE,
+        -> DEFAULT_PAGE_SIZE
+    }
+
+    /** Encodes the Second Life `QueryFlags` bitmask for [tab] and active maturity ratings. */
+    fun encodeQueryFlags(
+        tab: GridSearchTab,
+        includeGeneral: Boolean = true,
+        includeModerate: Boolean = true,
+        includeAdult: Boolean = false,
+    ): Long = when (tab) {
+        GridSearchTab.PEOPLE -> DFQ_PEOPLE
+
+        GridSearchTab.CLASSIFIEDS -> {
+            var flags = 0L
+            if (includeGeneral) flags = flags or CLASSIFIED_QUERY_INC_PG
+            if (includeModerate) flags = flags or CLASSIFIED_QUERY_INC_MATURE
+            if (includeAdult) flags = flags or CLASSIFIED_QUERY_INC_ADULT
+            flags
+        }
+
+        GridSearchTab.PLACES,
+        GridSearchTab.EVENTS,
+        GridSearchTab.GROUPS,
+        -> {
+            var flags = DFQ_BASE
+            if (includeGeneral) flags = flags or DFQ_INC_PG
+            if (includeModerate) flags = flags or DFQ_INC_MATURE
+            if (includeAdult) flags = flags or DFQ_INC_ADULT
+            flags
+        }
+    }
+
+    fun nextQueryStart(currentStart: Int, tab: GridSearchTab): Int = currentStart.coerceAtLeast(0) + pageSize(tab)
+
+    fun previousQueryStart(currentStart: Int, tab: GridSearchTab): Int = (currentStart - pageSize(tab)).coerceAtLeast(0)
+
+    fun pageNumber(queryStart: Int, tab: GridSearchTab): Int = (queryStart.coerceAtLeast(0) / pageSize(tab)) + 1
+}
+
 data class GridSearchState(
     val queryId: UUID? = null,
     val tab: GridSearchTab = GridSearchTab.PLACES,
@@ -1865,6 +1970,15 @@ data class GridSearchState(
     val groups: List<DirGroupResult> = emptyList(),
     val people: List<DirPeopleResult> = emptyList(),
     val classifieds: List<DirClassifiedResult> = emptyList(),
+    val includeGeneral: Boolean = true,
+    val includeModerate: Boolean = true,
+    val includeAdult: Boolean = false,
+    val placeCategory: Int = GridSearchDirectory.PLACE_CATEGORY_ANY,
+    val classifiedCategory: Long = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY,
+    val regionFilter: String = "",
+    val queryStart: Int = 0,
+    val hasMore: Boolean = false,
+    val hasSearched: Boolean = false,
 )
 
 /**

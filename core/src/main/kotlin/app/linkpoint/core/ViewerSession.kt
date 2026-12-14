@@ -4025,37 +4025,12 @@ class ViewerSession(
 
             is Incoming.GenericStreaming -> onGenericStreaming(m)
 
-            is Incoming.DirPlacesReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
-                _gridSearch.update { st ->
-                    st.copy(searching = false, places = (st.places + m.results).distinctBy { it.parcelId })
-                }
-            }
-
-            is Incoming.DirPeopleReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
-                _gridSearch.update { st ->
-                    st.copy(searching = false, people = (st.people + m.results).distinctBy { it.agentId })
-                }
-            }
-
-            is Incoming.DirEventsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
-                _gridSearch.update { st ->
-                    st.copy(searching = false, events = (st.events + m.results).distinctBy { it.eventId })
-                }
-            }
-
-            is Incoming.DirGroupsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
-                val updates = m.results.filter { it.groupName.isNotBlank() }.associate { it.groupId to it.groupName }
-                if (updates.isNotEmpty()) applyGroupNames(updates)
-                _gridSearch.update { st ->
-                    st.copy(searching = false, groups = (st.groups + m.results).distinctBy { it.groupId })
-                }
-            }
-
-            is Incoming.DirClassifiedReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
-                _gridSearch.update { st ->
-                    st.copy(searching = false, classifieds = (st.classifieds + m.results).distinctBy { it.classifiedId })
-                }
-            }
+            is Incoming.DirPlacesReply,
+            is Incoming.DirPeopleReply,
+            is Incoming.DirEventsReply,
+            is Incoming.DirGroupsReply,
+            is Incoming.DirClassifiedReply,
+            -> applyDirReply(m)
 
             is Incoming.ParcelAccessListReply -> {
                 val resolved = m.entries.map { e -> e.copy(name = names[e.agentId] ?: e.name) }
@@ -5473,9 +5448,27 @@ class ViewerSession(
 
     // ---- Grid Directory Search -----------------------------------------------------------------
 
-    fun searchDirectory(tab: GridSearchTab, query: String) {
+    fun searchDirectory(
+        tab: GridSearchTab,
+        query: String,
+        includeGeneral: Boolean = true,
+        includeModerate: Boolean = true,
+        includeAdult: Boolean = false,
+        placeCategory: Int = GridSearchDirectory.PLACE_CATEGORY_ANY,
+        classifiedCategory: Long = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY,
+        regionFilter: String = "",
+        queryStart: Int = 0,
+    ) {
         requireConnected()
         val q = query.trim()
+        val sim = regionFilter.trim()
+        val start = queryStart.coerceAtLeast(0)
+        val flags = GridSearchDirectory.encodeQueryFlags(
+            tab = tab,
+            includeGeneral = includeGeneral,
+            includeModerate = includeModerate,
+            includeAdult = includeAdult,
+        )
         val qid = UUID.randomUUID()
         activeSearchQueryId = qid
         _gridSearch.value = GridSearchState(
@@ -5483,19 +5476,80 @@ class ViewerSession(
             tab = tab,
             query = q,
             searching = true,
+            includeGeneral = includeGeneral,
+            includeModerate = includeModerate,
+            includeAdult = includeAdult,
+            placeCategory = placeCategory,
+            classifiedCategory = classifiedCategory,
+            regionFilter = sim,
+            queryStart = start,
+            hasMore = false,
+            hasSearched = false,
         )
         val c = circuit!!
         when (tab) {
-            GridSearchTab.PLACES -> c.send(Messages.dirPlacesQuery(agentId, sessionId, qid, q))
-            GridSearchTab.PEOPLE -> c.send(Messages.dirPeopleQuery(agentId, sessionId, qid, q))
-            GridSearchTab.EVENTS -> c.send(Messages.dirEventsQuery(agentId, sessionId, qid, q))
-            GridSearchTab.GROUPS -> c.send(Messages.dirGroupsQuery(agentId, sessionId, qid, q))
-            GridSearchTab.CLASSIFIEDS -> c.send(Messages.dirClassifiedQuery(agentId, sessionId, qid, q))
+            GridSearchTab.PLACES -> c.send(
+                Messages.dirPlacesQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = flags,
+                    category = placeCategory,
+                    simName = sim,
+                    queryStart = start,
+                ),
+            )
+
+            GridSearchTab.PEOPLE -> c.send(
+                Messages.dirPeopleQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = flags,
+                    queryStart = start,
+                ),
+            )
+
+            GridSearchTab.EVENTS -> c.send(
+                Messages.dirEventsQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = flags,
+                    queryStart = start,
+                ),
+            )
+
+            GridSearchTab.GROUPS -> c.send(
+                Messages.dirGroupsQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = flags,
+                    queryStart = start,
+                ),
+            )
+
+            GridSearchTab.CLASSIFIEDS -> c.send(
+                Messages.dirClassifiedQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = flags,
+                    category = classifiedCategory,
+                    queryStart = start,
+                ),
+            )
         }
         scope.launch {
             delay(8_000)
             if (activeSearchQueryId == qid && _gridSearch.value.searching) {
-                _gridSearch.update { it.copy(searching = false) }
+                _gridSearch.update { it.copy(searching = false, hasSearched = true) }
             }
         }
     }
@@ -5508,6 +5562,79 @@ class ViewerSession(
     fun clearGridSearch() {
         activeSearchQueryId = null
         _gridSearch.value = GridSearchState()
+    }
+
+    internal fun applyDirReply(m: Incoming) {
+        when (m) {
+            is Incoming.DirPlacesReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    val base = if (st.queryId == null || st.queryId == m.queryId) st.places else emptyList()
+                    val combined = (base + m.results).distinctBy { it.parcelId }
+                    st.copy(
+                        searching = false,
+                        hasSearched = true,
+                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.PLACES),
+                        places = combined,
+                    )
+                }
+            }
+
+            is Incoming.DirPeopleReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    val base = if (st.queryId == null || st.queryId == m.queryId) st.people else emptyList()
+                    val combined = (base + m.results).distinctBy { it.agentId }
+                    st.copy(
+                        searching = false,
+                        hasSearched = true,
+                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.PEOPLE),
+                        people = combined,
+                    )
+                }
+            }
+
+            is Incoming.DirEventsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    val base = if (st.queryId == null || st.queryId == m.queryId) st.events else emptyList()
+                    val combined = (base + m.results).distinctBy { it.eventId }
+                    st.copy(
+                        searching = false,
+                        hasSearched = true,
+                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.EVENTS),
+                        events = combined,
+                    )
+                }
+            }
+
+            is Incoming.DirGroupsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                val updates = m.results.filter { it.groupName.isNotBlank() }.associate { it.groupId to it.groupName }
+                if (updates.isNotEmpty()) applyGroupNames(updates)
+                _gridSearch.update { st ->
+                    val base = if (st.queryId == null || st.queryId == m.queryId) st.groups else emptyList()
+                    val combined = (base + m.results).distinctBy { it.groupId }
+                    st.copy(
+                        searching = false,
+                        hasSearched = true,
+                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.GROUPS),
+                        groups = combined,
+                    )
+                }
+            }
+
+            is Incoming.DirClassifiedReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    val base = if (st.queryId == null || st.queryId == m.queryId) st.classifieds else emptyList()
+                    val combined = (base + m.results).distinctBy { it.classifiedId }
+                    st.copy(
+                        searching = false,
+                        hasSearched = true,
+                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.CLASSIFIEDS),
+                        classifieds = combined,
+                    )
+                }
+            }
+
+            else -> Unit
+        }
     }
 
     // ---- Land / Parcel Management & Terraform --------------------------------------------------
