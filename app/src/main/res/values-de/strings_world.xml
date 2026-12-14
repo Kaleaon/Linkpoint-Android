@@ -639,4 +639,21 @@
     <string name="teleport_error_payment_info_required">Für dieses Ziel müssen Zahlungsinformationen hinterlegt sein.</string>
     <string name="teleport_error_in_progress">Ein anderer Teleport ist bereits im Gange.</string>
     <string name="teleport_error_cancelled">Teleport wurde abgebrochen.</string>
+    <string name="hud_layout_section_title">HUD-Overlays &amp; Ränder</string>
+    <string name="hud_layout_panel_subtitle">Skalierung %1$d%% · Ränder H %2$d%% · O %3$d%% · U %4$d%%</string>
+    <string name="hud_layout_panel_summary">Skaliere getragene HUDs global und passe die Randabstände der Ansicht an, damit Overlays frei von Aussparungen, gebogenen Rändern und unteren Steuerelementen bleiben.</string>
+    <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
+    <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung.</string>
+    <string name="hud_layout_padding_presets_label">Randabstand-Voreinstellungen</string>
+    <string name="hud_layout_padding_preset_none">Keine</string>
+    <string name="hud_layout_padding_preset_compact">Kompakt</string>
+    <string name="hud_layout_padding_preset_comfortable">Komfortabel</string>
+    <string name="hud_layout_padding_preset_safe_inset">Sicherer Bereich</string>
+    <string name="hud_layout_padding_custom_badge">Benutzerdefiniert</string>
+    <string name="hud_layout_padding_horizontal_label">Horizontaler Rand</string>
+    <string name="hud_layout_padding_top_label">Oberer Rand</string>
+    <string name="hud_layout_padding_bottom_label">Unterer Rand</string>
+    <string name="hud_layout_reset_button">HUD-Layout zurücksetzen</string>
+    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts mit Skalierung %1$d%% sowie Randabständen horizontal %2$d%%, oben %3$d%% und unten %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Ränder…</string>
 </resources>

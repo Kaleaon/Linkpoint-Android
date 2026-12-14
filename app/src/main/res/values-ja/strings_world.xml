@@ -628,4 +628,21 @@
     <string name="teleport_error_payment_info_required">この目的地には支払い情報の登録が必要です。</string>
     <string name="teleport_error_in_progress">別のテレポートがすでに進行中です。</string>
     <string name="teleport_error_cancelled">テレポートがキャンセルされました。</string>
+    <string name="hud_layout_section_title">HUD オーバーレイと余白</string>
+    <string name="hud_layout_panel_subtitle">倍率 %1$d%% · 余白 左右 %2$d%% · 上 %3$d%% · 下 %4$d%%</string>
+    <string name="hud_layout_panel_summary">装着中の HUD 全体のサイズを変更し、ノッチや曲面ベゼル、下部コントロールに重ならないようにビューポート端の余白を調整します。</string>
+    <string name="hud_layout_global_scale_label">グローバル HUD 倍率</string>
+    <string name="hud_layout_global_scale_summary">個別のピンチ拡大縮小とあわせて、装着中のすべての HUD オーバーレイに適用されます。</string>
+    <string name="hud_layout_padding_presets_label">端の余白プリセット</string>
+    <string name="hud_layout_padding_preset_none">なし</string>
+    <string name="hud_layout_padding_preset_compact">コンパクト</string>
+    <string name="hud_layout_padding_preset_comfortable">ゆったり</string>
+    <string name="hud_layout_padding_preset_safe_inset">セーフ領域</string>
+    <string name="hud_layout_padding_custom_badge">カスタム</string>
+    <string name="hud_layout_padding_horizontal_label">左右の余白</string>
+    <string name="hud_layout_padding_top_label">上の余白</string>
+    <string name="hud_layout_padding_bottom_label">下の余白</string>
+    <string name="hud_layout_reset_button">HUD レイアウトをリセット</string>
+    <string name="hud_layout_preview_cd">倍率 %1$d%%、余白 左右 %2$d%%・上 %3$d%%・下 %4$d%% を示す HUD オーバーレイのレイアウトプレビュー</string>
+    <string name="world_hud_menu_scale_padding">グローバル倍率と余白…</string>
 </resources>

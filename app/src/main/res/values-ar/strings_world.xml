@@ -683,4 +683,21 @@
     <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
     <string name="teleport_error_in_progress">هناك انتقال فوري آخر قيد التنفيذ بالفعل.</string>
     <string name="teleport_error_cancelled">تم إلغاء الانتقال الفوري.</string>
+    <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
+    <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهوامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
+    <string name="hud_layout_panel_summary">غيّر حجم تراكبات HUD المرتداة بشكل عام واضبط هوامش حواف العرض لتبقى بعيدة عن النتوءات والحواف المنحنية وأدوات التحكم السفلية.</string>
+    <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
+    <string name="hud_layout_global_scale_summary">يُطبَّق على جميع تراكبات HUD المرتداة إلى جانب أي تحجيم فردي بالقرص.</string>
+    <string name="hud_layout_padding_presets_label">إعدادات هوامش الحواف المسبقة</string>
+    <string name="hud_layout_padding_preset_none">بلا</string>
+    <string name="hud_layout_padding_preset_compact">مدمج</string>
+    <string name="hud_layout_padding_preset_comfortable">مريح</string>
+    <string name="hud_layout_padding_preset_safe_inset">مساحة آمنة</string>
+    <string name="hud_layout_padding_custom_badge">مخصص</string>
+    <string name="hud_layout_padding_horizontal_label">الهامش الأفقي</string>
+    <string name="hud_layout_padding_top_label">الهامش العلوي</string>
+    <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
+    <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهوامش أفقي %2$d%% وعلوي %3$d%% وسفلي %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">المقياس العام والهوامش…</string>
 </resources>
