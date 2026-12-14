@@ -182,9 +182,12 @@ import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
@@ -1018,26 +1021,39 @@ fun WorldScreen(
                     activeTool = ActiveWorldTool.NONE
                     sharedMediaTarget = hit to firstClickMedia.faceIndex
                 } else {
-                    val maxTouch = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null
-                    if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
-                        quickTouchBanner = hit to "Too far to touch (RLVa limit: %.1f m)".format(maxTouch)
-                    } else {
+                    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+                    val label = props?.name?.takeIf { it.isNotBlank() }
+                        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                        ?: "Object #${hit.obj.localId}"
+                    val outcome = dispatchQuickTouch(
+                        hit = hit,
+                        liveObj = liveObj,
+                        scene = host.session.scene,
+                        label = label,
+                        rlvaEnabled = host.rlvaEnabled.value,
+                        maxTouchDistanceMeters = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null,
+                        canSit = host.session.rlva.canSit(),
+                        isSeated = host.session.isSeated.value,
+                        canUnsit = host.session.rlva.canUnsit(),
+                        onSit = { sitTargetId, sitOffset -> host.session.sitOn(sitTargetId, sitOffset) },
+                        onTouch = {
+                            host.session.touchObject(
+                                hit.obj.localId,
+                                hit.faceIndex,
+                                hit.worldPoint,
+                                hit.uv,
+                                hit.st,
+                            )
+                        },
+                    )
+                    if (outcome.performHaptic) {
                         LinkpointHaptics.perform(
                             view = surfaceViewRef ?: hostWindowView,
                             effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
                             enabled = host.hapticFeedbackEnabled.value,
                         )
-                        val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                        val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-                        val label = props?.name?.takeIf { it.isNotBlank() }
-                            ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                            ?: "Object #${hit.obj.localId}"
-                        quickTouchBanner = hit to if (touched) {
-                            "Touched $label · Face ${hit.faceIndex}"
-                        } else {
-                            "Touch blocked by RLVa"
-                        }
                     }
+                    quickTouchBanner = hit to outcome.bannerMessage
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildMultiSelectMode && !hit.isAvatar) {
                 LinkpointHaptics.perform(
@@ -5724,6 +5740,60 @@ private fun ContextualFireButton(
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
     if (hit == null || hit.isAvatar) return null
     return hit.fullId ?: hit.obj.fullId
+}
+
+internal data class QuickTouchOutcome(
+    val bannerMessage: String,
+    val performHaptic: Boolean,
+)
+
+internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int {
+    if (obj.clickAction == ClickAction.TOUCH && obj.parentId != 0L) {
+        return scene.get(obj.parentId)?.clickAction ?: obj.clickAction
+    }
+    return obj.clickAction
+}
+
+internal fun dispatchQuickTouch(
+    hit: PickHit,
+    liveObj: SimObject,
+    scene: SceneStore,
+    label: String,
+    rlvaEnabled: Boolean,
+    maxTouchDistanceMeters: Float?,
+    canSit: Boolean,
+    isSeated: Boolean,
+    canUnsit: Boolean,
+    onSit: (targetId: java.util.UUID, offset: Vec3) -> Boolean,
+    onTouch: () -> Boolean,
+): QuickTouchOutcome {
+    val effectiveClickAction = resolveEffectiveClickAction(liveObj, scene)
+    val sitTargetId = if (effectiveClickAction == ClickAction.SIT) resolveSitTargetId(hit) else null
+    if (sitTargetId != null) {
+        val sitOffset = WorldPicker.localSitOffset(hit, scene)
+        val sat = onSit(sitTargetId, sitOffset)
+        val message = when {
+            sat -> "Sitting on $label"
+            rlvaEnabled && !canSit -> "Sit blocked by RLVa"
+            rlvaEnabled && isSeated && !canUnsit -> "Stand blocked by RLVa"
+            else -> "Unable to sit on $label"
+        }
+        return QuickTouchOutcome(bannerMessage = message, performHaptic = true)
+    }
+    val maxTouch = if (rlvaEnabled) maxTouchDistanceMeters else null
+    if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
+        return QuickTouchOutcome(
+            bannerMessage = "Too far to touch (RLVa limit: %.1f m)".format(maxTouch),
+            performHaptic = false,
+        )
+    }
+    val touched = onTouch()
+    val message = if (touched) {
+        "Touched $label · Face ${hit.faceIndex}"
+    } else {
+        "Touch blocked by RLVa"
+    }
+    return QuickTouchOutcome(bannerMessage = message, performHaptic = true)
 }
 
 internal fun shouldRestoreViewportFocusAfterHudTouch(
