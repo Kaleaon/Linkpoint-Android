@@ -1143,7 +1143,7 @@ fun Modifier.linkpointPoliteStatus(
 
 /**
  * Assertive TalkBack live-region modifier (`LiveRegionMode.Assertive`) for urgent security prompts
- * and failure alerts such as `ScriptPermissionBanner`, `LoginUi.Failed`, and teleport errors
+ * and failure alerts such as `ScriptPermissionSheetContent`, `LoginUi.Failed`, and teleport errors
  * (WCAG 2.2 SC 4.1.3, 3.3.1).
  */
 fun Modifier.linkpointAssertiveAlert(

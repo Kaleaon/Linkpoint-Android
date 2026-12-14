@@ -217,7 +217,7 @@ fun LinkpointApp(host: ViewerHost) {
                 val isInPip by host.isInPictureInPictureMode.collectAsState()
                 val worldSession by host.worldSession.collectAsState()
                 when {
-                    worldSession != null -> PlanetScreen(host, worldSession!!)
+                    worldSession != null -> PlanetScreen(host, worldSession!!, isInPip = isInPip)
 
                     state == ConnectionState.DISCONNECTED -> LoginScreen(host)
 
