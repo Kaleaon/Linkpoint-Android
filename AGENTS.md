@@ -53,7 +53,7 @@ The `:installGitHooks` task runs automatically on local Gradle builds (`:core:co
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
-- `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixtures for UTF-8 replacement corruption, and runs `spotlessCheck` alongside the design token parity, unit test, AAR metadata, Android Lint, and MockGrid OAR guardrails. Run it directly at any time: `./.githooks/pre-commit`
+- `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixtures for UTF-8 replacement corruption, runs Filament `matc` shader freshness checks when shader sources (`materials/`), compiled `.filamat` bundles (`app/src/main/assets/materials/`), or the `filament` version entry in `gradle/libs.versions.toml` are staged, and runs `spotlessCheck` alongside the design token parity, unit test, AAR metadata, Android Lint, and MockGrid OAR guardrails. Run it directly at any time: `./.githooks/pre-commit`
 - `.githooks/pre-push` blocks direct pushes targeting `refs/heads/main` so changes go through pull requests.
 
 ## Conventions

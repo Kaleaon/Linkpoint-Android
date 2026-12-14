@@ -38,10 +38,18 @@ if [ -n "$ALL_STAGED" ]; then
     fi
 fi
 
-# 4. Verify Filament .filamat shader freshness when shader sources, compiled bundles, or version catalog are staged.
+# 4. Verify Filament .filamat shader freshness when shader sources, compiled bundles, or the Filament version entry are staged.
 if [ -n "$ALL_STAGED" ]; then
-    SHADER_STAGED="$(printf '%s\n' "$ALL_STAGED" | grep -E '^(materials/|app/src/main/assets/materials/|gradle/libs\.versions\.toml$)' || true)"
-    if [ -n "$SHADER_STAGED" ]; then
+    SHADER_STAGED="$(printf '%s\n' "$ALL_STAGED" | grep -E '^(materials/|app/src/main/assets/materials/)' || true)"
+    FILAMENT_VERSION_STAGED=false
+    if printf '%s\n' "$ALL_STAGED" | grep -qx 'gradle/libs.versions.toml'; then
+        HEAD_FILAMENT_LINE="$({ git show HEAD:gradle/libs.versions.toml 2>/dev/null || true; } | grep -E '^[[:space:]]*filament[[:space:]]*=' || true)"
+        STAGED_FILAMENT_LINE="$({ git show :gradle/libs.versions.toml 2>/dev/null || true; } | grep -E '^[[:space:]]*filament[[:space:]]*=' || true)"
+        if [ "$HEAD_FILAMENT_LINE" != "$STAGED_FILAMENT_LINE" ]; then
+            FILAMENT_VERSION_STAGED=true
+        fi
+    fi
+    if [ -n "$SHADER_STAGED" ] || [ "$FILAMENT_VERSION_STAGED" = true ]; then
         MATC_BIN=""
         if [ -n "${MATC:-}" ]; then
             if [ -x "$MATC" ]; then
