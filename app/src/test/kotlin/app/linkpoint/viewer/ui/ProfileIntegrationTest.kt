@@ -161,7 +161,8 @@ class ProfileIntegrationTest {
             shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 
-        val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText()
+        val moreSrc = listOf("MoreScreens.kt", "ContactsScreen.kt", "ProfileScreen.kt")
+            .joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue("MoreScreen must expose My Profile entry", moreSrc.contains("more_item_my_profile"))
         assertTrue("MoreScreen My Profile entry must call host.openOwnProfile()", moreSrc.contains("host.openOwnProfile()"))
         assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains("contact_open_profile_"))

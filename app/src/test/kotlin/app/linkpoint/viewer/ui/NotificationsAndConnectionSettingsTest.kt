@@ -135,7 +135,7 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(rootSrc.contains("host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY"))
         assertTrue(rootSrc.contains("host.openSettingsRequested.value = true"))
 
-        val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
         assertTrue(moreSrc.contains("item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY)"))
         assertTrue(moreSrc.contains("NotificationsSettingsPanel("))
         assertTrue(moreSrc.contains("item(key = SETTINGS_CONNECTION_PANEL_KEY)"))

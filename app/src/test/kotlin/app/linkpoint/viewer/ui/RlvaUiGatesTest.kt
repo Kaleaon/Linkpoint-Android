@@ -79,7 +79,7 @@ class RlvaUiGatesTest {
 
     @Test
     fun `more screens exposes rlva owner verification mode and trusted owners controls`() {
-        val moreScreens = readAppSource("app/linkpoint/viewer/ui/MoreScreens.kt")
+        val moreScreens = readAppSource("app/linkpoint/viewer/ui/SettingsScreen.kt")
         assertTrue("MoreScreens must expose OWNER_ONLY selector chip", moreScreens.contains("settings_rlva_mode_owner_only"))
         assertTrue("MoreScreens must expose TRUSTED_OWNERS selector chip", moreScreens.contains("settings_rlva_mode_trusted_owners"))
         assertTrue("MoreScreens must expose ALLOW_ALL selector chip", moreScreens.contains("settings_rlva_mode_allow_all"))

@@ -43,6 +43,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/sort_string_catalogs.py"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -147,6 +148,8 @@ fi
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
 ./tools/ci/check_pinned_actions.sh
+
+python3 ./tools/ci/sort_string_catalogs.py --check
 
 ruby -ryaml -rjson -e '
 repo_root = ARGV[0]

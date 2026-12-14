@@ -128,7 +128,7 @@ class TaskInventoryUnpackTest {
 
     @Test
     fun unpackBoxItemNeverCallsDeleteObjectAndSheetsExposeInWorldUnpackActions() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHostShoppingUnpackerController.kt")
         val unpackBody = hostSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
         assertFalse("unpackBoxItem must never call deleteObject", unpackBody.contains("deleteObject"))
         assertTrue("unpackBoxItem must return boxes via takeObject", unpackBody.contains("session.takeObject("))
@@ -211,8 +211,9 @@ class TaskInventoryUnpackTest {
     @Test
     fun unpackLoopsExitEarlyInspectNullOwnerOnceAndGuardUnconfirmedBoxDeletion() {
         val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
-        val unpackBoxBody = hostSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
-        val unpackRezzedBody = hostSrc.substringAfter("fun unpackRezzedObject(").substringBefore("fun copyTaskItemToInventory(")
+        val unpackerSrc = readAppSource("app/linkpoint/viewer/ViewerHostShoppingUnpackerController.kt")
+        val unpackBoxBody = unpackerSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
+        val unpackRezzedBody = unpackerSrc.substringAfter("fun unpackRezzedObject(").substringBefore("fun copyTaskItemToInventory(")
 
         assertFalse("unpackBoxItem must not use return@repeat", unpackBoxBody.contains("return@repeat"))
         assertFalse("unpackRezzedObject must not use return@repeat", unpackRezzedBody.contains("return@repeat"))

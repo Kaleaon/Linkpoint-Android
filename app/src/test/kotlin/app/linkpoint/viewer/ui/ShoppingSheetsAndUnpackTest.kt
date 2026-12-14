@@ -78,7 +78,8 @@ class ShoppingSheetsAndUnpackTest {
         val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
         val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt") +
+            "\n" + readAppSource("app/linkpoint/viewer/ViewerHostShoppingUnpackerController.kt")
 
         val hexColorRegex = Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""")
         for ((name, src) in listOf(

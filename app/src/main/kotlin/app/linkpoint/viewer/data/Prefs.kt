@@ -21,7 +21,7 @@ import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs(
-    private val sp: SharedPreferences,
+    internal val sp: SharedPreferences,
     val deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
 ) {
     constructor(
@@ -288,7 +288,7 @@ class Prefs(
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit { putString("device", it) } }
 
-    private val secrets = SecretStore(sp)
+    internal val secrets = SecretStore(sp)
     fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
     fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
     fun clearMfaHash(grid: String, name: String) {
@@ -362,8 +362,8 @@ class Prefs(
 
     companion object {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
-        private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
-        private const val MCP_RELAY_TOKEN = "mcp_relay_token"
+        internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
+        internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
@@ -483,72 +483,36 @@ class Prefs(
         sp.edit { putString("rlva_trusted_owners", encoded) }
     }
 
-    // ---- Lovense Standard API local bridge (strictly opt-in, OFF by default) ----
+    // ---- Lovense Standard API local bridge (delegated to PrefsLovense.kt) ----
     var lovenseEnabled: Boolean
-        get() = sp.getBoolean("lovense_enabled", false)
-        set(v) = sp.edit { putBoolean("lovense_enabled", v) }
+        get() = readLovenseEnabled()
+        set(v) = writeLovenseEnabled(v)
 
     var lovenseHost: String
-        get() = sp.getString("lovense_host", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST)
-            ?.trim()
-            ?.ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST }
-            ?: app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST
-        set(v) = sp.edit {
-            putString("lovense_host", v.trim().ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST })
-        }
+        get() = readLovenseHost()
+        set(v) = writeLovenseHost(v)
 
     var lovenseHttpPort: Int
-        get() = sp.getInt("lovense_http_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTP_PORT)
-            .coerceIn(1, 65535)
-        set(v) = sp.edit { putInt("lovense_http_port", v.coerceIn(1, 65535)) }
+        get() = readLovenseHttpPort()
+        set(v) = writeLovenseHttpPort(v)
 
     var lovenseHttpsPort: Int
-        get() = sp.getInt("lovense_https_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTPS_PORT)
-            .coerceIn(1, 65535)
-        set(v) = sp.edit { putInt("lovense_https_port", v.coerceIn(1, 65535)) }
+        get() = readLovenseHttpsPort()
+        set(v) = writeLovenseHttpsPort(v)
 
     var lovenseUseHttps: Boolean
-        get() = sp.getBoolean("lovense_use_https", false)
-        set(v) = sp.edit { putBoolean("lovense_use_https", v) }
+        get() = readLovenseUseHttps()
+        set(v) = writeLovenseUseHttps(v)
 
     var lovenseIntensityCap: Int
-        get() = sp.getInt("lovense_intensity_cap", app.linkpoint.core.tools.LovenseConfig.DEFAULT_INTENSITY_CAP)
-            .coerceIn(
-                app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
-                app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
-            )
-        set(v) = sp.edit {
-            putInt(
-                "lovense_intensity_cap",
-                v.coerceIn(
-                    app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
-                    app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
-                ),
-            )
-        }
+        get() = readLovenseIntensityCap()
+        set(v) = writeLovenseIntensityCap(v)
 
-    fun loadLovenseTrustedOwners(): Set<UUID> {
-        val raw = sp.getString("lovense_trusted_owners", null).orEmpty()
-        if (raw.isBlank()) return emptySet()
-        return raw.split(',')
-            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
-            .toSet()
-    }
+    fun loadLovenseTrustedOwners(): Set<UUID> = readLovenseTrustedOwners()
 
-    fun saveLovenseTrustedOwners(owners: Set<UUID>) {
-        val encoded = owners.map { it.toString() }.sorted().joinToString(",")
-        sp.edit { putString("lovense_trusted_owners", encoded) }
-    }
+    fun saveLovenseTrustedOwners(owners: Set<UUID>) = writeLovenseTrustedOwners(owners)
 
-    fun loadLovenseConfig(): app.linkpoint.core.tools.LovenseConfig = app.linkpoint.core.tools.LovenseConfig(
-        enabled = lovenseEnabled,
-        host = lovenseHost,
-        httpPort = lovenseHttpPort,
-        httpsPort = lovenseHttpsPort,
-        useHttps = lovenseUseHttps,
-        intensityCap = lovenseIntensityCap,
-        trustedOwners = loadLovenseTrustedOwners(),
-    ).normalized()
+    fun loadLovenseConfig(): app.linkpoint.core.tools.LovenseConfig = readLovenseConfig()
 
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
@@ -1254,76 +1218,39 @@ class Prefs(
         sp.edit { remove(key) }
     }
 
-    // ---- Local MCP Server & Phase 1 Studio Preferences ----
+    // ---- Local MCP Server & Phase 1 Studio Preferences (delegated to PrefsMcpStudio.kt) ----
     var mcpEnabled: Boolean
-        get() = sp.getBoolean("mcp_enabled", false)
-        set(v) = sp.edit { putBoolean("mcp_enabled", v) }
+        get() = readMcpEnabled()
+        set(v) = writeMcpEnabled(v)
 
     var mcpLanEnabled: Boolean
-        get() = sp.getBoolean("mcp_lan_enabled", false)
-        set(v) = sp.edit { putBoolean("mcp_lan_enabled", v) }
+        get() = readMcpLanEnabled()
+        set(v) = writeMcpLanEnabled(v)
 
     var mcpAccessScope: app.linkpoint.core.mcp.McpAccessScope
-        get() {
-            val saved = sp.getString("mcp_access_scope", null)
-            val parsed = saved?.let { raw ->
-                runCatching { app.linkpoint.core.mcp.McpAccessScope.valueOf(raw) }.getOrNull()
-            }
-            if (parsed != null) return parsed
-            return if (mcpLanEnabled) {
-                app.linkpoint.core.mcp.McpAccessScope.LAN
-            } else {
-                app.linkpoint.core.mcp.McpAccessScope.LOOPBACK
-            }
-        }
-        set(v) = sp.edit {
-            putString("mcp_access_scope", v.name)
-            putBoolean("mcp_lan_enabled", v == app.linkpoint.core.mcp.McpAccessScope.LAN || v == app.linkpoint.core.mcp.McpAccessScope.REMOTE_PUBLIC)
-        }
+        get() = readMcpAccessScope()
+        set(v) = writeMcpAccessScope(v)
 
     var mcpPublicEndpointUrl: String
-        get() = sp.getString("mcp_public_endpoint_url", "")?.trim().orEmpty()
-        set(v) = sp.edit { putString("mcp_public_endpoint_url", v.trim().take(512)) }
+        get() = readMcpPublicEndpointUrl()
+        set(v) = writeMcpPublicEndpointUrl(v)
 
     var mcpRelayUrl: String
-        get() = sp.getString("mcp_relay_url", "")?.trim().orEmpty()
-        set(v) = sp.edit { putString("mcp_relay_url", v.trim().take(512)) }
+        get() = readMcpRelayUrl()
+        set(v) = writeMcpRelayUrl(v)
 
     var mcpPort: Int
-        get() = sp.getInt("mcp_port", app.linkpoint.core.mcp.McpLocalServer.DEFAULT_PORT).coerceIn(1024, 65535)
-        set(v) = sp.edit { putInt("mcp_port", v.coerceIn(1024, 65535)) }
+        get() = readMcpPort()
+        set(v) = writeMcpPort(v)
 
     var mcpApprovalTimeoutMs: Long
-        get() = sp.getLong(
-            "mcp_approval_timeout_ms",
-            app.linkpoint.core.mcp.McpPolicyController.DEFAULT_APPROVAL_TIMEOUT_MS,
-        ).coerceIn(
-            app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
-            app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
-        )
-        set(v) = sp.edit {
-            putLong(
-                "mcp_approval_timeout_ms",
-                v.coerceIn(
-                    app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
-                    app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
-                ),
-            )
-        }
+        get() = readMcpApprovalTimeoutMs()
+        set(v) = writeMcpApprovalTimeoutMs(v)
 
     val mcpBearerToken: String
-        get() {
-            secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 }?.let { return it }
-            val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
-            secrets.put(MCP_BEARER_TOKEN, generated)
-            return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
-        }
+        get() = readOrGenerateMcpBearerToken()
 
-    fun rotateMcpBearerToken(): String {
-        val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
-        secrets.put(MCP_BEARER_TOKEN, generated)
-        return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
-    }
+    fun rotateMcpBearerToken(): String = rotateMcpBearerTokenInternal()
 
     /**
      * Dedicated registration/session token sent in the outbound `wss://` relay WebSocket handshake.
@@ -1331,37 +1258,13 @@ class Prefs(
      * client authorization secret.
      */
     val mcpRelayToken: String
-        get() {
-            val existingBearer = secrets.get(MCP_BEARER_TOKEN)
-            secrets.get(MCP_RELAY_TOKEN)
-                .takeIf { it.length >= 16 && it != existingBearer }
-                ?.let { return it }
-            return rotateMcpRelayToken()
-        }
+        get() = readOrGenerateMcpRelayToken()
 
-    fun rotateMcpRelayToken(): String {
-        val existingBearer = secrets.get(MCP_BEARER_TOKEN)
-        var generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
-        while (generated == existingBearer) {
-            generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
-        }
-        secrets.put(MCP_RELAY_TOKEN, generated)
-        return secrets.get(MCP_RELAY_TOKEN).takeIf { it.length >= 16 && it != existingBearer } ?: generated
-    }
+    fun rotateMcpRelayToken(): String = rotateMcpRelayTokenInternal()
 
-    fun loadMcpToolPermissions(): Map<String, String> {
-        val raw = sp.getString("mcp_tool_permissions", null).orEmpty()
-        if (raw.isBlank()) return emptyMap()
-        return raw.split(';').mapNotNull { entry ->
-            val idx = entry.indexOf('=')
-            if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 1) else null
-        }.toMap()
-    }
+    fun loadMcpToolPermissions(): Map<String, String> = readMcpToolPermissions()
 
-    fun saveMcpToolPermissions(perms: Map<String, String>) {
-        val encoded = perms.entries.joinToString(";") { "${it.key}=${it.value}" }
-        sp.edit { putString("mcp_tool_permissions", encoded) }
-    }
+    fun saveMcpToolPermissions(perms: Map<String, String>) = writeMcpToolPermissions(perms)
 
     var weatherPresetKey: String
         get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
@@ -1596,32 +1499,4 @@ class Prefs(
     ) {
         sp.unregisterOnSharedPreferenceChangeListener(listener)
     }
-}
-
-/**
- * Pure-Kotlin one-time migration from legacy `notify_im_group` into separate
- * `notify_private_im` and `notify_group_chat` preferences.
- *
- * Idempotent: once `notify_im_group_migrated` is written, subsequent calls are a no-op
- * and any explicit per-channel preference changes are preserved.
- */
-internal fun migrateLegacyNotificationPrefs(
-    contains: (String) -> Boolean,
-    getBoolean: (String, Boolean) -> Boolean,
-    writeAll: (Map<String, Boolean>) -> Unit,
-): Boolean {
-    if (contains(Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED)) return false
-    val updates = LinkedHashMap<String, Boolean>()
-    if (contains(Prefs.KEY_NOTIFY_IM_GROUP_LEGACY)) {
-        val legacyValue = getBoolean(Prefs.KEY_NOTIFY_IM_GROUP_LEGACY, true)
-        if (!contains(Prefs.KEY_NOTIFY_PRIVATE_IM)) {
-            updates[Prefs.KEY_NOTIFY_PRIVATE_IM] = legacyValue
-        }
-        if (!contains(Prefs.KEY_NOTIFY_GROUP_CHAT)) {
-            updates[Prefs.KEY_NOTIFY_GROUP_CHAT] = legacyValue
-        }
-    }
-    updates[Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED] = true
-    writeAll(updates)
-    return true
 }
