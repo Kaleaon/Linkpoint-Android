@@ -153,6 +153,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -1061,6 +1062,7 @@ class ViewerHost(
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
+    val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -1087,6 +1089,7 @@ class ViewerHost(
         notifyGroupChat = notifyGroupChat,
         notifyLocalChat = notifyLocalChat,
         notifyWorldAlerts = notifyWorldAlerts,
+        notifyChatBubbles = notifyChatBubbles,
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1761,6 +1764,7 @@ class ViewerHost(
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
+                    VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -2908,35 +2912,43 @@ class ViewerHost(
         }
     }
 
+    private fun clearSessionTransientState(userInitiated: Boolean) {
+        if (userInitiated) {
+            userInitiatedLogout = true
+            lastDisconnectNotice.value = null
+        }
+        quickRoutineRunner.stop("Session ended")
+        activeBeacon.value = null
+        paymentTarget.value = null
+        profileTarget.value = null
+        abuseReportTarget.value = null
+        groupTarget.value = null
+        groupNoticeTarget.value = null
+        peopleHubTab.value = null
+        pendingTeleportPrompt.value = null
+        pendingMapDestination.value = null
+        pendingChatCommandPrompt.value = null
+        groupInspectorJob?.cancel()
+        groupInspectorState.value = null
+        parcelInspectorJob?.cancel()
+        parcelInspectorState.value = null
+        notificationDrawerOpen.value = false
+        placesDrawerOpen.value = false
+        assetBlacklistStore.clearTemporary()
+        pendingMapRegionQuery.value = null
+        notificationPresentation.reset()
+        backgroundNotifications.cancelAllBackgroundNotifications()
+        VoiceCallNotifications.dismissIncomingCall(app)
+        subViews.reset()
+    }
+
     fun logout() {
         userWantsConnected = false
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
-        userInitiatedLogout = true
-        lastDisconnectNotice.value = null
-        quickRoutineRunner.stop("Session ended")
-        backgroundNotifications.cancelAllBackgroundNotifications()
+        clearSessionTransientState(userInitiated = true)
         scope.launch {
-            activeBeacon.value = null
-            paymentTarget.value = null
-            profileTarget.value = null
-            abuseReportTarget.value = null
-            peopleHubTab.value = null
-            pendingTeleportPrompt.value = null
-            pendingMapDestination.value = null
-            pendingChatCommandPrompt.value = null
-            groupInspectorJob?.cancel()
-            groupInspectorState.value = null
-            parcelInspectorJob?.cancel()
-            parcelInspectorState.value = null
-            notificationDrawerOpen.value = false
-            placesDrawerOpen.value = false
-            assetBlacklistStore.clearTemporary()
-            pendingMapRegionQuery.value = null
-            notificationPresentation.reset()
-            VoiceCallNotifications.dismissIncomingCall(app)
-            subViews.reset()
             session.logout()
             stopSessionForegroundService()
         }
@@ -3252,6 +3264,8 @@ class ViewerHost(
         prefs.mediaVolume = n.mediaVolume
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
+        prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
+        prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         audioSettings.value = n
     }
@@ -3265,10 +3279,14 @@ class ViewerHost(
 
     fun setLayout(key: String) {
         val pack = LayoutPacks.byKey(key)
+        val changed = pack.key != layout.value
         layoutPackController.switchPack(pack.key, palette.value)
         prefs.layoutKey = pack.key
         layout.value = pack.key
         _activeLayoutPack.value = pack
+        if (changed) {
+            uiSounds.playInteraction(UiInteractionSound.LAYOUT_SWITCH, pack.navChrome)
+        }
     }
 
     fun setLayoutPanelVisible(panelId: String, visible: Boolean) {
@@ -3591,6 +3609,10 @@ class ViewerHost(
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
+    }
+    fun setNotifyChatBubbles(on: Boolean) {
+        prefs.notifyChatBubbles = on
+        notifyChatBubbles.value = on
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
@@ -4883,26 +4905,9 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
+        clearSessionTransientState(userInitiated = true)
         scope.launch {
-            notificationDrawerOpen.value = false
-            placesDrawerOpen.value = false
-            pendingMapRegionQuery.value = null
-            notificationPresentation.reset()
-            subViews.reset()
-            pendingChatCommandPrompt.value = null
-            groupInspectorJob?.cancel()
-            groupInspectorState.value = null
-            parcelInspectorJob?.cancel()
-            parcelInspectorState.value = null
-            backgroundNotifications.cancelAllBackgroundNotifications()
-            peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
-                activeBeacon.value = null
-                paymentTarget.value = null
-                profileTarget.value = null
-                abuseReportTarget.value = null
-                pendingTeleportPrompt.value = null
-                pendingMapDestination.value = null
                 session.logout()
                 stopSessionForegroundService()
                 repeat(40) {
@@ -5258,20 +5263,14 @@ class ViewerHost(
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
-    fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
-        if (session.state.value != ConnectionState.CONNECTED) return
-        scope.launch {
-            val destFolderId = session.inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                ?: session.inventory.value.rootId
-                ?: UUID(0, 0)
-            runCatching {
-                session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
-                delay(350L)
-                session.fetchInventoryFolder(destFolderId)
-            }.onFailure { err ->
-                if (err is kotlinx.coroutines.CancellationException) throw err
-            }
+    suspend fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
+        check(session.state.value == ConnectionState.CONNECTED) {
+            "Not connected to simulator"
         }
+        val destFolderId = session.defaultFolderForAssetType(item.assetType)
+        session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
+        delay(350L)
+        session.fetchInventoryFolder(destFolderId)
     }
 
     /**
