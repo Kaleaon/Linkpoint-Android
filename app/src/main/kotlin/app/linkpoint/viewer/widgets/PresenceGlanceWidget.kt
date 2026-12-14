@@ -34,6 +34,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
+import app.linkpoint.viewer.ViewerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -134,7 +135,7 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
  */
 class PresenceGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = SessionPresenceStore.read(context)
+        val snapshot = SessionPresenceStore.readEffective(context, ViewerService.isRunning)
         val model = mapWidgetPresentation(snapshot)
         provideContent {
             PresenceWidgetContent(context = context, model = model)

@@ -96,7 +96,7 @@ class GridSearchTimeoutTest {
                 session.searchDirectory(GridSearchTab.PEOPLE, "Alice")
                 val initial = session.gridSearch.value
                 assertTrue(initial.searching)
-                assertTrue(initial.hasSearched)
+                assertFalse(initial.hasSearched)
                 assertFalse(initial.timedOut)
                 assertEquals(GridSearchTab.PEOPLE, initial.tab)
                 assertEquals("Alice", initial.query)
@@ -113,7 +113,7 @@ class GridSearchTimeoutTest {
                 session.searchDirectory(GridSearchTab.PEOPLE, "Alice")
                 val retrying = session.gridSearch.value
                 assertTrue(retrying.searching)
-                assertTrue(retrying.hasSearched)
+                assertFalse(retrying.hasSearched)
                 assertFalse(retrying.timedOut)
                 val qid = retrying.queryId
                 assertNotNull(qid)

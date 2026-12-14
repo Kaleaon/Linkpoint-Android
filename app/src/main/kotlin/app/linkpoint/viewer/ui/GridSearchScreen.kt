@@ -7,8 +7,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
@@ -23,12 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.EventDirectoryInfo
+import app.linkpoint.core.model.GridSearchDirectory
+import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
@@ -59,6 +66,15 @@ fun GridSearchScreen(host: ViewerHost) {
     val myGroups by host.session.groups.collectAsState()
     var query by rememberSaveable { mutableStateOf(searchState.query) }
     var tab by rememberSaveable { mutableStateOf(searchState.tab) }
+    var includeGeneral by rememberSaveable { mutableStateOf(searchState.includeGeneral) }
+    var includeModerate by rememberSaveable { mutableStateOf(searchState.includeModerate) }
+    var includeAdult by rememberSaveable { mutableStateOf(searchState.includeAdult) }
+    var placeCategory by rememberSaveable { mutableIntStateOf(searchState.placeCategory) }
+    var classifiedCategory by rememberSaveable { mutableLongStateOf(searchState.classifiedCategory) }
+    var regionFilter by rememberSaveable { mutableStateOf(searchState.regionFilter) }
+    var categoryMenuOpen by remember { mutableStateOf(false) }
+    var regionDialogOpen by remember { mutableStateOf(false) }
+    var regionDraft by rememberSaveable { mutableStateOf(searchState.regionFilter) }
     var profileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var selectedPlace by remember { mutableStateOf<ParcelDirectoryInfo?>(null) }
     var selectedEvent by remember { mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null) }
@@ -70,19 +86,52 @@ fun GridSearchScreen(host: ViewerHost) {
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
-    val noResultsMsg = stringResource(R.string.grid_search_no_results)
     val timedOutMsg = stringResource(R.string.grid_search_timed_out)
     val searchFailedMsg = stringResource(R.string.grid_search_failed)
 
-    fun runSearch(targetTab: GridSearchTab) {
+    fun submitSearch(
+        targetTab: GridSearchTab = tab,
+        targetQueryStart: Int = 0,
+        general: Boolean = includeGeneral,
+        moderate: Boolean = includeModerate,
+        adult: Boolean = includeAdult,
+        placesCat: Int = placeCategory,
+        classifiedsCat: Long = classifiedCategory,
+        region: String = regionFilter,
+    ) {
         statusMessage = null
         statusIsError = true
         try {
-            host.session.searchDirectory(targetTab, query)
-        } catch (e: Exception) {
-            statusMessage = e.message ?: searchFailedMsg
+            host.session.searchDirectory(
+                tab = targetTab,
+                query = query,
+                includeGeneral = general,
+                includeModerate = moderate,
+                includeAdult = adult,
+                placeCategory = placesCat,
+                classifiedCategory = classifiedsCat,
+                regionFilter = region,
+                queryStart = targetQueryStart,
+            )
+        } catch (err: Exception) {
+            statusMessage = err.message ?: searchFailedMsg
         }
     }
+
+    fun clearSearch() {
+        query = ""
+        statusMessage = null
+        host.session.clearGridSearch()
+    }
+
+    val currentTabHasResults = when (tab) {
+        GridSearchTab.PLACES -> searchState.places.isNotEmpty()
+        GridSearchTab.EVENTS -> searchState.events.isNotEmpty()
+        GridSearchTab.GROUPS -> searchState.groups.isNotEmpty()
+        GridSearchTab.PEOPLE -> searchState.people.isNotEmpty()
+        GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
+    }
+    val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
 
     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
         ThemedToolPanel(
@@ -112,7 +161,8 @@ fun GridSearchScreen(host: ViewerHost) {
                         role = Role.Tab,
                         onClick = {
                             tab = t
-                            if (query.isNotBlank()) runSearch(t)
+                            categoryMenuOpen = false
+                            if (query.isNotBlank()) submitSearch(targetTab = t, targetQueryStart = 0)
                         },
                         modifier = Modifier.testTag("grid_search_tab_${t.name.lowercase()}"),
                     )
@@ -132,16 +182,196 @@ fun GridSearchScreen(host: ViewerHost) {
                     },
                     label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            if (!searchState.searching) submitSearch(targetQueryStart = 0)
+                        },
+                    ),
+                    trailingIcon = if (query.isNotEmpty() || searchState.hasSearched || searchState.searching) {
+                        {
+                            IconButton(
+                                onClick = { clearSearch() },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("grid_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.commerce_grid_search_clear),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
                 )
                 ThemedButton(
-                    onClick = { runSearch(tab) },
+                    onClick = { submitSearch(targetQueryStart = 0) },
                     enabled = !searchState.searching,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.commerce_grid_search_find))
+                }
+            }
+
+            if (tab != GridSearchTab.PEOPLE) {
+                val anyLabel = stringResource(R.string.commerce_grid_search_category_any)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("grid_search_filter_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.commerce_grid_search_maturity_g_short),
+                        checked = includeGeneral,
+                        accessibilityLabel = stringResource(R.string.commerce_grid_search_maturity_general),
+                        onClick = {
+                            val next = !includeGeneral
+                            includeGeneral = next
+                            if (query.isNotBlank() || searchState.hasSearched) {
+                                submitSearch(targetQueryStart = 0, general = next)
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_maturity_g"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.commerce_grid_search_maturity_m_short),
+                        checked = includeModerate,
+                        accessibilityLabel = stringResource(R.string.commerce_grid_search_maturity_moderate),
+                        onClick = {
+                            val next = !includeModerate
+                            includeModerate = next
+                            if (query.isNotBlank() || searchState.hasSearched) {
+                                submitSearch(targetQueryStart = 0, moderate = next)
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_maturity_m"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.commerce_grid_search_maturity_a_short),
+                        checked = includeAdult,
+                        accessibilityLabel = stringResource(R.string.commerce_grid_search_maturity_adult),
+                        onClick = {
+                            val next = !includeAdult
+                            includeAdult = next
+                            if (query.isNotBlank() || searchState.hasSearched) {
+                                submitSearch(targetQueryStart = 0, adult = next)
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_maturity_a"),
+                    )
+
+                    if (tab == GridSearchTab.PLACES || tab == GridSearchTab.CLASSIFIEDS) {
+                        val selectedCategoryLabel = if (tab == GridSearchTab.PLACES) {
+                            GridSearchPlaceCategory.fromId(placeCategory).label
+                        } else {
+                            if (classifiedCategory == GridSearchDirectory.CLASSIFIED_CATEGORY_ANY) {
+                                anyLabel
+                            } else {
+                                ClassifiedCategory.fromId(classifiedCategory.toInt()).label
+                            }
+                        }
+                        val isCategoryFiltered = if (tab == GridSearchTab.PLACES) {
+                            placeCategory != GridSearchDirectory.PLACE_CATEGORY_ANY
+                        } else {
+                            classifiedCategory != GridSearchDirectory.CLASSIFIED_CATEGORY_ANY
+                        }
+                        Box {
+                            ThemedHudChip(
+                                label = stringResource(R.string.commerce_grid_search_category_chip, selectedCategoryLabel),
+                                active = isCategoryFiltered,
+                                stateDescription = selectedCategoryLabel,
+                                onClick = { categoryMenuOpen = true },
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDropDown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_category_chip"),
+                            )
+                            DropdownMenu(
+                                expanded = categoryMenuOpen,
+                                onDismissRequest = { categoryMenuOpen = false },
+                            ) {
+                                if (tab == GridSearchTab.PLACES) {
+                                    for (cat in GridSearchPlaceCategory.entries) {
+                                        DropdownMenuItem(
+                                            text = { Text(cat.label) },
+                                            onClick = {
+                                                categoryMenuOpen = false
+                                                placeCategory = cat.id
+                                                if (query.isNotBlank() || searchState.hasSearched) {
+                                                    submitSearch(targetQueryStart = 0, placesCat = cat.id)
+                                                }
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text(anyLabel) },
+                                        onClick = {
+                                            categoryMenuOpen = false
+                                            classifiedCategory = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY
+                                            if (query.isNotBlank() || searchState.hasSearched) {
+                                                submitSearch(
+                                                    targetQueryStart = 0,
+                                                    classifiedsCat = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY,
+                                                )
+                                            }
+                                        },
+                                    )
+                                    for (cat in ClassifiedCategory.entries) {
+                                        DropdownMenuItem(
+                                            text = { Text(cat.label) },
+                                            onClick = {
+                                                categoryMenuOpen = false
+                                                classifiedCategory = cat.id.toLong()
+                                                if (query.isNotBlank() || searchState.hasSearched) {
+                                                    submitSearch(
+                                                        targetQueryStart = 0,
+                                                        classifiedsCat = cat.id.toLong(),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (tab == GridSearchTab.PLACES) {
+                        val regionLabel = regionFilter.ifBlank { anyLabel }
+                        ThemedHudChip(
+                            label = stringResource(R.string.commerce_grid_search_region_chip, regionLabel),
+                            active = regionFilter.isNotBlank(),
+                            stateDescription = regionLabel,
+                            onClick = {
+                                regionDraft = regionFilter
+                                regionDialogOpen = true
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_region_chip"),
+                        )
+                    }
                 }
             }
 
@@ -168,18 +398,31 @@ fun GridSearchScreen(host: ViewerHost) {
                 )
             }
 
+            val emptyClearAction: @Composable () -> Unit = {
+                ThemedButton(
+                    onClick = ::clearSearch,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_empty_clear"),
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_clear_action))
+                }
+            }
+
             when (tab) {
                 GridSearchTab.PLACES -> {
                     val placesState = resolveGridSearchLoadState(searchState, GridSearchTab.PLACES, searchState.places)
                     LinkpointAsyncStateContainer(
                         state = placesState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         loadingLabel = "Searching ${tab.label.lowercase()}…",
                         loadingLayout = LinkpointLoadingLayout.Block,
                         idleContent = { EmptySearchHint("Enter a keyword and tap Find to search grid places.") },
-                        emptyMessage = noResultsMsg,
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
+                        emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
-                        onRetry = { runSearch(GridSearchTab.PLACES) },
+                        onRetry = { submitSearch(targetTab = GridSearchTab.PLACES, targetQueryStart = searchState.queryStart) },
                         testTagPrefix = "grid_search_places",
                     ) { results ->
                         LazyColumn(
@@ -225,13 +468,14 @@ fun GridSearchScreen(host: ViewerHost) {
                     val peopleState = resolveGridSearchLoadState(searchState, GridSearchTab.PEOPLE, searchState.people)
                     LinkpointAsyncStateContainer(
                         state = peopleState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         loadingLabel = "Searching ${tab.label.lowercase()}…",
                         loadingLayout = LinkpointLoadingLayout.Block,
                         idleContent = { EmptySearchHint("Search residents by name to inspect profiles or send IMs.") },
-                        emptyMessage = noResultsMsg,
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_people),
+                        emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
-                        onRetry = { runSearch(GridSearchTab.PEOPLE) },
+                        onRetry = { submitSearch(targetTab = GridSearchTab.PEOPLE, targetQueryStart = searchState.queryStart) },
                         testTagPrefix = "grid_search_people",
                     ) { results ->
                         LazyColumn(
@@ -254,13 +498,14 @@ fun GridSearchScreen(host: ViewerHost) {
                     val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
                     LinkpointAsyncStateContainer(
                         state = eventsState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         loadingLabel = "Searching ${tab.label.lowercase()}…",
                         loadingLayout = LinkpointLoadingLayout.Block,
                         idleContent = { EmptySearchHint("Search live & upcoming grid events.") },
-                        emptyMessage = noResultsMsg,
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_events),
+                        emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
-                        onRetry = { runSearch(GridSearchTab.EVENTS) },
+                        onRetry = { submitSearch(targetTab = GridSearchTab.EVENTS, targetQueryStart = searchState.queryStart) },
                         testTagPrefix = "grid_search_events",
                     ) { results ->
                         LazyColumn(
@@ -302,13 +547,14 @@ fun GridSearchScreen(host: ViewerHost) {
                     val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
                     LinkpointAsyncStateContainer(
                         state = groupsState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         loadingLabel = "Searching ${tab.label.lowercase()}…",
                         loadingLayout = LinkpointLoadingLayout.Block,
                         idleContent = { EmptySearchHint("Search communities and groups across the grid.") },
-                        emptyMessage = noResultsMsg,
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_groups),
+                        emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
-                        onRetry = { runSearch(GridSearchTab.GROUPS) },
+                        onRetry = { submitSearch(targetTab = GridSearchTab.GROUPS, targetQueryStart = searchState.queryStart) },
                         testTagPrefix = "grid_search_groups",
                     ) { results ->
                         LazyColumn(
@@ -359,13 +605,14 @@ fun GridSearchScreen(host: ViewerHost) {
                     )
                     LinkpointAsyncStateContainer(
                         state = classifiedsState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         loadingLabel = "Searching ${tab.label.lowercase()}…",
                         loadingLayout = LinkpointLoadingLayout.Block,
                         idleContent = { EmptySearchHint("Search grid classifieds.") },
-                        emptyMessage = noResultsMsg,
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_classifieds),
+                        emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
-                        onRetry = { runSearch(GridSearchTab.CLASSIFIEDS) },
+                        onRetry = { submitSearch(targetTab = GridSearchTab.CLASSIFIEDS, targetQueryStart = searchState.queryStart) },
                         testTagPrefix = "grid_search_classifieds",
                     ) { results ->
                         LazyColumn(
@@ -399,6 +646,127 @@ fun GridSearchScreen(host: ViewerHost) {
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            if (showPaginationBar) {
+                val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .testTag("grid_search_pagination_bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
+                            submitSearch(targetQueryStart = prevStart)
+                        },
+                        enabled = !searchState.searching && searchState.queryStart > 0,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_prev_page"),
+                    ) {
+                        Text(stringResource(R.string.commerce_grid_search_previous_page))
+                    }
+                    Text(
+                        text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("grid_search_page_label"),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
+                            submitSearch(targetQueryStart = nextStart)
+                        },
+                        enabled = !searchState.searching && searchState.hasMore,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_next_page"),
+                    ) {
+                        Text(stringResource(R.string.commerce_grid_search_next_page))
+                    }
+                }
+            }
+        }
+    }
+
+    if (regionDialogOpen) {
+        Dialog(
+            onDismissRequest = { regionDialogOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ThemedToolPanel(
+                title = stringResource(R.string.commerce_grid_search_region_dialog_title),
+                subtitle = stringResource(R.string.commerce_grid_search_region_dialog_subtitle),
+                onClose = { regionDialogOpen = false },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(16.dp)
+                    .testTag("grid_search_region_dialog"),
+            ) {
+                ThemedTextField(
+                    value = regionDraft,
+                    onValueChange = { regionDraft = it },
+                    label = { Text(stringResource(R.string.commerce_grid_search_region_input_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            val nextRegion = regionDraft.trim()
+                            regionFilter = nextRegion
+                            regionDialogOpen = false
+                            if (query.isNotBlank() || searchState.hasSearched) {
+                                submitSearch(targetQueryStart = 0, region = nextRegion)
+                            }
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("grid_search_region_input"),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            regionDraft = ""
+                            regionFilter = ""
+                            regionDialogOpen = false
+                            if (query.isNotBlank() || searchState.hasSearched) {
+                                submitSearch(targetQueryStart = 0, region = "")
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_region_clear"),
+                    ) {
+                        Text(stringResource(R.string.commerce_grid_search_clear_action))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            val nextRegion = regionDraft.trim()
+                            regionFilter = nextRegion
+                            regionDialogOpen = false
+                            if (query.isNotBlank() || searchState.hasSearched) {
+                                submitSearch(targetQueryStart = 0, region = nextRegion)
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_region_apply"),
+                    ) {
+                        Text(stringResource(R.string.commerce_grid_search_region_apply))
                     }
                 }
             }

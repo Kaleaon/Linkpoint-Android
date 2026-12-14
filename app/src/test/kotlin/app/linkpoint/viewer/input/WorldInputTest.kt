@@ -2,7 +2,11 @@ package app.linkpoint.viewer.input
 
 import android.view.KeyEvent
 import android.view.MotionEvent
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -309,6 +313,43 @@ class WorldInputTest {
         controller.captureListener = { captured = it }
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_G, down = true, ctrl = true))
         assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_G, ctrl = true)), captured)
+    }
+
+    @Test
+    fun captureDialogButtonFocusedPassesAllActivationKeysWhileCapturingGamepadButtons() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        var captured: CapturedInput? = null
+
+        controller.captureListener = { captured = it }
+        controller.captureDialogButtonFocused = true
+
+        val activationKeys = listOf(
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_SPACE,
+        )
+        for (keyCode in activationKeys) {
+            assertFalse(
+                "Expected key down for $keyCode to pass through when a capture dialog control is focused",
+                controller.dispatchKeyDirect(keyCode, down = true),
+            )
+            assertFalse(
+                "Expected key up for $keyCode to pass through when a capture dialog control is focused",
+                controller.dispatchKeyDirect(keyCode, down = false),
+            )
+            assertNull("Expected activation key $keyCode not to trigger capture", captured)
+        }
+
+        // Physical gamepad button presses must still capture while a picker chip holds keyboard focus.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+        assertEquals(CapturedInput.Gamepad(KeyEvent.KEYCODE_BUTTON_A), captured)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true))
+
+        captured = null
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true, isGamepad = true))
+        assertEquals(CapturedInput.Gamepad(KeyEvent.KEYCODE_DPAD_CENTER), captured)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false, isGamepad = true))
     }
 
     @Test
@@ -889,5 +930,180 @@ class WorldInputTest {
         assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R1, down = false, isGamepad = true))
         assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun hardwareActiveExpiresAfterTenSecondsOfKeyboardAndAnalogInactivity() = runTest {
+        val baseClockMs = 1_000L
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            clockMs = { baseClockMs + testScheduler.currentTime },
+            expiryScope = backgroundScope,
+            connectedGamepadsProvider = { emptyList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val hardwareActiveEmissions = ArrayList<Boolean>()
+        val collectJob = backgroundScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            controller.hardwareActive.collect { hardwareActiveEmissions += it }
+        }
+        try {
+            assertFalse(controller.hardwareActive.value)
+            assertFalse(controller.axes.value.hardwareActive)
+
+            // 1. Hold keyboard input activates hardwareActive and expires at 10s.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+            assertTrue(controller.hardwareActive.value)
+            assertTrue(controller.axes.value.hardwareActive)
+
+            advanceTimeBy(WorldInputController.HARDWARE_ACTIVE_TIMEOUT_MS - 1L)
+            runCurrent()
+            assertTrue("hardwareActive must remain true before 10s elapsed", controller.hardwareActive.value)
+            assertTrue(controller.axes.value.hardwareActive)
+
+            advanceTimeBy(1L)
+            runCurrent()
+            assertFalse("hardwareActive must expire at 10s of keyboard inactivity", controller.hardwareActive.value)
+            assertFalse(controller.axes.value.hardwareActive)
+
+            // 2. Continuous analog burst extends the single coalesced expiry window to 10s after the last event.
+            for (step in 1..10) {
+                controller.applyAnalogAxes(lx = step * 0.05f, ly = -0.5f)
+                if (step < 10) {
+                    advanceTimeBy(100L)
+                    runCurrent()
+                }
+            }
+            assertTrue(controller.hardwareActive.value)
+            assertTrue(controller.axes.value.hardwareActive)
+
+            // 10s after the first analog event (only 9.1s after the last) must still be active.
+            advanceTimeBy(WorldInputController.HARDWARE_ACTIVE_TIMEOUT_MS - 900L)
+            runCurrent()
+            assertTrue("Coalesced timer must not expire before 10s after the final analog event", controller.hardwareActive.value)
+
+            // Remaining 899ms -> still active; final 1ms -> expires.
+            advanceTimeBy(899L)
+            runCurrent()
+            assertTrue(controller.hardwareActive.value)
+            advanceTimeBy(1L)
+            runCurrent()
+            assertFalse("hardwareActive must expire 10s after the last analog event", controller.hardwareActive.value)
+            assertFalse(controller.axes.value.hardwareActive)
+
+            // 3. Discrete (non-hold) keyboard action also activates and expires after 10s.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+            assertTrue(controller.hardwareActive.value)
+            assertTrue(controller.axes.value.hardwareActive)
+
+            advanceTimeBy(WorldInputController.HARDWARE_ACTIVE_TIMEOUT_MS)
+            runCurrent()
+            assertFalse(controller.hardwareActive.value)
+            assertFalse(controller.axes.value.hardwareActive)
+
+            assertEquals(listOf(false, true, false, true, false, true, false), hardwareActiveEmissions)
+        } finally {
+            collectJob.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun gamepadConnectActivatesHardwareImmediatelyAndDisconnectResetsImmediately() = runTest {
+        var connected = emptyList<String>()
+        val baseClockMs = 1_000L
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            clockMs = { baseClockMs + testScheduler.currentTime },
+            expiryScope = backgroundScope,
+            connectedGamepadsProvider = { connected },
+        )
+        controller.worldActive = true
+
+        controller.refreshConnectedGamepads()
+        assertFalse(controller.hardwareActive.value)
+        assertFalse(controller.axes.value.hardwareActive)
+
+        // Connecting a gamepad immediately activates hardwareActive.
+        connected = listOf("Xbox Wireless Controller")
+        controller.refreshConnectedGamepads()
+        assertEquals(listOf("Xbox Wireless Controller"), controller.connectedGamepads.value)
+        assertTrue(controller.hardwareActive.value)
+        assertTrue(controller.axes.value.hardwareActive)
+
+        // Analog input while connected keeps hardwareActive true even past 10s because the pad is still connected.
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        advanceTimeBy(WorldInputController.HARDWARE_ACTIVE_TIMEOUT_MS + 5_000L)
+        runCurrent()
+        assertTrue(controller.hardwareActive.value)
+        assertTrue(controller.axes.value.hardwareActive)
+
+        // Fresh analog input followed immediately by unplugging the gamepad resets hardwareActive right away.
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -0.8f))
+        connected = emptyList()
+        app.linkpoint.viewer.handleInputDeviceRemoved(controller)
+        assertTrue(controller.connectedGamepads.value.isEmpty())
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertFalse("Unplugging the last gamepad must clear hardwareActive immediately", controller.hardwareActive.value)
+        assertFalse(controller.axes.value.hardwareActive)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun unrelatedGamepadRemovalPreservesRecentKeyboardActivityUntilTimeout() = runTest {
+        var connected = listOf("DualSense Wireless Controller")
+        val baseClockMs = 1_000L
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            clockMs = { baseClockMs + testScheduler.currentTime },
+            expiryScope = backgroundScope,
+            connectedGamepadsProvider = { connected },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+        controller.refreshConnectedGamepads()
+
+        // Active gamepad input and recent keyboard input.
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -0.9f))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.hardwareActive.value)
+
+        // Advance 3s, then remove the gamepad: held state clears, but recent keyboard activity stays active.
+        advanceTimeBy(3_000L)
+        runCurrent()
+        connected = emptyList()
+        app.linkpoint.viewer.handleInputDeviceRemoved(controller)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue("Recent keyboard activity must survive unrelated gamepad removal", controller.hardwareActive.value)
+        assertTrue(controller.axes.value.hardwareActive)
+
+        // Remaining 7s window for the keyboard press still expires on schedule.
+        advanceTimeBy(WorldInputController.HARDWARE_ACTIVE_TIMEOUT_MS - 3_000L - 1L)
+        runCurrent()
+        assertTrue(controller.hardwareActive.value)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertFalse(controller.hardwareActive.value)
+        assertFalse(controller.axes.value.hardwareActive)
+    }
+
+    @Test
+    fun fakeClockNearZeroDoesNotReportHardwareActiveBeforeFirstEvent() {
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            clockMs = { 500L },
+            connectedGamepadsProvider = { emptyList() },
+        )
+        controller.clearHeld()
+        controller.refreshConnectedGamepads()
+        controller.refreshHardwareActive()
+
+        assertFalse(controller.hardwareActive.value)
+        assertFalse(controller.axes.value.hardwareActive)
     }
 }

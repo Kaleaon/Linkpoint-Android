@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,6 +94,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -204,8 +205,16 @@ fun BuildStudioSheet(
         status = BuildStudioStatus(message = message, isError = isError)
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
-    var copyWearFeedback by remember(selectedObject?.localId) {
-        mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
+    val unpackProgress by host.unpackProgress.collectAsState()
+    var localCopyWearError by remember(selectedObject?.localId) {
+        mutableStateOf<String?>(null)
+    }
+    val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
+        is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel)
+        is UnpackProgressState.Done -> AsyncActionFeedback.Success(progress.summary)
+        is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason)
+        is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason)
+        UnpackProgressState.Idle -> localCopyWearError?.let { AsyncActionFeedback.Error(it) } ?: AsyncActionFeedback.Idle
     }
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
@@ -1671,18 +1680,6 @@ fun BuildStudioSheet(
                         }
                         if (!items.isNullOrEmpty()) {
                             val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
-                            val folderCreateFailedMsg = stringResource(
-                                R.string.world_build_studio_copy_folder_create_failed,
-                                boxName,
-                            )
-                            val folderRefreshFailedMsg = stringResource(
-                                R.string.world_build_studio_copy_folder_refresh_failed,
-                                boxName,
-                            )
-                            val wearFailedMsg = stringResource(
-                                R.string.world_build_studio_copy_wear_failed,
-                                boxName,
-                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1691,10 +1688,14 @@ fun BuildStudioSheet(
                                 ThemedButton(
                                     enabled = isConnected && !copyingContents,
                                     onClick = {
+                                        localCopyWearError = null
                                         if (runConnectedSessionAction(
                                                 session = session,
                                                 disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { setStatus(it, isError = true) },
+                                                onDisconnected = {
+                                                    localCopyWearError = it
+                                                    setStatus(it, isError = true)
+                                                },
                                             ) {
                                                 host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                                             }
@@ -1715,82 +1716,21 @@ fun BuildStudioSheet(
                                 ThemedButton(
                                     enabled = isConnected && !copyingContents,
                                     onClick = {
-                                        if (!session.isConnected()) {
-                                            copyWearFeedback = AsyncActionFeedback.Error(disconnectedMsg)
-                                            setStatus(disconnectedMsg, isError = true)
-                                            return@ThemedButton
-                                        }
-                                        scope.launch {
-                                            copyWearFeedback = AsyncActionFeedback.Running(copyingContentsLabel)
-                                            try {
-                                                val parentId = session.receivedItemsOrObjectsFolderId()
-                                                val destFolderId = try {
-                                                    session.createInventoryFolderAsync(parentId, boxName)
-                                                } catch (err: CancellationException) {
-                                                    throw err
-                                                } catch (_: Exception) {
-                                                    copyWearFeedback = AsyncActionFeedback.Error(folderCreateFailedMsg)
-                                                    setStatus(folderCreateFailedMsg, isError = true)
-                                                    return@launch
-                                                }
-                                                for (entry in items) {
-                                                    session.copyTaskInventoryToFolder(
-                                                        selectedObject.localId,
-                                                        destFolderId,
-                                                        entry.itemId,
-                                                    )
-                                                    delay(60L)
-                                                }
-                                                var folderFetchFailed = false
-                                                repeat(4) {
-                                                    delay(400L)
-                                                    try {
-                                                        session.fetchInventoryFolder(destFolderId)
-                                                        folderFetchFailed = false
-                                                    } catch (err: CancellationException) {
-                                                        throw err
-                                                    } catch (_: Exception) {
-                                                        folderFetchFailed = true
-                                                    }
-                                                    if (session.inventory.value.items[destFolderId]
-                                                            .orEmpty()
-                                                            .isNotEmpty()
-                                                    ) {
-                                                        return@repeat
-                                                    }
-                                                }
-                                                if (
-                                                    folderFetchFailed &&
-                                                    session.inventory.value.items[destFolderId].orEmpty().isEmpty()
-                                                ) {
-                                                    copyWearFeedback = AsyncActionFeedback.Error(folderRefreshFailedMsg)
-                                                    setStatus(folderRefreshFailedMsg, isError = true)
-                                                    return@launch
-                                                }
-                                                val worn = try {
-                                                    session.wearFolderOutfitItems(destFolderId)
-                                                } catch (err: CancellationException) {
-                                                    throw err
-                                                } catch (_: Exception) {
-                                                    copyWearFeedback = AsyncActionFeedback.Error(wearFailedMsg)
-                                                    setStatus(wearFailedMsg, isError = true)
-                                                    return@launch
-                                                }
-                                                val successMsg = if (worn > 0) {
-                                                    "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
-                                                } else {
-                                                    "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
-                                                }
-                                                copyWearFeedback = AsyncActionFeedback.Success(successMsg)
-                                                setStatus(successMsg)
-                                            } catch (err: CancellationException) {
-                                                copyWearFeedback = AsyncActionFeedback.Idle
-                                                throw err
-                                            } catch (err: Exception) {
-                                                val failureMsg = err.message ?: "Failed to copy & wear contents"
-                                                copyWearFeedback = AsyncActionFeedback.Error(failureMsg)
-                                                setStatus(failureMsg, isError = true)
+                                        localCopyWearError = null
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = {
+                                                    localCopyWearError = it
+                                                    setStatus(it, isError = true)
+                                                },
+                                            ) {
+                                                host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                                             }
+                                        ) {
+                                            setStatus(
+                                                "Copying & wearing ${items.size} item${if (items.size == 1) "" else "s"}…",
+                                            )
                                         }
                                     },
                                     modifier =
@@ -1801,16 +1741,22 @@ fun BuildStudioSheet(
                                     Text(stringResource(R.string.world_build_studio_copy_and_wear))
                                 }
                             }
-                            if (copyingContents) {
+                            if (copyWearFeedback is AsyncActionFeedback.Running) {
+                                val runningLabel = copyWearFeedback.label
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: copyingContentsLabel
                                 LinkpointLoadingState(
                                     layout = LinkpointLoadingLayout.Inline,
-                                    label = copyingContentsLabel,
+                                    label = runningLabel,
                                     modifier = Modifier.testTag("contents_copying_indicator"),
                                 )
                             } else {
                                 LinkpointInlineStatusBanner(
                                     feedback = copyWearFeedback,
-                                    onDismiss = { copyWearFeedback = AsyncActionFeedback.Idle },
+                                    onDismiss = {
+                                        localCopyWearError = null
+                                        host.dismissUnpackProgress()
+                                    },
                                     testTag = "contents_copy_wear_feedback",
                                 )
                             }
@@ -2060,7 +2006,7 @@ fun BuildStudioSheet(
 
     val deleteTarget = pendingDeleteItem
     if (deleteTarget != null && selectedObject != null && objId != null) {
-        androidx.compose.material3.AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pendingDeleteItem = null },
             title = { Text(stringResource(R.string.world_build_studio_remove_from_object_title)) },
             text = { Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name)) },
@@ -2109,7 +2055,7 @@ fun BuildStudioSheet(
 
     val openNotecard = viewingNotecard
     if (openNotecard != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { viewingNotecard = null },
             title = { Text(openNotecard.first) },
             text = {
@@ -2146,7 +2092,7 @@ fun BuildStudioSheet(
                     }
                 filtered.sortedBy { it.name.lowercase() }.take(80)
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showAddItemDialog = false },
             title = { Text(stringResource(R.string.world_build_studio_add_item_title)) },
             text = {

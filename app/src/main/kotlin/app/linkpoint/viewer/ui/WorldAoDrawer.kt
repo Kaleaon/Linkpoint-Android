@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -433,7 +433,7 @@ fun WorldAoDrawer(
     }
 
     if (showCreateSetDialog) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showCreateSetDialog = false },
             title = { Text(stringResource(R.string.world_world_ao_new_ao_set)) },
             text = {
@@ -477,7 +477,7 @@ fun WorldAoDrawer(
                     loadedAnimations.filter { it.name.lowercase().contains(q) }
                 }
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showAnimPicker = false },
             modifier = Modifier.testTag("ao_anim_picker_dialog"),
             title = { Text(stringResource(R.string.world_world_ao_add_animation, selectedSlot.label)) },
@@ -568,7 +568,7 @@ fun WorldAoDrawer(
                     loadedNotecards.filter { it.name.lowercase().contains(q) }
                 }
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = {
                 if (!importingNotecard) {
                     showNotecardPicker = false
@@ -691,7 +691,7 @@ fun WorldAoDrawer(
     }
 
     importResult?.let { result ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { importResult = null },
             modifier = Modifier.testTag("ao_import_result_dialog"),
             title = { Text(stringResource(R.string.world_world_ao_import_result_title)) },
@@ -788,7 +788,7 @@ fun AddAnimationToAoDialog(
     val activeSet = profile.activeSet()
     var chosenSlot by remember { mutableStateOf(AoSlot.STAND) }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_add_to_ao_dialog"),
         title = { Text(stringResource(R.string.world_world_ao_add_to_client_side_ao)) },

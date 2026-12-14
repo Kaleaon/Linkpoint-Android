@@ -162,7 +162,6 @@ class AsyncUiStateAndViewTest {
             "async_state_empty_default",
             "async_state_timeout_default",
             "async_state_error_default",
-            "grid_search_no_results",
             "grid_search_timed_out",
             "grid_search_failed",
             "profile_picks_load_failed",
