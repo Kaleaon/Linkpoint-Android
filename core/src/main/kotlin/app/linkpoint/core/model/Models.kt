@@ -32,10 +32,13 @@ data class ChatUnreadState(
     val localCount: Int = 0,
     val imCounts: Map<UUID, Int> = emptyMap(),
     val groupCounts: Map<UUID, Int> = emptyMap(),
+    val conferenceCounts: Map<UUID, Int> = emptyMap(),
 ) {
     val imTotal: Int get() = imCounts.values.sum()
+    val conferenceTotal: Int get() = conferenceCounts.values.sum()
+    val messagesTotal: Int get() = imTotal + conferenceTotal
     val groupTotal: Int get() = groupCounts.values.sum()
-    val totalCount: Int get() = localCount + imTotal + groupTotal
+    val totalCount: Int get() = localCount + imTotal + conferenceTotal + groupTotal
 }
 
 data class Friend(
@@ -934,6 +937,57 @@ data class InventoryState(
         return result
     }
 
+    /**
+     * Prunes redundant descendants from a bulk selection: removes any folder whose strict ancestor
+     * is also selected, and removes any item whose `parentId` resides inside a selected folder
+     * subtree. Preserves input order and deduplicates IDs.
+     */
+    fun pruneSelectedDescendants(
+        folderIds: Collection<UUID>,
+        itemIds: Collection<UUID>,
+    ): Pair<List<UUID>, List<UUID>> {
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        if (uniqueFolders.isEmpty()) return uniqueFolders to uniqueItems
+
+        val activeFolders = uniqueFolders.toHashSet()
+        val prunedFolders = uniqueFolders.filter { fid ->
+            var cur = folders[fid]?.parentId
+            val visited = HashSet<UUID>()
+            visited.add(fid)
+            var coveredByAncestor = false
+            while (cur != null && visited.add(cur)) {
+                if (cur in activeFolders) {
+                    coveredByAncestor = true
+                    break
+                }
+                cur = folders[cur]?.parentId
+            }
+            if (coveredByAncestor) {
+                activeFolders.remove(fid)
+            }
+            !coveredByAncestor
+        }
+
+        val topFolderSet = prunedFolders.toHashSet()
+        val prunedItems = uniqueItems.filter { iid ->
+            val item = findItem(iid) ?: return@filter true
+            var cur: UUID? = item.parentId
+            val visited = HashSet<UUID>()
+            var coveredByFolder = false
+            while (cur != null && visited.add(cur)) {
+                if (cur in topFolderSet) {
+                    coveredByFolder = true
+                    break
+                }
+                cur = folders[cur]?.parentId
+            }
+            !coveredByFolder
+        }
+
+        return prunedFolders to prunedItems
+    }
+
     /** Ordered ancestor folders from [rootId] down to [folderId] for clickable breadcrumb navigation. */
     fun folderBreadcrumbFolders(folderId: UUID): List<InventoryFolder> {
         val chain = ArrayList<InventoryFolder>()
@@ -1575,6 +1629,22 @@ sealed class PendingOffer {
         override val fromAgentId: UUID get() = fromId
     }
 
+    /**
+     * An incoming ad-hoc conference chat invitation (`IM_SESSION_INVITE`, dialog = 16, or
+     * non-group `ChatterBoxInvitation` EventQueue event), kept separate from formal group chat.
+     */
+    data class ConferenceInvitation(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val sessionId: UUID,
+        val sessionName: String,
+        val fromId: UUID? = null,
+        val initialParticipants: List<UUID> = emptyList(),
+    ) : PendingOffer() {
+        override val fromAgentId: UUID? get() = fromId
+    }
+
     companion object {
         fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
             0 -> "Texture"
@@ -1608,6 +1678,27 @@ data class GroupChatEntry(
     val timestampMs: Long,
     /** True when hydrated from persisted local chat logs rather than received live in this session. */
     val isHistorical: Boolean = false,
+)
+
+/** One line in an ad-hoc conference session (`IM_SESSION_SEND`), kept separate from formal group chat and 1-to-1 IMs. */
+data class ConferenceChatEntry(
+    val id: Long,
+    val sessionId: UUID,
+    val fromId: UUID?,
+    val fromName: String,
+    val text: String,
+    val outgoing: Boolean = false,
+    val timestampMs: Long,
+)
+
+/** Active ad-hoc multi-resident conference session state, kept separate from formal [GroupInfo] records. */
+data class ConferenceSession(
+    val sessionId: UUID,
+    val title: String,
+    val participantIds: Set<UUID> = emptySet(),
+    val participantNames: Map<UUID, String> = emptyMap(),
+    val startedAtMs: Long = 0L,
+    val hostInitiated: Boolean = false,
 )
 
 enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }

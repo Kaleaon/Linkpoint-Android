@@ -10,7 +10,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class RegionSearchAndFavoritesTest {
 
@@ -54,26 +54,25 @@ class RegionSearchAndFavoritesTest {
 
     private fun fakeHttp() = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun makeLogin(sim: FakeSim, folders: List<InventoryFolder> = emptyList(), rootId: UUID? = null): LoginResult =
-        LoginResult(
-            agentId = sim.agent.toString(),
-            sessionId = UUID.randomUUID().toString(),
-            secureSessionId = UUID.randomUUID().toString(),
-            circuitCode = 99,
-            simIp = "127.0.0.1",
-            simPort = sim.socket.localPort,
-            seedCapability = "",
-            firstName = "Search",
-            lastName = "Tester",
-            regionX = 256_000,
-            regionY = 256_256,
-            message = "",
-            buddies = emptyList(),
-            inventoryRootId = rootId?.toString(),
-            mfaHash = null,
-            raw = emptyMap(),
-            inventorySkeleton = folders,
-        )
+    private fun makeLogin(sim: FakeSim, folders: List<InventoryFolder> = emptyList(), rootId: UUID? = null): LoginResult = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = UUID.randomUUID().toString(),
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "",
+        firstName = "Search",
+        lastName = "Tester",
+        regionX = 256_000,
+        regionY = 256_256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = rootId?.toString(),
+        mfaHash = null,
+        raw = emptyMap(),
+        inventorySkeleton = folders,
+    )
 
     @Test
     fun searchRegionsByNameAccumulatesMultiPacketMatchesUntilSentinelAndFiltersOffline() = runBlocking {
@@ -83,10 +82,7 @@ class RegionSearchAndFavoritesTest {
             session.connect(makeLogin(sim))
 
             val searchDeferred = async { session.searchRegionsByName("Aher", timeoutMs = 4_000L) }
-            val deadline = System.currentTimeMillis() + 3_000L
-            while (System.currentTimeMillis() < deadline && Msg.MapNameRequest !in sim.received) {
-                delay(15)
-            }
+            val _ = sim.awaitPacket(Msg.MapNameRequest)
             assertTrue("Expected MapNameRequest to be sent", Msg.MapNameRequest in sim.received)
 
             // Packet 1: partial matches + an offline region + an unrelated viewport block
@@ -132,10 +128,7 @@ class RegionSearchAndFavoritesTest {
             session.connect(makeLogin(sim))
 
             val searchDeferred = async { session.searchRegionsByName("Caledon", timeoutMs = 250L) }
-            val deadline = System.currentTimeMillis() + 2_000L
-            while (System.currentTimeMillis() < deadline && Msg.MapNameRequest !in sim.received) {
-                delay(15)
-            }
+            val _ = sim.awaitPacket(Msg.MapNameRequest)
             // Send a matching block with no trailing sentinel
             sim.inject(
                 mapBlockReplyPacket(
@@ -166,19 +159,13 @@ class RegionSearchAndFavoritesTest {
 
             // Start a partial search for "Ahern"
             val searchJob = async { session.searchRegionsByName("Ahern", timeoutMs = 3_000L) }
-            val deadline = System.currentTimeMillis() + 2_000L
-            while (System.currentTimeMillis() < deadline && Msg.MapNameRequest !in sim.received) {
-                delay(15)
-            }
+            val _ = sim.awaitPacket(Msg.MapNameRequest)
 
             // Concurrently start a teleport lookup for "TargetSim" — must not overwrite searchRegionsByName
             val teleportJob = async { session.teleport("TargetSim", 128f, 128f, 30f) }
 
             // Wait for teleport to receive its exact MapBlockReply from FakeSim and issue TeleportLocationRequest
-            val tpDeadline = System.currentTimeMillis() + 3_000L
-            while (System.currentTimeMillis() < tpDeadline && sim.teleportRequests.isEmpty()) {
-                delay(15)
-            }
+            val _ = sim.awaitTeleportRequest()
             teleportJob.await()
             assertEquals(1, sim.teleportRequests.size)
 

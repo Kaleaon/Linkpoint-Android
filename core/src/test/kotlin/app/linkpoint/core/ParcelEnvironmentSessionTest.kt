@@ -22,12 +22,6 @@ import org.junit.Test
  */
 class ParcelEnvironmentSessionTest {
 
-    private suspend fun <T> eventually(timeoutMs: Long = 15_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) { f()?.let { return it }; delay(25) }
-        throw AssertionError("timed out waiting for $what")
-    }
-
     @Test fun sessionFetchesRegionThenParcelEnvironment() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -36,14 +30,15 @@ class ParcelEnvironmentSessionTest {
             val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(result)
             // The region environment arrives (the grid's day cycle replaces the estimate)…
-            eventually(what = "region environment") { s.environment.value.takeIf { !it.estimated } }
+            val _ = s.environment.awaitStateValue(what = "region environment") { it.takeIf { e -> !e.estimated } }
             // …and the ParcelProperties for the mock parcel (LocalID 3) re-fetches it for that parcel.
-            eventually(what = "parcel environment request") {
-                grid.envQueries.takeIf { it.contains(null) && it.contains("parcelid=3") }
+            val _ = grid.awaitState(what = "parcel environment request") {
+                it.envQueries.takeIf { q -> q.contains(null) && q.contains("parcelid=3") }
             }
             assertEquals(1, grid.envQueries.count { it == null })
             assertEquals(1, grid.envQueries.count { it == "parcelid=3" })
-            s.logout(); scope.cancel()
+            s.logout()
+            scope.cancel()
         }
     }
 }

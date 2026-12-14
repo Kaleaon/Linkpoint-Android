@@ -1014,6 +1014,51 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
+    fun `gpuTextures beginFrame applies preferCompactOpaqueRgb565 from AdaptiveFrameGovernor budget`() {
+        val dummyHttp =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val unsafeField = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+            val unsafe = unsafeField.get(null) as sun.misc.Unsafe
+            val dummyEngine = unsafe.allocateInstance(Engine::class.java) as Engine
+            val gpuTextures = GpuTextures(engine = dummyEngine, fetcher = fetcher)
+
+            val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 2)
+            gpuTextures.beginFrame(gov.currentSnapshot)
+            assertFalse("FULL tier must not enable RGB565 compaction", gpuTextures.preferCompactOpaqueRgb565)
+
+            val conserve = gov.recordFrameTimeNanos(20_000_000L, targetFps = 60f, batterySaverEnabled = true)
+            assertEquals(BudgetTier.CONSERVE, conserve.tier)
+            assertTrue(conserve.preferCompactOpaqueRgb565)
+            gpuTextures.beginFrame(conserve)
+            assertTrue("CONSERVE tier must enable RGB565 compaction", gpuTextures.preferCompactOpaqueRgb565)
+
+            gpuTextures.beginFrame(null)
+            assertFalse("Null budget must reset RGB565 compaction to false", gpuTextures.preferCompactOpaqueRgb565)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `background frame prep worker rejects cached snapshot on in-place camera rotation and guards zero forward`() {
         val scene = SceneStore()
         scene.putForTest(

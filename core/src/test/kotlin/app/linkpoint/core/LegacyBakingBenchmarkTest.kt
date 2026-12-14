@@ -57,6 +57,7 @@ class LegacyBakingBenchmarkTest {
         val agent: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
         val appearanceTextureEntries = CopyOnWriteArrayList<ByteArray>()
+        val appearanceSignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -125,6 +126,7 @@ class LegacyBakingBenchmarkTest {
                         }
                         val te = r.bin2()
                         appearanceTextureEntries += te
+                        appearanceSignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -434,9 +436,8 @@ class LegacyBakingBenchmarkTest {
                     invFlow.value = curInv.copy(items = curInv.items + (cofId to emptyList()), loaded = curInv.loaded + cofId)
 
                     // Wait for initial empty wearables handshake to settle.
-                    val deadline = System.currentTimeMillis() + 5_000L
-                    while (sim.appearanceTextureEntries.isEmpty() && System.currentTimeMillis() < deadline) {
-                        delay(10L)
+                    sim.appearanceSignal.awaitCondition(timeoutMs = 5_000L, what = "initial AgentSetAppearance") {
+                        sim.appearanceTextureEntries.isNotEmpty()
                     }
                     val beforeColdCount = sim.appearanceTextureEntries.size
 
@@ -448,9 +449,8 @@ class LegacyBakingBenchmarkTest {
 
                     val coldStartNs = System.nanoTime()
                     session.syncAppearanceToGrid()
-                    val coldDeadline = System.currentTimeMillis() + 8_000L
-                    while (sim.appearanceTextureEntries.size <= beforeColdCount && System.currentTimeMillis() < coldDeadline) {
-                        delay(5L)
+                    sim.appearanceSignal.awaitCondition(timeoutMs = 8_000L, what = "cold bake AgentSetAppearance") {
+                        sim.appearanceTextureEntries.size > beforeColdCount
                     }
                     val parallelColdMs = (System.nanoTime() - coldStartNs) / 1_000_000.0
 
@@ -488,9 +488,8 @@ class LegacyBakingBenchmarkTest {
 
                     val warmStartNs = System.nanoTime()
                     session.syncAppearanceToGrid()
-                    val warmDeadline = System.currentTimeMillis() + 8_000L
-                    while (sim.appearanceTextureEntries.size <= beforeWarmCount && System.currentTimeMillis() < warmDeadline) {
-                        delay(5L)
+                    sim.appearanceSignal.awaitCondition(timeoutMs = 8_000L, what = "warm rebake AgentSetAppearance") {
+                        sim.appearanceTextureEntries.size > beforeWarmCount
                     }
                     val warmMs = (System.nanoTime() - warmStartNs) / 1_000_000.0
                     println(

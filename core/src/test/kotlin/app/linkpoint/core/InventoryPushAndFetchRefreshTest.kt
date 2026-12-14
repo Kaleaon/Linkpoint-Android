@@ -45,15 +45,6 @@ class InventoryPushAndFetchRefreshTest {
     private val customSubfolderId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
     private val nestedLeafFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000bb")
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
     private fun buildLogin(sim: FakeSim, seedUrl: String) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
@@ -266,16 +257,16 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
+            }
 
             // 1. Landmark creation: sends unique callbackId and replaces synthetic txId item on push
             val syntheticLmId = session.createLandmarkHere(customName = "Plaza Landmark")
             assertNotNull(syntheticLmId)
-            val createLmPacket = eventually {
-                sim.packets.firstOrNull { it.first == Msg.CreateInventoryItem }
-            }
-            val lmReader = WireReader(createLmPacket.second)
+            val createLmBody = sim.awaitPacket(Msg.CreateInventoryItem)
+            val lmReader = WireReader(createLmBody)
             lmReader.uuid() // agentId
             lmReader.uuid() // sessionId
             val lmCallbackId = lmReader.u32()
@@ -302,8 +293,8 @@ class InventoryPushAndFetchRefreshTest {
                     true,
                 ),
             )
-            eventually {
-                session.inventory.value.items[landmarksId].orEmpty().firstOrNull { it.id == realLmItemId }
+            val _ = session.inventory.awaitState(what = "pushed landmark item") { inv ->
+                inv.items[landmarksId].orEmpty().any { it.id == realLmItemId }
             }
             val lmItems = session.inventory.value.items[landmarksId].orEmpty()
             assertFalse("Synthetic landmark txId must be replaced", lmItems.any { it.id == syntheticLmId })
@@ -316,10 +307,10 @@ class InventoryPushAndFetchRefreshTest {
             val createDeferred = async {
                 session.createNotecardAsync(notecardsId, name = "Meeting Notes")
             }
-            val createNcPacket = eventually {
-                sim.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(1)
+            val createNcBody = sim.awaitState(what = "2nd CreateInventoryItem packet") { s ->
+                s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(1)?.second
             }
-            val ncReader = WireReader(createNcPacket.second)
+            val ncReader = WireReader(createNcBody)
             ncReader.uuid() // agentId
             ncReader.uuid() // sessionId
             val ncCallbackId = ncReader.u32()
@@ -360,6 +351,7 @@ class InventoryPushAndFetchRefreshTest {
         val seedUrl = "http://fake.local/seed"
         val fetchCapUrl = "http://fake.local/fetch-descendents"
         val fetchedFolders = CopyOnWriteArrayList<UUID>()
+        val fetchSignal = TestSignal()
         val fetchGate = AtomicReference<CompletableDeferred<Unit>?>(null)
         val http = object : Http {
             override suspend fun get(
@@ -385,6 +377,7 @@ class InventoryPushAndFetchRefreshTest {
                 val folderReq = (req["folders"] as List<*>).first() as Map<*, *>
                 val fid = folderReq["folder_id"] as UUID
                 fetchedFolders += fid
+                fetchSignal.signal()
                 return HttpResponse(
                     200,
                     Llsd.toXml(
@@ -407,8 +400,10 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
+            }
 
             // Load folders into InventoryState.loaded
             session.fetchInventoryFolder(objectsId)
@@ -421,8 +416,8 @@ class InventoryPushAndFetchRefreshTest {
             // 1. takeObject marks Objects stale immediately and DeRezAck(success=true) also invalidates
             session.takeObject(localId = 1001L)
             assertFalse("takeObject should invalidate Objects folder", objectsId in session.inventory.value.loaded)
-            val derezPacket = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
-            val dr = WireReader(derezPacket.second)
+            val derezBody = sim.awaitPacket(Msg.DeRezObject)
+            val dr = WireReader(derezBody)
             dr.uuid()
             dr.uuid()
             dr.uuid()
@@ -434,12 +429,11 @@ class InventoryPushAndFetchRefreshTest {
             assertTrue(objectsId in session.inventory.value.loaded)
             val fetchesBeforeAck = fetchedFolders.count { it == objectsId }
             sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(derezTxId).bool(true).toByteArray(), true))
-            eventually {
-                if (fetchedFolders.count { it == objectsId } > fetchesBeforeAck && objectsId in session.inventory.value.loaded) {
-                    true
-                } else {
-                    null
-                }
+            fetchSignal.awaitCondition(what = "Objects folder re-fetched after DeRezAck") {
+                fetchedFolders.count { it == objectsId } > fetchesBeforeAck
+            }
+            val _ = session.inventory.awaitState(what = "Objects folder loaded after DeRezAck") {
+                objectsId in it.loaded
             }
 
             // 2. buyObject marks destination folder stale
@@ -471,7 +465,7 @@ class InventoryPushAndFetchRefreshTest {
             assertFalse("acceptOffer(task) should invalidate Notecards folder", notecardsId in session.inventory.value.loaded)
             fetchGate.set(null)
             taskFetchGate.complete(Unit)
-            eventually { if (notecardsId in session.inventory.value.loaded) true else null }
+            val _ = session.inventory.awaitState(what = "Notecards folder loaded") { notecardsId in it.loaded }
 
             session.fetchInventoryFolder(objectsId)
             session.fetchInventoryFolder(receivedId)
@@ -491,8 +485,8 @@ class InventoryPushAndFetchRefreshTest {
             assertFalse("acceptOffer(resident) should invalidate Received Items folder", receivedId in session.inventory.value.loaded)
             fetchGate.set(null)
             residentFetchGate.complete(Unit)
-            eventually {
-                if (objectsId in session.inventory.value.loaded && receivedId in session.inventory.value.loaded) true else null
+            val _ = session.inventory.awaitState(what = "Objects and Received Items folders loaded") {
+                objectsId in it.loaded && receivedId in it.loaded
             }
         } finally {
             session.logout()
@@ -507,6 +501,7 @@ class InventoryPushAndFetchRefreshTest {
         val seedUrl = "http://fake.local/seed"
         val fetchCapUrl = "http://fake.local/fetch-descendents"
         val postCount = AtomicInteger(0)
+        val postSignal = TestSignal()
         val fetchGate = CompletableDeferred<Unit>()
         val mode = CopyOnWriteArrayList<String>()
         mode += "dedupe"
@@ -536,6 +531,7 @@ class InventoryPushAndFetchRefreshTest {
                     return HttpResponse(200, Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchCapUrl)).toByteArray())
                 }
                 postCount.incrementAndGet()
+                postSignal.signal()
                 return when (mode.last()) {
                     "dedupe" -> {
                         fetchGate.await()
@@ -673,13 +669,15 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
+            }
 
             // 1. Concurrent fetch deduplication + string UUID parsing + version/descendents metadata
             val f1 = async { session.fetchInventoryFolder(objectsId) }
             val f2 = async { session.fetchInventoryFolder(objectsId) }
-            eventually { if (postCount.get() == 1) true else null }
+            postSignal.awaitCondition(what = "1 deduplicated fetch POST") { postCount.get() == 1 }
             delay(50)
             assertEquals("Concurrent fetches for same folder must deduplicate to 1 HTTP POST", 1, postCount.get())
             fetchGate.complete(Unit)
@@ -807,8 +805,8 @@ class InventoryPushAndFetchRefreshTest {
                 inventorySkeleton = listOf(InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)),
             )
             session.connect(minimalLogin)
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
             assertNull(session.inventory.value.folders[objectsId])
             assertNull(session.inventory.value.folders[trashId])
 
@@ -825,11 +823,11 @@ class InventoryPushAndFetchRefreshTest {
             // 1. DeRezAck(success = false) on takeObject emits a user-visible system failure notice.
             sim.packets.clear()
             session.takeObject(localId = 2001L)
-            val failTakePkt = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
-            val failTakeTx = readTxId(failTakePkt.second)
+            val failTakeBody = sim.awaitPacket(Msg.DeRezObject)
+            val failTakeTx = readTxId(failTakeBody)
             sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(failTakeTx).bool(false).toByteArray(), true))
-            val errEntry = eventually {
-                session.chat.value.lastOrNull { it.text.contains("Could not take object", ignoreCase = true) }
+            val errEntry = session.chat.awaitStateValue(what = "Could not take object chat") { lines ->
+                lines.lastOrNull { it.text.contains("Could not take object", ignoreCase = true) }
             }
             assertTrue(errEntry.text.contains("rejected", ignoreCase = true))
 
@@ -837,8 +835,8 @@ class InventoryPushAndFetchRefreshTest {
             //    DeRezAck(success = true) resolves Trash and fetches it.
             sim.packets.clear()
             session.trashObject(localId = 2002L)
-            val trashPkt = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
-            val trashTx = readTxId(trashPkt.second)
+            val trashBody = sim.awaitPacket(Msg.DeRezObject)
+            val trashTx = readTxId(trashBody)
 
             // Load root so Objects (6) and Trash (14) enter _inventory.folders
             session.fetchInventoryFolder(rootId)
@@ -847,21 +845,19 @@ class InventoryPushAndFetchRefreshTest {
 
             fetchedFolders.clear()
             sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(trashTx).bool(true).toByteArray(), true))
-            eventually {
-                if (trashId in fetchedFolders && trashId in session.inventory.value.loaded) true else null
-            }
+            val _ = session.inventory.awaitState(what = "Trash folder loaded after DeRezAck") { trashId in it.loaded }
+            assertTrue(trashId in fetchedFolders)
 
             // 3. takeCopyObject when Objects starts unloaded refreshes Objects on DeRezAck(success = true).
             assertFalse(objectsId in session.inventory.value.loaded)
             sim.packets.clear()
             session.takeCopyObject(localId = 2003L)
-            val takeCopyPkt = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
-            val takeCopyTx = readTxId(takeCopyPkt.second)
+            val takeCopyBody = sim.awaitPacket(Msg.DeRezObject)
+            val takeCopyTx = readTxId(takeCopyBody)
             fetchedFolders.clear()
             sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(takeCopyTx).bool(true).toByteArray(), true))
-            eventually {
-                if (objectsId in fetchedFolders && objectsId in session.inventory.value.loaded) true else null
-            }
+            val _ = session.inventory.awaitState(what = "Objects folder loaded after DeRezAck") { objectsId in it.loaded }
+            assertTrue(objectsId in fetchedFolders)
             assertTrue(objectsId in session.inventory.value.loaded)
         } finally {
             session.logout()
@@ -876,6 +872,7 @@ class InventoryPushAndFetchRefreshTest {
         val seedUrl = "http://fake.local/seed"
         val fetchCapUrl = "http://fake.local/fetch-descendents"
         val fetchedFolderIds = CopyOnWriteArrayList<UUID>()
+        val fetchIdsSignal = TestSignal()
         val deliveredNotecardId = UUID.randomUUID()
         val deliveredObjectId = UUID.randomUUID()
         val deliveredReceivedId = UUID.randomUUID()
@@ -904,6 +901,7 @@ class InventoryPushAndFetchRefreshTest {
                 val folderReq = (req["folders"] as List<*>).first() as Map<*, *>
                 val fid = folderReq["folder_id"] as UUID
                 fetchedFolderIds += fid
+                fetchIdsSignal.signal()
                 if (failFetches.get()) {
                     return HttpResponse(500, ByteArray(0))
                 }
@@ -962,8 +960,8 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 
             // 1. Task offer accept triggers background fetch of destination folder and populates delivered item.
             session.acceptOffer(
@@ -976,8 +974,8 @@ class InventoryPushAndFetchRefreshTest {
                     isTaskOffer = true,
                 ),
             )
-            eventually {
-                session.inventory.value.items[notecardsId].orEmpty().firstOrNull { it.id == deliveredNotecardId }
+            val _ = session.inventory.awaitStateValue(what = "delivered notecard") { inv ->
+                inv.items[notecardsId].orEmpty().firstOrNull { it.id == deliveredNotecardId }
             }
             assertTrue(notecardsId in session.inventory.value.loaded)
             assertTrue(notecardsId in fetchedFolderIds)
@@ -994,11 +992,10 @@ class InventoryPushAndFetchRefreshTest {
                     isTaskOffer = false,
                 ),
             )
-            eventually {
-                val inv = session.inventory.value
+            val _ = session.inventory.awaitState(what = "delivered object and received item") { inv ->
                 val hasObj = inv.items[objectsId].orEmpty().any { it.id == deliveredObjectId }
                 val hasRec = inv.items[receivedId].orEmpty().any { it.id == deliveredReceivedId }
-                if (hasObj && hasRec) true else null
+                hasObj && hasRec
             }
             assertTrue(objectsId in session.inventory.value.loaded)
             assertTrue(receivedId in session.inventory.value.loaded)
@@ -1018,7 +1015,7 @@ class InventoryPushAndFetchRefreshTest {
                     isTaskOffer = true,
                 ),
             )
-            eventually { if (notecardsId in fetchedFolderIds) true else null }
+            fetchIdsSignal.awaitCondition(what = "notecards fetch attempted") { notecardsId in fetchedFolderIds }
             delay(100)
             assertFalse(
                 "Failed post-accept background fetch must leave folder stale",

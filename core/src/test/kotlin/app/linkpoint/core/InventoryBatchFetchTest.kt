@@ -32,11 +32,9 @@ import java.util.concurrent.atomic.AtomicInteger
 class InventoryBatchFetchTest {
 
     private suspend fun awaitCapabilities(session: ViewerSession) {
-        val deadline = System.currentTimeMillis() + 5_000L
-        while ("FetchInventoryDescendents2" !in session.capabilities.value && System.currentTimeMillis() < deadline) {
-            delay(20)
+        val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 capability") {
+            "FetchInventoryDescendents2" in it
         }
-        assertTrue("FetchInventoryDescendents2 capability must be ready", "FetchInventoryDescendents2" in session.capabilities.value)
     }
 
     @Test
@@ -106,11 +104,9 @@ class InventoryBatchFetchTest {
                 val relayId = UUID(0, 9901)
                 grid.sendOwnerSay(relayId, "Relay", "@getinvworn=150")
 
-                val deadline = System.currentTimeMillis() + 5_000L
-                while (grid.chatMessagesWithChannel.none { it.first == 150 } && System.currentTimeMillis() < deadline) {
-                    delay(20)
+                grid.awaitCondition(timeoutMs = 5_000L, what = "@getinvworn reply on channel 150") {
+                    it.chatMessagesWithChannel.any { msg -> msg.first == 150 }
                 }
-                assertTrue("Expected @getinvworn reply on channel 150", grid.chatMessagesWithChannel.any { it.first == 150 })
 
                 val postCount = grid.inventoryFetchBatchRequests.size
                 assertTrue(
@@ -218,9 +214,8 @@ class InventoryBatchFetchTest {
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 awaitCapabilities(session)
-                val wearablesDeadline = System.currentTimeMillis() + 3_000L
-                while (Msg.AgentWearablesRequest !in grid.packetsReceived && System.currentTimeMillis() < wearablesDeadline) {
-                    delay(15)
+                grid.awaitCondition(timeoutMs = 3_000L, what = "AgentWearablesRequest") {
+                    Msg.AgentWearablesRequest in it.packetsReceived
                 }
                 delay(50)
                 grid.inventoryFetchBatchRequests.clear()
@@ -507,14 +502,10 @@ class InventoryBatchFetchTest {
                 awaitCapabilities(session)
 
                 session.startInventoryCrawl(batchSize = 8, maxConcurrentBatches = 2, batchDelayMs = 10L)
-                val deadline = System.currentTimeMillis() + 6_000L
-                while (System.currentTimeMillis() < deadline) {
-                    val progress = session.inventoryCrawlProgress.value
-                    val transientLoaded = transientOmittedId in session.inventory.value.loaded
-                    if (!progress.isCrawling && transientLoaded && (requestCounts[persistentOmittedId]?.get() ?: 0) >= ViewerSession.MAX_INVENTORY_CRAWL_ATTEMPTS) {
-                        break
-                    }
-                    delay(20)
+                val _ = session.inventoryCrawlProgress.awaitState(timeoutMs = 6_000L, what = "inventory crawl completion") { progress ->
+                    !progress.isCrawling &&
+                        transientOmittedId in session.inventory.value.loaded &&
+                        (requestCounts[persistentOmittedId]?.get() ?: 0) >= ViewerSession.MAX_INVENTORY_CRAWL_ATTEMPTS
                 }
 
                 assertFalse("Crawler must finish once retry limits and bad_folders settle", session.inventoryCrawlProgress.value.isCrawling)
