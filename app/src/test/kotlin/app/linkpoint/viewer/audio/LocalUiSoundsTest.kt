@@ -150,7 +150,8 @@ class LocalUiSoundsTest {
         var currentRingerMode: Int = AudioManager.RINGER_MODE_NORMAL,
         var currentAudioMode: Int = AudioManager.MODE_NORMAL,
         var soundEffectsOn: Boolean = true,
-    ) : UiAudioPolicyCoordinator.SystemAudioBridge {
+    ) : SystemAudioPolicyGate.PolicyBridge,
+        AppAudioFocusCoordinator.FocusBridge {
         var focusRequestCount = 0
         var focusAbandonCount = 0
 
@@ -158,12 +159,18 @@ class LocalUiSoundsTest {
         override fun getRingerMode(): Int = currentRingerMode
         override fun getCurrentInterruptionFilter(): Int = interruptionFilter
         override fun isSoundEffectsEnabled(): Boolean = soundEffectsOn
-        override fun requestTransientFocus(): Int {
+        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonVoiceFocus() = Unit
+        override fun requestRingtoneFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonRingtoneFocus() = Unit
+        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonMediaFocus() = Unit
+        override fun requestUiChimeFocus(): Int {
             focusRequestCount++
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonTransientFocus() {
+        override fun abandonUiChimeFocus() {
             focusAbandonCount++
         }
     }
@@ -618,18 +625,19 @@ class LocalUiSoundsTest {
         var now = 1_000L
         val bridgeQueries = AtomicInteger(0)
         val coordinator = UiAudioPolicyCoordinator(
-            bridge = object : UiAudioPolicyCoordinator.SystemAudioBridge {
-                override fun getAudioMode(): Int {
-                    val _ = bridgeQueries.incrementAndGet()
-                    return AudioManager.MODE_NORMAL
-                }
+            policyGate = SystemAudioPolicyGate(
+                object : SystemAudioPolicyGate.PolicyBridge {
+                    override fun getAudioMode(): Int {
+                        val _ = bridgeQueries.incrementAndGet()
+                        return AudioManager.MODE_NORMAL
+                    }
 
-                override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
-                override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
-                override fun isSoundEffectsEnabled(): Boolean = true
-                override fun requestTransientFocus(): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                override fun abandonTransientFocus() = Unit
-            },
+                    override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                    override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                    override fun isSoundEffectsEnabled(): Boolean = true
+                },
+            ),
+            audioFocusCoordinator = AppAudioFocusCoordinator(FakeSystemAudioBridge()),
             isAppInForeground = { true },
             isVoiceActive = { false },
         )
@@ -676,26 +684,26 @@ class LocalUiSoundsTest {
         var reentrantCallSucceeded = false
         var soundsRef: LocalUiSounds? = null
         val coordinator = UiAudioPolicyCoordinator(
-            bridge = object : UiAudioPolicyCoordinator.SystemAudioBridge {
-                override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
-                override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
-                override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
-                override fun isSoundEffectsEnabled(): Boolean {
-                    // Verify LocalUiSounds.lock is NOT held during policy check by re-entering on a background thread.
-                    if (!soundEffectsEnabled) {
-                        val t = Thread {
-                            val _ = soundsRef?.play(UiSoundEffect.CHAT_MESSAGE)
-                            reentrantCallSucceeded = true
+            policyGate = SystemAudioPolicyGate(
+                object : SystemAudioPolicyGate.PolicyBridge {
+                    override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
+                    override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                    override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                    override fun isSoundEffectsEnabled(): Boolean {
+                        // Verify LocalUiSounds.lock is NOT held during policy check by re-entering on a background thread.
+                        if (!soundEffectsEnabled) {
+                            val t = Thread {
+                                val _ = soundsRef?.play(UiSoundEffect.CHAT_MESSAGE)
+                                reentrantCallSucceeded = true
+                            }
+                            t.start()
+                            t.join(2_000L)
                         }
-                        t.start()
-                        t.join(2_000L)
+                        return soundEffectsEnabled
                     }
-                    return soundEffectsEnabled
-                }
-
-                override fun requestTransientFocus(): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                override fun abandonTransientFocus() = Unit
-            },
+                },
+            ),
+            audioFocusCoordinator = AppAudioFocusCoordinator(FakeSystemAudioBridge()),
             isAppInForeground = { true },
             isVoiceActive = { false },
         )
@@ -923,7 +931,8 @@ class LocalUiSoundsTest {
         val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.65f))
         val bridge = FakeSystemAudioBridge()
         val coordinator = UiAudioPolicyCoordinator(
-            bridge = bridge,
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
             isAppInForeground = { true },
             isVoiceActive = { false },
         )
@@ -1022,7 +1031,8 @@ class LocalUiSoundsTest {
         val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f))
         val bridge = FakeSystemAudioBridge()
         val coordinator = UiAudioPolicyCoordinator(
-            bridge = bridge,
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
             isAppInForeground = { true },
             isVoiceActive = { false },
         )
@@ -1067,7 +1077,8 @@ class LocalUiSoundsTest {
         val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f))
         val bridge = FakeSystemAudioBridge()
         val coordinator = UiAudioPolicyCoordinator(
-            bridge = bridge,
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
             isAppInForeground = { true },
             isVoiceActive = { false },
         )
@@ -1145,7 +1156,8 @@ class LocalUiSoundsTest {
         val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
         val bridge = FakeSystemAudioBridge()
         val coordinator = UiAudioPolicyCoordinator(
-            bridge = bridge,
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
             isAppInForeground = { true },
             isVoiceActive = { false },
         )
