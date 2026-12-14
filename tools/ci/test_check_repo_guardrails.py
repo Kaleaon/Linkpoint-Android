@@ -20,6 +20,7 @@ FIXTURE_DIRS = (
 
 FIXTURE_FILES = (
     "AGENTS.md",
+    "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle/libs.versions.toml",
@@ -337,6 +338,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
         self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
+
+    def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
+        fixture = self._create_repo_fixture()
+        manifest_path = fixture / "app/src/main/AndroidManifest.xml"
+        content = manifest_path.read_text(encoding="utf-8")
+        target = '        android:enableOnBackInvokedCallback="true"\n'
+        replacement = (
+            '        android:enableOnBackInvokedCallback="true"\n'
+            '        android:enableOnBackInvokedCallback="true"\n'
+        )
+        self.assertIn(target, content)
+        manifest_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/src/main/AndroidManifest.xml is not well-formed XML", result.stderr)
+        self.assertIn("duplicate attribute", result.stderr)
+
+    def test_fails_when_android_manifest_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        (fixture / "app/src/main/AndroidManifest.xml").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required file 'app/src/main/AndroidManifest.xml' is missing", result.stderr)
 
 
 if __name__ == "__main__":
