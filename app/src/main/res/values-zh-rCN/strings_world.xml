@@ -618,6 +618,15 @@
     <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
     <string name="world_tool_dock_detent_compact">紧凑高度</string>
     <string name="world_tool_dock_detent_expanded">展开高度</string>
+    <string name="teleport_failed_with_reason">传送失败：%1$s</string>
+    <string name="teleport_error_no_host">无法定位传送目的地。该区域可能已离线或不再存在。</string>
+    <string name="teleport_error_landmark_not_found">无法找到该地标目的地。</string>
+    <string name="teleport_error_region_full">目标区域已满。</string>
+    <string name="teleport_error_access_denied">无法访问该传送目的地。</string>
+    <string name="teleport_error_maturity_restricted">您的账号分级设置不允许访问此目的地。</string>
+    <string name="teleport_error_payment_info_required">此目的地需要绑定付款信息。</string>
+    <string name="teleport_error_in_progress">另一项传送已在进行中。</string>
+    <string name="teleport_error_cancelled">传送已取消。</string>
 
     <!-- My World (PlanetScreen) controls and telemetry -->
     <string name="world_planet_leave">离开</string>

@@ -761,24 +761,44 @@ internal class AndroidBackgroundNotificationPoster(
         channel: BackgroundNotificationChannel,
         versionedId: String,
         toneUri: String?,
+        priorChannel: NotificationChannel? = null,
     ) {
         val androidChannel = NotificationChannel(
             versionedId,
             localized.getString(channel.displayNameRes),
-            channel.importance,
+            priorChannel?.importance ?: channel.importance,
         ).apply {
             description = localized.getString(channel.descriptionRes)
-            setShowBadge(channel.showBadge)
+            if (priorChannel != null) {
+                val shouldVibrate = priorChannel.shouldVibrate()
+                enableVibration(shouldVibrate)
+                val pattern = priorChannel.vibrationPattern
+                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
+                    vibrationPattern = pattern.copyOf()
+                }
+                lightColor = priorChannel.lightColor
+                enableLights(priorChannel.shouldShowLights())
+                lockscreenVisibility = priorChannel.lockscreenVisibility
+                setShowBadge(priorChannel.canShowBadge())
+                setBypassDnd(priorChannel.canBypassDnd())
+            } else {
+                setShowBadge(channel.showBadge)
+            }
             applyChannelSound(
                 toneUri = toneUri,
                 setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
                 resolveSound = ::resolveSoundUri,
                 audioAttributes = ::notificationAudioAttributes,
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                (channel == BackgroundNotificationChannel.PRIVATE_IM || channel == BackgroundNotificationChannel.GROUP_CHAT)
-            ) {
-                setAllowBubbles(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (priorChannel != null) {
+                    setAllowBubbles(priorChannel.canBubble())
+                } else if (
+                    channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                    channel == BackgroundNotificationChannel.GROUP_CHAT
+                ) {
+                    setAllowBubbles(true)
+                }
             }
         }
         nm.createNotificationChannel(androidChannel)
@@ -816,6 +836,8 @@ internal class AndroidBackgroundNotificationPoster(
     ) {
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val priorId = channel.versionedChannelId(previousRevision)
+        val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
         val _ = rotateVersionedChannel(
             channel = channel,
             previousRevision = previousRevision,
@@ -823,7 +845,7 @@ internal class AndroidBackgroundNotificationPoster(
             toneUri = toneUri,
             deleteChannel = { oldId -> nm.deleteNotificationChannel(oldId) },
             createChannel = { ch, versionedId, uri ->
-                createVersionedChannel(nm, localized, ch, versionedId, uri)
+                createVersionedChannel(nm, localized, ch, versionedId, uri, priorChannel = priorChannel)
             },
         )
     }
@@ -967,7 +989,8 @@ internal class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
-        val builder = NotificationCompat.Builder(localized, request.channelId)
+        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
             .setContentText(request.replyText)
@@ -996,7 +1019,7 @@ internal class AndroidBackgroundNotificationPoster(
             context = localized,
             target = request.target,
             notificationId = request.notificationId,
-            channelId = request.channelId,
+            channelId = targetChannelId,
             groupKey = request.groupKey,
         )?.let { builder.addAction(it) }
 
@@ -1015,8 +1038,9 @@ internal class AndroidBackgroundNotificationPoster(
         )
         val failureText = localized.getString(R.string.notif_direct_reply_disconnected_text)
         val reconnectLabel = localized.getString(R.string.notif_direct_reply_disconnected_action)
+        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
 
-        val notification = NotificationCompat.Builder(localized, request.channelId)
+        val notification = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(request.target.resolveConversationTitle(localized))
             .setContentText(failureText)
@@ -2133,9 +2157,27 @@ internal fun registerChannelsAndDeleteLegacy(
 }
 
 /**
- * Rotates a category's Android `NotificationChannel` to [nextRevision] with [toneUri], deleting
- * the prior versioned channel ID first so API 26+ devices pick up the updated custom sound.
- * Returns the newly registered versioned channel ID.
+ * Normalizes a persisted or picker-supplied notification tone URI into its canonical tri-state
+ * representation: `null` for blank or the system default notification URI,
+ * [Prefs.NOTIFICATION_TONE_SILENT] for silent, or a trimmed custom URI.
+ */
+internal fun normalizeNotificationToneUri(
+    toneUri: String?,
+    systemDefaultUri: String? = runCatching {
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
+    }.getOrNull(),
+): String? {
+    val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return null
+    if (Prefs.isSilentNotificationTone(normalized)) return Prefs.NOTIFICATION_TONE_SILENT
+    val normalizedDefault = systemDefaultUri?.trim()?.takeIf { it.isNotEmpty() }
+    if (normalizedDefault != null && normalized == normalizedDefault) return null
+    return normalized
+}
+
+/**
+ * Rotates a category's Android `NotificationChannel` to [nextRevision] with [toneUri], creating
+ * the new versioned channel before deleting the prior channel ID so no gap exists without a valid
+ * channel on API 26+ devices. Returns the newly registered versioned channel ID.
  */
 internal fun rotateVersionedChannel(
     channel: BackgroundNotificationChannel,
@@ -2147,6 +2189,7 @@ internal fun rotateVersionedChannel(
 ): String {
     val priorId = channel.versionedChannelId(previousRevision)
     val nextId = channel.versionedChannelId(nextRevision)
+    createChannel(channel, nextId, toneUri)
     if (priorId != nextId) {
         try {
             deleteChannel(priorId)
@@ -2154,6 +2197,5 @@ internal fun rotateVersionedChannel(
             // Ignore OEM NotificationManager failures when deleting prior channel revision.
         }
     }
-    createChannel(channel, nextId, toneUri)
     return nextId
 }

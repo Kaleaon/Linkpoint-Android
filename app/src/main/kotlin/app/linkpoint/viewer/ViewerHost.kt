@@ -1221,7 +1221,7 @@ class ViewerHost(
 
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
-            prefs.notificationToneUri(ch.channelId)
+            normalizeNotificationToneUri(prefs.notificationToneUri(ch.channelId))
         },
     )
 
@@ -2381,6 +2381,12 @@ class ViewerHost(
                             notice.text == "The simulator did not answer the circuit request"
                         if (isHandoverCircuitNoise) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
+                        } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
+                            playUiSound(UiSoundEffect.ALERT)
+                            bugReporter.recordBreadcrumb(
+                                "session",
+                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                            )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
@@ -4287,11 +4293,19 @@ class ViewerHost(
 
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
-     * counter, deletes the prior channel ID, and registers the new versioned channel with the
-     * selected sound URI so API 26+ devices immediately play the new tone.
+     * counter, creates the new versioned channel preserving OS customizations, and deletes the
+     * prior channel ID so API 26+ devices immediately play the new tone. Returns early without
+     * rotating when the normalized tone matches the currently active tone.
      */
     fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
-        val cleanUri = Prefs.normalizeNotificationToneUri(toneUri)
+        val cleanUri = normalizeNotificationToneUri(toneUri)
+        val currentRaw = if (notificationToneUris.value.containsKey(channel)) {
+            notificationToneUris.value[channel]
+        } else {
+            prefs.notificationToneUri(channel.channelId)
+        }
+        val currentUri = normalizeNotificationToneUri(currentRaw)
+        if (cleanUri == currentUri) return
         val previousRevision = (
             notificationChannelRevisions.value[channel]
                 ?: prefs.notificationChannelRevision(channel.channelId)
@@ -5221,6 +5235,7 @@ class ViewerHost(
         notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
         notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
+        syncNotificationTonesFromPrefs()
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
         rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
@@ -5283,6 +5298,33 @@ class ViewerHost(
                 newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
             )
             cacheOverview.value = caches.overview()
+        }
+    }
+
+    private fun syncNotificationTonesFromPrefs() {
+        val previousTones = notificationToneUris.value
+        val reloadedTones = BackgroundNotificationChannel.entries.associateWith { ch ->
+            normalizeNotificationToneUri(prefs.notificationToneUri(ch.channelId))
+        }
+        notificationToneUris.value = reloadedTones
+        for (channel in BackgroundNotificationChannel.entries) {
+            val previousTone = normalizeNotificationToneUri(previousTones[channel])
+            val nextTone = reloadedTones[channel]
+            if (previousTone != nextTone) {
+                val previousRevision = (
+                    notificationChannelRevisions.value[channel]
+                        ?: prefs.notificationChannelRevision(channel.channelId)
+                    ).coerceAtLeast(1)
+                val nextRevision = previousRevision + 1
+                prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                notificationChannelRevisions.update { it + (channel to nextRevision) }
+                backgroundNotifications.rotateChannelTone(
+                    channel = channel,
+                    previousRevision = previousRevision,
+                    newRevision = nextRevision,
+                    toneUri = nextTone,
+                )
+            }
         }
     }
 
@@ -6646,6 +6688,21 @@ internal fun removeSavedLookPreset(
     existing: List<SavedLookPreset>,
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
+
+/**
+ * Returns whether a [ViewerNotice.Error] emitted by [ViewerSession] should be filed as a
+ * non-fatal auto-bug report. Expected server-side rejections (such as an offline landmark
+ * destination returning `TeleportFailed: no_host`) and transient handover circuit noise are
+ * recorded as breadcrumbs instead of creating spurious GitHub auto-reports.
+ */
+internal fun shouldReportSessionErrorNotice(
+    state: ConnectionState,
+    notice: ViewerNotice.Error,
+): Boolean {
+    val isHandoverCircuitNoise = state == ConnectionState.RECONNECTING &&
+        notice.text == "The simulator did not answer the circuit request"
+    return !isHandoverCircuitNoise && !notice.expectedUserError
+}
 
 /**
  * Power-aware ticker for client-side AO stand cycling.
