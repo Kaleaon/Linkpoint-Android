@@ -53,6 +53,7 @@ enum class UiSoundEffect(val category: UiSoundCategory) {
     SNAPSHOT_SHUTTER(UiSoundCategory.CAMERA_AND_UI),
     FRIEND_ONLINE(UiSoundCategory.WORLD_EVENTS),
     ALERT(UiSoundCategory.WORLD_EVENTS),
+    KEYWORD_ALERT(UiSoundCategory.WORLD_EVENTS),
 }
 
 /**
@@ -1331,6 +1332,8 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.ALERT,
             -> BackgroundNotificationChannel.WORLD_ALERTS
 
+            UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
+
             UiSoundEffect.PAYMENT,
             UiSoundEffect.INVENTORY_UNPACKED,
             UiSoundEffect.TELEPORT,
@@ -1360,6 +1363,7 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.INVENTORY_UNPACKED -> 250L
             UiSoundEffect.FRIEND_ONLINE -> 250L
             UiSoundEffect.ALERT -> 250L
+            UiSoundEffect.KEYWORD_ALERT -> 200L
             UiSoundEffect.TELEPORT -> 300L
         }
 
@@ -1374,6 +1378,7 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.SNAPSHOT_SHUTTER -> 75L
             UiSoundEffect.FRIEND_ONLINE -> 230L
             UiSoundEffect.ALERT -> 160L
+            UiSoundEffect.KEYWORD_ALERT -> 240L
         }
 
         internal fun synthesize(effect: UiSoundEffect): ShortArray = synthesizeWithGain(effect, UNIT_BASE_GAIN)
@@ -1389,6 +1394,7 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
             UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
             UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
+            UiSoundEffect.KEYWORD_ALERT -> twoToneChime(880.0, 1318.51, 0.09, 0.15, gain * 0.9f)
         }
 
         internal fun interactionDurationMsFor(sound: UiInteractionSound): Long = when (sound) {

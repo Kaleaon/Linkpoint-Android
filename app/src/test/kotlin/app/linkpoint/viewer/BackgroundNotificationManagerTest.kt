@@ -86,6 +86,8 @@ class BackgroundNotificationManagerTest {
         offersFlow: MutableStateFlow<List<PendingOffer>>? = null,
         clock: () -> Long = { 1_700_000_000_000L },
         alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
+        keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
+        mutedIdsProvider: (() -> Set<UUID>)? = null,
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -105,6 +107,8 @@ class BackgroundNotificationManagerTest {
             notifyInventoryOffers = notifyInventoryOffers,
             offersFlow = offersFlow ?: session.offers,
             alertCooldownMs = alertCooldownMs,
+            keywordMatcherProvider = keywordMatcherProvider,
+            mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
         )
         return Triple(manager, poster, session)
     }
@@ -116,16 +120,16 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel definitions expose five distinct channels separate from connection`() {
+    fun `channel definitions expose six distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(5, channels.size)
+        assertEquals(6, channels.size)
         assertEquals(
-            setOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts"),
+            setOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts", "keyword_alerts"),
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(5, channels.map { it.displayName }.toSet().size)
-        assertEquals(5, channels.map { it.description }.toSet().size)
+        assertEquals(6, channels.map { it.displayName }.toSet().size)
+        assertEquals(6, channels.map { it.description }.toSet().size)
         assertTrue(channels.all { it.showBadge })
 
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.PRIVATE_IM.importance)
@@ -133,10 +137,12 @@ class BackgroundNotificationManagerTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.LOCAL_CHAT.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.INVENTORY_OFFERS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.WORLD_ALERTS.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.KEYWORD_ALERTS.importance)
 
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(0))
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
         assertEquals("inventory_offers_v3", BackgroundNotificationChannel.INVENTORY_OFFERS.versionedChannelId(3))
+        assertEquals("keyword_alerts_v2", BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(2))
     }
 
     @Test
@@ -579,7 +585,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `registerBackgroundChannels creates only the five canonical channels and deletes retired legacy channels`() {
+    fun `registerBackgroundChannels creates only the six canonical channels and deletes retired legacy channels`() {
         val createdIds = mutableListOf<String>()
         val deletedIds = mutableListOf<String>()
 
@@ -589,7 +595,7 @@ class BackgroundNotificationManagerTest {
         )
 
         assertEquals(
-            listOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts"),
+            listOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts", "keyword_alerts"),
             createdIds,
         )
         assertEquals(
@@ -972,7 +978,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel registration deletes legacy duplicate channels before creating the five versioned channels`() {
+    fun `channel registration deletes legacy duplicate channels before creating the six versioned channels`() {
         val events = mutableListOf<String>()
         registerChannelsAndDeleteLegacy(
             deleteChannel = { id ->
@@ -1006,6 +1012,7 @@ class BackgroundNotificationManagerTest {
                 "create:local_chat_v1:default",
                 "create:inventory_offers_v1:default",
                 "create:world_alerts_v1:default",
+                "create:keyword_alerts_v1:default",
             ),
             events,
         )
@@ -1773,5 +1780,152 @@ class BackgroundNotificationManagerTest {
             ),
             events,
         )
+    }
+
+    @Test
+    fun `keyword match bypasses disabled local, private IM, and group channels and posts on KEYWORD_ALERTS`() {
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "auction, raid",
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+        val (manager, poster, _) = createTestFixture(
+            notifyPrivateIm = MutableStateFlow(false),
+            notifyGroupChat = MutableStateFlow(false),
+            notifyLocalChat = MutableStateFlow(false),
+            keywordMatcherProvider = { matcher },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // Non-matching messages stay suppressed while their channels are disabled
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.LOCAL, peerId, "Alice", "Hello everyone", timestampMs = 1_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, peerId, "Alice", "Just checking in", sessionId = peerId, timestampMs = 2_000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(3L, groupId, peerId, "Alice", "Routine update", false, 3_000L),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+
+        // Matching local chat bypasses notifyLocalChat=false
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.LOCAL, peerId, "Alice", "Auction starts now!", timestampMs = 4_000L),
+        )
+        val localCard = poster.postedConversations[NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID]
+        assertNotNull(localCard)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, localCard!!.channel)
+        assertEquals(1, localCard.totalUnreadCount)
+
+        // Matching private IM bypasses notifyPrivateIm=false
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.IM, peerId, "Alice", "Raid in 5 minutes", sessionId = peerId, timestampMs = 5_000L),
+        )
+        val imCard = poster.postedConversations.values.first { it.deepLink.targetId == peerId }
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, imCard.channel)
+        assertEquals(1, imCard.totalUnreadCount)
+
+        // Matching group chat bypasses notifyGroupChat=false
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(6L, groupId, peerId, "Alice", "Live auction at main plaza", false, 6_000L),
+        )
+        val groupCard = poster.postedConversations.values.first { it.deepLink.targetId == groupId }
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, groupCard.channel)
+        assertEquals(1, groupCard.totalUnreadCount)
+    }
+
+    @Test
+    fun `keyword match deduplicates when normal channel is also enabled and posts once on KEYWORD_ALERTS`() {
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "urgent",
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+        val (manager, poster, _) = createTestFixture(
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(true),
+            keywordMatcherProvider = { matcher },
+        )
+        val peerId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Urgent question for you", sessionId = peerId, timestampMs = 1_000L),
+        )
+
+        assertEquals(1, poster.conversationPostHistory.size)
+        assertEquals(1, poster.postedConversations.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedConversations.values.single().channel)
+    }
+
+    @Test
+    fun `keyword match respects outgoing, historical, muted senders, and Do Not Disturb`() {
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "alert",
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+        val mutedIds = MutableStateFlow<Set<UUID>>(emptySet())
+        val (manager, poster, session) = createTestFixture(
+            notifyPrivateIm = MutableStateFlow(false),
+            notifyGroupChat = MutableStateFlow(false),
+            notifyLocalChat = MutableStateFlow(false),
+            keywordMatcherProvider = { matcher },
+            mutedIdsProvider = { mutedIds.value },
+        )
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // Outgoing message
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.LOCAL, normalSender, "Me", "Alert test", outgoing = true, timestampMs = 1_000L),
+        )
+        // Historical message
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.LOCAL, normalSender, "Alice", "Alert history", isHistorical = true, timestampMs = 1_500L),
+        )
+        // Muted sender
+        mutedIds.value = setOf(mutedSender)
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.LOCAL, mutedSender, "Muted", "Alert from muted", timestampMs = 2_000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(4L, groupId, mutedSender, "Muted", "Alert in group", false, 3_000L),
+        )
+        // Do Not Disturb
+        session.setDoNotDisturb(true)
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.IM, normalSender, "Alice", "Alert during DND", sessionId = normalSender, timestampMs = 4_000L),
+        )
+        assertTrue("Outgoing, historical, muted, and DND messages must not post keyword alerts", poster.postedConversations.isEmpty())
+
+        // Clearing DND allows normal sender to trigger keyword alert
+        session.setDoNotDisturb(false)
+        manager.onIncomingChatEntry(
+            ChatEntry(6L, ChatKind.IM, normalSender, "Alice", "Alert after DND", sessionId = normalSender, timestampMs = 5_000L),
+        )
+        assertEquals(1, poster.postedConversations.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedConversations.values.single().channel)
     }
 }

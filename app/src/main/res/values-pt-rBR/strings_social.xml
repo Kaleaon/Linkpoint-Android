@@ -477,4 +477,6 @@
     <string name="social_alt_switch_biometric_subtitle">Verifique sua identidade para entrar como %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueio biométrico cancelado. Troca de conta cancelada.</string>
     <string name="social_alt_switch_biometric_failed">Falha no desbloqueio biométrico: %1$s</string>
+    <string name="notif_channel_keyword_alerts_name">Alertas de palavras-chave</string>
+    <string name="notif_channel_keyword_alerts_desc">Alertas de alta prioridade quando palavras-chave personalizadas aparecem nos canais de chat monitorados em segundo plano</string>
 </resources>

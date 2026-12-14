@@ -445,4 +445,6 @@
     <string name="social_alt_switch_biometric_subtitle">%1$s(으)로 로그인하려면 본인 확인을 완료하세요</string>
     <string name="social_alt_switch_biometric_cancelled">생체 인식 잠금 해제가 취소되었습니다. 계정 전환이 중단되었습니다.</string>
     <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
+    <string name="notif_channel_keyword_alerts_name">키워드 알림</string>
+    <string name="notif_channel_keyword_alerts_desc">Linkpoint가 백그라운드에 있을 때 감시 중인 채팅 채널에 사용자 지정 키워드가 나타나면 높은 우선순위로 알립니다</string>
 </resources>
