@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,6 +111,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+/** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
+internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -809,6 +813,25 @@ fun WorldChatBar(
     var inputFocused by remember { mutableStateOf(false) }
     var commandError by rememberSaveable { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(text, inputFocused, connState) {
+        val shouldType = connState == ConnectionState.CONNECTED &&
+            inputFocused &&
+            text.isNotBlank() &&
+            !text.trimStart().startsWith("/")
+        if (shouldType) {
+            host.session.setLocalChatTyping(true)
+            delay(TYPING_IDLE_TIMEOUT_MS)
+            host.session.setLocalChatTyping(false)
+        } else {
+            host.session.setLocalChatTyping(false)
+        }
+    }
+    DisposableEffect(host) {
+        onDispose {
+            host.session.setLocalChatTyping(false)
+        }
+    }
+
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveChatAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
@@ -900,6 +923,7 @@ fun WorldChatBar(
 
     fun sendCurrentMessage() {
         if (connState != ConnectionState.CONNECTED) return
+        host.session.setLocalChatTyping(false)
         when (val result = dispatchChatOrSlashCommand(host, text, range, scope)) {
             SlashCommandDispatchResult.Ignored -> {
                 commandError = validateSlashCommandError(text, range)

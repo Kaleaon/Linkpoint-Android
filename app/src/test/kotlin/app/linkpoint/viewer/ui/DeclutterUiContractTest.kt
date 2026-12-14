@@ -120,9 +120,13 @@ class DeclutterUiContractTest {
     fun chatComposerEmbedsInlineSayShoutToggleAndReclaimsVerticalSpace() {
         val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
         val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
+        val messagesBlock = chat.substringAfter("private fun Messages(").substringBefore("internal fun resolveImThreadTitle(")
 
         assertTrue("LocalChat must pass leadingControl into Composer", localChatBlock.contains("leadingControl ="))
-        assertTrue("Inline Say/Shout pill must keep chat_shout_switch testTag", localChatBlock.contains("chat_shout_switch"))
+        assertTrue("Inline Say/Shout/Whisper pill must keep chat_shout_switch testTag", localChatBlock.contains("chat_shout_switch"))
+        assertTrue("LocalChat must cycle 3-state LocalChatRange including Whisper", localChatBlock.contains("LocalChatRange.WHISPER") && localChatBlock.contains("range.next()"))
+        assertTrue("LocalChat must emit outgoing local typing indicators with idle timeout and disposal cleanup", localChatBlock.contains("setLocalChatTyping(true)") && localChatBlock.contains("setLocalChatTyping(false)") && localChatBlock.contains("DisposableEffect"))
+        assertTrue("Messages IM composer must emit outgoing IM typing indicators with idle timeout and disposal cleanup", messagesBlock.contains("setImTyping(id, true)") && messagesBlock.contains("setImTyping(id, false)") && messagesBlock.contains("DisposableEffect"))
         assertFalse("LocalChat must not stack a full-height ThemedSwitchRow above Composer", localChatBlock.contains("ThemedSwitchRow"))
     }
 
