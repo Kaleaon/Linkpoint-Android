@@ -1775,6 +1775,57 @@ class AppearanceBakeCoordinatorTest {
     }
 
     @Test
+    fun legacyEnqueueCofMutationRunsAppearanceSyncStrictlyAfterMutationCompletes() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val events = CopyOnWriteArrayList<String>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 20L,
+            onLegacyAppearanceWithIndices = { _, _ ->
+                events += "LEGACY_APPEARANCE"
+            },
+        )
+        try {
+            coordinator.configureRegion(updateAvatarAppearanceUrl = null, centralBakeVersion = 0)
+            coordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                delay(120L)
+                events += "COF_MUTATION_DONE"
+            }
+
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (events.size < 2 && System.currentTimeMillis() < deadline) {
+                delay(10L)
+            }
+
+            assertEquals(
+                "Legacy appearance sync must run strictly after enqueued COF mutation finishes",
+                listOf("COF_MUTATION_DONE", "LEGACY_APPEARANCE"),
+                events.toList(),
+            )
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun requestLegacySyncIfNotSsaSkipsWhenSsaEnabledAndDispatchesWhenDisabled() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val ssaPosts = AtomicInteger(0)
