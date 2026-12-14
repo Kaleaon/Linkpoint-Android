@@ -493,6 +493,62 @@ class SettingsBackupAndResetTest {
     }
 
     @Test
+    fun legacyBackupWithAppLocaleTagsImportsCleanlyIntoAppLanguageTag() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "exportedAtUtc": "2026-12-13T00:00:00Z",
+              "appVersion": "2.4.0",
+              "categories": {
+                "appearance_ui": {
+                  "palette": { "type": "string", "value": "aurora" },
+                  "app_locale_tags": { "type": "string", "value": "ja-JP,en-US" }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val parsed = SettingsBackupCodec.decode(legacyJson)
+        assertTrue("Legacy backup with app_locale_tags must decode cleanly, got $parsed", parsed is SettingsBackupParseResult.Success)
+        val doc = (parsed as SettingsBackupParseResult.Success).document
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val result = targetPrefs.importSettingsBackup(doc, setOf(SettingsCategory.APPEARANCE_UI))
+
+        assertEquals(setOf(SettingsCategory.APPEARANCE_UI), result.appliedCategories)
+        assertEquals("aurora", targetPrefs.paletteKey)
+        assertEquals("ja", targetPrefs.appLanguageTag)
+        assertFalse(
+            "Legacy app_locale_tags should be cleared after mapping into app_language_tag",
+            targetSp.contains(Prefs.KEY_APP_LOCALE_TAGS),
+        )
+    }
+
+    @Test
+    fun api33LocaleMigrationSentinelIsExcludedFromBackupExportImportAndReset() {
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
+        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
+
+        val sp = BackupTestSharedPreferences()
+        val prefs = Prefs(sp)
+        prefs.appLocaleMigratedToPlatform = true
+        prefs.appLanguageTag = "fr"
+
+        val doc = prefs.exportSettingsBackup(appVersion = "2.5.0")
+        val json = SettingsBackupCodec.encode(doc)
+        assertFalse(json.contains(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
+
+        val rollback = prefs.resetSettingsCategories(SettingsCategory.entries.toSet())
+        assertTrue("Migration sentinel must survive global settings reset", prefs.appLocaleMigratedToPlatform)
+        assertEquals("", prefs.appLanguageTag)
+
+        prefs.restoreSettingsRollback(rollback)
+        assertTrue("Migration sentinel must survive rollback restore", prefs.appLocaleMigratedToPlatform)
+        assertEquals("fr", prefs.appLanguageTag)
+    }
+
+    @Test
     fun notificationToneUrisAreBackedUpRestoredResetAndRolledBackWhileRevisionsStayExcluded() {
         val toneResolved = PrefsKeyRegistry.resolve("${Prefs.KEY_NOTIFY_TONE_PREFIX}private_im")
         assertNotNull(toneResolved)

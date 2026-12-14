@@ -502,6 +502,11 @@
     <string name="world_always_run_off_cd">항상 비활성화를 실행합니다. 실행 탭</string>
     <string name="world_always_run_state_on">으로</string>
     <string name="world_always_run_state_off">기타 제품</string>
+    <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
+    <string name="world_always_run_state_locked">RLVa에 의해 잠김</string>
+    <string name="world_rlva_locked_state">RLVa에 의해 잠김</string>
+    <string name="world_action_sit_blocked_rlva">앉기가 RLVa에 의해 차단되었습니다</string>
+    <string name="world_action_sit_blocked_rlva_max">앉기가 RLVa에 의해 차단되었습니다(최대 %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Joystick 수평 모드 : 턴. 스트랩으로 전환 탭</string>
     <string name="world_joystick_mode_strafe_cd">Joystick 수평 모드 : Strafe. 스위치를 켜기</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
@@ -694,4 +699,7 @@
     <string name="teleport_maturity_raise_and_retry">등급 올리고 다시 시도</string>
     <string name="teleport_maturity_raising">등급 업데이트 중…</string>
     <string name="teleport_maturity_settings">등급 설정</string>
+    <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
+    <string name="offline_grid_cached_grids_cleared_notice">%1$s의 캐시를 지웠습니다.</string>
 </resources>

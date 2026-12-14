@@ -96,11 +96,13 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -2829,7 +2831,8 @@ fun LoginScreen(host: ViewerHost) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
         val wideLayout = maxWidth >= 860.dp
-        val wrapTopBar = LocalDensity.current.fontScale >= 1.3f || maxWidth < 480.dp
+        val effectiveScale = effectiveFontScale(LocalDensity.current.fontScale, LocalLargeTypeEnabled.current)
+        val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
