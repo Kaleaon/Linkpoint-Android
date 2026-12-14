@@ -39,9 +39,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalView
@@ -55,8 +58,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -87,6 +94,10 @@ fun ThemedButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.buttonShape
     val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
@@ -101,13 +112,106 @@ fun ThemedButton(
     } else {
         false
     }
+    val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
+    val shadowColor = cs.scrim
+    val applySurfaceTreatment = !applyRetroBevel && variant != ThemedButtonVariant.TEXT && enabled
+    val treatmentModifier = if (!applySurfaceTreatment) {
+        Modifier
+    } else {
+        when (look.surfaceTreatment) {
+            SurfaceTreatment.BEVEL ->
+                Modifier
+                    .clip(resolvedShape)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to highlightColor.copy(alpha = 0.14f),
+                                    0.5f to Color.Transparent,
+                                    1.0f to shadowColor.copy(alpha = 0.12f),
+                                ),
+                            ),
+                        )
+                        val edgePx = 1.dp.toPx()
+                        drawRect(
+                            color = highlightColor.copy(alpha = if (lp.isLight) 0.42f else 0.24f),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, edgePx),
+                        )
+                        drawRect(
+                            color = shadowColor.copy(alpha = 0.28f),
+                            topLeft = Offset(0f, size.height - edgePx),
+                            size = Size(size.width, edgePx),
+                        )
+                    }
+
+            SurfaceTreatment.GLOSS ->
+                Modifier
+                    .clip(resolvedShape)
+                    .drawWithContent {
+                        drawContent()
+                        val sheenHeight = size.height * 0.48f
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to highlightColor.copy(alpha = if (glassEnabled) 0.30f else 0.18f),
+                                    0.85f to highlightColor.copy(alpha = if (glassEnabled) 0.08f else 0.04f),
+                                    1.0f to Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = sheenHeight,
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, sheenHeight),
+                        )
+                        val edgePx = 1.dp.toPx()
+                        drawRect(
+                            color = highlightColor.copy(alpha = if (glassEnabled) 0.50f else 0.28f),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, edgePx),
+                        )
+                    }
+
+            SurfaceTreatment.FROSTED -> if (glassEnabled && variant == ThemedButtonVariant.OUTLINED) {
+                Modifier
+                    .clip(resolvedShape)
+                    .liquidGlassSurface(
+                        tint = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        accent = cs.primary,
+                        highlight = highlightColor,
+                        cornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
+                        isLight = lp.isLight,
+                        refractionStrength = 0.65f,
+                        glassEnabled = true,
+                        borderColor = look.outlinedButtonBorder,
+                    )
+            } else if (glassEnabled) {
+                Modifier
+                    .clip(resolvedShape)
+                    .drawWithContent {
+                        drawContent()
+                        val edgePx = 1.dp.toPx()
+                        drawRect(
+                            color = highlightColor.copy(alpha = 0.22f),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, edgePx),
+                        )
+                    }
+            } else {
+                Modifier
+            }
+
+            SurfaceTreatment.STANDARD -> Modifier
+        }
+    }
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
         .then(
             if (applyRetroBevel) {
                 Modifier.bevel3DFrame(sunken = isPressed, doubleBevel = true)
             } else {
-                Modifier
+                treatmentModifier
             },
         )
     val wrappedOnClick = {
@@ -462,6 +566,10 @@ fun ThemedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val resolvedShape = shape ?: look.cardShape
     val resolvedContainer = containerColor ?: look.cardSurface
     val resolvedContent = contentColor ?: look.cardContentColor
@@ -473,6 +581,91 @@ fun ThemedCard(
     val topRuleWidth = look.cardTopRuleWidth
     val bottomRuleWidth = look.cardBottomRuleWidth
     val ruleColor = look.headerDividerColor
+    val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
+    val shadowColor = cs.scrim
+    val useShaderBackdrop = resolvedContainer != Color.Transparent &&
+        glassEnabled &&
+        (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
+
+    val surfaceTreatmentModifier = when {
+        resolvedContainer == Color.Transparent -> Modifier
+
+        look.surfaceTreatment == SurfaceTreatment.BEVEL -> Modifier.drawBehind {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to highlightColor.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
+                        0.5f to Color.Transparent,
+                        1.0f to shadowColor.copy(alpha = 0.09f),
+                    ),
+                ),
+            )
+            val edgePx = 1.dp.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = if (lp.isLight) 0.48f else 0.22f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+            drawRect(
+                color = shadowColor.copy(alpha = 0.24f),
+                topLeft = Offset(0f, size.height - edgePx),
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled -> Modifier.frutigerAeroGloss(
+            base = resolvedContainer,
+            accent = cs.primary,
+            highlight = highlightColor,
+            cornerRadius = layout.cornerMedium,
+            glassEnabled = true,
+        )
+
+        look.surfaceTreatment == SurfaceTreatment.GLOSS -> Modifier.drawBehind {
+            val sheenHeight = size.height * 0.48f
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to highlightColor.copy(alpha = if (lp.isLight) 0.20f else 0.11f),
+                        0.85f to highlightColor.copy(alpha = if (lp.isLight) 0.05f else 0.02f),
+                        1.0f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = sheenHeight,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, sheenHeight),
+            )
+            val edgePx = 1.dp.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = if (lp.isLight) 0.42f else 0.22f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled -> Modifier.liquidGlassSurface(
+            tint = resolvedContainer.copy(alpha = 0.82f),
+            accent = cs.primary,
+            highlight = highlightColor,
+            cornerRadius = layout.cornerMedium,
+            isLight = lp.isLight,
+            refractionStrength = 0.85f,
+            glassEnabled = true,
+            borderColor = cs.outlineVariant,
+        )
+
+        look.surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
+            val edgePx = 1.dp.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = 0.16f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        else -> Modifier
+    }
 
     val decorationModifier = Modifier.drawWithContent {
         drawContent()
@@ -503,10 +696,18 @@ fun ThemedCard(
         }
     }
 
+    val surfaceColor = when {
+        useShaderBackdrop -> Color.Transparent
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> resolvedContainer.copy(alpha = 1f)
+        else -> resolvedContainer
+    }
+    val surfaceBorder = if (useShaderBackdrop) null else resolvedBorder
+
     val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(surfaceTreatmentModifier)
                 .then(decorationModifier)
                 .padding(start = accentWidth)
                 .padding(contentPadding),
@@ -521,22 +722,22 @@ fun ThemedCard(
                 .defaultMinSize(minHeight = 48.dp)
                 .semantics { role = Role.Button },
             shape = resolvedShape,
-            color = resolvedContainer,
+            color = surfaceColor,
             contentColor = resolvedContent,
-            tonalElevation = resolvedTonalElevation,
+            tonalElevation = if (useShaderBackdrop) 0.dp else resolvedTonalElevation,
             shadowElevation = resolvedShadowElevation,
-            border = resolvedBorder,
+            border = surfaceBorder,
             content = body,
         )
     } else {
         Surface(
             modifier = modifier,
             shape = resolvedShape,
-            color = resolvedContainer,
+            color = surfaceColor,
             contentColor = resolvedContent,
-            tonalElevation = resolvedTonalElevation,
+            tonalElevation = if (useShaderBackdrop) 0.dp else resolvedTonalElevation,
             shadowElevation = resolvedShadowElevation,
-            border = resolvedBorder,
+            border = surfaceBorder,
             content = body,
         )
     }

@@ -214,11 +214,15 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.WINAMP_CLASSIC ||
             pack.navChrome == NavChrome.WIN95_CLASSIC -> null
 
-        pack.navChrome == NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, colorScheme.outlineVariant)
+        pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
+            BorderStroke(1.dp, colorScheme.outlineVariant)
 
-        look.card == CardStyle.BOX && pack.uppercaseHeaders -> BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
+        look.card == CardStyle.BOX && pack.uppercaseHeaders ->
+            BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+
+        look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
 
         else -> resolved.panelBorder
     }
@@ -315,8 +319,6 @@ internal fun panelChromeStyle(
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT)
 
-        pack.navChrome == NavChrome.WIN95_CLASSIC -> headerFg.copy(alpha = 0.85f)
-
         pack.navChrome == NavChrome.ORBITAL_HUD -> {
             val orbitalHeaderBg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
             ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, ColorContrast.WCAG_AA_TEXT)
@@ -337,7 +339,7 @@ internal fun panelChromeStyle(
     val bodyPad = when (look.card) {
         CardStyle.BOX -> 10.dp
         CardStyle.CAP, CardStyle.RULE, CardStyle.CHAMFER -> 12.dp
-        else -> 14.dp
+        CardStyle.FLAT, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> 14.dp
     }
     val bodyGap = resolved.look.gap.coerceIn(8.dp, 10.dp)
 
@@ -359,7 +361,13 @@ internal fun panelChromeStyle(
 
             look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
 
-            look.card == CardStyle.SOFT || look.card == CardStyle.TONAL || pack.navChrome == NavChrome.BOTTOM_DOCK ->
+            look.card in setOf(
+                CardStyle.SOFT,
+                CardStyle.BEVEL,
+                CardStyle.GLOSS,
+                CardStyle.FROSTED,
+                CardStyle.TONAL,
+            ) || pack.navChrome == NavChrome.BOTTOM_DOCK ->
                 PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)
 
             else -> PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp)

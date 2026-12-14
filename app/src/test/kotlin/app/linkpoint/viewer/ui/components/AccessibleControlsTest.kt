@@ -200,8 +200,8 @@ class AccessibleControlsTest {
     }
 
     @Test
-    fun teleportMilestoneColorsMeetWcagContrastAcrossAll1302PaletteByLayoutCombinations() {
-        assertEquals(62, Palettes.ALL.size)
+    fun teleportMilestoneColorsMeetWcagContrastAcrossAll1344PaletteByLayoutCombinations() {
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -787,7 +787,7 @@ class AccessibleControlsTest {
 
     @Test
     fun statusBadgeColorsMeetWcagContrastAcrossAllPaletteByLayoutCombinations() {
-        assertEquals(62, Palettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -1420,7 +1420,7 @@ class AccessibleControlsTest {
             )
         }
 
-        assertEquals(62, Palettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -1730,7 +1730,7 @@ class AccessibleControlsTest {
 
     @Test
     fun holdActionAndJoystickFocusIndicatorsMeetWcagContrastAcrossAllPaletteByLayoutCombinations() {
-        assertEquals(62, Palettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {

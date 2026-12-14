@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Kaleaon/linkpoint-design",
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -9,10 +9,57 @@
     "sweep": "lcars",
     "tiles": "metro",
     "glass": "frutiger_aero",
-    "rules": "rule_rail"
+    "rules": "rule_rail",
+    "retro-os": "win95",
+    "frutiger-aero": "frutiger_aero",
+    "art-deco": "rule_rail",
+    "modern-glass": "liquid_glass",
+    "windows-phone-metro": "metro",
+    "ink-terminal-modern": "terminal"
   },
   "paletteAliases": {
-    "pipboy": "pipboy_green"
+    "pipboy": "pipboy_green",
+    "ink-terminal-modern": "ink",
+    "pipboy-amber": "pipboy_amber",
+    "retro-os": "retro_os",
+    "cassette-futurism": "cassette",
+    "mid-century": "midcentury",
+    "vault-tec": "vaulttec",
+    "lcars-blue": "lcars_blue",
+    "lcars-tng": "lcars_tng",
+    "windows-phone-metro": "metro",
+    "metro-zune": "metro_zune",
+    "metro-magenta": "metro_magenta",
+    "metro-cyan": "metro_cyan",
+    "frutiger-aero": "aero",
+    "navy-gold": "navy",
+    "paper-ink": "paper",
+    "art-deco": "deco",
+    "neo-noir-neon": "noir",
+    "emerald-silver": "emerald",
+    "midnight-amber": "amber",
+    "obsidian-crimson": "crimson",
+    "art-nouveau": "nouveau",
+    "aurora-glass-night": "aurora",
+    "burgundy-rose-gold": "burgundy",
+    "calm-clinical": "calm",
+    "charcoal-champagne": "charcoal",
+    "deep-purple-platinum": "deep",
+    "forest-copper": "forest",
+    "rose-gold": "rose",
+    "royal-bronze": "royalb",
+    "royal-silver": "royals",
+    "slate-cyan": "slatec",
+    "slate-gunmetal": "slateg",
+    "solarpunk-civic": "solarpunk",
+    "linkpoint-cobalt": "cobalt",
+    "linkpoint-gold": "gold",
+    "stargate-atlantis": "stargate_atlantis",
+    "stargate-sg1": "stargate_sg1",
+    "material-design": "material_design",
+    "material-design-dark": "material_design_dark",
+    "liquid-glass": "liquid_glass",
+    "liquid-glass-dark": "liquid_glass_dark"
   },
   "layouts": [
     {
@@ -139,7 +186,7 @@
       "headerLetterSpacing": 0.1,
       "look": {
         "head": "STACK",
-        "card": "SOFT",
+        "card": "BEVEL",
         "seg": "FILL",
         "chips": true,
         "gapDp": 12
@@ -217,7 +264,7 @@
       "headerLetterSpacing": 0.2,
       "look": {
         "head": "STACK",
-        "card": "SOFT",
+        "card": "GLOSS",
         "seg": "FILL",
         "chips": true,
         "gapDp": 11
@@ -296,7 +343,7 @@
       "headerLetterSpacing": 0.15,
       "look": {
         "head": "STACK",
-        "card": "SOFT",
+        "card": "FROSTED",
         "seg": "FILL",
         "chips": true,
         "gapDp": 12
@@ -373,7 +420,7 @@
       "spacingUnitDp": 8,
       "headerLetterSpacing": 0,
       "look": {
-        "head": "SWEEP",
+        "head": "STACK",
         "card": "BOX",
         "seg": "FILL",
         "chips": false,
@@ -803,6 +850,48 @@
       }
     },
     {
+      "canonicalId": "lcars_blue",
+      "androidKey": "lcars_blue",
+      "name": "LCARS Okuda Blue",
+      "light": false,
+      "note": "lcars-blue, Okuda ice blue + pale purple + gold on pure black",
+      "family": "CONSOLE_AMBER",
+      "colors": {
+        "bg": "#000000",
+        "surf": "#161024",
+        "surf2": "#281E3D",
+        "ink": "#F0E6FF",
+        "ink2": "#C5B5E6",
+        "pri": "#5599FF",
+        "onpri": "#000000",
+        "priC": "#3164CA",
+        "onpriC": "#F0E6FF",
+        "sec": "#CC99FF",
+        "onsec": "#000000",
+        "sec2": "#FF9900",
+        "bdg": "#5599FF",
+        "onbdg": "#000000",
+        "info": "#CC99FF",
+        "outv": "#8E7BB8",
+        "ok": "#66CC99",
+        "err": "#FF4444",
+        "warn": "#FF9900",
+        "sky1": "#24305C",
+        "sky2": "#121838",
+        "gnd": "#181228",
+        "gnd2": "#000000"
+      },
+      "surfaceTokens": {
+        "surfaceDim": "#000000",
+        "surfaceContainerLowest": "#110C1B",
+        "surfaceContainerLow": "#161024",
+        "surfaceContainer": "#1F1731",
+        "surfaceContainerHigh": "#281E3D",
+        "surfaceContainerHighest": "#32264C",
+        "surfaceBright": "#3D305C"
+      }
+    },
+    {
       "canonicalId": "metro",
       "androidKey": "metro",
       "name": "Windows Phone Metro",
@@ -884,6 +973,48 @@
         "surfaceContainerHigh": "#242424",
         "surfaceContainerHighest": "#3E3E3E",
         "surfaceBright": "#484848"
+      }
+    },
+    {
+      "canonicalId": "metro_magenta",
+      "androidKey": "metro_magenta",
+      "name": "Metro Magenta",
+      "light": false,
+      "note": "metro-magenta, Windows Phone magenta on pitch black",
+      "family": "TERMINAL_NEON",
+      "colors": {
+        "bg": "#000000",
+        "surf": "#141414",
+        "surf2": "#282828",
+        "ink": "#FFFFFF",
+        "ink2": "#B3B3B3",
+        "pri": "#FF2E93",
+        "onpri": "#000000",
+        "priC": "#A00040",
+        "onpriC": "#FFFFFF",
+        "sec": "#E86BFF",
+        "onsec": "#000000",
+        "sec2": "#FF7AD9",
+        "bdg": "#E0115F",
+        "onbdg": "#FFFFFF",
+        "info": "#E86BFF",
+        "outv": "#808080",
+        "ok": "#4ADE80",
+        "err": "#FF6B8A",
+        "warn": "#F0A30A",
+        "sky1": "#3A081A",
+        "sky2": "#1F040E",
+        "gnd": "#1A050D",
+        "gnd2": "#000000"
+      },
+      "surfaceTokens": {
+        "surfaceDim": "#000000",
+        "surfaceContainerLowest": "#0A0A0A",
+        "surfaceContainerLow": "#141414",
+        "surfaceContainer": "#1E1E1E",
+        "surfaceContainerHigh": "#282828",
+        "surfaceContainerHighest": "#333333",
+        "surfaceBright": "#3E3E3E"
       }
     },
     {
@@ -1855,7 +1986,7 @@
     {
       "canonicalId": "lcars_tng",
       "androidKey": "lcars_tng",
-      "name": "LCARS — TNG",
+      "name": "LCARS \u2014 TNG",
       "light": false,
       "note": "lcars-tng, canonical TNG Okuda palette on pure black",
       "family": "CONSOLE_AMBER",
