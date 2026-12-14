@@ -89,6 +89,7 @@ class SharedHudControlCoordinator(
         private set
 
     val visibleHudIds: List<Long> get() = multiHudState.visibleHudIds
+    val hudStateRevision: Long get() = multiHudState.stateRevision
     val displayedHudId: Long? get() = multiHudState.displayedHudId
     val hudScaleFactor: Float get() = multiHudState.activeTransform().scaleFactor
     val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
