@@ -1,6 +1,8 @@
 package app.linkpoint.viewer
 
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.os.Build
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -30,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import javax.xml.parsers.DocumentBuilderFactory
 
 class BackgroundNotificationManagerTest {
 
@@ -1182,6 +1185,167 @@ class BackgroundNotificationManagerTest {
         val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
         assertTrue(source.contains("fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)"))
         assertTrue(source.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
+    }
+
+    @Test
+    fun `conversation shortcut IDs are stable per peer and group and distinct across channels`() {
+        val peerA = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val peerB = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val groupA = UUID.fromString("33333333-3333-4333-8333-333333333333")
+
+        val imLinkA1 = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerA, "Alice")
+        val imLinkA2 = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerA, "Alice Renamed")
+        val imLinkB = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerB, "Bob")
+        val groupLinkA = NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupA, "Builders")
+        val groupSameUuidAsPeerA = NotificationDeepLink(NotificationDestination.GROUP_CHAT, peerA, "Same UUID Group")
+
+        val idA1 = ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.PRIVATE_IM, imLinkA1)
+        val idA2 = ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.PRIVATE_IM, imLinkA2)
+        val idB = ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.PRIVATE_IM, imLinkB)
+        val idGroupA = ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.GROUP_CHAT, groupLinkA)
+        val idGroupSameUuid = ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.GROUP_CHAT, groupSameUuidAsPeerA)
+
+        assertEquals("conv_im_$peerA", idA1)
+        assertEquals("Same peer must produce identical shortcut ID across updates", idA1, idA2)
+        assertNotEquals("Different peers must produce distinct shortcut IDs", idA1, idB)
+        assertEquals("conv_group_$groupA", idGroupA)
+        assertNotEquals("Same UUID across IM and Group must not collide", idA1, idGroupSameUuid)
+
+        // Non-conversation channels and Object IMs (destination LOCAL_CHAT) do not publish conversation shortcuts.
+        assertNull(
+            ConversationBubblePolicy.shortcutIdFor(
+                BackgroundNotificationChannel.LOCAL_CHAT,
+                NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerA, "Local"),
+            ),
+        )
+        assertNull(
+            ConversationBubblePolicy.shortcutIdFor(
+                BackgroundNotificationChannel.WORLD_ALERTS,
+                NotificationDeepLink(NotificationDestination.WORLD_ALERTS, peerA, "Alert"),
+            ),
+        )
+        assertNull(
+            ConversationBubblePolicy.shortcutIdFor(
+                BackgroundNotificationChannel.PRIVATE_IM,
+                NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerA, "Scripted Object"),
+            ),
+        )
+        assertNull(
+            ConversationBubblePolicy.shortcutIdFor(
+                BackgroundNotificationChannel.PRIVATE_IM,
+                NotificationDeepLink(NotificationDestination.PRIVATE_IM, null, "Unknown"),
+            ),
+        )
+    }
+
+    @Test
+    fun `bubble policy enforces API 30 minimum fallback, preference toggle, desired height 520, and mutable flags on API 31+`() {
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val imSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+            notificationId = 2100,
+            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            title = "Alice Linden",
+            deepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice Linden"),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Hello!"),
+            latestLine = "Hello!",
+            latestTimestampMs = 1000L,
+        )
+        val groupSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.groupChatKey(groupId),
+            notificationId = 2101,
+            channel = BackgroundNotificationChannel.GROUP_CHAT,
+            title = "Builders Guild",
+            deepLink = NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild"),
+            totalUnreadCount = 2,
+            inboxLines = listOf("Bob: Hi", "Carol: Hey"),
+            latestLine = "Carol: Hey",
+            latestTimestampMs = 2000L,
+        )
+
+        // API < 30 fallback: must return null even when bubbles preference is enabled.
+        for (legacySdk in listOf(Build.VERSION_CODES.O, Build.VERSION_CODES.P, Build.VERSION_CODES.Q)) {
+            assertNull("API $legacySdk must fall back without BubbleMetadata", ConversationBubblePolicy.resolve(imSnapshot, true, legacySdk))
+            assertNull("API $legacySdk must fall back without BubbleMetadata", ConversationBubblePolicy.resolve(groupSnapshot, true, legacySdk))
+        }
+
+        // Preference disabled on API 30+: must return null.
+        assertNull(ConversationBubblePolicy.resolve(imSnapshot, bubblesEnabled = false, sdkInt = Build.VERSION_CODES.R))
+        assertNull(ConversationBubblePolicy.resolve(groupSnapshot, bubblesEnabled = false, sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM))
+
+        // API 30+ with bubbles enabled: returns valid spec with desiredHeightDp = 520.
+        val imSpec = ConversationBubblePolicy.resolve(imSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.R)
+        assertNotNull(imSpec)
+        assertEquals("conv_im_$peerId", imSpec!!.shortcutId)
+        assertEquals("Alice Linden", imSpec.displayTitle)
+        assertFalse(imSpec.isGroup)
+        assertEquals(520, imSpec.desiredHeightDp)
+
+        val groupSpec = ConversationBubblePolicy.resolve(groupSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.S)
+        assertNotNull(groupSpec)
+        assertEquals("conv_group_$groupId", groupSpec!!.shortcutId)
+        assertEquals("Builders Guild", groupSpec.displayTitle)
+        assertTrue(groupSpec.isGroup)
+        assertEquals(520, groupSpec.desiredHeightDp)
+
+        // Direct reply resolution matches the same stable shortcut IDs and API < 30 fallback.
+        val imReplyTarget = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = null, peerName = "Alice Linden")
+        assertNull(ConversationBubblePolicy.resolveForDirectReply(imReplyTarget, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.Q))
+        val imReplySpec = ConversationBubblePolicy.resolveForDirectReply(imReplyTarget, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.R)
+        assertEquals(imSpec.shortcutId, imReplySpec?.shortcutId)
+
+        // PendingIntent mutability flags: mutable on API 31+, update-current only on API 30.
+        assertEquals(
+            PendingIntent.FLAG_UPDATE_CURRENT,
+            ConversationBubblePolicy.bubblePendingIntentFlags(Build.VERSION_CODES.R),
+        )
+        assertEquals(
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            ConversationBubblePolicy.bubblePendingIntentFlags(Build.VERSION_CODES.S),
+        )
+
+        // Deterministic initials for adaptive Person/Bubble icons.
+        assertEquals("AL", ConversationBubblePolicy.initialsFor("Alice Linden"))
+        assertEquals("B", ConversationBubblePolicy.initialsFor("Builders"))
+        assertEquals("L", ConversationBubblePolicy.initialsFor("   "))
+    }
+
+    @Test
+    fun `manifest declares BubbleChatActivity with required bubble attributes and notification poster wires shortcuts and BubbleMetadata`() {
+        val manifestFile = resolveAppFile("src/main/AndroidManifest.xml")
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
+        val activities = doc.getElementsByTagName("activity")
+        var bubbleAttrs: org.w3c.dom.NamedNodeMap? = null
+        for (i in 0 until activities.length) {
+            val attrs = activities.item(i).attributes
+            val name = attrs?.getNamedItem("android:name")?.nodeValue
+            if (name == ".BubbleChatActivity" || name == "app.linkpoint.viewer.BubbleChatActivity") {
+                bubbleAttrs = attrs
+                break
+            }
+        }
+        assertNotNull("AndroidManifest.xml must declare BubbleChatActivity", bubbleAttrs)
+        assertEquals("true", bubbleAttrs!!.getNamedItem("android:allowEmbedded")?.nodeValue)
+        assertEquals("true", bubbleAttrs.getNamedItem("android:resizeableActivity")?.nodeValue)
+        assertEquals("always", bubbleAttrs.getNamedItem("android:documentLaunchMode")?.nodeValue)
+        assertEquals("false", bubbleAttrs.getNamedItem("android:exported")?.nodeValue)
+
+        val bgSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        assertTrue(bgSrc.contains("ShortcutManagerCompat.pushDynamicShortcut"))
+        assertTrue(bgSrc.contains(".setLongLived(true)"))
+        assertTrue(bgSrc.contains(".setShortcutId("))
+        assertTrue(bgSrc.contains("NotificationCompat.BubbleMetadata.Builder("))
+        assertTrue(bgSrc.contains(".setDesiredHeight("))
+
+        val bubbleActivitySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BubbleChatActivity.kt").readText()
+        assertTrue(bubbleActivitySrc.contains("ViewerService::class.java"))
+        assertTrue(bubbleActivitySrc.contains("BubbleChatPanel("))
+        assertFalse(
+            "BubbleChatActivity must not call host.onActivityStarted() or wake Filament",
+            bubbleActivitySrc.contains("onActivityStarted"),
+        )
     }
 
     @Test
