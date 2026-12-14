@@ -133,11 +133,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -183,6 +185,7 @@ fun LinkpointApp(host: ViewerHost) {
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+    val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     val appLanguageTag by host.appLanguageTag.collectAsState()
     val systemLayoutDirection = LocalLayoutDirection.current
     val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
@@ -213,6 +216,7 @@ fun LinkpointApp(host: ViewerHost) {
             layout = activePack,
             crtEffectsEnabled = crtEffectsEnabled,
             glassEffectsEnabled = glassEffectsEnabled,
+            largeTypeEnabled = largeTypeEnabled,
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
@@ -1757,7 +1761,11 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     }
 }
 
-internal fun shouldCollapseHeaderActions(screenWidthDp: Int, fontScale: Float): Boolean = screenWidthDp < 420 || fontScale > 1.3f
+internal fun shouldCollapseHeaderActions(
+    screenWidthDp: Int,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = screenWidthDp < 420 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1773,6 +1781,7 @@ internal fun HeaderActionIcons(
     val lp = LocalLinkpoint.current
     val density = LocalDensity.current
     val performUiAudio = rememberUiAudioPerformer()
+    val largeTypeEnabled = LocalLargeTypeEnabled.current
     val windowWidthDp =
         with(density) {
             LocalWindowInfo.current.containerSize.width
@@ -1780,7 +1789,7 @@ internal fun HeaderActionIcons(
                 .value
                 .toInt()
         }
-    val collapseSecondary = shouldCollapseHeaderActions(windowWidthDp, density.fontScale)
+    val collapseSecondary = shouldCollapseHeaderActions(windowWidthDp, density.fontScale, largeTypeEnabled)
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -2907,7 +2916,6 @@ private fun LcarsSplitFrameShell(
                         Text(
                             text = stringResource(R.string.shell_root_lcars_47),
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 0.8.sp,
                             color = cs.onPrimary,
@@ -3035,7 +3043,6 @@ private fun LcarsSplitFrameShell(
                                 Text(
                                     text = code,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = fg.copy(alpha = 0.8f),
                                     maxLines = 1,
@@ -3118,7 +3125,6 @@ private fun LcarsSplitFrameShell(
                                             Text(
                                                 text = entry.shortLabel.uppercase(),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 9.sp,
                                                 fontWeight = FontWeight.Black,
                                                 color = segFg,
                                                 maxLines = 2,
@@ -3130,7 +3136,6 @@ private fun LcarsSplitFrameShell(
                                                 Text(
                                                     text = entry.code,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = 8.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = segFg.copy(alpha = 0.75f),
                                                     maxLines = 1,
@@ -3162,7 +3167,6 @@ private fun LcarsSplitFrameShell(
                         Text(
                             text = stringResource(R.string.shell_root_47_ok),
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
                             fontWeight = FontWeight.Black,
                             color = cs.onTertiary,
                         )

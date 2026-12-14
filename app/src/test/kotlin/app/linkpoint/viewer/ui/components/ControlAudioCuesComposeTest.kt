@@ -20,6 +20,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -634,13 +635,17 @@ class ControlAudioCuesComposeTest {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsSelected()
         }
 
-        // Toggling UI Chimes OFF deselects all five chime chips.
+        // Toggling UI Chimes OFF deselects and disables all five chime chips; tapping them must not mutate AudioSettings.
         val _ = composeRule.onNodeWithTag("quick_prefs_audio_ui_chimes").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(app.host.audioSettings.value.uiSoundsOn)
+        val settingsBeforeTap = app.host.audioSettings.value
         for (tag in chimeTags) {
-            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotSelected().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag(tag).performClick()
         }
+        composeRule.waitForIdle()
+        assertEquals(settingsBeforeTap, app.host.audioSettings.value)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

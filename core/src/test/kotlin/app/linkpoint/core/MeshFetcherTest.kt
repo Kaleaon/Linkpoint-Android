@@ -165,6 +165,49 @@ class MeshFetcherTest {
         }
     }
 
+    @Test fun decodedMeshLruEvictsWhenEstimatedBytesExceedCapBelowEntryLimit() = runBlocking {
+        val asset = twoLodAsset()
+        val http = FakeHttp { url, _ ->
+            if (url.contains("mesh_id=")) HttpResponse(200, asset) else HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val probeFetcher = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val sampleMesh = probeFetcher.request(id)!!.await().getOrThrow()
+            val singleMeshBytes = MeshFetcher.estimateDecodedMeshBytes(sampleMesh)
+            assertTrue("Estimated decoded mesh bytes must be positive", singleMeshBytes > 96L)
+
+            // Configure byte cap to fit at most 2 decoded meshes while entry limit remains 192.
+            val byteCap = singleMeshBytes * 2L + 32L
+            val bounded = MeshFetcher(
+                http = http,
+                scope = scope,
+                capability = { "http://sim.test/GetMesh2" },
+                maxDecodedEntries = MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES,
+                maxDecodedCacheBytes = byteCap,
+            )
+
+            val ids = (1L..5L).map { UUID(0L, 100L + it) }
+            for (meshId in ids) {
+                val _ = bounded.request(meshId)!!.await().getOrThrow()
+            }
+
+            assertTrue(
+                "Decoded cache bytes (${bounded.decodedCacheBytes}) must stay <= cap ($byteCap)",
+                bounded.decodedCacheBytes <= byteCap,
+            )
+            assertTrue(
+                "Decoded cache entry count (${bounded.decodedCacheEntryCount}) must be evicted well below 192",
+                bounded.decodedCacheEntryCount <= 2,
+            )
+            // Most recent mesh remains cached; oldest mesh was evicted by byte cap.
+            assertNotNull(bounded.peek(ids.last()))
+            assertEquals(2, bounded.decodedCacheEntryCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun peekTriangleCountCachesDecodedTotalsAndBumpsDecodeCompletionVersion() = runBlocking {
         val gets = intArrayOf(0)
         val (f, scope) = fetcher(gets = gets)
