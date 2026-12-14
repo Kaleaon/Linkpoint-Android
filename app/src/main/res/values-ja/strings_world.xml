@@ -628,4 +628,7 @@
     <string name="teleport_error_payment_info_required">この目的地には支払い情報の登録が必要です。</string>
     <string name="teleport_error_in_progress">別のテレポートがすでに進行中です。</string>
     <string name="teleport_error_cancelled">テレポートがキャンセルされました。</string>
+    <string name="world_planet_leave">退出</string>
+    <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>
+    <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
 </resources>

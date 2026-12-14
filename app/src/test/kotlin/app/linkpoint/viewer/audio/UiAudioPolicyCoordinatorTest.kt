@@ -2,6 +2,8 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -18,6 +20,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -43,6 +46,7 @@ class UiAudioPolicyCoordinatorTest {
         var focusAbandonCount: Int = 0
         var mediaRequestCount: Int = 0
         var mediaAbandonCount: Int = 0
+        var invalidateCount: Int = 0
 
         override fun getAudioMode(): Int {
             if (throwOnGetAudioMode) error("AudioManager mode query failed")
@@ -87,6 +91,10 @@ class UiAudioPolicyCoordinatorTest {
             focusAbandonCount++
             if (throwOnAbandonFocus) error("abandonAudioFocusRequest failed")
         }
+
+        override fun invalidateCachedState() {
+            invalidateCount++
+        }
     }
 
     private fun createCoordinator(
@@ -109,6 +117,7 @@ class UiAudioPolicyCoordinatorTest {
         private val nextStreamId = AtomicInteger(100)
 
         val loadedPaths = CopyOnWriteArrayList<String>()
+        val unloadedSampleIds = CopyOnWriteArrayList<Int>()
         val playedStreamIds = CopyOnWriteArrayList<Int>()
         val stoppedStreams = CopyOnWriteArrayList<Int>()
 
@@ -121,6 +130,11 @@ class UiAudioPolicyCoordinatorTest {
             val id = nextSampleId.getAndIncrement()
             listener?.invoke(id, 0)
             return id
+        }
+
+        override fun unload(sampleId: Int): Boolean {
+            unloadedSampleIds += sampleId
+            return true
         }
 
         override fun play(sampleId: Int, leftVolume: Float, rightVolume: Float): Int {
@@ -168,11 +182,11 @@ class UiAudioPolicyCoordinatorTest {
                 ioDispatcher = dispatcher,
             )
 
-            sounds.play(UiSoundEffect.IM_RECEIVED)
-            sounds.play(UiSoundEffect.FRIEND_ONLINE)
-            sounds.play(UiSoundEffect.ALERT)
-            sounds.play(UiSoundEffect.TELEPORT)
-            sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
+            assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+            assertFalse(sounds.play(UiSoundEffect.FRIEND_ONLINE))
+            assertFalse(sounds.play(UiSoundEffect.ALERT))
+            assertFalse(sounds.play(UiSoundEffect.TELEPORT))
+            assertFalse(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
             advanceUntilIdle()
 
             assertEquals(0, pool.loadedPaths.size)
@@ -182,7 +196,7 @@ class UiAudioPolicyCoordinatorTest {
 
             // Returns to foreground -> cues play normally.
             inForeground = true
-            sounds.play(UiSoundEffect.IM_RECEIVED)
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
             advanceUntilIdle()
 
             assertEquals(1, pool.playedStreamIds.size)
@@ -266,8 +280,8 @@ class UiAudioPolicyCoordinatorTest {
             )
 
             // In-app WebRTC voice CONNECTING / CONNECTED.
-            sounds.play(UiSoundEffect.IM_RECEIVED)
-            sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true)
+            assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+            assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true))
             advanceUntilIdle()
             assertEquals(0, pool.playedStreamIds.size)
             assertEquals(0, bridge.focusRequestCount)
@@ -280,8 +294,8 @@ class UiAudioPolicyCoordinatorTest {
                 AudioManager.MODE_RINGTONE,
             )) {
                 bridge.currentAudioMode = blockedMode
-                sounds.play(UiSoundEffect.ALERT)
-                sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
+                assertFalse(sounds.play(UiSoundEffect.ALERT))
+                assertFalse(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
             }
             advanceUntilIdle()
             assertEquals(0, pool.playedStreamIds.size)
@@ -289,7 +303,7 @@ class UiAudioPolicyCoordinatorTest {
 
             // Normal mode restores playback.
             bridge.currentAudioMode = AudioManager.MODE_NORMAL
-            sounds.play(UiSoundEffect.TELEPORT)
+            assertTrue(sounds.play(UiSoundEffect.TELEPORT))
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
             assertEquals(1, bridge.focusRequestCount)
@@ -298,7 +312,7 @@ class UiAudioPolicyCoordinatorTest {
     }
 
     @Test
-    fun soundEffectsDisabledBlocksPassiveChimesButAllowsUserInitiatedPreview() = withTempDir { dir ->
+    fun soundEffectsDisabledBlocksPassiveInteractionsButAllowsPreviewsAndViewerEventChimes() = withTempDir { dir ->
         runTest {
             val bridge = FakeSystemAudioBridge().apply {
                 soundEffectsEnabled = false
@@ -314,7 +328,9 @@ class UiAudioPolicyCoordinatorTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val sounds = LocalUiSounds(
                 scope = this,
-                settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f)),
+                settings = MutableStateFlow(
+                    AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f, uiInteractionSoundsOn = true),
+                ),
                 cacheDir = dir,
                 policyCoordinator = coordinator,
                 poolFactory = { pool },
@@ -322,31 +338,107 @@ class UiAudioPolicyCoordinatorTest {
                 ioDispatcher = dispatcher,
             )
 
-            // Passive cues are suppressed when system sound effects are disabled.
-            sounds.play(UiSoundEffect.IM_RECEIVED)
-            sounds.play(UiSoundEffect.TELEPORT)
-            sounds.play(UiSoundEffect.ALERT, userInitiated = false)
+            // Passive interaction cues are suppressed when OS touch sounds are disabled.
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = false))
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
             advanceUntilIdle()
             assertEquals(0, pool.playedStreamIds.size)
             assertEquals(0, bridge.focusRequestCount)
 
-            // Explicit user-initiated preview plays when foregrounded and not in a call.
-            sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true)
+            // User-initiated interaction previews bypass OS touch sounds when foregrounded and not in a call.
+            assertTrue(coordinator.canPlayInteraction(0.7f, userInitiated = true))
+            sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY, userInitiated = true)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
+
+            // Viewer event chimes (IM, teleport, alert) are not gated by OS touch sounds.
+            assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+            advanceUntilIdle()
+            assertEquals(2, pool.playedStreamIds.size)
             assertEquals(1, bridge.focusRequestCount)
             assertEquals(1, bridge.focusAbandonCount)
 
-            // Still blocked during a call or in background even when userInitiated = true.
+            // Still blocked during a call, in background, or in silent/DND mode even when userInitiated = true.
             voiceActive = true
-            sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = true))
+            assertFalse(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
             voiceActive = false
             inForeground = false
-            sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = true))
+            assertFalse(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
+            inForeground = true
+            bridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
+            assertFalse(coordinator.canPlay(UiSoundEffect.TELEPORT, 0.7f))
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = true))
             advanceUntilIdle()
-            assertEquals(1, pool.playedStreamIds.size)
+            assertEquals(2, pool.playedStreamIds.size)
             assertEquals(1, bridge.focusRequestCount)
         }
+    }
+
+    @Test
+    fun androidSystemAudioBridgeCachesStateWithinTtlRefreshesInBackgroundAndInvalidatesOnBackground() {
+        var now = 1_000L
+        var audioMode = AudioManager.MODE_NORMAL
+        var ringerMode = AudioManager.RINGER_MODE_NORMAL
+        var interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        var soundEffects = true
+        val queryCount = AtomicInteger(0)
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+
+        val bridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = {
+                val _ = queryCount.incrementAndGet()
+                audioMode
+            },
+            ringerModeProvider = { ringerMode },
+            interruptionFilterProvider = { interruptionFilter },
+            soundEffectsEnabledProvider = { soundEffects },
+            clockMs = { now },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+        )
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(FakeSystemAudioBridge()),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+
+        // Initial check populates cache with a single query snapshot.
+        assertTrue(coordinator.canPlayInteraction(0.7f, userInitiated = false))
+        assertEquals(1, queryCount.get())
+
+        // Repeated checks within TTL reuse cached snapshot with zero additional IPC queries.
+        now += 1_500L
+        ringerMode = AudioManager.RINGER_MODE_SILENT
+        assertTrue(coordinator.canPlayInteraction(0.7f, userInitiated = false))
+        assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertEquals(1, queryCount.get())
+        assertEquals(0, pendingRefreshTasks.size)
+
+        // Past TTL: returns cached snapshot without blocking and schedules one background refresh.
+        now += 500L
+        assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertEquals(1, queryCount.get())
+        assertEquals(1, pendingRefreshTasks.size)
+
+        // Background refresh runs -> updated ringer mode takes effect.
+        pendingRefreshTasks.removeAt(0).run()
+        assertEquals(2, queryCount.get())
+        assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+
+        // abandonFocusOnBackground invalidates cached state so next foreground check queries fresh OS state.
+        ringerMode = AudioManager.RINGER_MODE_NORMAL
+        soundEffects = false
+        coordinator.abandonFocusOnBackground()
+        assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = false))
+        assertEquals(3, queryCount.get())
     }
 
     @Test
@@ -372,10 +464,10 @@ class UiAudioPolicyCoordinatorTest {
             )
 
             // At threshold (<= 0.001f) -> suppressed.
-            sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true)
+            assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true))
             // UI sounds disabled -> suppressed.
             settings.value = AudioSettings(masterMuted = false, uiSoundsOn = false, uiSoundsVolume = 0.8f)
-            sounds.play(UiSoundEffect.IM_RECEIVED)
+            assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
             advanceUntilIdle()
 
             assertEquals(0, pool.playedStreamIds.size)
@@ -383,7 +475,7 @@ class UiAudioPolicyCoordinatorTest {
 
             // World master muted with UI sounds enabled -> UI chimes stay active.
             settings.value = AudioSettings(masterMuted = true, uiSoundsOn = true, uiSoundsVolume = 0.8f)
-            sounds.play(UiSoundEffect.IM_RECEIVED)
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
             advanceUntilIdle()
 
             assertEquals(1, pool.playedStreamIds.size)
@@ -414,8 +506,8 @@ class UiAudioPolicyCoordinatorTest {
             )
 
             // IM_RECEIVED = 290ms + 80ms = 370ms; FRIEND_ONLINE = 230ms + 80ms = 310ms.
-            sounds.play(UiSoundEffect.IM_RECEIVED)
-            sounds.play(UiSoundEffect.FRIEND_ONLINE)
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+            assertTrue(sounds.play(UiSoundEffect.FRIEND_ONLINE))
             runCurrent()
 
             // Both overlapping chimes share a single transient focus request.
@@ -463,11 +555,11 @@ class UiAudioPolicyCoordinatorTest {
             )
 
             bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            sounds.play(UiSoundEffect.IM_RECEIVED)
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
             advanceUntilIdle()
 
             bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_DELAYED
-            sounds.play(UiSoundEffect.TELEPORT)
+            assertTrue(sounds.play(UiSoundEffect.TELEPORT))
             advanceUntilIdle()
 
             assertEquals(0, pool.playedStreamIds.size)
@@ -500,7 +592,7 @@ class UiAudioPolicyCoordinatorTest {
                 ioDispatcher = dispatcher,
             )
 
-            sounds.play(UiSoundEffect.TELEPORT)
+            assertTrue(sounds.play(UiSoundEffect.TELEPORT))
             runCurrent()
             assertEquals(1, pool.playedStreamIds.size)
             assertEquals(1, bridge.focusRequestCount)
@@ -515,6 +607,7 @@ class UiAudioPolicyCoordinatorTest {
             assertFalse(coordinator.isFocusHeld)
             assertEquals(0, coordinator.activeLeases)
             assertEquals(1, bridge.focusAbandonCount)
+            assertEquals(1, bridge.invalidateCount)
         }
     }
 
@@ -554,7 +647,7 @@ class UiAudioPolicyCoordinatorTest {
                 clockMs = { testScheduler.currentTime },
                 ioDispatcher = dispatcher,
             )
-            sounds.play(UiSoundEffect.ALERT)
+            assertTrue(sounds.play(UiSoundEffect.ALERT))
             advanceUntilIdle()
 
             assertFalse(coordinator.isFocusHeld)
@@ -685,7 +778,9 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(
             viewerHostSrc.contains("onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) }"),
         )
+        assertTrue(viewerHostSrc.contains("uiSoundPolicy.canPlay("))
         assertTrue(viewerHostSrc.contains("uiSounds.play(effect)"))
+        assertTrue(viewerHostSrc.contains("uiSoundPolicy.recordPlayed(effect.category)"))
 
         val soundScreenSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
@@ -693,5 +788,6 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(soundScreenSrc.contains("host.previewNotificationTone(channel)"))
         assertTrue(soundScreenSrc.contains("host.stopNotificationTonePreview()"))
         assertTrue(soundScreenSrc.contains("Lifecycle.Event.ON_PAUSE"))
+        assertTrue(soundScreenSrc.contains("userInitiated = true"))
     }
 }

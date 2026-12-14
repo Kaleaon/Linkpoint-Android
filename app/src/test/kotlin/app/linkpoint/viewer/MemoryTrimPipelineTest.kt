@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.PendingTrimSignal
@@ -301,6 +302,7 @@ class MemoryTrimPipelineTest {
         override var batterySaverEnabled: Boolean = false
         override var pictureInPictureMode: Boolean = false
         override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
+        override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
         override var hapticsEnabled: Boolean = true
         override var predictiveTexturePreloadingEnabled: Boolean = true
         override var backgroundWarmupEnabled: Boolean = true

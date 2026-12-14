@@ -9,8 +9,10 @@ import android.content.Context
  * Keeps interface chimes decoupled from 3D spatial audio and prevents self-ducking parcel music:
  * - Suppresses chimes when volume is muted/near-zero, the app is backgrounded, in-app voice or
  *   incoming call ringing is active, Android is in call/communication/ringtone mode, ringer mode
- *   is silent/vibrate, OS Do Not Disturb blocks alerts, or system sound effects are disabled
- *   (except explicit user-initiated UI sound previews, which bypass `SOUND_EFFECTS_ENABLED` only).
+ *   is silent/vibrate, or OS Do Not Disturb blocks alerts.
+ * - Gates passive UI interaction cues on Android's system sound-effects preference
+ *   (`Settings.System.SOUND_EFFECTS_ENABLED`) while allowing explicit user-initiated previews and
+ *   viewer event chimes to respect ringer/DND/call/foreground policy independently.
  * - Routes focus leases through [AppAudioFocusCoordinator], which co-mixes with parcel media when
  *   `isMediaFocusHeld` is true (keeping parcel music at 100% volume) and requests external
  *   `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` only when parcel media is idle.
@@ -41,7 +43,9 @@ class UiAudioPolicyCoordinator internal constructor(
         get() = audioFocusCoordinator.activeUiChimeLeases
 
     /**
-     * Evaluates all in-app and Android OS policy gates for [effect] without acquiring audio focus.
+     * Evaluates in-app and Android OS policy gates for viewer event chimes ([effect]) without
+     * acquiring audio focus. Viewer event chimes are gated by foreground, voice/call/ringtone,
+     * ringer mode, and OS Do Not Disturb state rather than the OS touch-sound preference.
      */
     fun canPlay(
         effect: UiSoundEffect,
@@ -49,6 +53,26 @@ class UiAudioPolicyCoordinator internal constructor(
         userInitiated: Boolean = false,
     ): Boolean {
         val _ = effect
+        val _ = userInitiated
+        return canPlayBase(volume, respectSoundEffectsSetting = false)
+    }
+
+    /**
+     * Evaluates in-app and Android OS policy gates for UI interaction cues (taps, toggles, slider
+     * detents, drawer/layout cues). Passive cues additionally respect Android's system sound-effects
+     * preference (`Settings.System.SOUND_EFFECTS_ENABLED`), whereas explicit [userInitiated]
+     * previews bypass the touch-sound toggle while still honoring foreground, voice/call/ringtone,
+     * ringer, and DND state.
+     */
+    fun canPlayInteraction(
+        volume: Float,
+        userInitiated: Boolean = false,
+    ): Boolean = canPlayBase(volume, respectSoundEffectsSetting = !userInitiated)
+
+    private fun canPlayBase(
+        volume: Float,
+        respectSoundEffectsSetting: Boolean,
+    ): Boolean {
         if (volume <= MIN_VOLUME) return false
         if (!isAppInForeground()) return false
         if (isVoiceActive()) return false
@@ -59,7 +83,7 @@ class UiAudioPolicyCoordinator internal constructor(
         ) {
             return false
         }
-        return policyGate.allowsUiChime(respectSoundEffectsSetting = !userInitiated)
+        return policyGate.allowsUiChime(respectSoundEffectsSetting = respectSoundEffectsSetting)
     }
 
     /**
@@ -88,11 +112,13 @@ class UiAudioPolicyCoordinator internal constructor(
     }
 
     /**
-     * Immediately abandons any held UI chime transient focus when the app leaves the foreground
-     * and invalidates outstanding leases so late `finally` releases do not double-abandon.
+     * Immediately abandons any held UI chime transient focus when the app leaves the foreground,
+     * invalidates cached OS audio policy state, and invalidates outstanding leases so late
+     * `finally` releases do not double-abandon.
      */
     fun abandonFocusOnBackground() {
         audioFocusCoordinator.abandonUiChimeFocus()
+        policyGate.invalidateCachedState()
     }
 
     /** Single-use reference-counted lease token returned by [acquireFocusLease]. */
@@ -102,5 +128,6 @@ class UiAudioPolicyCoordinator internal constructor(
 
     companion object {
         const val MIN_VOLUME: Float = 0.001f
+        const val DEFAULT_STATE_CACHE_TTL_MS: Long = SystemAudioPolicyGate.DEFAULT_STATE_CACHE_TTL_MS
     }
 }
