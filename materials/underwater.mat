@@ -110,9 +110,10 @@ fragment {
         color = color * fogD + fogLinear * fogL * (1.0 + materialParams.uVolumetric * volumetric);
 
         // Opacity from the fog density along the view path, as in water.mat.
-        // Viewed from below viewDir.z is negative, so facing clamps to 0.12
-        // and the surface is nearly opaque — the fog colour dominates.
-        float facing = max(viewDir.z, 0.12);
+        // Viewed from below the water plane viewDir.z is negative, so negating it
+        // yields positive facing near 1.0 looking straight up (clear zenith) and
+        // clamps to 0.12 toward grazing angles (opaque).
+        float facing = max(-viewDir.z, 0.12);
         float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);
         // Premultiply RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
         material.baseColor = vec4(color * opacity, opacity);

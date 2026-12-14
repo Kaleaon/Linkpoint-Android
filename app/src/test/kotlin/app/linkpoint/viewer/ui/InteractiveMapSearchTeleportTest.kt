@@ -9,9 +9,6 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.tools.MapTiles
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +21,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 
 class InteractiveMapSearchTeleportTest {
 
@@ -79,6 +79,44 @@ class InteractiveMapSearchTeleportTest {
         assertEquals(1003, bounds.maxX)
         assertEquals(998, bounds.minY)
         assertEquals(1003, bounds.maxY)
+    }
+
+    @Test
+    fun worldMapViewportEnforces24DpMinimumTileSizeAcrossDensities() {
+        val expectedMinPxByDensity = listOf(
+            0.75f to 48f,
+            1f to 48f,
+            2f to 48f,
+            3f to 72f,
+            4f to 96f,
+            5f to 120f,
+        )
+        val start = WorldMapViewport(centerGridX = 1000.5f, centerGridY = 1000.5f, tileSizePx = 112f)
+
+        for ((density, expectedMinPx) in expectedMinPxByDensity) {
+            val minPx = WorldMapViewport.minTileSizePxForDensity(density)
+            assertEquals("Unexpected minTileSizePxForDensity at ${density}x", expectedMinPx, minPx, 0.001f)
+            assertTrue(
+                "Tile size must be at least 24dp at ${density}x density",
+                minPx / density.coerceAtLeast(1f) >= WorldMapViewport.MIN_TILE_SIZE_DP,
+            )
+
+            val zoomedOut = start.zoomBy(0.01f, minTileSizePx = minPx)
+            assertEquals("zoomBy floor mismatch at ${density}x", expectedMinPx, zoomedOut.tileSizePx, 0.001f)
+
+            val zoomedIn = start.zoomBy(10f, minTileSizePx = minPx)
+            assertEquals("zoomBy ceiling mismatch at ${density}x", WorldMapViewport.MAX_TILE_SIZE_PX, zoomedIn.tileSizePx, 0.001f)
+        }
+
+        // Caller passing a value below MIN_TILE_SIZE_PX still respects MIN_TILE_SIZE_PX
+        val belowFloor = start.zoomBy(0.01f, minTileSizePx = 16f)
+        assertEquals(WorldMapViewport.MIN_TILE_SIZE_PX, belowFloor.tileSizePx, 0.001f)
+
+        // Extreme density where 24dp exceeds MAX_TILE_SIZE_PX never throws in coerceIn
+        val extremeMinPx = WorldMapViewport.minTileSizePxForDensity(12f)
+        assertEquals(288f, extremeMinPx, 0.001f)
+        assertEquals(extremeMinPx, start.zoomBy(0.5f, minTileSizePx = extremeMinPx).tileSizePx, 0.001f)
+        assertEquals(extremeMinPx, start.zoomBy(2.0f, minTileSizePx = extremeMinPx).tileSizePx, 0.001f)
     }
 
     @Test

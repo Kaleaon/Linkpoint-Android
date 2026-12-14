@@ -520,7 +520,7 @@ class ViewerSession(
         cofVersionProvider = { currentOutfitFolderId()?.let { _inventory.value.folders[it]?.version } },
         refreshCof = {
             val cofId = currentOutfitFolderId() ?: return@AppearanceBakeCoordinator null
-            fetchInventoryFolder(cofId)
+            fetchInventoryFolder(cofId, force = true)
             _inventory.value.folders[cofId]?.version
         },
         sendLegacyAppearance = { isRebake -> scheduleLegacyBake(isRebake, emptySet()) },
@@ -3407,6 +3407,10 @@ class ViewerSession(
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
+                    if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
+                        clearFlightState(clearPending = true)
+                        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+                    }
                     dispatchRlvaEffects(effects)
                     return
                 }
@@ -4283,7 +4287,7 @@ class ViewerSession(
                         }
                         if (matched != null) {
                             pendingCreations.remove(matched)
-                            if (matched.syntheticItemId != item.id) {
+                            if (matched.syntheticItemId != Messages.NULL_UUID && matched.syntheticItemId != item.id) {
                                 replaceIds += matched.syntheticItemId
                             }
                             matched.deferred?.let { matchedCompletions += it to item }
@@ -5598,8 +5602,36 @@ class ViewerSession(
             circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
-        override fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String) {
-            circuit?.send(Messages.copyInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
+        override suspend fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String): String? {
+            val activeCircuit = circuit ?: return null
+            val callbackId = nextInventoryCallbackId()
+            val replyDeferred = CompletableDeferred<InventoryItem>()
+            val pending = PendingInventoryCreation(
+                callbackId = callbackId,
+                transactionId = Messages.NULL_UUID,
+                syntheticItemId = Messages.NULL_UUID,
+                folderId = targetFolderId,
+                deferred = replyDeferred,
+            )
+            registerPendingCreation(pending)
+            return try {
+                activeCircuit.send(
+                    Messages.copyInventoryItem(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        oldItemId = itemId,
+                        newFolderId = targetFolderId,
+                        newName = newName,
+                        callbackId = callbackId,
+                    ),
+                )
+                withTimeoutOrNull(udpLinkReplyTimeoutMs) { replyDeferred.await() }
+                    ?.id
+                    ?.takeIf { it != Messages.NULL_UUID && it != itemId && it != targetFolderId }
+                    ?.toString()
+            } finally {
+                pendingCreations.remove(pending)
+            }
         }
 
         override fun updateItem(item: InventoryItem) {
@@ -6287,23 +6319,55 @@ class ViewerSession(
         val source = _inventory.value.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
         val cleanName = newName.trim().take(63)
-        val fallbackId = UUID.randomUUID()
+        val expectedName = cleanName.ifBlank { source.name }
+        val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
         val returnedIdStr = inventoryRepository()
             .copyItem(itemId.toString(), targetFolderId.toString(), cleanName)
-        val parsedId = runCatching { UUID.fromString(returnedIdStr) }.getOrNull()
-        val copiedId = if (parsedId != null && parsedId != itemId) parsedId else fallbackId
-        recordLocalInventoryIds(fallbackId, copiedId)
-        val copiedItem = source.copy(
-            id = copiedId,
-            parentId = targetFolderId,
-            name = cleanName.ifBlank { source.name },
-        )
-        updateInventoryState { st, index ->
-            index[copiedId] = targetFolderId
-            val dest = (st.items[targetFolderId].orEmpty() + copiedItem).sortedBy { it.name.lowercase() }
-            st.copy(items = st.items + (targetFolderId to dest))
+        val copiedId = returnedIdStr
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.takeIf { it != Messages.NULL_UUID && it != itemId && it != targetFolderId }
+        if (copiedId != null) {
+            recordLocalInventoryIds(copiedId)
+            val copiedItem = source.copy(
+                id = copiedId,
+                parentId = targetFolderId,
+                name = expectedName,
+            )
+            updateInventoryState { st, index ->
+                val currentDest = st.items[targetFolderId].orEmpty()
+                val resolvedItem = currentDest.firstOrNull { it.id == copiedId } ?: copiedItem
+                val dest = (currentDest.filterNot { it.id == copiedId } + resolvedItem)
+                    .sortedBy { it.name.lowercase() }
+                index[copiedId] = targetFolderId
+                st.copy(items = st.items + (targetFolderId to dest))
+            }
+            return copiedId
         }
-        return copiedId
+        var refreshError: Throwable? = null
+        try {
+            fetchInventoryFolder(targetFolderId, force = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            refreshError = t
+        }
+        val candidates = _inventory.value.items[targetFolderId].orEmpty().filter { candidate ->
+            candidate.id != Messages.NULL_UUID &&
+                candidate.id != source.id &&
+                candidate.id != targetFolderId &&
+                candidate.id !in beforeIds &&
+                candidate.assetType == source.assetType &&
+                (source.assetId == null || candidate.assetId == null || candidate.assetId == source.assetId)
+        }
+        val matched = candidates.firstOrNull { it.name.equals(expectedName, ignoreCase = true) }
+            ?: candidates.firstOrNull { it.name.equals(source.name, ignoreCase = true) }
+            ?: candidates.firstOrNull()
+            ?: throw java.io.IOException(
+                "Server did not confirm inventory copy of \"${source.name}\".",
+                refreshError,
+            )
+        recordLocalInventoryIds(matched.id)
+        return matched.id
     }
 
     fun copyInventoryItem(itemId: UUID, targetFolderId: UUID, newName: String = "") {
@@ -6337,6 +6401,7 @@ class ViewerSession(
         val cleanName = name.trim().ifBlank { source.name }.take(63)
         val linkAssetType = 24
         val linkInvType = source.invType
+        val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
         val returnedIdStr = inventoryRepository().createLink(
             folderId = targetFolderId.toString(),
             targetId = source.id.toString(),
@@ -6345,29 +6410,60 @@ class ViewerSession(
             name = cleanName,
             description = source.description,
         )
-        val parsedId = runCatching { UUID.fromString(returnedIdStr) }.getOrNull()
-        val linkId = if (parsedId != null && parsedId != source.id) parsedId else UUID.randomUUID()
-        val linkItem = InventoryItem(
-            id = linkId,
-            parentId = targetFolderId,
-            name = cleanName,
-            assetType = linkAssetType,
-            invType = linkInvType,
-            description = source.description,
-            assetId = source.id,
-            flags = source.flags,
-            creatorId = source.creatorId,
-            ownerId = source.ownerId,
-            lastOwnerId = source.lastOwnerId,
-            groupId = source.groupId,
-            groupOwned = source.groupOwned,
-        )
-        updateInventoryState { st, index ->
-            val dest = (st.items[targetFolderId].orEmpty() + linkItem).sortedBy { it.name.lowercase() }
-            index[linkId] = targetFolderId
-            st.copy(items = st.items + (targetFolderId to dest))
+        val linkId = returnedIdStr
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.takeIf { it != Messages.NULL_UUID && it != source.id && it != targetFolderId }
+        if (linkId != null) {
+            recordLocalInventoryIds(linkId)
+            val linkItem = InventoryItem(
+                id = linkId,
+                parentId = targetFolderId,
+                name = cleanName,
+                assetType = linkAssetType,
+                invType = linkInvType,
+                description = source.description,
+                assetId = source.id,
+                flags = source.flags,
+                creatorId = source.creatorId,
+                ownerId = source.ownerId,
+                lastOwnerId = source.lastOwnerId,
+                groupId = source.groupId,
+                groupOwned = source.groupOwned,
+            )
+            updateInventoryState { st, index ->
+                val currentDest = st.items[targetFolderId].orEmpty()
+                val resolvedItem = currentDest.firstOrNull { it.id == linkId } ?: linkItem
+                val dest = (currentDest.filterNot { it.id == linkId } + resolvedItem)
+                    .sortedBy { it.name.lowercase() }
+                index[linkId] = targetFolderId
+                st.copy(items = st.items + (targetFolderId to dest))
+            }
+            return linkId
         }
-        return linkId
+        var refreshError: Throwable? = null
+        try {
+            fetchInventoryFolder(targetFolderId, force = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            refreshError = t
+        }
+        val candidates = _inventory.value.items[targetFolderId].orEmpty().filter { candidate ->
+            candidate.id != Messages.NULL_UUID &&
+                candidate.id != source.id &&
+                candidate.id != targetFolderId &&
+                candidate.id !in beforeIds &&
+                candidate.assetType == linkAssetType &&
+                candidate.assetId == source.id
+        }
+        val matched = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+            ?: candidates.firstOrNull()
+            ?: throw java.io.IOException(
+                "Server did not confirm inventory link for \"${source.name}\".",
+                refreshError,
+            )
+        recordLocalInventoryIds(matched.id)
+        return matched.id
     }
 
     suspend fun restoreFromTrashAsync(itemId: UUID): UUID {
@@ -7452,6 +7548,7 @@ class ViewerSession(
         val c = circuit ?: return
         stopAutoPilot()
         pendingSitRequest = null
+        pendingGroundSitAfterStand = false
         standUpLatchUntilMs = 0L
         val now = monotonicClock()
         pendingSitRequest = PendingSitRequest(
@@ -7481,6 +7578,14 @@ class ViewerSession(
             if (targetPos != null) {
                 val now = monotonicClock()
                 val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
+                if (_isSeated.value) {
+                    if (!rlva.canUnsit()) {
+                        pendingSitRequest = null
+                        _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+                        return
+                    }
+                    standUpInternal()
+                }
                 pendingSitRequest = PendingSitRequest(
                     targetId = m.targetId,
                     offset = priorOffset,
@@ -7509,6 +7614,7 @@ class ViewerSession(
     private fun confirmSit(response: Incoming.AvatarSitResponse) {
         val c = circuit ?: return
         pendingSitRequest = null
+        pendingGroundSitAfterStand = false
         stopAutoPilot()
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = 0L
@@ -7543,6 +7649,7 @@ class ViewerSession(
     private fun standUpInternal() {
         lovense.onSafetyStop("Stand up")
         cancelPendingSit(stopWalkToSitAutoPilot = true)
+        pendingGroundSitAfterStand = false
         _sitCamera.value = null
         val now = monotonicClock()
         pendingSitState = false
@@ -7574,17 +7681,8 @@ class ViewerSession(
         return true
     }
 
-    /** Request to sit on the ground. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
-    fun sitOnGround(): Boolean {
-        if (_state.value != ConnectionState.CONNECTED) return false
-        if (!rlva.canSit()) {
-            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
-            return false
-        }
-        if (_isSeated.value && !rlva.canUnsit()) {
-            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
-            return false
-        }
+    private fun beginGroundSitLatch() {
+        pendingGroundSitAfterStand = false
         cancelPendingSit(stopWalkToSitAutoPilot = true)
         _sitCamera.value = null
         val now = monotonicClock()
@@ -7608,6 +7706,26 @@ class ViewerSession(
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
+    }
+
+    /** Request to sit on the ground. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
+    fun sitOnGround(): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        if (!rlva.canSit()) {
+            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            return false
+        }
+        val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+        if ((_isSeated.value || parented) && !rlva.canUnsit()) {
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+            return false
+        }
+        if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
+            standUpInternal()
+            pendingGroundSitAfterStand = true
+            return true
+        }
+        beginGroundSitLatch()
         return true
     }
 
@@ -8775,7 +8893,7 @@ class ViewerSession(
      */
     internal suspend fun requestServerSideBake(): Boolean = appearanceBakeCoordinator.requestBakeAndAwait(emitBakeState = false)
 
-    private fun InventoryItem.isDeletableCofLink(): Boolean = isLink && assetId != null && assetId != id
+    private fun InventoryItem.isDeletableCofLink(): Boolean = isLink && id != assetId
 
     /**
      * Resolve the canonical lowercase RLVa attachment point name (e.g. `"neck"`, `"chest"`,
@@ -11287,7 +11405,8 @@ class ViewerSession(
                 rayEnd = rayEnd,
                 name = resolved.name,
                 description = resolved.description,
-                groupId = activeGroup,
+                agentGroupId = activeGroup,
+                itemGroupId = resolved.groupId,
                 creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                 ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                 lastOwnerId = resolved.lastOwnerId,
@@ -16696,8 +16815,9 @@ class ViewerSession(
                 horizDist
             }
             val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-            val wasFlying = _isFlying.value || (controlFlags and AgentControl.FLY) != 0L
-            val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
+            val canFly = rlva.canFly()
+            val wasFlying = canFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
+            val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
             when (ap) {
                 is AutoPilotState.WalkingTo -> {
@@ -16727,7 +16847,7 @@ class ViewerSession(
                 }
             }
 
-            val shouldFly = wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
+            val shouldFly = canFly && (wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
             val up = when {
                 shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
                 shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
@@ -16969,6 +17089,8 @@ class ViewerSession(
     @Volatile internal var sitOnGroundLatchUntilMs = 0L
         private set
 
+    @Volatile private var pendingGroundSitAfterStand = false
+
     @Volatile private var primaryFireHeld = false
 
     @Volatile private var primaryFireMouselook = false
@@ -17133,6 +17255,7 @@ class ViewerSession(
         pendingSitRequest = null
         pendingSitState = null
         pendingSitUntilMs = 0L
+        pendingGroundSitAfterStand = false
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = 0L
         if (clearSeatedState) {
@@ -17260,14 +17383,16 @@ class ViewerSession(
                     _autoPilot.value = AutoPilotState.Idle
                 }
             }
+            pendingGroundSitAfterStand = false
             cancelPendingSit()
         }
         val scriptCtrl = _scriptControls.value
+        val effectiveFly = fly && !_isSeated.value && rlva.canFly()
         val prevFlying = _isFlying.value
-        if (fly != prevFlying) {
-            pendingFlyState = fly
+        if (effectiveFly != prevFlying) {
+            pendingFlyState = effectiveFly
             pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-            _isFlying.value = fly
+            _isFlying.value = effectiveFly
         }
         var f = 0L
         if (forward > 0) {
@@ -17292,7 +17417,7 @@ class ViewerSession(
             f = f or AgentControl.YAW_NEG
             if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) f = f or AgentControl.TURN_RIGHT
         }
-        if (fly) f = f or AgentControl.FLY
+        if (effectiveFly) f = f or AgentControl.FLY
         if (mouselook) f = f or AgentControl.MOUSELOOK
         val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
             (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
@@ -17315,7 +17440,7 @@ class ViewerSession(
         if (fastRequested) {
             if (localForward != 0) f = f or AgentControl.FAST_AT
             if (localStrafe != 0) f = f or AgentControl.FAST_LEFT
-            if (fly && localUp != 0) f = f or AgentControl.FAST_UP
+            if (effectiveFly && localUp != 0) f = f or AgentControl.FAST_UP
         }
 
         if (primaryFire) {
@@ -17335,14 +17460,14 @@ class ViewerSession(
         bodyYaw = yaw
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
-        val clearPosture = fly || seated || groundSitting
+        val clearPosture = effectiveFly || seated || groundSitting
         _locomotion.update { cur ->
             AoLocomotionState(
                 forward = localForward,
                 strafe = localStrafe,
                 up = localUp,
                 turn = localTurn,
-                isFlying = fly,
+                isFlying = effectiveFly,
                 isRunning = runActive,
                 isSeated = seated,
                 isGroundSitting = groundSitting,
@@ -17451,6 +17576,7 @@ class ViewerSession(
                 _isGroundSitting.value = simGroundSitting
             } else if (now >= pendingSitUntilMs) {
                 pendingSitState = null
+                pendingGroundSitAfterStand = false
                 standUpLatchUntilMs = 0L
                 sitOnGroundLatchUntilMs = 0L
                 if (!parented) {
@@ -17471,6 +17597,12 @@ class ViewerSession(
             }
             _isSeated.value = simSeated
             _isGroundSitting.value = simGroundSitting
+        }
+        if (pendingGroundSitAfterStand && !simSeated) {
+            pendingGroundSitAfterStand = false
+            if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
+                beginGroundSitLatch()
+            }
         }
         if (_isSeated.value) {
             if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
@@ -17597,6 +17729,8 @@ class ViewerSession(
         private const val SIT_ON_GROUND_LATCH_MS = 600L
         private const val AGENT_UPDATE_ACTIVE_MS = 100L
         private const val AGENT_UPDATE_IDLE_MS = 1_000L
+        private const val PASSIVE_CONTROL_FLAGS_MASK =
+            AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
         private const val MAX_CAP_REFRESHES = 4
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
@@ -17720,9 +17854,10 @@ class ViewerSession(
         val now = monotonicClock()
         val standUpUntil = standUpLatchUntilMs
         val sitOnGroundUntil = sitOnGroundLatchUntilMs
+        val hasActiveInput = (controlFlags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L ||
+            _autoPilot.value !is AutoPilotState.Idle
         return if (
-            controlFlags != 0L ||
-            _autoPilot.value !is AutoPilotState.Idle ||
+            (!_agentPaused.value && hasActiveInput) ||
             (standUpUntil != 0L && now < standUpUntil) ||
             (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
         ) {

@@ -372,12 +372,13 @@ object InventoryActionLogic {
     /** True when [item] can be offered to another resident via `Give to Resident`. */
     fun canGiveItem(item: InventoryItem): Boolean = !item.isLink && item.canTransfer
 
-    /** True when [item] (or its link target) is tracked as currently attached or linked in Current Outfit. */
+    /** True when an attachable [item] (or its link target) is tracked as currently attached or linked in Current Outfit. */
     fun isItemAttached(
         item: InventoryItem,
         state: InventoryState,
         wornAttachmentIds: Set<UUID>,
     ): Boolean {
+        if (!isAttachableObject(state, item)) return false
         val targetId = state.linkTargetId(item)
         if (item.id in wornAttachmentIds || targetId in wornAttachmentIds) return true
         val cofId = state.folders.values.firstOrNull { it.typeDefault == 46 }?.id ?: return false
@@ -646,6 +647,7 @@ object InventoryActionLogic {
                 val cofId = state.currentOutfitFolderId()
                 if (cofId != null) {
                     for (raw in state.items[cofId].orEmpty()) {
+                        if (state.effectiveAssetType(raw) == ASSET_LINK_FOLDER) continue
                         val resolved = state.resolveItem(raw)
                         if (seen.add(resolved.id)) {
                             wornList.add(resolved)
