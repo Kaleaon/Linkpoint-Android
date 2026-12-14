@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.voice
 
+import android.app.NotificationManager
 import android.media.AudioManager
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.IncomingCallAlertMode
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
+import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.resolveIncomingCallAlertMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -309,5 +311,77 @@ class IncomingCallRingtoneAndRoutingTest {
                 silencedCallId = null,
             ),
         )
+    }
+
+    @Test
+    fun `foreground ringtone under OS Silent Vibrate or DND neither plays audio nor ducks parcel music`() = runTest {
+        val policyBridge = object : SystemAudioPolicyGate.PolicyBridge {
+            var currentAudioMode: Int = AudioManager.MODE_NORMAL
+            var currentRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
+            var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_ALL
+            override fun getAudioMode(): Int = currentAudioMode
+            override fun getRingerMode(): Int = currentRingerMode
+            override fun getCurrentInterruptionFilter(): Int = interruptionFilter
+            override fun isSoundEffectsEnabled(): Boolean = true
+        }
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val controller = IncomingCallRingtoneController(
+            scope = this,
+            audioFocusCoordinator = coordinator,
+            bridge = ringtoneBridge,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+        )
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // OS Silent
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
+        controller.start("call-silent")
+        // OS Vibrate
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE
+        controller.start("call-vibrate")
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+
+        // OS Do Not Disturb
+        for (filter in listOf(
+            NotificationManager.INTERRUPTION_FILTER_NONE,
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+        )) {
+            policyBridge.interruptionFilter = filter
+            controller.start("call-dnd-$filter")
+        }
+
+        assertFalse(controller.isRinging.value)
+        assertFalse(coordinator.isRingtoneFocusActive)
+        assertEquals(0, ringtoneBridge.playCalls)
+        assertEquals(0, focusBridge.ringtoneRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun `foreground ringtone does not start when voice focus is already active`() = runTest {
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val controller = IncomingCallRingtoneController(
+            scope = this,
+            audioFocusCoordinator = coordinator,
+            bridge = ringtoneBridge,
+        )
+
+        val voiceOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+        controller.start("call-during-voice")
+
+        assertFalse(controller.isRinging.value)
+        assertFalse(coordinator.isRingtoneFocusActive)
+        assertEquals(0, ringtoneBridge.playCalls)
+        assertEquals(0, focusBridge.ringtoneRequestCount)
+        assertTrue(coordinator.isVoiceFocusActive)
     }
 }

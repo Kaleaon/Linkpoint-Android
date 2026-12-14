@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
-import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
-import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -38,9 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -143,24 +139,6 @@ object LiquidGlassShaderSources {
             return half4(clamp(rgb, 0.0, 1.0), uBase.a);
         }
     """
-}
-
-/**
- * Applies a hardware frosted blur [RenderEffect] to a **backdrop-only** layer on Android 12+ (API 31+)
- * when [enabled] is true. Never attach directly to text-bearing nodes—apply only to background planes!
- */
-fun Modifier.frostedBackdropBlur(
-    radiusDp: Dp = 14.dp,
-    enabled: Boolean = true,
-): Modifier = if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-    graphicsLayer {
-        val px = radiusDp.toPx().coerceAtLeast(1f)
-        renderEffect = RenderEffect
-            .createBlurEffect(px, px, Shader.TileMode.CLAMP)
-            .asComposeRenderEffect()
-    }
-} else {
-    this
 }
 
 /**
