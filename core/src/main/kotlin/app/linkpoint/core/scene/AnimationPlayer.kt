@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import java.util.UUID
+import kotlin.math.sqrt
 
 /**
  * Blended per-joint local overrides produced by [AnimationPlayer] from all concurrently
@@ -38,20 +39,96 @@ class AnimationPlayer {
         var startTimeSec: Float? = null,
         var assetResolved: Boolean = false,
         var stopTimeSec: Float? = null,
+        var syncGeneration: Int = 0,
     )
 
     private val tracks = LinkedHashMap<UUID, ActiveTrack>()
+    private val trackList = ArrayList<ActiveTrack>(INITIAL_TRACK_CAPACITY)
     private var nextSyntheticSeq = 0
+    private var syncGeneration: Int = 0
+
+    // Reusable flat scratch buffers for zero-allocation `evaluateInto`.
+    private var liveAnims = arrayOfNulls<KeyframeAnim>(INITIAL_TRACK_CAPACITY)
+    private var liveSequenceIds = IntArray(INITIAL_TRACK_CAPACITY)
+    private var liveSampleTimes = FloatArray(INITIAL_TRACK_CAPACITY)
+    private var liveWeights = FloatArray(INITIAL_TRACK_CAPACITY)
+
+    private val jointCount = AvatarRig.JOINTS.size
+    private val rotHead = IntArray(jointCount) { -1 }
+    private val rotTouched = IntArray(jointCount)
+    private val posHead = IntArray(jointCount) { -1 }
+    private val posTouched = IntArray(jointCount)
+
+    private var rotPri = IntArray(INITIAL_ROT_POOL_CAPACITY)
+    private var rotSeq = IntArray(INITIAL_ROT_POOL_CAPACITY)
+    private var rotWeight = FloatArray(INITIAL_ROT_POOL_CAPACITY)
+    private var rotQuat = FloatArray(INITIAL_ROT_POOL_CAPACITY * 4)
+    private var rotNext = IntArray(INITIAL_ROT_POOL_CAPACITY)
+
+    private var posPri = IntArray(INITIAL_POS_POOL_CAPACITY)
+    private var posSeq = IntArray(INITIAL_POS_POOL_CAPACITY)
+    private var posWeight = FloatArray(INITIAL_POS_POOL_CAPACITY)
+    private var posVec = FloatArray(INITIAL_POS_POOL_CAPACITY * 3)
+    private var posNext = IntArray(INITIAL_POS_POOL_CAPACITY)
+
+    private val quatScratch = FloatArray(4)
+
+    /** True when at least one active or easing-out track is registered. */
+    fun hasTracks(): Boolean = tracks.isNotEmpty()
+
+    private fun nextSyncGeneration(): Int {
+        var gen = ++syncGeneration
+        if (gen == 0) {
+            for (i in trackList.indices) {
+                trackList[i].syncGeneration = 0
+            }
+            gen = 1
+            syncGeneration = 1
+        }
+        return gen
+    }
+
+    private fun pruneMissingTracks(gen: Int, nowSec: Float) {
+        var idx = 0
+        while (idx < trackList.size) {
+            val track = trackList[idx]
+            if (track.syncGeneration != gen) {
+                if (!track.assetResolved) {
+                    val _ = tracks.remove(track.id)
+                    val _ = trackList.removeAt(idx)
+                    continue
+                } else if (track.stopTimeSec == null) {
+                    track.stopTimeSec = nowSec
+                }
+            }
+            idx++
+        }
+    }
 
     /** Sync the player's track set against the simulator's currently active animation UUID list. */
     fun syncActive(activeIds: List<UUID>, nowSec: Float) {
-        val pairs = ArrayList<Pair<UUID, Int>>(activeIds.size)
-        for (id in activeIds) {
+        val gen = nextSyncGeneration()
+        for (i in activeIds.indices) {
+            val id = activeIds[i]
             val existing = tracks[id]
-            val seq = existing?.sequenceId ?: ++nextSyntheticSeq
-            pairs += id to seq
+            if (existing == null) {
+                val created = ActiveTrack(
+                    id = id,
+                    sequenceId = ++nextSyntheticSeq,
+                    startTimeSec = nowSec,
+                    syncGeneration = gen,
+                )
+                tracks[id] = created
+                trackList.add(created)
+            } else {
+                existing.syncGeneration = gen
+                if (existing.stopTimeSec != null) {
+                    // Re-triggered before ease-out finished: resume cleanly.
+                    existing.stopTimeSec = null
+                }
+            }
         }
-        syncActiveSequenced(pairs, nowSec)
+        pruneMissingTracks(gen, nowSec)
     }
 
     /**
@@ -62,70 +139,70 @@ class AnimationPlayer {
      * asset ever resolves are pruned immediately instead of entering ease-out.
      */
     fun syncActiveSequenced(activeAnims: List<Pair<UUID, Int>>, nowSec: Float) {
-        val incoming = LinkedHashMap<UUID, Int>(activeAnims.size)
-        for ((id, seqId) in activeAnims) {
-            val prev = incoming[id]
-            if (prev == null || seqId > prev) {
-                incoming[id] = seqId
-            }
-        }
-        for ((id, seqId) in incoming) {
+        val gen = nextSyncGeneration()
+        for (i in activeAnims.indices) {
+            val pair = activeAnims[i]
+            val id = pair.first
+            val seqId = pair.second
             val existing = tracks[id]
             if (existing == null) {
-                tracks[id] = ActiveTrack(id = id, sequenceId = seqId, startTimeSec = nowSec)
+                val created = ActiveTrack(
+                    id = id,
+                    sequenceId = seqId,
+                    startTimeSec = nowSec,
+                    syncGeneration = gen,
+                )
+                tracks[id] = created
+                trackList.add(created)
+            } else if (existing.syncGeneration != gen) {
+                existing.syncGeneration = gen
+                if (seqId > existing.sequenceId) {
+                    existing.sequenceId = seqId
+                    existing.startTimeSec = nowSec
+                    existing.assetResolved = false
+                    existing.stopTimeSec = null
+                } else if (existing.stopTimeSec != null) {
+                    // Re-triggered before ease-out finished: resume cleanly.
+                    existing.stopTimeSec = null
+                }
             } else if (seqId > existing.sequenceId) {
                 existing.sequenceId = seqId
                 existing.startTimeSec = nowSec
                 existing.assetResolved = false
                 existing.stopTimeSec = null
-            } else if (existing.stopTimeSec != null) {
-                // Re-triggered before ease-out finished: resume cleanly.
-                existing.stopTimeSec = null
             }
         }
-        val it = tracks.entries.iterator()
-        while (it.hasNext()) {
-            val (id, track) = it.next()
-            if (id !in incoming) {
-                if (!track.assetResolved) {
-                    it.remove()
-                } else if (track.stopTimeSec == null) {
-                    track.stopTimeSec = nowSec
-                }
-            }
-        }
+        pruneMissingTracks(gen, nowSec)
     }
 
     /** Currently active + easing-out animation UUIDs. */
     fun trackIds(): Set<UUID> = tracks.keys.toSet()
 
     /**
-     * Evaluate all loaded animations at [nowSec] using [resolve] to look up decoded [KeyframeAnim]s,
-     * pruning finished non-looping / fully-eased-out tracks.
+     * Evaluate all loaded animations at [nowSec] directly into [workspace]'s flat primitive
+     * buffers with zero per-tick heap allocations in steady state, pruning finished non-looping
+     * and fully-eased-out tracks.
      *
-     * [baseRotations] is the underlying procedural pose (see
-     * [AvatarRig.proceduralLocalRotations]): animation tracks accumulate strictly in descending
-     * `(jointPriority, sequenceId)` order, and only the leftover `remaining` weight after all
-     * active tracks is blended from [baseRotations] (falling back to [Quat.IDENTITY]).
+     * Expects `workspace.localRot` to already contain the underlying procedural locomotion pose
+     * (via [AvatarRig.writeProceduralLocalRotationsInto]). Partially-eased tracks cross-fade
+     * directly against `workspace.localRot` and write normalized blended rotations back into
+     * `workspace.localRot`. Blended position offsets and active constraints are written into
+     * [workspace]'s flat animation buffers for [AvatarRig.computePoseInto] (`useWorkspaceAnim = true`).
+     *
+     * Returns `true` if at least one keyframe rotation or position contribution was applied.
      */
-    fun evaluate(
+    fun evaluateInto(
         nowSec: Float,
-        baseRotations: Map<String, Quat> = emptyMap(),
+        workspace: AvatarPoseWorkspace,
         resolve: (UUID) -> KeyframeAnim?,
-    ): BlendedPose {
-        if (tracks.isEmpty()) return BlendedPose()
+    ): Boolean {
+        workspace.clearAnimWorkspace()
+        if (trackList.isEmpty()) return false
 
-        data class Sample(
-            val anim: KeyframeAnim,
-            val sequenceId: Int,
-            val sampleTime: Float,
-            val weight: Float,
-        )
-
-        val live = ArrayList<Sample>(tracks.size)
-        val it = tracks.entries.iterator()
-        while (it.hasNext()) {
-            val (_, track) = it.next()
+        var liveCount = 0
+        var idx = 0
+        while (idx < trackList.size) {
+            val track = trackList[idx]
             val anim = resolve(track.id)
             if (anim == null) {
                 // Asset is still downloading/decoding: clear any tentative start timestamp so
@@ -133,6 +210,7 @@ class AnimationPlayer {
                 if (!track.assetResolved) {
                     track.startTimeSec = null
                 }
+                idx++
                 continue
             }
             track.assetResolved = true
@@ -154,7 +232,8 @@ class AnimationPlayer {
             val easeOutW = if (stopAt != null) {
                 val sinceStop = (nowSec - stopAt).coerceAtLeast(0f)
                 if (anim.easeOutDuration <= 1e-4f || sinceStop >= anim.easeOutDuration) {
-                    it.remove()
+                    val _ = tracks.remove(track.id)
+                    val _ = trackList.removeAt(idx)
                     continue
                 }
                 (1f - sinceStop / anim.easeOutDuration).coerceIn(0f, 1f)
@@ -163,8 +242,340 @@ class AnimationPlayer {
             }
 
             val weight = (easeInW * easeOutW).coerceIn(0f, 1f)
-            if (weight <= 1e-4f) continue
+            if (weight <= 1e-4f) {
+                idx++
+                continue
+            }
+
+            ensureLiveCapacity(liveCount + 1)
+            liveAnims[liveCount] = anim
+            liveSequenceIds[liveCount] = track.sequenceId
+            liveSampleTimes[liveCount] = anim.sampleTime(elapsed)
+            liveWeights[liveCount] = weight
+            liveCount++
+            idx++
+        }
+
+        if (liveCount == 0) return false
+
+        var rotPoolSize = 0
+        var rotTouchedCount = 0
+        var posPoolSize = 0
+        var posTouchedCount = 0
+
+        for (s in 0 until liveCount) {
+            val anim = liveAnims[s]!!
+            val seqId = liveSequenceIds[s]
+            val sampleTime = liveSampleTimes[s]
+            val weight = liveWeights[s]
+            val basePriority = anim.basePriority
+            val joints = anim.joints
+            for (ji in joints.indices) {
+                val jt = joints[ji]
+                val jIdx = jt.jointIndex
+                if (jIdx < 0) continue
+                val pri = if (jt.priority >= 0) jt.priority else basePriority
+
+                if (jt.rotations.isNotEmpty()) {
+                    ensureRotPoolCapacity(rotPoolSize + 1)
+                    if (anim.sampleRotationInto(jt, sampleTime, rotQuat, rotPoolSize * 4)) {
+                        val node = rotPoolSize++
+                        rotPri[node] = pri
+                        rotSeq[node] = seqId
+                        rotWeight[node] = weight
+                        val head = rotHead[jIdx]
+                        if (head == -1) {
+                            rotHead[jIdx] = node
+                            rotNext[node] = -1
+                            rotTouched[rotTouchedCount++] = jIdx
+                        } else {
+                            // Insert in stable descending `(priority, sequenceId)` order.
+                            var prev = -1
+                            var cur = head
+                            while (cur != -1 && (rotPri[cur] > pri || (rotPri[cur] == pri && rotSeq[cur] >= seqId))) {
+                                prev = cur
+                                cur = rotNext[cur]
+                            }
+                            rotNext[node] = cur
+                            if (prev == -1) {
+                                rotHead[jIdx] = node
+                            } else {
+                                rotNext[prev] = node
+                            }
+                        }
+                    }
+                }
+
+                if (jt.positions.isNotEmpty()) {
+                    ensurePosPoolCapacity(posPoolSize + 1)
+                    if (anim.samplePositionInto(jt, sampleTime, posVec, posPoolSize * 3)) {
+                        val node = posPoolSize++
+                        posPri[node] = pri
+                        posSeq[node] = seqId
+                        posWeight[node] = weight
+                        val head = posHead[jIdx]
+                        if (head == -1) {
+                            posHead[jIdx] = node
+                            posNext[node] = -1
+                            posTouched[posTouchedCount++] = jIdx
+                        } else {
+                            // Insert in stable descending `(priority, sequenceId)` order.
+                            var prev = -1
+                            var cur = head
+                            while (cur != -1 && (posPri[cur] > pri || (posPri[cur] == pri && posSeq[cur] >= seqId))) {
+                                prev = cur
+                                cur = posNext[cur]
+                            }
+                            posNext[node] = cur
+                            if (prev == -1) {
+                                posHead[jIdx] = node
+                            } else {
+                                posNext[prev] = node
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        var anyApplied = false
+        val localRot = workspace.localRot
+        val scratch = quatScratch
+
+        for (t in 0 until rotTouchedCount) {
+            val jIdx = rotTouched[t]
+            val j4 = jIdx * 4
+            var accX = 0f
+            var accY = 0f
+            var accZ = 0f
+            var accW = 1f
+            var remaining = 1f
+            var totalApplied = 0f
+            var cur = rotHead[jIdx]
+            rotHead[jIdx] = -1
+            while (cur != -1) {
+                if (remaining <= 1e-4f) break
+                val take = (rotWeight[cur] * remaining).coerceIn(0f, remaining)
+                if (take > 1e-6f) {
+                    val c4 = cur * 4
+                    if (totalApplied <= 1e-4f) {
+                        accX = rotQuat[c4]
+                        accY = rotQuat[c4 + 1]
+                        accZ = rotQuat[c4 + 2]
+                        accW = rotQuat[c4 + 3]
+                    } else {
+                        val ratio = take / (totalApplied + take)
+                        KeyframeAnim.slerpQuatInto(
+                            accX,
+                            accY,
+                            accZ,
+                            accW,
+                            rotQuat[c4],
+                            rotQuat[c4 + 1],
+                            rotQuat[c4 + 2],
+                            rotQuat[c4 + 3],
+                            ratio,
+                            scratch,
+                            0,
+                        )
+                        accX = scratch[0]
+                        accY = scratch[1]
+                        accZ = scratch[2]
+                        accW = scratch[3]
+                    }
+                    totalApplied += take
+                    remaining -= take
+                }
+                cur = rotNext[cur]
+            }
+            if (totalApplied > 1e-4f) {
+                if (remaining > 1e-4f) {
+                    KeyframeAnim.slerpQuatInto(
+                        localRot[j4],
+                        localRot[j4 + 1],
+                        localRot[j4 + 2],
+                        localRot[j4 + 3],
+                        accX,
+                        accY,
+                        accZ,
+                        accW,
+                        totalApplied.coerceIn(0f, 1f),
+                        scratch,
+                        0,
+                    )
+                    accX = scratch[0]
+                    accY = scratch[1]
+                    accZ = scratch[2]
+                    accW = scratch[3]
+                }
+                val len = sqrt(accX * accX + accY * accY + accZ * accZ + accW * accW)
+                if (len > 1e-6f) {
+                    val inv = 1f / len
+                    localRot[j4] = accX * inv
+                    localRot[j4 + 1] = accY * inv
+                    localRot[j4 + 2] = accZ * inv
+                    localRot[j4 + 3] = accW * inv
+                } else {
+                    localRot[j4] = 0f
+                    localRot[j4 + 1] = 0f
+                    localRot[j4 + 2] = 0f
+                    localRot[j4 + 3] = 1f
+                }
+                anyApplied = true
+            }
+        }
+
+        var animPosCount = 0
+        val animPosJointIndices = workspace.animPosJointIndices
+        val animPos = workspace.animPos
+        for (t in 0 until posTouchedCount) {
+            val jIdx = posTouched[t]
+            var rx = 0f
+            var ry = 0f
+            var rz = 0f
+            var remaining = 1f
+            var totalApplied = 0f
+            var cur = posHead[jIdx]
+            posHead[jIdx] = -1
+            while (cur != -1) {
+                if (remaining <= 1e-4f) break
+                val take = (posWeight[cur] * remaining).coerceIn(0f, remaining)
+                val c3 = cur * 3
+                rx += posVec[c3] * take
+                ry += posVec[c3 + 1] * take
+                rz += posVec[c3 + 2] * take
+                totalApplied += take
+                remaining -= take
+                cur = posNext[cur]
+            }
+            if (totalApplied > 1e-4f) {
+                animPosJointIndices[animPosCount] = jIdx
+                val k3 = animPosCount * 3
+                animPos[k3] = rx
+                animPos[k3 + 1] = ry
+                animPos[k3 + 2] = rz
+                animPosCount++
+                anyApplied = true
+            }
+        }
+        workspace.animPosCount = animPosCount
+
+        for (s in 0 until liveCount) {
+            val anim = liveAnims[s]!!
+            val constraints = anim.constraints
+            if (constraints.isNotEmpty()) {
+                val sampleTime = liveSampleTimes[s]
+                for (ci in constraints.indices) {
+                    workspace.appendAnimConstraint(constraints[ci], sampleTime)
+                }
+            }
+            liveAnims[s] = null
+        }
+
+        return anyApplied
+    }
+
+    private fun ensureLiveCapacity(needed: Int) {
+        if (needed <= liveAnims.size) return
+        val newCap = maxOf(liveAnims.size * 2, needed)
+        liveAnims = liveAnims.copyOf(newCap)
+        liveSequenceIds = liveSequenceIds.copyOf(newCap)
+        liveSampleTimes = liveSampleTimes.copyOf(newCap)
+        liveWeights = liveWeights.copyOf(newCap)
+    }
+
+    private fun ensureRotPoolCapacity(needed: Int) {
+        if (needed <= rotPri.size) return
+        val newCap = maxOf(rotPri.size * 2, needed)
+        rotPri = rotPri.copyOf(newCap)
+        rotSeq = rotSeq.copyOf(newCap)
+        rotWeight = rotWeight.copyOf(newCap)
+        rotQuat = rotQuat.copyOf(newCap * 4)
+        rotNext = rotNext.copyOf(newCap)
+    }
+
+    private fun ensurePosPoolCapacity(needed: Int) {
+        if (needed <= posPri.size) return
+        val newCap = maxOf(posPri.size * 2, needed)
+        posPri = posPri.copyOf(newCap)
+        posSeq = posSeq.copyOf(newCap)
+        posWeight = posWeight.copyOf(newCap)
+        posVec = posVec.copyOf(newCap * 3)
+        posNext = posNext.copyOf(newCap)
+    }
+
+    /**
+     * Evaluate all loaded animations at [nowSec] using [resolve] to look up decoded [KeyframeAnim]s,
+     * pruning finished non-looping / fully-eased-out tracks.
+     *
+     * [baseRotations] is the underlying procedural pose (see
+     * [AvatarRig.proceduralLocalRotations]): animation tracks accumulate strictly in descending
+     * `(jointPriority, sequenceId)` order, and only the leftover `remaining` weight after all
+     * active tracks is blended from [baseRotations] (falling back to [Quat.IDENTITY]).
+     */
+    fun evaluate(
+        nowSec: Float,
+        baseRotations: Map<String, Quat> = emptyMap(),
+        resolve: (UUID) -> KeyframeAnim?,
+    ): BlendedPose {
+        if (trackList.isEmpty()) return BlendedPose()
+
+        data class Sample(
+            val anim: KeyframeAnim,
+            val sequenceId: Int,
+            val sampleTime: Float,
+            val weight: Float,
+        )
+
+        val live = ArrayList<Sample>(trackList.size)
+        var idx = 0
+        while (idx < trackList.size) {
+            val track = trackList[idx]
+            val anim = resolve(track.id)
+            if (anim == null) {
+                // Asset is still downloading/decoding: clear any tentative start timestamp so
+                // playback starts from t = 0 on the first frame the decoded clip resolves.
+                if (!track.assetResolved) {
+                    track.startTimeSec = null
+                }
+                idx++
+                continue
+            }
+            track.assetResolved = true
+            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
+            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
+
+            // Non-looping animations auto-stop once they reach their end.
+            if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
+                track.stopTimeSec = startAt + anim.duration
+            }
+
+            val easeInW = if (anim.easeInDuration > 1e-4f) {
+                (elapsed / anim.easeInDuration).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+
+            val stopAt = track.stopTimeSec
+            val easeOutW = if (stopAt != null) {
+                val sinceStop = (nowSec - stopAt).coerceAtLeast(0f)
+                if (anim.easeOutDuration <= 1e-4f || sinceStop >= anim.easeOutDuration) {
+                    val _ = tracks.remove(track.id)
+                    val _ = trackList.removeAt(idx)
+                    continue
+                }
+                (1f - sinceStop / anim.easeOutDuration).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+
+            val weight = (easeInW * easeOutW).coerceIn(0f, 1f)
+            if (weight <= 1e-4f) {
+                idx++
+                continue
+            }
             live += Sample(anim, track.sequenceId, anim.sampleTime(elapsed), weight)
+            idx++
         }
 
         if (live.isEmpty()) return BlendedPose()
@@ -252,6 +663,13 @@ class AnimationPlayer {
 
     fun clear() {
         tracks.clear()
+        trackList.clear()
         nextSyntheticSeq = 0
+    }
+
+    private companion object {
+        private const val INITIAL_TRACK_CAPACITY = 8
+        private const val INITIAL_ROT_POOL_CAPACITY = 128
+        private const val INITIAL_POS_POOL_CAPACITY = 32
     }
 }
