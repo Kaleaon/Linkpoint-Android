@@ -16,11 +16,15 @@ import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +35,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryBulkOperationsTest {
 
@@ -594,6 +600,460 @@ class InventoryBulkOperationsTest {
                 assertEquals(0, offerCount)
                 assertNotNull(session.inventory.value.findItem(linkItemId))
                 assertNotNull(session.inventory.value.findItem(noTransferNoCopyItemId))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun buildBulkItemsHttp(
+        folderItems: Map<UUID, List<UUID>>,
+        includeAisCap: Boolean = true,
+        onAisRequest: suspend (method: String, url: String) -> HttpResponse = { _, _ ->
+            HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+        },
+    ): Http = object : Http {
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
+
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
+
+        override suspend fun request(
+            method: String,
+            url: String,
+            body: ByteArray?,
+            contentType: String?,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = when {
+            url == "http://sim.test/seed" -> {
+                val caps = LinkedHashMap<String, String>()
+                caps["FetchInventoryDescendents2"] = "http://sim.test/inv"
+                if (includeAisCap) {
+                    caps["InventoryAPIv3"] = "http://sim.test/ais"
+                }
+                HttpResponse(200, Llsd.toXml(caps).toByteArray())
+            }
+
+            url == "http://sim.test/inv" -> {
+                val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                val items = folderItems[folderId].orEmpty().mapIndexed { idx, itemId ->
+                    mapOf(
+                        "item_id" to itemId,
+                        "parent_id" to folderId,
+                        "name" to "Bulk Item $idx",
+                        "type" to 7,
+                        "inv_type" to 7,
+                        "desc" to "",
+                        "asset_id" to UUID.randomUUID(),
+                        "permissions" to mapOf(
+                            "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
+                        ),
+                    )
+                }
+                val categories = skeletonFolders()
+                    .filter { it.parentId == folderId }
+                    .map {
+                        mapOf(
+                            "category_id" to it.id,
+                            "parent_id" to folderId,
+                            "name" to it.name,
+                            "type_default" to it.typeDefault,
+                            "version" to it.version,
+                        )
+                    }
+                val resp = mapOf(
+                    "folders" to listOf(
+                        mapOf(
+                            "folder_id" to folderId,
+                            "owner_id" to UUID.randomUUID(),
+                            "version" to 1,
+                            "descendents" to categories.size + items.size,
+                            "categories" to categories,
+                            "items" to items,
+                        ),
+                    ),
+                )
+                HttpResponse(200, Llsd.toXml(resp).toByteArray())
+            }
+
+            url.startsWith("http://sim.test/ais/") -> onAisRequest(method, url)
+
+            else -> HttpResponse(404, ByteArray(0))
+        }
+    }
+
+    @Test
+    fun bulkAisMutationsRunConcurrentlyWithBoundedConcurrencyAndSpeedup(): Unit = runBlocking {
+        val itemCount = 24
+        val rttMs = 50L
+        val itemIds = List(itemCount) { idx ->
+            UUID.fromString("30000000-0000-4000-8000-%012x".format(idx + 1))
+        }
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val http = buildBulkItemsHttp(
+            folderItems = mapOf(parentFolderId to itemIds),
+            includeAisCap = true,
+            onAisRequest = { _, _ ->
+                val cur = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(cur, ::maxOf)
+                try {
+                    delay(rttMs)
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            },
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(parentFolderId)
+
+                // 1. Bulk move: 24 items at 50 ms RTT -> ~4 waves (~200-250 ms) vs 1200 ms sequential
+                val moveProgress = mutableListOf<Pair<Int, Int>>()
+                val moveStartNs = System.nanoTime()
+                val moveResult = session.moveInventoryTargetsBulkAsync(
+                    folderIds = emptyList(),
+                    itemIds = itemIds,
+                    destinationFolderId = destFolderId,
+                    onProgress = { done, total -> moveProgress += done to total },
+                )
+                val moveElapsedMs = (System.nanoTime() - moveStartNs) / 1_000_000L
+
+                assertTrue("move failed: ${moveResult.errors}", moveResult.allSucceeded)
+                assertEquals(itemCount, moveResult.succeeded)
+                assertEquals(ViewerSession.AIS_BULK_CONCURRENCY, peakInFlight.get())
+                assertEquals((1..itemCount).map { it to itemCount }, moveProgress)
+                assertTrue(
+                    "Expected concurrent move speedup (< 700 ms for 24x50 ms), got ${moveElapsedMs}ms",
+                    moveElapsedMs < 700L,
+                )
+                for (id in itemIds) {
+                    assertEquals(destFolderId, session.inventory.value.findItem(id)?.parentId)
+                }
+
+                // 2. Bulk trash: verify bounded concurrency = 6
+                peakInFlight.set(0)
+                val trashResult = session.trashInventoryTargetsBulkAsync(
+                    folderIds = emptyList(),
+                    itemIds = itemIds,
+                )
+                assertTrue("trash failed: ${trashResult.errors}", trashResult.allSucceeded)
+                assertEquals(itemCount, trashResult.succeeded)
+                assertEquals(ViewerSession.AIS_BULK_CONCURRENCY, peakInFlight.get())
+                for (id in itemIds) {
+                    assertEquals(trashId, session.inventory.value.findItem(id)?.parentId)
+                }
+
+                // 3. Bulk restore: verify bounded concurrency = 6
+                peakInFlight.set(0)
+                val restoreResult = session.restoreInventoryTargetsBulkAsync(
+                    folderIds = emptyList(),
+                    itemIds = itemIds,
+                )
+                assertTrue("restore failed: ${restoreResult.errors}", restoreResult.allSucceeded)
+                assertEquals(itemCount, restoreResult.succeeded)
+                assertEquals(ViewerSession.AIS_BULK_CONCURRENCY, peakInFlight.get())
+                for (id in itemIds) {
+                    assertEquals(notecardsId, session.inventory.value.findItem(id)?.parentId)
+                }
+
+                // 4. Bulk permanent delete: verify bounded concurrency = 6
+                peakInFlight.set(0)
+                val deleteResult = session.deleteInventoryTargetsPermanentlyBulkAsync(
+                    folderIds = emptyList(),
+                    itemIds = itemIds,
+                )
+                assertTrue("delete failed: ${deleteResult.errors}", deleteResult.allSucceeded)
+                assertEquals(itemCount, deleteResult.succeeded)
+                assertEquals(ViewerSession.AIS_BULK_CONCURRENCY, peakInFlight.get())
+                for (id in itemIds) {
+                    assertNull(session.inventory.value.findItem(id))
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkMutationsThrottleSequentiallyWhenAisUnavailable(): Unit = runBlocking {
+        val itemCount = 5
+        val itemIds = List(itemCount) { idx ->
+            UUID.fromString("31000000-0000-4000-8000-%012x".format(idx + 1))
+        }
+        val http = buildBulkItemsHttp(
+            folderItems = mapOf(parentFolderId to itemIds),
+            includeAisCap = false,
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
+                session.fetchInventoryFolder(parentFolderId)
+
+                val progress = mutableListOf<Pair<Int, Int>>()
+                val startNs = System.nanoTime()
+                val result = session.moveInventoryTargetsBulkAsync(
+                    folderIds = emptyList(),
+                    itemIds = itemIds,
+                    destinationFolderId = destFolderId,
+                    onProgress = { done, total -> progress += done to total },
+                )
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+                assertTrue("UDP bulk move failed: ${result.errors}", result.allSucceeded)
+                assertEquals(itemCount, result.succeeded)
+                assertEquals((1..itemCount).map { it to itemCount }, progress)
+                val expectedMinMs = (itemCount - 1) * ViewerSession.UDP_BULK_THROTTLE_MS - 25L
+                assertTrue(
+                    "Expected sequential UDP throttling (>= ${expectedMinMs}ms), got ${elapsedMs}ms",
+                    elapsedMs >= expectedMinMs,
+                )
+                val udpMoves = sim.awaitState(what = "MoveInventoryItem UDP packets") { s ->
+                    val matched = s.packets.filter { it.first == Msg.MoveInventoryItem }
+                    if (matched.size >= itemCount) matched else null
+                }
+                assertEquals(itemCount, udpMoves.size)
+                for (id in itemIds) {
+                    assertEquals(destFolderId, session.inventory.value.findItem(id)?.parentId)
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkMutationsSerializeUdpFallbackWhenAisDisablesMidBatch(): Unit = runBlocking {
+        val itemCount = 12
+        val itemIds = List(itemCount) { idx ->
+            UUID.fromString("32000000-0000-4000-8000-%012x".format(idx + 1))
+        }
+        val aisAttempts = AtomicInteger(0)
+        val http = buildBulkItemsHttp(
+            folderItems = mapOf(parentFolderId to itemIds),
+            includeAisCap = true,
+            onAisRequest = { _, _ ->
+                val attempt = aisAttempts.incrementAndGet()
+                delay(15)
+                if (attempt <= 2) {
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                } else {
+                    // HTTP 410 Gone classifies as CAPABILITY_GONE and immediately opens the AIS breaker.
+                    HttpResponse(410, "Capability gone".toByteArray())
+                }
+            },
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(parentFolderId)
+
+                val progress = mutableListOf<Pair<Int, Int>>()
+                val startNs = System.nanoTime()
+                val result = session.moveInventoryTargetsBulkAsync(
+                    folderIds = emptyList(),
+                    itemIds = itemIds,
+                    destinationFolderId = destFolderId,
+                    onProgress = { done, total -> progress += done to total },
+                )
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+                assertTrue("mid-batch fallback failed: ${result.errors}", result.allSucceeded)
+                assertEquals(itemCount, result.succeeded)
+                assertEquals((1..itemCount).map { it to itemCount }, progress)
+                // Only the initial wave of <= AIS_BULK_CONCURRENCY requests should hit AIS before breaker opens.
+                assertTrue(
+                    "Expected AIS attempts to stop after breaker opened, got ${aisAttempts.get()}",
+                    aisAttempts.get() <= ViewerSession.AIS_BULK_CONCURRENCY,
+                )
+                // Remaining items (>= 6) must be serialized with UDP_BULK_THROTTLE_MS pacing.
+                val remainingPacedCount = itemCount - ViewerSession.AIS_BULK_CONCURRENCY
+                val expectedMinMs = (remainingPacedCount - 1) * ViewerSession.UDP_BULK_THROTTLE_MS - 25L
+                assertTrue(
+                    "Expected mid-batch UDP fallback pacing (>= ${expectedMinMs}ms), got ${elapsedMs}ms",
+                    elapsedMs >= expectedMinMs,
+                )
+                for (id in itemIds) {
+                    assertEquals(destFolderId, session.inventory.value.findItem(id)?.parentId)
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkMutationsReportPartialFailuresInInputOrderWhileCompletingSiblings(): Unit = runBlocking {
+        val itemIds = List(6) { idx ->
+            UUID.fromString("33000000-0000-4000-8000-%012x".format(idx + 1))
+        }
+        val failingFolderId = parentFolderId
+        val failingItemA = itemIds[1]
+        val failingItemB = itemIds[4]
+
+        val http = buildBulkItemsHttp(
+            folderItems = mapOf(notecardsId to itemIds),
+            includeAisCap = true,
+            onAisRequest = { _, url ->
+                when {
+                    url.contains(failingFolderId.toString()) -> {
+                        delay(70)
+                        HttpResponse(403, "Folder forbidden".toByteArray())
+                    }
+
+                    url.contains(failingItemA.toString()) -> {
+                        delay(40)
+                        HttpResponse(403, "Item A forbidden".toByteArray())
+                    }
+
+                    url.contains(failingItemB.toString()) -> {
+                        delay(10)
+                        HttpResponse(403, "Item B forbidden".toByteArray())
+                    }
+
+                    else -> {
+                        delay(20)
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                    }
+                }
+            },
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(notecardsId)
+
+                val progress = mutableListOf<Pair<Int, Int>>()
+                val result = session.moveInventoryTargetsBulkAsync(
+                    folderIds = listOf(failingFolderId, siblingFolderId),
+                    itemIds = itemIds,
+                    destinationFolderId = destFolderId,
+                    onProgress = { done, total -> progress += done to total },
+                )
+
+                assertFalse(result.allSucceeded)
+                assertEquals(5, result.succeeded)
+                assertEquals(3, result.failed)
+                assertEquals(
+                    listOf(failingFolderId, failingItemA, failingItemB),
+                    result.failedIds.toList(),
+                )
+                assertEquals(3, result.errors.size)
+                assertEquals((1..8).map { it to 8 }, progress)
+                assertEquals(destFolderId, session.inventory.value.folders[siblingFolderId]?.parentId)
+                assertEquals(rootId, session.inventory.value.folders[failingFolderId]?.parentId)
+                for (id in itemIds) {
+                    val expectedParent = if (id == failingItemA || id == failingItemB) notecardsId else destFolderId
+                    assertEquals(expectedParent, session.inventory.value.findItem(id)?.parentId)
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkMutationsPropagateCancellationAndCancelSiblingTasks(): Unit = runBlocking {
+        val itemCount = 18
+        val itemIds = List(itemCount) { idx ->
+            UUID.fromString("34000000-0000-4000-8000-%012x".format(idx + 1))
+        }
+        val startedCount = AtomicInteger(0)
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val reachedConcurrency = CompletableDeferred<Unit>()
+        val http = buildBulkItemsHttp(
+            folderItems = mapOf(parentFolderId to itemIds),
+            includeAisCap = true,
+            onAisRequest = { _, _ ->
+                val _ = startedCount.incrementAndGet()
+                val cur = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(cur, ::maxOf)
+                if (cur >= ViewerSession.AIS_BULK_CONCURRENCY) {
+                    val _ = reachedConcurrency.complete(Unit)
+                }
+                try {
+                    delay(5_000)
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            },
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(parentFolderId)
+
+                val cancelledObserved = AtomicBoolean(false)
+                val job = launch(Dispatchers.Default) {
+                    try {
+                        val _ = session.moveInventoryTargetsBulkAsync(
+                            folderIds = emptyList(),
+                            itemIds = itemIds,
+                            destinationFolderId = destFolderId,
+                        )
+                    } catch (e: CancellationException) {
+                        cancelledObserved.set(true)
+                        throw e
+                    }
+                }
+
+                reachedConcurrency.await()
+                job.cancelAndJoin()
+
+                assertTrue("Expected CancellationException to propagate", cancelledObserved.get())
+                assertEquals(ViewerSession.AIS_BULK_CONCURRENCY, peakInFlight.get())
+                assertTrue(
+                    "Expected remaining queued tasks not to start after cancellation, started=${startedCount.get()}",
+                    startedCount.get() < itemCount,
+                )
             } finally {
                 scope.cancel()
             }

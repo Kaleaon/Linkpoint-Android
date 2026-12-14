@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -134,7 +135,6 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
@@ -2897,10 +2897,8 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             val configuration = LocalConfiguration.current
-            val systemLocale = if (configuration.locales.isEmpty) {
-                Locale.getDefault()
-            } else {
-                configuration.locales[0]
+            val systemLocale = remember(context, configuration) {
+                AppLocaleController.resolveSystemLocale(context)
             }
             val activeLanguage = remember(appLanguageTag, systemLocale) {
                 AppLanguages.resolveActive(appLanguageTag, systemLocale)
