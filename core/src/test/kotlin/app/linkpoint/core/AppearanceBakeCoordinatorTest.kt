@@ -1423,7 +1423,34 @@ class AppearanceBakeCoordinatorTest {
                             mapOf(
                                 "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
                                 "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
+                                "FetchInventory2" to "http://sim.test/fetch-inv2",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 0),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/fetch-inv2" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "items" to listOf(
+                                    mapOf(
+                                        "item_id" to UUID.fromString("44444444-0000-4000-8000-000000000001"),
+                                        "parent_id" to UUID.fromString("22222222-0000-4000-8000-000000000001"),
+                                        "name" to "OpenSim Shape",
+                                        "type" to 13,
+                                        "inv_type" to 18,
+                                        "desc" to "Authoritative OpenSim shape",
+                                        "asset_id" to UUID.fromString("55555555-0000-4000-8000-000000000001"),
+                                        "flags" to WearableType.SHAPE.code,
+                                        "permissions" to mapOf(
+                                            "creator_id" to sim.agent,
+                                            "owner_id" to sim.agent,
+                                            "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        ),
+                                    ),
+                                ),
                             ),
                         ).toByteArray(),
                     )
