@@ -373,9 +373,9 @@ fragment {
             }
             float refractOff = materialParams.uRefractionOffset;
             float refractDisp = materialParams.uRefractionDispersion;
-            vec2 uvR = clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998));
-            vec2 uvG = clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998));
-            vec2 uvB = clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998));
+            vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));
+            vec2 uvG = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998)));
+            vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));
             vec3 sampled;
             sampled.r = texture(materialParams_uRefractionMap, uvR).r;
             sampled.g = texture(materialParams_uRefractionMap, uvG).g;
