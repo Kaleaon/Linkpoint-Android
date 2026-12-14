@@ -542,12 +542,9 @@
     <string name="more_cache_label">Cache &amp; Speicher</string>
     <string name="more_cache_subtitle">Textur-, Mesh-, Audio- und Download-Caches verwalten</string>
     <string name="more_notices_label">Mitteilungen</string>
-    <string name="more_notices_subtitle">IMs, Gruppenmitteilungen und Systemmeldungen</string>
+    <string name="more_notices_subtitle">Angebote, Links, Gruppenmitteilungen und Systemmeldungen</string>
     <string name="more_profile_label">Mein Profil</string>
     <string name="more_profile_subtitle">Biografie, Empfehlungen, Gruppen und Bewohnerdetails</string>
-    <string name="notices_empty_im">Keine ungelesenen IM- oder Teleport-Mitteilungen.</string>
-    <string name="notices_empty_system">Noch keine System- oder Gruppenmitteilungen.</string>
-    <string name="notices_mark_all_read">Alle als gelesen markieren</string>
     <string name="profile_open_editor">Vollständigen Profil-Editor öffnen</string>
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
     <string name="inventory_filter_settings">Einstellungen</string>

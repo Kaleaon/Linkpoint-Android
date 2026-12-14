@@ -529,12 +529,9 @@
     <string name="more_cache_label">缓存与存储</string>
     <string name="more_cache_subtitle">管理纹理、网格、声音和下载缓存</string>
     <string name="more_notices_label">通知</string>
-    <string name="more_notices_subtitle">私信、群组通知和系统提醒</string>
+    <string name="more_notices_subtitle">邀请、链接、群组通知和系统提醒</string>
     <string name="more_profile_label">我的资料</string>
     <string name="more_profile_subtitle">简介、精选地点、群组与居民详情</string>
-    <string name="notices_empty_im">暂无未读私信或传送邀请。</string>
-    <string name="notices_empty_system">暂无系统或群组通知。</string>
-    <string name="notices_mark_all_read">全部标为已读</string>
     <string name="profile_open_editor">打开完整资料编辑器</string>
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
     <string name="inventory_filter_settings">环境设置</string>

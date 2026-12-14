@@ -563,12 +563,9 @@
     <string name="more_cache_label">Кэш и хранилище</string>
     <string name="more_cache_subtitle">Управление кэшем текстур, мешей, звуков и загрузок</string>
     <string name="more_notices_label">Уведомления</string>
-    <string name="more_notices_subtitle">ЛС, уведомления групп и системные оповещения</string>
+    <string name="more_notices_subtitle">Предложения, ссылки, уведомления групп и системные оповещения</string>
     <string name="more_profile_label">Мой профиль</string>
     <string name="more_profile_subtitle">О себе, избранное, группы и сведения о жителе</string>
-    <string name="notices_empty_im">Нет непрочитанных ЛС или приглашений телепорта.</string>
-    <string name="notices_empty_system">Системных или групповых уведомлений пока нет.</string>
-    <string name="notices_mark_all_read">Прочитать все</string>
     <string name="profile_open_editor">Открыть полный редактор профиля</string>
     <string name="profile_picks_empty">У этого жителя пока не загружено избранных мест.</string>
     <string name="inventory_filter_settings">Настройки</string>

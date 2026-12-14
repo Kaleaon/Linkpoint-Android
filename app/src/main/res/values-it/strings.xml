@@ -550,12 +550,9 @@
     <string name="more_cache_label">Cache e archiviazione</string>
     <string name="more_cache_subtitle">Gestisci cache di texture, mesh, suoni e download</string>
     <string name="more_notices_label">Avvisi</string>
-    <string name="more_notices_subtitle">IM, avvisi di gruppo e notifiche di sistema</string>
+    <string name="more_notices_subtitle">Offerte, link, avvisi di gruppo e notifiche di sistema</string>
     <string name="more_profile_label">Il mio profilo</string>
     <string name="more_profile_subtitle">Bio, scelte, gruppi e dettagli residente</string>
-    <string name="notices_empty_im">Nessun IM o invito teletrasporto non letto.</string>
-    <string name="notices_empty_system">Nessun avviso di sistema o di gruppo.</string>
-    <string name="notices_mark_all_read">Segna tutto come letto</string>
     <string name="profile_open_editor">Apri editor profilo completo</string>
     <string name="profile_picks_empty">Nessuna scelta caricata per questo residente.</string>
     <string name="inventory_filter_settings">Impostazioni</string>

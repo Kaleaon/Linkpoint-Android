@@ -555,12 +555,9 @@
     <string name="more_cache_label">Cache et stockage</string>
     <string name="more_cache_subtitle">Gérer les caches de textures, maillages, sons et téléchargements</string>
     <string name="more_notices_label">Avis</string>
-    <string name="more_notices_subtitle">MP, avis de groupe et alertes système</string>
+    <string name="more_notices_subtitle">Offres, liens, avis de groupe et alertes système</string>
     <string name="more_profile_label">Mon profil</string>
     <string name="more_profile_subtitle">Bio, coups de cœur, groupes et détails du résident</string>
-    <string name="notices_empty_im">Aucun MP non lu ni invitation de téléportation.</string>
-    <string name="notices_empty_system">Aucun avis système ou de groupe pour le moment.</string>
-    <string name="notices_mark_all_read">Tout marquer comme lu</string>
     <string name="profile_open_editor">Ouvrir l\'éditeur de profil complet</string>
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
     <string name="inventory_filter_settings">Paramètres EEP</string>
