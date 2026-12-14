@@ -665,6 +665,14 @@ class ViewerSession(
     private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
+    internal val attachmentStateReconciler = AttachmentStateReconciler(
+        tracker = wornAttachmentTracker,
+        clock = { monotonicClock() },
+        optimisticCofDedupWindowMs = OPTIMISTIC_COF_DEDUP_WINDOW_MS,
+        worldAttachMatchWindowMs = WORLD_ATTACH_MATCH_WINDOW_MS,
+    )
+    internal var regionTransitionAttachmentGraceMs: Long = AttachmentStateReconciler.DEFAULT_REGION_TRANSITION_GRACE_MS
+    private val regionTransitionReconcileJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private val attachmentRlvaGate by lazy {
         AttachmentRlvaGate(
             rlva = rlva,
@@ -672,21 +680,11 @@ class ViewerSession(
             scene = scene,
             selfIdProvider = { selfId },
             inventoryProvider = { _inventory.value },
-            attachedItemIdsProvider = { attachedItemIds },
+            attachedItemIdsProvider = { attachmentStateReconciler.snapshotAttachedItemIds() },
             objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
             expandAttachmentItemIds = ::expandAttachmentItemIds,
         )
     }
-
-    private data class PendingWorldAttach(
-        val localId: Long,
-        val fullId: UUID?,
-        val requestedAtMs: Long,
-    )
-
-    private val pendingWorldAttaches = java.util.concurrent.CopyOnWriteArrayList<PendingWorldAttach>()
-    private val pendingOptimisticCofAdds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
-    private val recentOptimisticCofRemovals = java.util.concurrent.ConcurrentHashMap<UUID, Long>()
     private val outfitFolderResolver = OutfitFolderResolver(
         inventoryProvider = { _inventory.value },
         fetchFoldersBatch = { folderIds ->
@@ -834,7 +832,7 @@ class ViewerSession(
             sendAnimations = ::sendAnimations,
             releaseScriptControls = ::releaseScriptControls,
             rebakeAvatarTextures = ::rebakeAvatarTextures,
-            syncWornAttachments = ::syncWornAttachmentIds,
+            syncWornAttachments = attachmentStateReconciler::syncWornAttachmentIds,
             logSystem = ::system,
         )
     }
@@ -969,16 +967,8 @@ class ViewerSession(
     private val _rlvaVisionSphere = MutableStateFlow(RlvaVisionSphereState.INACTIVE)
     val rlvaVisionSphere: StateFlow<RlvaVisionSphereState> = _rlvaVisionSphere
 
-    /** Tracks inventory item IDs attached during this session alongside COF & wearables for RLVa `@getinvworn`. */
-    private val attachedItemIds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
-    private val _wornAttachmentIds = MutableStateFlow<Set<UUID>>(emptySet())
-
     /** Reactive set of inventory item IDs attached during this session. */
-    val wornAttachmentIds: StateFlow<Set<UUID>> = _wornAttachmentIds
-
-    private fun syncWornAttachmentIds() {
-        _wornAttachmentIds.value = attachedItemIds.toSet()
-    }
+    val wornAttachmentIds: StateFlow<Set<UUID>> = attachmentStateReconciler.wornAttachmentIds
 
     /**
      * Opt-in Lovense Standard API bridge — disabled by default; when disabled, OwnerSay
@@ -1031,7 +1021,7 @@ class ViewerSession(
                 out += w.itemId
             }
         }
-        out += attachedItemIds
+        out += attachmentStateReconciler.snapshotAttachedItemIds()
         val inv = _inventory.value
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
@@ -2318,11 +2308,8 @@ class ViewerSession(
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
-        attachedItemIds.clear()
-        wornAttachmentTracker.clear()
-        pendingWorldAttaches.clear()
-        pendingOptimisticCofAdds.clear()
-        recentOptimisticCofRemovals.clear()
+        regionTransitionReconcileJob.getAndSet(null)?.cancel()
+        attachmentStateReconciler.clearAll()
         inventoryCallbackSeq.set(1L)
         pendingCreations.forEach { it.deferred?.cancel() }
         pendingCreations.clear()
@@ -3003,6 +2990,12 @@ class ViewerSession(
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
+        regionTransitionReconcileJob.getAndSet(null)?.cancel()
+        val attachmentTransitionEpoch = attachmentStateReconciler.beginRegionTransition(
+            scene = scene,
+            selfId = selfId,
+            expandIds = ::expandAttachmentItemIds,
+        )
         synchronized(sitStateLock) {
             scene.clear()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
@@ -3136,6 +3129,7 @@ class ViewerSession(
         previous?.close()
         teleportAskedAt = 0
         arrivedAt = monotonicClock()
+        scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
         resetAgentPauseState(rescheduleIfBackgrounded = true)
         // The grid announces the new neighbours (including the region we just left) once we are in.
         closeChildren()
@@ -5045,6 +5039,7 @@ class ViewerSession(
                         cofVersion = m.cofVersion,
                         hoverHeight = effectiveHover,
                         enforceMonotonicCofVersion = isSelf,
+                        attachments = m.attachments,
                     )
                     if (isSelf && applied) {
                         lastAppliedSelfCofVersion.updateAndGet { prev ->
@@ -5057,6 +5052,13 @@ class ViewerSession(
                                 ?: 0f
                             _authoritativeSelfHoverHeight.value = authoritativeHoverSeq.incrementAndGet() to serverHoverZ
                         }
+                        val transitionOutcome = attachmentStateReconciler.onAvatarAppearanceAttachments(
+                            attachments = m.attachments,
+                            scene = scene,
+                            selfId = selfId,
+                            expandIds = ::expandAttachmentItemIds,
+                        )
+                        applyTransitionReconcileOutcome(transitionOutcome)
                     }
                 }
             }
@@ -9563,6 +9565,13 @@ class ViewerSession(
                 inv.effectiveAssetType(item) == 6 || inv.effectiveAssetType(item) == 49 -> {
                     if (!attachmentRlvaGate.canAttachSharedItem(folderPath, replaceExisting = eff.replaceExisting).isAllowed) continue
                     val targetId = inv.linkTargetId(item)
+                    val itemIds = setOf(targetId, rawItem.id, item.id)
+                    val resolvedKnownPt = attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
+                    val displacedIds = if (eff.replaceExisting && resolvedKnownPt != null) {
+                        findDisplacedAttachmentItemIds(resolvedKnownPt, excludeIds = itemIds)
+                    } else {
+                        emptySet()
+                    }
                     c.send(
                         Messages.rezSingleAttachmentFromInv(
                             agentId = agentId,
@@ -9574,10 +9583,15 @@ class ViewerSession(
                             description = item.description,
                         ),
                     )
-                    attachedItemIds += targetId
-                    attachedItemIds += rawItem.id
-                    attachedItemIds += item.id
-                    syncWornAttachmentIds()
+                    attachmentStateReconciler.recordAttach(
+                        itemIds = itemIds,
+                        attachmentPt = resolvedKnownPt ?: attachmentPt,
+                        replacedIds = displacedIds,
+                        recordReplacedOptimisticCofRemoval = true,
+                    )
+                    if (displacedIds.isNotEmpty()) {
+                        replacedItemIds += displacedIds
+                    }
                     itemsToLink += item
                 }
             }
@@ -9651,12 +9665,7 @@ class ViewerSession(
                 }
                 c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
                 val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
-                attachedItemIds.removeAll(idsToClear)
-                for (id in idsToClear) {
-                    wornAttachmentTracker.removeFallback(id)
-                    pendingOptimisticCofAdds.remove(id)
-                }
-                syncWornAttachmentIds()
+                attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
                 attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
                 rlvaReleased = true
                 detachedTargetIds += idsToClear
@@ -11666,8 +11675,8 @@ class ViewerSession(
     private fun resolveAttachmentPointId(itemId: UUID): Int? {
         val inv = _inventory.value
         val targetId = inv.findItem(itemId)?.let { inv.linkTargetId(it) } ?: itemId
-        return wornAttachmentTracker.resolvePointId(targetId, scene, selfId)
-            ?: if (targetId != itemId) wornAttachmentTracker.resolvePointId(itemId, scene, selfId) else null
+        return attachmentStateReconciler.resolvePointId(targetId, scene, selfId)
+            ?: if (targetId != itemId) attachmentStateReconciler.resolvePointId(itemId, scene, selfId) else null
     }
 
     private data class BatchedLinkCreationOutcome(
@@ -12604,7 +12613,7 @@ class ViewerSession(
                     }
                 }
             }
-            for (attachedId in attachedItemIds.toList()) {
+            for (attachedId in attachmentStateReconciler.snapshotAttachedItemIds()) {
                 val targetId = inv.findItem(attachedId)?.let { inv.linkTargetId(it) } ?: attachedId
                 if (targetId != Messages.NULL_UUID && targetId !in incomingTargetIds) {
                     attachmentsToDetach += targetId
@@ -12648,13 +12657,12 @@ class ViewerSession(
 
         val appliedAttachmentItems = mutableListOf<InventoryItem>()
         if (validatedAttachmentItems.isNotEmpty()) {
+            val batchPendingIds = LinkedHashSet<UUID>()
             val rezItems = validatedAttachmentItems.map { att ->
                 val targetId = inv.linkTargetId(att)
                 val resolved = inv.resolveItem(att)
-                attachedItemIds += targetId
-                attachedItemIds += att.id
-                wornAttachmentTracker.recordFallback(targetId, Messages.ATTACHMENT_ADD_FLAG)
-                if (att.id != targetId) wornAttachmentTracker.recordFallback(att.id, Messages.ATTACHMENT_ADD_FLAG)
+                batchPendingIds += targetId
+                batchPendingIds += att.id
                 appliedAttachmentItems += att
                 Messages.AttachmentRezItem(
                     itemId = targetId,
@@ -12668,7 +12676,7 @@ class ViewerSession(
                     description = resolved.description,
                 )
             }
-            syncWornAttachmentIds()
+            attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
             for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
                 circuit!!.send(pkt)
             }
@@ -14497,8 +14505,17 @@ class ViewerSession(
             return OutfitActionResult.BlockedByRlva(attachDecision.reason)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
-        val replacedIds = if (!add && basePt > 0) {
-            findDisplacedAttachmentItemIds(basePt, excludeIds = setOf(targetId, item.id))
+        val effectiveReplacePt = if (!add) {
+            if (basePt > 0) {
+                basePt
+            } else {
+                attachmentStateReconciler.resolveKnownPointId(setOf(targetId, item.id), scene, selfId) ?: 0
+            }
+        } else {
+            0
+        }
+        val replacedIds = if (!add && effectiveReplacePt > 0) {
+            findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOf(targetId, item.id))
         } else {
             emptySet()
         }
@@ -14517,22 +14534,13 @@ class ViewerSession(
                 description = resolved.description,
             ),
         )
-        if (replacedIds.isNotEmpty()) {
-            attachedItemIds.removeAll(replacedIds)
-            for (replacedId in replacedIds) {
-                wornAttachmentTracker.removeFallback(replacedId)
-                pendingOptimisticCofAdds.remove(replacedId)
-                recordOptimisticCofRemoval(replacedId)
-            }
-        }
-        recentOptimisticCofRemovals.remove(targetId)
-        recentOptimisticCofRemovals.remove(item.id)
-        attachedItemIds += targetId
-        attachedItemIds += item.id
-        syncWornAttachmentIds()
-        wornAttachmentTracker.recordFallback(targetId, wirePt)
-        if (item.id != targetId) wornAttachmentTracker.recordFallback(item.id, wirePt)
-        pendingOptimisticCofAdds += targetId
+        attachmentStateReconciler.recordAttach(
+            itemIds = setOf(targetId, item.id),
+            attachmentPt = if (basePt > 0) basePt else effectiveReplacePt,
+            replacedIds = replacedIds,
+            optimisticCofAddItemId = targetId,
+            recordReplacedOptimisticCofRemoval = true,
+        )
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             try {
                 val _ = cofCoordinator.syncAddItems(
@@ -14540,7 +14548,7 @@ class ViewerSession(
                     replacedItemIds = replacedIds,
                 )
             } finally {
-                pendingOptimisticCofAdds.remove(targetId)
+                attachmentStateReconciler.clearPendingOptimisticCofAdd(targetId)
             }
         }
         val statusText = if (add) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…"
@@ -14601,13 +14609,7 @@ class ViewerSession(
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         val idsToClear = expandAttachmentItemIds(setOf(itemId, targetId))
-        attachedItemIds.removeAll(idsToClear)
-        syncWornAttachmentIds()
-        for (id in idsToClear) {
-            wornAttachmentTracker.removeFallback(id)
-            pendingOptimisticCofAdds.remove(id)
-            if (syncCof) recordOptimisticCofRemoval(id)
-        }
+        attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = syncCof)
         attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
         if (rlva.enabled) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
@@ -14771,11 +14773,7 @@ class ViewerSession(
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         }
 
-        for (id in detachedTargetIds) {
-            attachedItemIds.remove(id)
-            wornAttachmentTracker.removeFallback(id)
-        }
-        syncWornAttachmentIds()
+        attachmentStateReconciler.recordDetach(detachedTargetIds, recordOptimisticCofRemoval = cofId != null)
         for (id in rlvaReleaseIds) {
             rlva.releaseObject(id)
         }
@@ -14826,8 +14824,19 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
             return false
         }
-        val replacedIds = if (!add && basePt > 0) {
-            findDisplacedAttachmentItemIds(basePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
+        val effectiveReplacePt = if (!add) {
+            if (basePt > 0) {
+                basePt
+            } else {
+                worldObj?.attachmentPoint?.takeIf { it > 0 }
+                    ?: worldObj?.attachItemId?.let { attachmentStateReconciler.resolvePointId(it, scene, selfId) }
+                    ?: 0
+            }
+        } else {
+            0
+        }
+        val replacedIds = if (!add && effectiveReplacePt > 0) {
+            findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
         } else {
             emptySet()
         }
@@ -14843,19 +14852,12 @@ class ViewerSession(
                 rotationZ = rotation.z,
             ),
         )
-        pendingWorldAttaches += PendingWorldAttach(
+        attachmentStateReconciler.recordWorldAttach(
             localId = localId,
             fullId = worldObj?.fullId,
-            requestedAtMs = monotonicClock(),
+            replacedIds = replacedIds,
         )
         if (replacedIds.isNotEmpty()) {
-            attachedItemIds.removeAll(replacedIds)
-            syncWornAttachmentIds()
-            for (replacedId in replacedIds) {
-                wornAttachmentTracker.removeFallback(replacedId)
-                pendingOptimisticCofAdds.remove(replacedId)
-                recordOptimisticCofRemoval(replacedId)
-            }
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                 val _ = cofCoordinator.syncAddItems(
                     itemsToLink = emptyList(),
@@ -14915,13 +14917,9 @@ class ViewerSession(
         attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
         if (attachItemId != null) {
             val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
-            attachedItemIds.removeAll(idsToClear)
-            syncWornAttachmentIds()
+            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
             for (id in idsToClear) {
-                wornAttachmentTracker.removeFallback(id)
                 rlva.releaseObject(id)
-                pendingOptimisticCofAdds.remove(id)
-                recordOptimisticCofRemoval(id)
             }
             val cofId = currentOutfitFolderId()
             if (cofId != null) {
@@ -14955,7 +14953,7 @@ class ViewerSession(
     }
 
     private fun findDisplacedAttachmentItemIds(pointId: Int, excludeIds: Set<UUID>): Set<UUID> {
-        val raw = wornAttachmentTracker.itemIdsAtPoint(pointId, scene, selfId)
+        val raw = attachmentStateReconciler.itemIdsAtPoint(pointId, scene, selfId)
         if (raw.isEmpty()) return emptySet()
         val expandedExclude = expandAttachmentItemIds(excludeIds)
         val expanded = expandAttachmentItemIds(raw)
@@ -14967,36 +14965,44 @@ class ViewerSession(
         !teleportInFlight &&
         !transportRecoveryCoordinator.isActive
 
-    private fun recordOptimisticCofRemoval(itemId: UUID) {
-        recentOptimisticCofRemovals[itemId] = monotonicClock()
-    }
-
-    private fun consumeOptimisticCofRemoval(itemId: UUID): Boolean {
-        val ts = recentOptimisticCofRemovals.remove(itemId) ?: return false
-        return monotonicClock() - ts <= OPTIMISTIC_COF_DEDUP_WINDOW_MS
-    }
-
     private fun isItemLinkedInCof(cofId: UUID, itemId: UUID): Boolean = _inventory.value.items[cofId].orEmpty().any { entry ->
         entry.id == itemId || (entry.assetType == AT_LINK && entry.assetId == itemId)
     }
 
-    private fun consumePendingWorldAttach(localId: Long, fullId: UUID?): Boolean {
-        if (pendingWorldAttaches.isEmpty()) return false
-        val now = monotonicClock()
-        val expired = pendingWorldAttaches.filter { now - it.requestedAtMs > WORLD_ATTACH_MATCH_WINDOW_MS }
-        if (expired.isNotEmpty()) pendingWorldAttaches.removeAll(expired.toSet())
-        val exact = pendingWorldAttaches.firstOrNull {
-            it.localId == localId || (fullId != null && it.fullId == fullId)
-        } ?: pendingWorldAttaches.firstOrNull() ?: return false
-        return pendingWorldAttaches.remove(exact)
+    private fun scheduleRegionTransitionAttachmentReconcile(epoch: Long) {
+        val graceMs = regionTransitionAttachmentGraceMs
+        if (graceMs <= 0L) return
+        val job = scope.launch {
+            delay(graceMs)
+            val outcome = attachmentStateReconciler.onTransitionGraceTimeout(
+                epoch = epoch,
+                scene = scene,
+                selfId = selfId,
+                expandIds = ::expandAttachmentItemIds,
+            )
+            applyTransitionReconcileOutcome(outcome)
+        }
+        regionTransitionReconcileJob.getAndSet(job)?.cancel()
+    }
+
+    private fun applyTransitionReconcileOutcome(outcome: AttachmentStateReconciler.TransitionReconcileResult) {
+        if (!outcome.completed) return
+        regionTransitionReconcileJob.getAndSet(null)?.cancel()
+        if (outcome.rlvaReleaseIds.isNotEmpty()) {
+            for (id in outcome.rlvaReleaseIds) {
+                rlva.releaseObject(id)
+            }
+            if (rlva.enabled) {
+                _rlvaRestrictions.value = rlva.activeRestrictions()
+                _rlvaVisionSphere.value = rlva.visionSphereState()
+            }
+        }
     }
 
     private fun reconcileAttachmentLifecycle() {
         val ownerLocalId = scene.findByFullId(agentId)?.localId ?: return
         val events = scene.drainAttachmentLifecycleEvents(ownerLocalId)
-        if (events.isEmpty()) return
 
-        var wornChanged = false
         var rlvaChanged = false
         val canMutateCof = canMutateCofFromSimulatorLifecycle()
         val cofId = currentOutfitFolderId()
@@ -15005,17 +15011,18 @@ class ViewerSession(
             when (event) {
                 is SceneStore.AttachmentLifecycleEvent.Attached -> {
                     val attachItemId = event.attachItemId
-                    recentOptimisticCofRemovals.remove(attachItemId)
-                    if (attachedItemIds.add(attachItemId)) {
-                        wornChanged = true
-                    }
-                    wornAttachmentTracker.recordFallback(attachItemId, event.attachmentPoint)
+                    attachmentStateReconciler.onSimulatorAttached(
+                        attachItemId = attachItemId,
+                        fullId = event.fullId,
+                        attachmentPoint = event.attachmentPoint,
+                        expandIds = ::expandAttachmentItemIds,
+                    )
                     if (
                         canMutateCof &&
                         cofId != null &&
-                        attachItemId !in pendingOptimisticCofAdds &&
+                        !attachmentStateReconciler.isPendingOptimisticCofAdd(attachItemId) &&
                         !isItemLinkedInCof(cofId, attachItemId) &&
-                        consumePendingWorldAttach(event.localId, event.fullId)
+                        attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
                     ) {
                         val inv = _inventory.value
                         val itemToLink = inv.findItem(attachItemId) ?: InventoryItem(
@@ -15027,12 +15034,12 @@ class ViewerSession(
                             description = "",
                             assetId = null,
                         )
-                        pendingOptimisticCofAdds += attachItemId
+                        attachmentStateReconciler.markPendingOptimisticCofAdd(attachItemId)
                         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                             try {
                                 val _ = cofCoordinator.syncAddItems(itemsToLink = listOf(itemToLink))
                             } finally {
-                                pendingOptimisticCofAdds.remove(attachItemId)
+                                attachmentStateReconciler.clearPendingOptimisticCofAdd(attachItemId)
                             }
                         }
                     }
@@ -15041,22 +15048,20 @@ class ViewerSession(
                 is SceneStore.AttachmentLifecycleEvent.Detached -> {
                     if (!canMutateCof) continue
                     val attachItemId = event.attachItemId
-                    val stillWornBySelf = scene.findByAttachItemId(attachItemId)?.parentId == ownerLocalId
+                    val stillWornBySelf = scene.findByAttachItemId(attachItemId, ownerLocalId = ownerLocalId)?.let {
+                        it.parentId == ownerLocalId && it.attachmentPoint > 0
+                    } == true
                     if (stillWornBySelf) continue
 
                     val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
-                    if (attachedItemIds.removeAll(idsToClear)) {
-                        wornChanged = true
-                    }
+                    attachmentStateReconciler.onSimulatorDetached(idsToClear)
                     for (id in idsToClear) {
-                        wornAttachmentTracker.removeFallback(id)
-                        pendingOptimisticCofAdds.remove(id)
                         rlva.releaseObject(id)
                     }
                     event.fullId?.let { rlva.releaseObject(it) }
                     rlvaChanged = true
 
-                    val alreadyRemovedOptimistically = idsToClear.any { consumeOptimisticCofRemoval(it) }
+                    val alreadyRemovedOptimistically = idsToClear.any { attachmentStateReconciler.consumeOptimisticCofRemoval(it) }
                     if (!alreadyRemovedOptimistically && cofId != null) {
                         val inv = _inventory.value
                         val cofLoaded = cofId in inv.loaded
@@ -15070,13 +15075,17 @@ class ViewerSession(
             }
         }
 
-        if (wornChanged) {
-            syncWornAttachmentIds()
-        }
         if (rlvaChanged && rlva.enabled) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
+
+        val transitionOutcome = attachmentStateReconciler.onSceneObjectsObserved(
+            scene = scene,
+            selfId = selfId,
+            expandIds = ::expandAttachmentItemIds,
+        )
+        applyTransitionReconcileOutcome(transitionOutcome)
     }
 
     private fun sendRezObjectPacket(resolved: InventoryItem): Vec3 {
@@ -15315,11 +15324,12 @@ class ViewerSession(
         }
         if (attachments.isNotEmpty()) {
             val inv = _inventory.value
+            val batchPendingIds = LinkedHashSet<UUID>()
             val rezItems = attachments.map { att ->
                 val targetId = inv.linkTargetId(att)
                 val resolved = inv.resolveItem(att)
-                attachedItemIds += targetId
-                attachedItemIds += att.id
+                batchPendingIds += targetId
+                batchPendingIds += att.id
                 Messages.AttachmentRezItem(
                     itemId = targetId,
                     ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
@@ -15332,12 +15342,10 @@ class ViewerSession(
                     description = resolved.description,
                 )
             }
+            attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
             for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
                 circuit!!.send(pkt)
             }
-        }
-        if (attachments.isNotEmpty()) {
-            syncWornAttachmentIds()
         }
         val count = appliedWearables.size + attachments.size
         if (count == 0 && rlvaBlocked) {
@@ -22563,12 +22571,8 @@ class ViewerSession(
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
         _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
-        attachedItemIds.clear()
-        syncWornAttachmentIds()
-        wornAttachmentTracker.clear()
-        pendingWorldAttaches.clear()
-        pendingOptimisticCofAdds.clear()
-        recentOptimisticCofRemovals.clear()
+        regionTransitionReconcileJob.getAndSet(null)?.cancel()
+        attachmentStateReconciler.clearAll()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
         synchronized(autoPilotLock) {

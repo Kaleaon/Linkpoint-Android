@@ -350,7 +350,10 @@ class MeshAndSceneTest {
         val (pos, _) = store.worldTransform(store.get(2)!!)!!
         assertEquals(101f, pos.x, 1e-4f)
         store.process(Received(Msg.KillObject, WireWriter().u8(1).u32(1).toByteArray()))
-        assertNull(store.worldTransform(store.get(2)!!)) // orphan: parent unknown
+        assertNull(store.get(1))
+        assertNull(store.get(2)) // descendant child prim is cleaned up on root kill
+        store.process(Received(Msg.ObjectUpdate, fullUpdate(3, 1f, 0f, 0f, parent = 999)))
+        assertNull(store.worldTransform(store.get(3)!!)) // orphan: parent unknown
     }
 
     // ---- particles ---------------------------------------------------------------------------------

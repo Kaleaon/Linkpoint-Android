@@ -227,10 +227,9 @@ object AvatarTextureSlots {
     )
 
     /** Return the set of `*_BAKED` `ETextureIndex` slots affected by [wearableType]. */
-    fun affectedBakedSlots(wearableType: WearableType): Set<Int> =
-        WEARABLE_SLOTS_BY_TYPE[wearableType]
-            .orEmpty()
-            .mapNotNullTo(LinkedHashSet()) { bakedIndexToSlot(it.bakedIndex) }
+    fun affectedBakedSlots(wearableType: WearableType): Set<Int> = WEARABLE_SLOTS_BY_TYPE[wearableType]
+        .orEmpty()
+        .mapNotNullTo(LinkedHashSet()) { bakedIndexToSlot(it.bakedIndex) }
 
     fun isUnsetTexture(id: UUID): Boolean = id == FaceAppearance.NULL_ID || id == IMG_DEFAULT_AVATAR
 
@@ -253,6 +252,7 @@ data class AvatarAppearanceState(
     val hoverHeight: Vec3 = Vec3.ZERO,
     val animations: List<UUID> = emptyList(),
     val animationSources: List<UUID> = emptyList(),
+    val attachments: List<Pair<UUID, Int>> = emptyList(),
     val revision: Long = 0,
     val serverVisualParamsReceived: Boolean = false,
     val authoritativeTexturesReceived: Boolean = false,
@@ -265,6 +265,7 @@ data class AvatarAppearanceState(
         hoverHeight == other.hoverHeight &&
         animations == other.animations &&
         animationSources == other.animationSources &&
+        attachments == other.attachments &&
         serverVisualParamsReceived == other.serverVisualParamsReceived &&
         authoritativeTexturesReceived == other.authoritativeTexturesReceived &&
         textureEntryBytes.contentEquals(other.textureEntryBytes) &&
@@ -278,6 +279,7 @@ data class AvatarAppearanceState(
         h = 31 * h + hoverHeight.hashCode()
         h = 31 * h + animations.hashCode()
         h = 31 * h + animationSources.hashCode()
+        h = 31 * h + attachments.hashCode()
         h = 31 * h + serverVisualParamsReceived.hashCode()
         h = 31 * h + authoritativeTexturesReceived.hashCode()
         h = 31 * h + textureEntryBytes.contentHashCode()
