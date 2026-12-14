@@ -16,6 +16,9 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -109,6 +112,10 @@ class BoundedRenderCachesTest {
         override var diagnosticPickMode: Boolean = false
         override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
         override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
+        override var showHoverTextLabels: Boolean = true
+        override var showAvatarNameplateLabels: Boolean = true
+        override var allowAvatarNameplateLabels: Boolean = true
+        override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = MutableStateFlow(emptyList())
         override val stats: WorldStats = WorldStats()
         override val wornHuds: List<HudOption> = emptyList()
         override val visibleHudIds: List<Long> = emptyList()
