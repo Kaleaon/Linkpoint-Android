@@ -1074,13 +1074,28 @@ class ViewerSession(
     val typingPeers: StateFlow<Set<UUID>> = _typingPeers
     private val outgoingTypingLock = Any()
     private var localChatTypingActive = false
+    private var activeTypingAnimationId: UUID? = null
     private val outgoingImTypingPeers = mutableSetOf<UUID>()
+
+    /**
+     * Optional override provider returning a custom client AO typing animation UUID when the
+     * client AO is enabled and has a `TYPING` slot configured; returns `null` to use the
+     * built-in `ANIM_AGENT_TYPE` animation.
+     */
+    @Volatile var typingAnimationOverrideProvider: (() -> UUID?)? = null
+
+    private val _selfAnimationSources = MutableStateFlow<List<UUID>>(emptyList())
+
+    /** Non-null object UUIDs currently reported in `AvatarAnimation.animationSources` for self. */
+    val selfAnimationSources: StateFlow<List<UUID>> = _selfAnimationSources
 
     private fun resetOutgoingTypingState() {
         synchronized(outgoingTypingLock) {
             localChatTypingActive = false
+            activeTypingAnimationId = null
             outgoingImTypingPeers.clear()
         }
+        _selfAnimationSources.value = emptyList()
     }
     private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
 
@@ -3111,6 +3126,7 @@ class ViewerSession(
         }
         synchronized(sitStateLock) {
             scene.clear()
+            _selfAnimationSources.value = emptyList()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
         }
         resetObjectMetadataState(clearKnownNames = false)
@@ -5291,6 +5307,10 @@ class ViewerSession(
             is Incoming.AvatarAnimation -> {
                 scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
                 if (m.avatarId == agentId) {
+                    val cleanSources = m.animationSources.filter { it != Messages.NULL_UUID }.distinct()
+                    if (_selfAnimationSources.value != cleanSources) {
+                        _selfAnimationSources.value = cleanSources
+                    }
                     reconcileOwnAvatarAnimations(m.animations)
                     followOwnAvatar()
                 }
@@ -7024,29 +7044,49 @@ class ViewerSession(
 
     /**
      * Broadcasts local chat typing status (`ChatType.START_TYPING` / `ChatType.STOP_TYPING`) on
-     * channel `0`. Deduplicated so repeated calls with the same state do not flood the simulator,
-     * and safely no-ops when disconnected or when RLVa blocks channel `0`.
+     * channel `0` and starts/stops the matching typing animation (`ANIM_AGENT_TYPE` or the active
+     * client AO `TYPING` slot override). Deduplicated so repeated calls with the same state do
+     * not flood the simulator, and safely no-ops when disconnected or when RLVa blocks channel `0`.
      */
     fun setLocalChatTyping(typing: Boolean) {
         val c = circuit ?: run {
-            if (!typing) synchronized(outgoingTypingLock) { localChatTypingActive = false }
+            if (!typing) {
+                synchronized(outgoingTypingLock) {
+                    localChatTypingActive = false
+                    activeTypingAnimationId = null
+                }
+            }
             return
         }
         if (!rlva.canSendChat(0)) {
-            if (!typing) synchronized(outgoingTypingLock) { localChatTypingActive = false }
+            if (!typing) {
+                synchronized(outgoingTypingLock) {
+                    localChatTypingActive = false
+                    activeTypingAnimationId = null
+                }
+            }
             return
         }
-        val shouldSend = synchronized(outgoingTypingLock) {
+        val animToSend: Pair<UUID, Boolean>? = synchronized(outgoingTypingLock) {
             if (localChatTypingActive == typing) {
-                false
+                null
             } else {
                 localChatTypingActive = typing
-                true
+                if (typing) {
+                    val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
+                    activeTypingAnimationId = targetAnim
+                    targetAnim to true
+                } else {
+                    val prevAnim = activeTypingAnimationId ?: AvatarAnimations.TYPE_ANIM_ID
+                    activeTypingAnimationId = null
+                    prevAnim to false
+                }
             }
         }
-        if (!shouldSend) return
+        if (animToSend == null) return
         val chatType = if (typing) ChatType.START_TYPING else ChatType.STOP_TYPING
         c.send(Messages.chatFromViewer(agentId, sessionId, "", chatType, 0))
+        c.send(Messages.agentAnimations(agentId, sessionId, listOf(animToSend)))
     }
 
     // ---- Gestures (Fetch, Activate, Deactivate, Execute) ---------------------------------------
@@ -23524,8 +23564,12 @@ class ViewerSession(
         _locomotion.update { cur ->
             cur.copy(
                 isFlying = flying,
+                isFlyingSlow = if (flying) cur.isFlyingSlow else false,
                 isFalling = if (flying) false else cur.isFalling,
+                isPreJumping = if (flying) false else cur.isPreJumping,
                 isJumping = if (flying) false else cur.isJumping,
+                isLanding = if (flying) false else cur.isLanding,
+                isSoftLanding = if (flying) false else cur.isSoftLanding,
                 isCrouching = if (flying) false else cur.isCrouching,
                 isCrouchWalking = if (flying) false else cur.isCrouchWalking,
             )
@@ -23551,22 +23595,42 @@ class ViewerSession(
         val posture = AvatarAnimations.inferPostureState(animations) ?: return
         val suppressPosture = _isFlying.value || _isSeated.value || _isGroundSitting.value
         val nextFalling = !suppressPosture && posture.isFalling
+        val nextPreJumping = !suppressPosture && posture.isPreJumping
         val nextJumping = !suppressPosture && posture.isJumping
+        val nextLanding = !suppressPosture && posture.isLanding
+        val nextSoftLanding = !suppressPosture && posture.isSoftLanding
+        val nextFlyingSlow = _isFlying.value && posture.isFlyingSlow
         val nextCrouching = !suppressPosture && posture.isCrouching
         val nextCrouchWalking = !suppressPosture && posture.isCrouchWalking
+        val nextTyping = posture.isTyping
+        val waterHeight = _region.value?.waterHeight
+        val agentZ = _agentPosition.value?.z
+        val nextSwimming = !_isSeated.value && !_isGroundSitting.value && waterHeight != null && agentZ != null && agentZ < waterHeight
         _locomotion.update { cur ->
             if (cur.isFalling == nextFalling &&
+                cur.isPreJumping == nextPreJumping &&
                 cur.isJumping == nextJumping &&
+                cur.isLanding == nextLanding &&
+                cur.isSoftLanding == nextSoftLanding &&
+                cur.isFlyingSlow == nextFlyingSlow &&
                 cur.isCrouching == nextCrouching &&
-                cur.isCrouchWalking == nextCrouchWalking
+                cur.isCrouchWalking == nextCrouchWalking &&
+                cur.isTyping == nextTyping &&
+                cur.isSwimming == nextSwimming
             ) {
                 cur
             } else {
                 cur.copy(
                     isFalling = nextFalling,
+                    isPreJumping = nextPreJumping,
                     isJumping = nextJumping,
+                    isLanding = nextLanding,
+                    isSoftLanding = nextSoftLanding,
+                    isFlyingSlow = nextFlyingSlow,
                     isCrouching = nextCrouching,
                     isCrouchWalking = nextCrouchWalking,
+                    isTyping = nextTyping,
+                    isSwimming = nextSwimming,
                 )
             }
         }
