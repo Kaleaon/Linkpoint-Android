@@ -363,4 +363,123 @@ class WorldPickerTest {
         assertEquals(88L, hit!!.obj.localId)
         assertEquals(8f, hit.worldPoint.x, 1e-3f)
     }
+
+    @Test
+    fun intersectMeshFacesAndPickEnforceNearPlaneThresholds() {
+        val quad =
+            MeshFace(
+                faceIndex = 3,
+                // Quad on local plane x = 0 spanning [-0.5..0.5] in Y and Z.
+                positions =
+                floatArrayOf(
+                    0f,
+                    -0.5f,
+                    -0.5f,
+                    0f,
+                    0.5f,
+                    -0.5f,
+                    0f,
+                    0.5f,
+                    0.5f,
+                    0f,
+                    -0.5f,
+                    0.5f,
+                ),
+                normals = floatArrayOf(-1f, 0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+                indices = intArrayOf(0, 1, 2, 0, 2, 3),
+            )
+        val faces = listOf(quad)
+        val scale = Vec3(2f, 2f, 2f)
+        val dir = Vec3(1f, 0f, 0f)
+
+        // At distance 0.03f (between 0.01f and 0.05f): default 0.05f rejects, 0.01f accepts.
+        val origin03 = Vec3(-0.03f, 0f, 0f)
+        assertNull(
+            "Default minDist (0.05f) must reject hit at t=0.03f",
+            WorldPicker.intersectMeshFaces(origin03, dir, scale, faces, maxT = 10f),
+        )
+        val diagHit = WorldPicker.intersectMeshFaces(origin03, dir, scale, faces, maxT = 10f, minDist = 0.01f)
+        assertNotNull("minDist=0.01f must accept hit at t=0.03f", diagHit)
+        assertEquals(0.03f, diagHit!!.t, 1e-4f)
+        assertEquals(3, diagHit.faceIndex)
+
+        // Below 0.01f: both thresholds reject.
+        val origin005 = Vec3(-0.005f, 0f, 0f)
+        assertNull(
+            "minDist=0.01f must reject hit at t=0.005f",
+            WorldPicker.intersectMeshFaces(origin005, dir, scale, faces, maxT = 10f, minDist = 0.01f),
+        )
+
+        // At 0.06f: default 0.05f accepts.
+        val origin06 = Vec3(-0.06f, 0f, 0f)
+        val defaultHit = WorldPicker.intersectMeshFaces(origin06, dir, scale, faces, maxT = 10f)
+        assertNotNull("Default minDist (0.05f) must accept hit at t=0.06f", defaultHit)
+        assertEquals(0.06f, defaultHit!!.t, 1e-4f)
+
+        // WorldPicker.pick also enforces the 0.05f near-plane threshold on mesh faces.
+        val assetId = UUID(0x77, 1L)
+        val meshObj =
+            SimObject(
+                localId = 77L,
+                fullId = UUID(0x77, 77L),
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 0f, 0f),
+                scale = scale,
+                sculpt = SculptInfo(assetId, type = 5),
+            )
+        val store = sceneOf(meshObj)
+        val provider: (SimObject, Float) -> List<MeshFace> = { _, _ -> faces }
+
+        assertNull(
+            "WorldPicker.pick must reject mesh hit at t=0.03f (< 0.05f)",
+            WorldPicker.pick(Ray3(origin = origin03, dir = dir), store, geometryProvider = provider),
+        )
+        val picked = WorldPicker.pick(Ray3(origin = origin06, dir = dir), store, geometryProvider = provider)
+        assertNotNull("WorldPicker.pick must accept mesh hit at t=0.06f (>= 0.05f)", picked)
+        assertEquals(0.06f, picked!!.distance, 1e-4f)
+        assertEquals(3, picked.faceIndex)
+    }
+
+    @Test
+    fun intersectMeshFacesClampsNearZeroPositiveAndNegativeScalePreservingSign() {
+        val offsetQuad =
+            MeshFace(
+                faceIndex = 2,
+                // Quad at unit x = +0.5 spanning [-0.5..0.5] in Y and Z.
+                positions =
+                floatArrayOf(
+                    0.5f,
+                    -0.5f,
+                    -0.5f,
+                    0.5f,
+                    0.5f,
+                    -0.5f,
+                    0.5f,
+                    0.5f,
+                    0.5f,
+                    0.5f,
+                    -0.5f,
+                    0.5f,
+                ),
+                normals = floatArrayOf(1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+                indices = intArrayOf(0, 1, 2, 0, 2, 3),
+            )
+        val faces = listOf(offsetQuad)
+        val rayOrigin = Vec3(-1f, 0f, 0f)
+        val rayDir = Vec3(1f, 0f, 0f)
+
+        // Zero scale on X clamps to +0.001f -> unit x=+0.5 maps to local x=+0.0005 -> t = 1.0005f.
+        val zeroHit = WorldPicker.intersectMeshFaces(rayOrigin, rayDir, Vec3(0f, 2f, 2f), faces, maxT = 10f)
+        assertNotNull("Zero scale must clamp to +0.001f instead of producing NaN", zeroHit)
+        assertEquals(1.0005f, zeroHit!!.t, 1e-4f)
+        assertEquals(2, zeroHit.faceIndex)
+
+        // Negative near-zero scale on X clamps to -0.001f -> unit x=+0.5 maps to local x=-0.0005 -> t = 0.9995f.
+        val negTinyHit = WorldPicker.intersectMeshFaces(rayOrigin, rayDir, Vec3(-0.0001f, 2f, 2f), faces, maxT = 10f)
+        assertNotNull("Negative near-zero scale must clamp to -0.001f preserving sign", negTinyHit)
+        assertEquals(0.9995f, negTinyHit!!.t, 1e-4f)
+        assertEquals(2, negTinyHit.faceIndex)
+    }
 }

@@ -445,6 +445,13 @@
     <plurals name="notif_unread_messages_count">
         <item quantity="other">%1$d 条未读消息</item>
     </plurals>
+    <string name="chat_queued_will_send_on_reconnect">已排队 · 重新连接后将发送</string>
+    <string name="chat_queued_sending">正在发送…</string>
+    <string name="chat_queued_failed">发送失败</string>
+    <string name="chat_queued_cancel">取消</string>
+    <string name="chat_queue_full_error">发件箱已满。请等待重新连接或取消已排队的消息。</string>
+    <string name="notif_direct_reply_queued_status">已排队 · 重新连接后将发送</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_channel_keyword_alerts_name">关键词提醒</string>
     <string name="notif_channel_keyword_alerts_desc">当 Linkpoint 在后台运行时，受监控的聊天频道出现自定义关键词时发送高优先级提醒</string>
 </resources>

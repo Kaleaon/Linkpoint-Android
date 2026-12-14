@@ -525,9 +525,9 @@ class HudTest {
                 }
                 assertTrue(777L in detached)
 
-                // Blocked when RLVa sets @detach=n.
+                // Blocked when RLVa sets global @remattach=n.
                 s.rlva.enabled = true
-                s.rlva.processCommand(UUID.randomUUID(), "HUD Lock", "@detach=n")
+                val _ = s.rlva.processCommand(UUID.randomUUID(), "HUD Lock", "@remattach=n")
                 assertFalse(s.detachWornObject(778L, "Top Left"))
                 assertFalse(778L in grid.detachedObjectsReceived)
             } finally {

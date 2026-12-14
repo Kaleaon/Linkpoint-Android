@@ -706,6 +706,16 @@
     <string name="planet_hold_state_held">Mantenido</string>
     <string name="planet_hold_state_released">Soltado</string>
 
+    <string name="world_places_tab_destinations">Destinos</string>
+    <string name="world_places_destinations_hint">Toca cualquier enlace SLurl para teletransportarte</string>
+    <string name="world_places_destinations_open_fullscreen">Abrir en pantalla completa</string>
+    <string name="world_places_destinations_reload">Recargar</string>
+    <string name="world_places_destinations_reload_cd">Recargar guía de destinos</string>
+    <string name="teleport_maturity_account_summary">Clasificación de la cuenta: %1$s · Elegible hasta %2$s</string>
+    <string name="teleport_maturity_account_current_only">Clasificación de la cuenta: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Subir clasificación y reintentar</string>
+    <string name="teleport_maturity_raising">Actualizando clasificación…</string>
+    <string name="teleport_maturity_settings">Ajustes de madurez</string>
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
     <string name="offline_grid_cached_grids_cleared_notice">Se borró la caché de %1$s.</string>

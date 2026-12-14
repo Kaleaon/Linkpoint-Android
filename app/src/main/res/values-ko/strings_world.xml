@@ -684,6 +684,16 @@
     <string name="planet_hold_state_held">누름</string>
     <string name="planet_hold_state_released">해제됨</string>
 
+    <string name="world_places_tab_destinations">목적지</string>
+    <string name="world_places_destinations_hint">SLurl 링크를 탭하여 월드 내로 텔레포트</string>
+    <string name="world_places_destinations_open_fullscreen">전체 화면으로 열기</string>
+    <string name="world_places_destinations_reload">새로고침</string>
+    <string name="world_places_destinations_reload_cd">목적지 가이드 새로고침</string>
+    <string name="teleport_maturity_account_summary">계정 등급: %1$s · 최대 %2$s 허용</string>
+    <string name="teleport_maturity_account_current_only">계정 등급: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">등급 올리고 다시 시도</string>
+    <string name="teleport_maturity_raising">등급 업데이트 중…</string>
+    <string name="teleport_maturity_settings">등급 설정</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
     <string name="offline_grid_cached_grids_cleared_notice">%1$s의 캐시를 지웠습니다.</string>
