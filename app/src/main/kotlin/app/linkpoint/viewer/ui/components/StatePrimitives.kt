@@ -111,9 +111,13 @@ fun LinkpointStateBlock(
 
     val accentColor: Color = when (kind) {
         StateBlockKind.EMPTY -> cs.primary
+
         StateBlockKind.LOADING -> cs.primary
+
         StateBlockKind.ERROR -> cs.error
+
         StateBlockKind.OFFLINE -> lp.warn
+
         // C.17: stale is muted — never ok/live colour.
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
