@@ -8594,63 +8594,112 @@ class ViewerSession(
     }
 
     /**
-     * Move multiple inventory folders and/or items to [destinationFolderId], rate-limiting
-     * sequential UDP fallback calls to avoid flooding the simulator circuit on large selections.
+     * Execute a bulk inventory mutation across [folderIds] and [itemIds] after pruning selected
+     * descendants. Runs sequentially with [UDP_BULK_THROTTLE_MS] pacing when UDP throttling is
+     * active; otherwise runs up to [AIS_BULK_CONCURRENCY] AISv3 HTTP mutations concurrently,
+     * seamlessly serializing any remaining targets through a UDP throttle mutex if AISv3 becomes
+     * disabled mid-batch.
      */
-    suspend fun moveInventoryTargetsBulkAsync(
+    private suspend fun runBulkInventoryTargetsAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,
-        destinationFolderId: UUID,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        onProgress: (done: Int, total: Int) -> Unit,
+        folderErrorFallback: String,
+        itemErrorFallback: String,
+        folderAction: suspend (UUID) -> Unit,
+        itemAction: suspend (UUID) -> Unit,
     ): BulkInventoryResult {
-        requireConnected()
-        requireValidInventoryDestination(destinationFolderId = destinationFolderId, allowTrash = false)
         val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
         val total = uniqueFolders.size + uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        val targets = ArrayList<Pair<UUID, Boolean>>(total)
+        for (folderId in uniqueFolders) targets.add(folderId to true)
+        for (itemId in uniqueItems) targets.add(itemId to false)
+
+        if (shouldThrottleBulkUdp()) {
+            var succeeded = 0
+            var failed = 0
+            val failedIds = LinkedHashSet<UUID>()
+            val errors = ArrayList<String>()
+            var done = 0
+            for ((id, isFolder) in targets) {
+                try {
+                    if (isFolder) folderAction(id) else itemAction(id)
+                    succeeded++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed++
+                    failedIds.add(id)
+                    errors.add(e.message ?: if (isFolder) folderErrorFallback else itemErrorFallback)
+                }
+                done++
+                onProgress(done, total)
+                if (done < total && shouldThrottleBulkUdp()) {
+                    delay(UDP_BULK_THROTTLE_MS)
+                }
+            }
+            return BulkInventoryResult(
+                succeeded = succeeded,
+                failed = failed,
+                failedIds = failedIds,
+                errors = errors,
+            )
+        }
+
+        val semaphore = Semaphore(AIS_BULK_CONCURRENCY)
+        val progressMutex = kotlinx.coroutines.sync.Mutex()
+        val udpThrottleMutex = kotlinx.coroutines.sync.Mutex()
+        var udpFallbackCount = 0
+        var done = 0
+
+        val outcomeErrors = coroutineScope {
+            targets.map { (id, isFolder) ->
+                async {
+                    val error = semaphore.withPermit {
+                        try {
+                            if (shouldThrottleBulkUdp()) {
+                                udpThrottleMutex.withLock {
+                                    if (udpFallbackCount > 0) {
+                                        delay(UDP_BULK_THROTTLE_MS)
+                                    }
+                                    udpFallbackCount++
+                                    if (isFolder) folderAction(id) else itemAction(id)
+                                }
+                            } else {
+                                if (isFolder) folderAction(id) else itemAction(id)
+                            }
+                            null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            e.message ?: if (isFolder) folderErrorFallback else itemErrorFallback
+                        }
+                    }
+                    progressMutex.withLock {
+                        done++
+                        onProgress(done, total)
+                    }
+                    error
+                }
+            }.awaitAll()
+        }
 
         var succeeded = 0
         var failed = 0
         val failedIds = LinkedHashSet<UUID>()
         val errors = ArrayList<String>()
-        var done = 0
-
-        for (folderId in uniqueFolders) {
-            try {
-                moveInventoryFolderAsync(folderId, destinationFolderId)
+        for (idx in targets.indices) {
+            val error = outcomeErrors[idx]
+            if (error == null) {
                 succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            } else {
                 failed++
-                failedIds.add(folderId)
-                errors.add(e.message ?: "Could not move folder")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
+                failedIds.add(targets[idx].first)
+                errors.add(error)
             }
         }
-
-        for (itemId in uniqueItems) {
-            try {
-                moveInventoryItemAsync(itemId, destinationFolderId)
-                succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed++
-                failedIds.add(itemId)
-                errors.add(e.message ?: "Could not move item")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
-
         return BulkInventoryResult(
             succeeded = succeeded,
             failed = failed,
@@ -8660,8 +8709,33 @@ class ViewerSession(
     }
 
     /**
+     * Move multiple inventory folders and/or items to [destinationFolderId], running up to
+     * [AIS_BULK_CONCURRENCY] AISv3 mutations concurrently while rate-limiting sequential UDP
+     * fallback calls to avoid flooding the simulator circuit on large selections.
+     */
+    suspend fun moveInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        destinationFolderId: UUID,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        requireValidInventoryDestination(destinationFolderId = destinationFolderId, allowTrash = false)
+        return runBulkInventoryTargetsAsync(
+            folderIds = folderIds,
+            itemIds = itemIds,
+            onProgress = onProgress,
+            folderErrorFallback = "Could not move folder",
+            itemErrorFallback = "Could not move item",
+            folderAction = { folderId -> moveInventoryFolderAsync(folderId, destinationFolderId) },
+            itemAction = { itemId -> moveInventoryItemAsync(itemId, destinationFolderId) },
+        )
+    }
+
+    /**
      * Move multiple inventory folders and/or items to Trash, strictly guarding against
-     * protected system folders and Trash/Lost and Found roots while rate-limiting UDP fallbacks.
+     * protected system folders and Trash/Lost and Found roots while running AISv3 mutations
+     * concurrently and rate-limiting UDP fallbacks.
      */
     suspend fun trashInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
@@ -8671,62 +8745,21 @@ class ViewerSession(
         requireConnected()
         val trash = trashFolderId()
             ?: throw IllegalStateException("This grid has no Trash folder.")
-        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
-        val total = uniqueFolders.size + uniqueItems.size
-        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
-
-        var succeeded = 0
-        var failed = 0
-        val failedIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<String>()
-        var done = 0
-
-        for (folderId in uniqueFolders) {
-            try {
+        return runBulkInventoryTargetsAsync(
+            folderIds = folderIds,
+            itemIds = itemIds,
+            onProgress = onProgress,
+            folderErrorFallback = "Could not move folder to Trash",
+            itemErrorFallback = "Could not move item to Trash",
+            folderAction = { folderId ->
                 val state = _inventory.value
                 val folder = state.folders[folderId]
                 if (folder == null || state.isProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
                     throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
                 }
                 moveInventoryFolderInternal(folderId, trash, allowTrash = true)
-                succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed++
-                failedIds.add(folderId)
-                errors.add(e.message ?: "Could not move folder to Trash")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
-
-        for (itemId in uniqueItems) {
-            try {
-                moveInventoryItemInternal(itemId, trash, allowTrash = true)
-                succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed++
-                failedIds.add(itemId)
-                errors.add(e.message ?: "Could not move item to Trash")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
-
-        return BulkInventoryResult(
-            succeeded = succeeded,
-            failed = failed,
-            failedIds = failedIds,
-            errors = errors,
+            },
+            itemAction = { itemId -> moveInventoryItemInternal(itemId, trash, allowTrash = true) },
         )
     }
 
@@ -8901,7 +8934,8 @@ class ViewerSession(
 
     /**
      * Restore multiple trashed folders and/or items back to their default inventory folders,
-     * pruning selected descendants and rate-limiting UDP fallbacks.
+     * pruning selected descendants, running AISv3 mutations concurrently, and rate-limiting
+     * UDP fallbacks.
      */
     suspend fun restoreInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
@@ -8909,63 +8943,24 @@ class ViewerSession(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult {
         requireConnected()
-        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
-        val total = uniqueFolders.size + uniqueItems.size
-        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
-
-        var succeeded = 0
-        var failed = 0
-        val failedIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<String>()
-        var done = 0
-
-        for (folderId in uniqueFolders) {
-            try {
+        return runBulkInventoryTargetsAsync(
+            folderIds = folderIds,
+            itemIds = itemIds,
+            onProgress = onProgress,
+            folderErrorFallback = "Could not restore folder",
+            itemErrorFallback = "Could not restore item",
+            folderAction = { folderId ->
                 val _ = restoreFolderFromTrashAsync(folderId)
-                succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed++
-                failedIds.add(folderId)
-                errors.add(e.message ?: "Could not restore folder")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
-
-        for (itemId in uniqueItems) {
-            try {
+            },
+            itemAction = { itemId ->
                 val _ = restoreFromTrashAsync(itemId)
-                succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed++
-                failedIds.add(itemId)
-                errors.add(e.message ?: "Could not restore item")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
-
-        return BulkInventoryResult(
-            succeeded = succeeded,
-            failed = failed,
-            failedIds = failedIds,
-            errors = errors,
+            },
         )
     }
 
     /**
-     * Permanently remove multiple inventory folders and/or items, pruning selected descendants
-     * and rate-limiting UDP fallbacks.
+     * Permanently remove multiple inventory folders and/or items, pruning selected descendants,
+     * running AISv3 mutations concurrently, and rate-limiting UDP fallbacks.
      */
     suspend fun deleteInventoryTargetsPermanentlyBulkAsync(
         folderIds: List<UUID>,
@@ -8973,57 +8968,14 @@ class ViewerSession(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult {
         requireConnected()
-        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
-        val total = uniqueFolders.size + uniqueItems.size
-        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
-
-        var succeeded = 0
-        var failed = 0
-        val failedIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<String>()
-        var done = 0
-
-        for (folderId in uniqueFolders) {
-            try {
-                removeInventoryFolderAsync(folderId)
-                succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed++
-                failedIds.add(folderId)
-                errors.add(e.message ?: "Could not delete folder")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
-
-        for (itemId in uniqueItems) {
-            try {
-                removeInventoryItemAsync(itemId)
-                succeeded++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed++
-                failedIds.add(itemId)
-                errors.add(e.message ?: "Could not delete item")
-            }
-            done++
-            onProgress(done, total)
-            if (done < total && shouldThrottleBulkUdp()) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
-
-        return BulkInventoryResult(
-            succeeded = succeeded,
-            failed = failed,
-            failedIds = failedIds,
-            errors = errors,
+        return runBulkInventoryTargetsAsync(
+            folderIds = folderIds,
+            itemIds = itemIds,
+            onProgress = onProgress,
+            folderErrorFallback = "Could not delete folder",
+            itemErrorFallback = "Could not delete item",
+            folderAction = { folderId -> removeInventoryFolderAsync(folderId) },
+            itemAction = { itemId -> removeInventoryItemAsync(itemId) },
         )
     }
 
@@ -23402,6 +23354,9 @@ class ViewerSession(
 
         /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
         const val UDP_BULK_THROTTLE_MS = 50L
+
+        /** Maximum concurrent AISv3 HTTP mutations during bulk inventory operations. */
+        const val AIS_BULK_CONCURRENCY = 6
 
         /** Second Life limit on total simultaneously worn wearables per avatar. */
         const val MAX_WORN_WEARABLES = 60
