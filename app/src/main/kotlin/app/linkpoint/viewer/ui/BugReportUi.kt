@@ -78,7 +78,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -228,9 +227,8 @@ fun CrashDetectedDialog(
                 ) {
                     Text(
                         text = report.stackTrace.ifBlank { report.message },
-                        style = MaterialTheme.typography.bodySmall.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         color = cs.onSurface,
                         modifier = Modifier.padding(8.dp),
@@ -608,6 +606,7 @@ fun DiagnosticsAndBugReportsContent(
     val region by session.region.collectAsState()
     val caps by session.capabilities.collectAsState()
     val simTelemetry by session.simTelemetry.collectAsState()
+    val customGrids by host.customGrids.collectAsState()
     // C.17: age must advance even when no new sample arrives, so live flips to stale.
     var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -731,6 +730,10 @@ fun DiagnosticsAndBugReportsContent(
             item(key = "session_diagnostics") {
                 val context = LocalContext.current
                 val appVersion = remember(context) { app.linkpoint.viewer.AppVersion.read(context) }
+                val activeGrid = remember(host.prefs.gridKey, customGrids) {
+                    app.linkpoint.core.login.Grid.byKey(host.prefs.gridKey, customGrids)
+                }
+                val systemInfoCopiedMsg = stringResource(R.string.diagnostics_system_info_copied)
                 val profileLabel = when (gridProfileFilter?.lowercase()) {
                     "aditi" -> "Aditi (Beta Grid)"
                     "agni" -> "Agni (Main Grid)"
@@ -762,6 +765,43 @@ fun DiagnosticsAndBugReportsContent(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
+                    ThemedButton(
+                        onClick = {
+                            val formatted = SystemInfoFormatter.format(
+                                SystemInfoSnapshot(
+                                    viewerChannel = app.linkpoint.core.ViewerIdentity.CHANNEL,
+                                    versionName = appVersion.versionName,
+                                    versionCode = appVersion.versionCode,
+                                    gridLabel = activeGrid.label,
+                                    connectionState = connState.name,
+                                    regionName = region?.name,
+                                    regionHandle = region?.handle,
+                                    circuitRemote = session.currentCircuit?.remote?.toString(),
+                                    capabilityCount = caps.size,
+                                    androidRelease = android.os.Build.VERSION.RELEASE ?: "—",
+                                    androidSdkInt = android.os.Build.VERSION.SDK_INT,
+                                ),
+                            )
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText("Linkpoint System Info", formatted).toClipEntry(),
+                                )
+                                statusNotice = systemInfoCopiedMsg
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("diagnostics_copy_system_info_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.diagnostics_copy_system_info))
+                    }
                 }
             }
 
@@ -1646,9 +1686,8 @@ private fun BugReportCard(
                 ) {
                     Text(
                         text = report.stackTrace.take(4000),
-                        style = MaterialTheme.typography.bodySmall.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -1681,9 +1720,8 @@ private fun BugReportCard(
                 ) {
                     Text(
                         text = report.sceneReportMarkdown.take(12_000),
-                        style = MaterialTheme.typography.bodySmall.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -2153,7 +2191,6 @@ private fun MeshAssetReportRow(
                             "[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1])}]",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         color = if (faceFlagged) cs.error else cs.onSurfaceVariant,
                     )

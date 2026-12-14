@@ -2,8 +2,6 @@ package app.linkpoint.core.audio
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.Http
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +10,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /** A downloaded sound: the Ogg Vorbis file itself (for the platform's decoder) and what we learned from its headers. */
 class Sound(val id: UUID, val bytes: ByteArray, val info: OggInfo)
@@ -25,7 +25,7 @@ class SoundFetcher(
     private val http: Http,
     private val scope: CoroutineScope,
     private val capability: () -> String?,
-    private val maxCacheBytes: Long = 24L * 1024 * 1024,
+    private val maxCacheBytes: Long = DEFAULT_MAX_CACHE_BYTES,
     private val maxBytesPerSound: Int = 4 * 1024 * 1024,
     private val retryAfterMs: Long = 30_000,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -98,7 +98,10 @@ class SoundFetcher(
             synchronized(lock) {
                 if (generation.get() == reqGen && entries[soundId] === entry) {
                     entry.at = clock()
-                    result.getOrNull()?.let { cachedBytes += it.bytes.size; evict(keep = soundId) }
+                    result.getOrNull()?.let {
+                        cachedBytes += it.bytes.size
+                        evict(keep = soundId)
+                    }
                 }
             }
             mine.complete(result)
@@ -119,7 +122,10 @@ class SoundFetcher(
             val (id, e) = it.next()
             if (id == keep || !e.result.isCompleted) continue
             val s = e.result.getCompleted().getOrNull()
-            if (s != null) { cachedBytes -= s.bytes.size; it.remove() }
+            if (s != null) {
+                cachedBytes -= s.bytes.size
+                it.remove()
+            }
         }
     }
 
@@ -150,5 +156,9 @@ class SoundFetcher(
             cachedBytes = 0
         }
         for (j in jobsToCancel) j.cancel()
+    }
+
+    companion object {
+        const val DEFAULT_MAX_CACHE_BYTES: Long = 24L * 1024 * 1024
     }
 }

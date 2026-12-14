@@ -711,4 +711,12 @@
     <string name="world_places_destinations_open_fullscreen">Abrir em tela cheia</string>
     <string name="world_places_destinations_reload">Recarregar</string>
     <string name="world_places_destinations_reload_cd">Recarregar guia de destinos</string>
+    <string name="teleport_maturity_account_summary">Classificação da conta: %1$s · Elegível até %2$s</string>
+    <string name="teleport_maturity_account_current_only">Classificação da conta: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Aumentar classificação e tentar novamente</string>
+    <string name="teleport_maturity_raising">Atualizando classificação…</string>
+    <string name="teleport_maturity_settings">Configurações de maturidade</string>
+    <string name="offline_grid_cached_grids_title">Grids em cache</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Ativo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache limpo para %1$s.</string>
 </resources>

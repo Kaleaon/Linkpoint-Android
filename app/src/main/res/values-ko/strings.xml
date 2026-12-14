@@ -692,4 +692,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
+    <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
 </resources>
