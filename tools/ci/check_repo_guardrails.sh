@@ -1356,6 +1356,46 @@ if check_release_builds == "false"
   end
 end
 
+# 10. Validate .github/workflows/ruleset-drift-check.yml runs live ruleset drift verification on schedule and workflow_dispatch.
+drift_wf_path = File.join(repo_root, ".github", "workflows", "ruleset-drift-check.yml")
+if !File.exist?(drift_wf_path)
+  errors << "ruleset-drift-check.yml: file not found"
+else
+  drift_wf = YAML.safe_load(File.read(drift_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  if !drift_wf.is_a?(Hash)
+    errors << "ruleset-drift-check.yml: workflow YAML must parse to a mapping"
+  else
+    drift_triggers = drift_wf.key?("on") ? drift_wf["on"] : drift_wf[true]
+    drift_trigger_names = case drift_triggers
+                          when Hash then drift_triggers.keys.map(&:to_s)
+                          when Array then drift_triggers.map(&:to_s)
+                          when String, Symbol then [drift_triggers.to_s]
+                          else []
+                          end
+    %w[schedule workflow_dispatch].each do |req_trigger|
+      unless drift_trigger_names.include?(req_trigger)
+        errors << "ruleset-drift-check.yml: must declare #{req_trigger} trigger"
+      end
+    end
+
+    drift_run_scripts = (drift_wf["jobs"].is_a?(Hash) ? drift_wf["jobs"].values : []).flat_map do |job|
+      next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      job["steps"].map { |step| step.is_a?(Hash) ? step["run"].to_s : "" }
+    end.join("\n")
+
+    invokes_verify = drift_run_scripts.lines.any? do |line|
+      stripped = line.strip
+      next false if stripped.start_with?("#", "echo ")
+
+      stripped.match?(/tools\/ci\/apply_main_ruleset\.sh[^\n]*--verify(?:-effective)?(?:\s|$)/)
+    end
+    unless invokes_verify
+      errors << "ruleset-drift-check.yml: must invoke tools/ci/apply_main_ruleset.sh with --verify"
+    end
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
