@@ -641,6 +641,24 @@
     <string name="world_tool_dock_detent_compact">Hauteur compacte</string>
     <string name="world_tool_dock_detent_expanded">Hauteur étendue</string>
 
+    <string name="hud_layout_section_title">Superpositions HUD et marges</string>
+    <string name="hud_layout_panel_subtitle">Échelle %1$d%% · Marge H %2$d%% · H %3$d%% · B %4$d%%</string>
+    <string name="hud_layout_panel_summary">Redimensionnez globalement les HUD portés et ajustez les marges de bord afin que les superpositions évitent les encoches, bords incurvés et commandes inférieures.</string>
+    <string name="hud_layout_global_scale_label">Échelle globale HUD</string>
+    <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus de tout pincement par HUD.</string>
+    <string name="hud_layout_padding_presets_label">Préréglages de marge de bord</string>
+    <string name="hud_layout_padding_preset_none">Aucune</string>
+    <string name="hud_layout_padding_preset_compact">Compact</string>
+    <string name="hud_layout_padding_preset_comfortable">Confortable</string>
+    <string name="hud_layout_padding_preset_safe_inset">Zone sûre</string>
+    <string name="hud_layout_padding_custom_badge">Personnalisé</string>
+    <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
+    <string name="hud_layout_padding_top_label">Marge supérieure</string>
+    <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
+    <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
+    <string name="hud_layout_preview_cd">Aperçu de la disposition HUD affichant une échelle de %1$d%% et une marge horizontale de %2$d%%, supérieure de %3$d%%, inférieure de %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">Échelle globale et marges…</string>
+
     <!-- Offline PlanetScreen HUD & movement controls -->
     <string name="planet_readout_grounded">Au sol</string>
     <string name="planet_readout_airborne">En vol</string>
