@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarClassifiedDetail
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GridSearchCategories
 import app.linkpoint.core.model.GridSearchDirectory
@@ -71,6 +72,9 @@ import java.util.UUID
  */
 @Composable
 fun GridSearchScreen(host: ViewerHost) {
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val searchState by host.session.gridSearch.collectAsState()
     val myGroups by host.session.groups.collectAsState()
     var query by rememberSaveable { mutableStateOf(searchState.query) }
@@ -131,6 +135,12 @@ fun GridSearchScreen(host: ViewerHost) {
         if (tab == GridSearchTab.PLACES && regionFilter.isNotBlank()) 1 else 0
     val supportsFilters = tab != GridSearchTab.PEOPLE
 
+    LaunchedEffect(isConnected) {
+        if (isConnected && statusMessage == disconnectedMsg) {
+            statusMessage = null
+        }
+    }
+
     fun submitSearch(
         targetTab: GridSearchTab = tab,
         targetQueryStart: Int = 0,
@@ -151,15 +161,25 @@ fun GridSearchScreen(host: ViewerHost) {
             classifiedCategory = classifiedsCat,
             queryStart = targetQueryStart,
         ).normalized()
-        runCatching {
-            host.session.searchDirectory(
-                tab = targetTab,
-                query = query,
-                filter = effectiveFilter,
-                queryStart = targetQueryStart,
-                regionFilter = region,
-            )
-        }.onFailure { statusMessage = it.message ?: "Search failed" }
+        val _ = runConnectedSessionAction(
+            session = host.session,
+            disconnectedMessage = disconnectedMsg,
+            onDisconnected = { statusMessage = it },
+        ) {
+            try {
+                host.session.searchDirectory(
+                    tab = targetTab,
+                    query = query,
+                    filter = effectiveFilter,
+                    queryStart = targetQueryStart,
+                    regionFilter = region,
+                )
+            } catch (err: IllegalStateException) {
+                throw err
+            } catch (err: Exception) {
+                statusMessage = err.message ?: "Search failed"
+            }
+        }
     }
 
     fun updateMaturity(general: Boolean, moderate: Boolean, adult: Boolean): GridSearchFilter {
@@ -192,6 +212,9 @@ fun GridSearchScreen(host: ViewerHost) {
             subtitle = "Search Places, Land Sales, Events, Groups, People & Classifieds across the grid",
             modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("grid_search_screen"),
         ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -267,7 +290,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 )
                 ThemedButton(
                     onClick = { submitSearch(targetTab = tab, targetQueryStart = 0) },
-                    enabled = !searchState.searching,
+                    enabled = isConnected && !searchState.searching,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -690,17 +713,21 @@ fun GridSearchScreen(host: ViewerHost) {
                                     loadingLabel = "Loading parcel details…"
                                     statusMessage = null
                                     statusIsError = true
-                                    runCatching { host.session.requestParcelInfo(p.parcelId) }
-                                        .onSuccess { info ->
-                                            if (info != null) {
-                                                selectedPlace = info
-                                            } else {
-                                                statusMessage = "Parcel details unavailable for ${p.name}"
-                                            }
+                                    var info: ParcelDirectoryInfo? = null
+                                    val dispatched = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { statusMessage = it },
+                                    ) {
+                                        info = host.session.requestParcelInfo(p.parcelId)
+                                    }
+                                    if (dispatched) {
+                                        if (info != null) {
+                                            selectedPlace = info
+                                        } else {
+                                            statusMessage = "Parcel details unavailable for ${p.name}"
                                         }
-                                        .onFailure {
-                                            statusMessage = it.message ?: "Failed to load details for ${p.name}"
-                                        }
+                                    }
                                     loadingLabel = null
                                 }
                             }
@@ -731,17 +758,21 @@ fun GridSearchScreen(host: ViewerHost) {
                                     loadingLabel = "Loading parcel details…"
                                     statusMessage = null
                                     statusIsError = true
-                                    runCatching { host.session.requestParcelInfo(parcel.parcelId) }
-                                        .onSuccess { info ->
-                                            if (info != null) {
-                                                selectedPlace = info
-                                            } else {
-                                                statusMessage = "Parcel details unavailable for ${parcel.name}"
-                                            }
+                                    var info: ParcelDirectoryInfo? = null
+                                    val dispatched = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { statusMessage = it },
+                                    ) {
+                                        info = host.session.requestParcelInfo(parcel.parcelId)
+                                    }
+                                    if (dispatched) {
+                                        if (info != null) {
+                                            selectedPlace = info
+                                        } else {
+                                            statusMessage = "Parcel details unavailable for ${parcel.name}"
                                         }
-                                        .onFailure {
-                                            statusMessage = it.message ?: "Failed to load details for ${parcel.name}"
-                                        }
+                                    }
                                     loadingLabel = null
                                 }
                             }
@@ -804,17 +835,22 @@ fun GridSearchScreen(host: ViewerHost) {
                                     loadingLabel = "Loading event details…"
                                     statusMessage = null
                                     statusIsError = true
-                                    runCatching { host.session.requestEventInfo(ev.eventId) }
-                                        .onSuccess { info ->
-                                            if (info != null) {
-                                                selectedEvent = info to ev.ownerId
-                                            } else {
-                                                statusMessage = "Event details unavailable for ${ev.name}"
-                                            }
+                                    var info: EventDirectoryInfo? = null
+                                    val dispatched = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { statusMessage = it },
+                                    ) {
+                                        info = host.session.requestEventInfo(ev.eventId)
+                                    }
+                                    if (dispatched) {
+                                        val resolved = info
+                                        if (resolved != null) {
+                                            selectedEvent = resolved to ev.ownerId
+                                        } else {
+                                            statusMessage = "Event details unavailable for ${ev.name}"
                                         }
-                                        .onFailure {
-                                            statusMessage = it.message ?: "Failed to load details for ${ev.name}"
-                                        }
+                                    }
                                     loadingLabel = null
                                 }
                             }
@@ -848,17 +884,21 @@ fun GridSearchScreen(host: ViewerHost) {
                                     statusMessage = null
                                     statusIsError = true
                                     confirmJoinFeeGroupId = null
-                                    runCatching { host.session.requestGroupProfileAsync(g.groupId) }
-                                        .onSuccess { profile ->
-                                            if (profile != null) {
-                                                selectedGroup = profile
-                                            } else {
-                                                statusMessage = "Group profile unavailable for ${g.groupName}"
-                                            }
+                                    var profile: GroupProfile? = null
+                                    val dispatched = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { statusMessage = it },
+                                    ) {
+                                        profile = host.session.requestGroupProfileAsync(g.groupId)
+                                    }
+                                    if (dispatched) {
+                                        if (profile != null) {
+                                            selectedGroup = profile
+                                        } else {
+                                            statusMessage = "Group profile unavailable for ${g.groupName}"
                                         }
-                                        .onFailure {
-                                            statusMessage = it.message ?: "Failed to load profile for ${g.groupName}"
-                                        }
+                                    }
                                     loadingLabel = null
                                 }
                             }
@@ -897,17 +937,21 @@ fun GridSearchScreen(host: ViewerHost) {
                                         loadingLabel = "Loading classified details…"
                                         statusMessage = null
                                         statusIsError = true
-                                        runCatching { host.session.requestClassifiedDetail(c.classifiedId) }
-                                            .onSuccess { detail ->
-                                                if (detail != null) {
-                                                    selectedClassified = detail
-                                                } else {
-                                                    statusMessage = "Classified details unavailable"
-                                                }
+                                        var detail: AvatarClassifiedDetail? = null
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { statusMessage = it },
+                                        ) {
+                                            detail = host.session.requestClassifiedDetail(c.classifiedId)
+                                        }
+                                        if (dispatched) {
+                                            if (detail != null) {
+                                                selectedClassified = detail
+                                            } else {
+                                                statusMessage = "Classified details unavailable"
                                             }
-                                            .onFailure {
-                                                statusMessage = it.message ?: "Failed to load classified details"
-                                            }
+                                        }
                                         loadingLabel = null
                                     }
                                 },
@@ -932,7 +976,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
                             submitSearch(targetQueryStart = prevStart)
                         },
-                        enabled = !searchState.searching && searchState.queryStart > 0,
+                        enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -951,7 +995,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
                             submitSearch(targetQueryStart = nextStart)
                         },
-                        enabled = !searchState.searching && (searchState.hasMore || searchState.hasMorePages),
+                        enabled = isConnected && !searchState.searching && searchState.hasMore,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1131,28 +1175,41 @@ fun GridSearchScreen(host: ViewerHost) {
                         onClick = {
                             val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
                             val handle = info.regionHandle
-                            selectedPlace = null
                             if (handle != 0L) {
-                                runCatching {
-                                    host.session.teleportByRegionHandle(
-                                        regionHandle = handle,
-                                        x = info.localX,
-                                        y = info.localY,
-                                        z = info.localZ,
-                                        destinationLabel = label,
-                                    )
-                                }.onFailure { err ->
-                                    statusIsError = true
-                                    statusMessage = err.message ?: "Could not teleport to ${info.name}"
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = {
+                                            statusIsError = true
+                                            statusMessage = it
+                                        },
+                                    ) {
+                                        host.session.teleportByRegionHandle(
+                                            regionHandle = handle,
+                                            x = info.localX,
+                                            y = info.localY,
+                                            z = info.localZ,
+                                            destinationLabel = label,
+                                        )
+                                    }
+                                ) {
+                                    selectedPlace = null
                                 }
                             } else if (info.simName.isNotBlank()) {
-                                host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                                if (isConnected) {
+                                    selectedPlace = null
+                                    host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                                } else {
+                                    statusIsError = true
+                                    statusMessage = disconnectedMsg
+                                }
                             } else {
+                                selectedPlace = null
                                 statusIsError = true
                                 statusMessage = "Destination coordinates unavailable for ${info.name}"
                             }
                         },
-                        enabled = info.regionHandle != 0L || info.simName.isNotBlank(),
+                        enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_place_teleport"),
@@ -1252,28 +1309,41 @@ fun GridSearchScreen(host: ViewerHost) {
                         onClick = {
                             val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
                             val handle = info.regionHandle
-                            selectedEvent = null
                             if (handle != 0L) {
-                                runCatching {
-                                    host.session.teleportByRegionHandle(
-                                        regionHandle = handle,
-                                        x = info.localX,
-                                        y = info.localY,
-                                        z = info.localZ,
-                                        destinationLabel = label,
-                                    )
-                                }.onFailure { err ->
-                                    statusIsError = true
-                                    statusMessage = err.message ?: "Could not teleport to ${info.name}"
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = {
+                                            statusIsError = true
+                                            statusMessage = it
+                                        },
+                                    ) {
+                                        host.session.teleportByRegionHandle(
+                                            regionHandle = handle,
+                                            x = info.localX,
+                                            y = info.localY,
+                                            z = info.localZ,
+                                            destinationLabel = label,
+                                        )
+                                    }
+                                ) {
+                                    selectedEvent = null
                                 }
                             } else if (info.simName.isNotBlank()) {
-                                host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                                if (isConnected) {
+                                    selectedEvent = null
+                                    host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                                } else {
+                                    statusIsError = true
+                                    statusMessage = disconnectedMsg
+                                }
                             } else {
+                                selectedEvent = null
                                 statusIsError = true
                                 statusMessage = "Destination coordinates unavailable for ${info.name}"
                             }
                         },
-                        enabled = info.regionHandle != 0L || info.simName.isNotBlank(),
+                        enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_event_teleport"),
@@ -1356,10 +1426,22 @@ fun GridSearchScreen(host: ViewerHost) {
                     }
                     if (isMember) {
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
-                                host.session.activateGroup(profile.groupId)
-                                statusIsError = false
-                                statusMessage = "Activated tag for ${profile.name}"
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = {
+                                            statusIsError = true
+                                            statusMessage = it
+                                        },
+                                    ) {
+                                        host.session.activateGroup(profile.groupId)
+                                    }
+                                ) {
+                                    statusIsError = false
+                                    statusMessage = "Activated tag for ${profile.name}"
+                                }
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1369,12 +1451,24 @@ fun GridSearchScreen(host: ViewerHost) {
                             Text(stringResource(R.string.commerce_grid_search_activate_tag))
                         }
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
-                                host.session.startGroupSession(profile.groupId)
-                                host.groupTarget.value = profile.groupId to profile.name
-                                statusIsError = false
-                                statusMessage = "Group chat started for ${profile.name}"
-                                selectedGroup = null
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = {
+                                            statusIsError = true
+                                            statusMessage = it
+                                        },
+                                    ) {
+                                        host.session.startGroupSession(profile.groupId)
+                                    }
+                                ) {
+                                    host.groupTarget.value = profile.groupId to profile.name
+                                    statusIsError = false
+                                    statusMessage = "Group chat started for ${profile.name}"
+                                    selectedGroup = null
+                                }
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1392,16 +1486,28 @@ fun GridSearchScreen(host: ViewerHost) {
                                 Text(stringResource(R.string.commerce_grid_search_cancel))
                             }
                             ThemedButton(
-                                enabled = !joiningGroup,
+                                enabled = isConnected && !joiningGroup,
                                 onClick = {
                                     scope.launch {
                                         joiningGroup = true
                                         confirmJoinFeeGroupId = null
-                                        val ok = runCatching { host.session.joinGroup(profile.groupId) }.getOrDefault(false)
+                                        var ok = false
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = {
+                                                statusIsError = true
+                                                statusMessage = it
+                                            },
+                                        ) {
+                                            ok = host.session.joinGroup(profile.groupId)
+                                        }
                                         joiningGroup = false
-                                        statusIsError = !ok
-                                        statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
-                                        if (ok) selectedGroup = null
+                                        if (dispatched) {
+                                            statusIsError = !ok
+                                            statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
+                                            if (ok) selectedGroup = null
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -1412,18 +1518,30 @@ fun GridSearchScreen(host: ViewerHost) {
                             }
                         } else {
                             ThemedButton(
-                                enabled = !joiningGroup,
+                                enabled = isConnected && !joiningGroup,
                                 onClick = {
                                     if (profile.membershipFee > 0) {
                                         confirmJoinFeeGroupId = profile.groupId
                                     } else {
                                         scope.launch {
                                             joiningGroup = true
-                                            val ok = runCatching { host.session.joinGroup(profile.groupId) }.getOrDefault(false)
+                                            var ok = false
+                                            val dispatched = runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = {
+                                                    statusIsError = true
+                                                    statusMessage = it
+                                                },
+                                            ) {
+                                                ok = host.session.joinGroup(profile.groupId)
+                                            }
                                             joiningGroup = false
-                                            statusIsError = !ok
-                                            statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
-                                            if (ok) selectedGroup = null
+                                            if (dispatched) {
+                                                statusIsError = !ok
+                                                statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
+                                                if (ok) selectedGroup = null
+                                            }
                                         }
                                     }
                                 },
@@ -1526,11 +1644,17 @@ fun GridSearchScreen(host: ViewerHost) {
                             Text(stringResource(R.string.commerce_grid_search_show_on_map))
                         }
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
-                                val sim = detail.simName
-                                val tz = detail.posGlobalZ.toFloat()
-                                selectedClassified = null
-                                host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
+                                if (isConnected) {
+                                    val sim = detail.simName
+                                    val tz = detail.posGlobalZ.toFloat()
+                                    selectedClassified = null
+                                    host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
+                                } else {
+                                    statusIsError = true
+                                    statusMessage = disconnectedMsg
+                                }
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
