@@ -131,6 +131,7 @@ class VoiceController(
     private var iceRetryJob: Job? = null
     private var incomingCallTimeoutJob: Job? = null
     private val incomingCallLock = Any()
+    private val sessionStateLock = Any()
 
     @Volatile
     private var cachedIceServers: List<IceServerConfig> = emptyList()
@@ -612,10 +613,12 @@ class VoiceController(
         synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.state.collect {
-                if (session !== s) return@collect
-                _state.value = it
-                if (it == VoiceSessionState.CONNECTING || it == VoiceSessionState.CONNECTED) {
-                    _voiceContinuityActive.value = true
+                synchronized(sessionStateLock) {
+                    if (session !== s) return@synchronized
+                    _state.value = it
+                    if (it == VoiceSessionState.CONNECTING || it == VoiceSessionState.CONNECTED) {
+                        _voiceContinuityActive.value = true
+                    }
                 }
             }
         }
@@ -751,7 +754,15 @@ class VoiceController(
         s.setMicrophoneEnabled(!_microphoneMuted.value)
         try {
             s.join(spec, primary, _availability.value)
-            _state.value = s.state.value
+            synchronized(sessionStateLock) {
+                if (session === s) {
+                    val joinedState = s.state.value
+                    _state.value = joinedState
+                    if (joinedState == VoiceSessionState.CONNECTING || joinedState == VoiceSessionState.CONNECTED) {
+                        _voiceContinuityActive.value = true
+                    }
+                }
+            }
             val hasCapture = s.hasMicrophoneCapture.value
             _hasMicrophoneCapture.value = hasCapture
             _listenOnly.value = s.listenOnly.value
@@ -790,43 +801,47 @@ class VoiceController(
         clearSpatialIntent: Boolean,
         currentJob: Job?,
     ): Pair<VoiceChannelSession?, List<Job>> {
-        if (clearSpatialIntent) {
-            spatialJoinDesired = false
-            pendingParcelForRejoin = null
-            pendingMultiagentForRejoin = null
-            synchronized(offlineRecoveryLock) {
-                pendingOfflineRecovery = null
+        val s: VoiceChannelSession?
+        val jobsToCancel: List<Job>
+        synchronized(sessionStateLock) {
+            val retryJob = iceRetryJob
+            if (retryJob != null && retryJob !== currentJob) {
+                retryJob.cancel()
             }
-            _voiceContinuityActive.value = false
-        }
-        val retryJob = iceRetryJob
-        if (retryJob != null && retryJob !== currentJob) {
-            retryJob.cancel()
-        }
-        iceRetryJob = null
-        val s = session
-        session = null
-        activeSpec = null
-        activeChannelUri = null
-        val jobsToCancel = mirrorJobs.toList()
-        mirrorJobs.clear()
-        jobsToCancel.forEach { it.cancel() }
-        _isSpatialChannel.value = false
-        if (clearSpatialIntent) {
-            _activeCallLabel.value = null
-        }
-        _hasMicrophoneCapture.value = false
-        _pttActive.value = false
-        _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
-        _listenOnly.value = false
-        _moderatorMuted.value = false
-        _audioFocusSuspended.value = false
-        synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
-        if (s != null) {
-            _state.value = VoiceSessionState.IDLE
-            _participants.value = emptyMap()
+            iceRetryJob = null
+            s = session
+            session = null
+            activeSpec = null
+            activeChannelUri = null
+            jobsToCancel = mirrorJobs.toList()
+            mirrorJobs.clear()
+            jobsToCancel.forEach { it.cancel() }
+            if (clearSpatialIntent) {
+                spatialJoinDesired = false
+                pendingParcelForRejoin = null
+                pendingMultiagentForRejoin = null
+                synchronized(offlineRecoveryLock) {
+                    pendingOfflineRecovery = null
+                }
+                _voiceContinuityActive.value = false
+            }
+            _isSpatialChannel.value = false
             if (clearSpatialIntent) {
                 _activeCallLabel.value = null
+            }
+            _hasMicrophoneCapture.value = false
+            _pttActive.value = false
+            _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
+            _listenOnly.value = false
+            _moderatorMuted.value = false
+            _audioFocusSuspended.value = false
+            synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
+            if (s != null) {
+                _state.value = VoiceSessionState.IDLE
+                _participants.value = emptyMap()
+                if (clearSpatialIntent) {
+                    _activeCallLabel.value = null
+                }
             }
         }
         return s to jobsToCancel
