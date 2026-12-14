@@ -268,6 +268,20 @@ internal object ReconnectBackoff {
 
 internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
 
+/**
+ * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
+ * (such as capability restoration probing or a UDP circuit timeout during mobile rebind) that
+ * should be recorded as a breadcrumb rather than filing a `NON_FATAL_ERROR` auto-bug-report.
+ */
+internal fun shouldSuppressSessionErrorBugReport(
+    notice: ViewerNotice.Error,
+    connectionState: ConnectionState,
+): Boolean = notice.transientRecovery ||
+    (
+        connectionState == ConnectionState.RECONNECTING &&
+            notice.text == "The simulator did not answer the circuit request"
+        )
+
 internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
     timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
@@ -2374,10 +2388,8 @@ class ViewerHost(
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
-                        val isHandoverCircuitNoise = session.state.value == ConnectionState.RECONNECTING &&
-                            notice.text == "The simulator did not answer the circuit request"
-                        if (isHandoverCircuitNoise) {
-                            bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
+                        if (shouldSuppressSessionErrorBugReport(notice, session.state.value)) {
+                            bugReporter.recordBreadcrumb("session", "Suppressed transient recovery notice: ${notice.text}")
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
