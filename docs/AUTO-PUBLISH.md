@@ -4,11 +4,12 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 ## Continuous integration (`.github/workflows/ci.yml`)
 
-Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_dispatch` delegates to `.github/workflows/reusable-verify.yml`, running three parallel isolated read-only jobs with per-PR concurrency cancellation. Each job first checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
+Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_dispatch` delegates to `.github/workflows/reusable-verify.yml`, running four parallel isolated read-only jobs (gated by a `preflight` guardrail and change-detection job) with per-PR concurrency cancellation. Each job checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
 
 1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`), batching ratcheted `spotlessCheck`, `:core:test`, `:mockgrid:test`, and (when `verify_mockgrid_oar` is enabled) `:mockgrid:runOar` into a single `./gradlew --dependency-verification=strict --continue --build-cache --no-daemon` invocation
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon`
 3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint
+4. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v5` (key `android-sdk-linux-37.0-37.0.0-v2`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
@@ -29,6 +30,7 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
   - `verify / Core & MockGrid JVM Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Unit Tests & Lint` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Debug & Release APKs` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
+  - `verify / Android App Instrumentation & JNI Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
 
 Repository administrators can apply or verify the ruleset idempotently with GitHub CLI:
@@ -75,9 +77,8 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 
 `.github/workflows/publish.yml` is the unified `main` verification and release pipeline. It defaults to `permissions: contents: read` and splits building from publishing across isolated jobs:
 
-1. **Trigger** — every push to `main` that changes code or build files.
-   Pushes that only touch Markdown (`**.md`) or `docs/**` do not trigger either workflow.
-   The workflow can also be run by hand from the Actions tab
+1. **Trigger** — runs on a 6-hour `schedule` (`0 */6 * * *`) whenever `main` has new non-docs changes since the latest `v2.0.0.*` release (changes that only touch Markdown (`**.md`) or `docs/**` are skipped).
+   The workflow can also be run immediately at any time via manual `workflow_dispatch` from the Actions tab
    ("Publish Android release" → "Run workflow").
 2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) before `build`, running repository guardrails, Filament `.filamat` freshness, ratcheted `spotlessCheck`, `:core:test`, `:mockgrid:test`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testDebugUnitTest`, `:app:checkDebugAarMetadata`, and `:app:lintDebug`.
 3. **`build` job (`needs: [verify]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`, `contents: read`)** —
@@ -245,7 +246,7 @@ PRs on `dependabot/gradle/*`, maintainers can run
 `pr_number` from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
 otherwise refresh `gradle/verification-metadata.xml` and
 `gradle/verification-keyring.keys` locally with
-`./gradlew :core:test :mockgrid:test :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
+`./gradlew :core:test :mockgrid:test :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`,
 restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
 multi-OS `aapt2` SHA-256 digests, and re-verify with
 `--dependency-verification=strict`), or Maven Central rate-limiting on a cold

@@ -13,11 +13,16 @@
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
-#   7. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
-#      .github/actions/setup-android-sdk/action.yml (SDK package and v2 cache key) and
-#      .github/workflows/reusable-verify.yml (key Gradle tasks, unconditional
-#      tools/ci/check_repo_guardrails.sh execution in preflight, and
-#      needs: [preflight] on every downstream verification job).
+#   7. Validates .githooks/pre-commit, AGENTS.md, docs/AUTO-PUBLISH.md, and README.md
+#      parity against .github/actions/setup-android-sdk/action.yml (SDK package and v2
+#      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
+#      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
+#      in preflight, and needs: [preflight] on every downstream verification job),
+#      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
+#      in local --write-verification-metadata commands), .github/rulesets/main-protection.json
+#      (all required status checks listed in docs/AUTO-PUBLISH.md), and
+#      .github/workflows/publish.yml (no stale push-triggered publishing claims when
+#      publish.yml has no push trigger).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
@@ -103,7 +108,7 @@ fi
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
 # Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
-EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_DIST_SHA256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
 EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
 WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
@@ -428,6 +433,7 @@ if mq
 end
 
 rsc = rules.find { |r| r["type"] == "required_status_checks" }
+required_status_check_contexts = []
 if rsc
   params = rsc["parameters"] || {}
   unless params["strict_required_status_checks_policy"] == true
@@ -465,6 +471,7 @@ if rsc
     "OpenSim Live Gate"
   ]
   actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
+  required_status_check_contexts = actual_contexts
   unless actual_contexts.sort == expected_contexts.sort
     errors << "main-protection.json: required_status_checks must be #{expected_contexts.inspect}, got #{actual_contexts.inspect}"
   end
@@ -668,10 +675,65 @@ end
   end
 end
 
+["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
+  file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
+  unfolded = file_text.gsub(/\\\r?\n/, " ")
+  write_cmd_matches = unfolded.scan(/`([^`]*\.\/gradlew\b[^`]*--write-verification-metadata[^`]*)`/).flatten
+  if write_cmd_matches.empty?
+    write_cmd_matches = unfolded.lines.map(&:strip).select do |line|
+      line.match?(/\.\/gradlew\b/) && line.include?("--write-verification-metadata")
+    end
+  end
+  if write_cmd_matches.empty?
+    errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
+  elsif write_cmd_matches.any? { |cmd| !cmd.match?(/(?:^|\s):app:assembleDebugAndroidTest(?:\s|$)/) }
+    errors << "#{rel_path}: local --write-verification-metadata command must include :app:assembleDebugAndroidTest"
+  end
+end
+
+agents_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
+unless agents_text.match?(/(?:^|\s|`):app:pixel6Api34AtdDebugAndroidTest(?:\s|`|$)/)
+  errors << "AGENTS.md: must document local :app:pixel6Api34AtdDebugAndroidTest instrumentation command"
+end
+
+auto_publish_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
+required_status_check_contexts.each do |ctx|
+  unless auto_publish_text.include?(ctx)
+    errors << "docs/AUTO-PUBLISH.md: missing required status check #{ctx.inspect} from .github/rulesets/main-protection.json"
+  end
+end
+
 # 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
 #    and keeps release artifact upload/download names deterministic and aligned
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
 publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+publish_triggers = if publish_wf.is_a?(Hash)
+                     publish_wf.key?("on") ? publish_wf["on"] : publish_wf[true]
+                   end
+publish_trigger_names = case publish_triggers
+                        when Hash then publish_triggers.keys.map(&:to_s)
+                        when Array then publish_triggers.map(&:to_s)
+                        when String, Symbol then [publish_triggers.to_s]
+                        else []
+                        end
+unless publish_trigger_names.include?("push")
+  stale_publish_push_patterns = [
+    /every\s+(?:code\s+)?push\s+to\s+`?main`?/i,
+    /code\s+pushes\s+to\s+`?main`?\s+are\s+verified\s+and\s+published/i,
+    /push(?:es)?\s+to\s+`?main`?\s+(?:trigger|triggers)\s+`?(?:\.github\/workflows\/)?publish\.yml`?/i
+  ]
+  ["AGENTS.md", "docs/AUTO-PUBLISH.md", "README.md"].each do |rel_path|
+    doc_path = File.join(repo_root, rel_path)
+    if !File.exist?(doc_path)
+      errors << "#{rel_path}: required documentation file is missing"
+      next
+    end
+    normalized_text = File.read(doc_path, encoding: "UTF-8").gsub(/\s+/, " ")
+    if stale_publish_push_patterns.any? { |pat| normalized_text.match?(pat) }
+      errors << "#{rel_path}: claims push-triggered publishing to main, but .github/workflows/publish.yml has no push trigger (triggers: #{publish_trigger_names.inspect})"
+    end
+  end
+end
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
 release_upload_names = []
 if !build_job.is_a?(Hash)
