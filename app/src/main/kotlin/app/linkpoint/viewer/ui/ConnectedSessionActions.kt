@@ -40,10 +40,10 @@ internal fun ViewerSession.isConnected(): Boolean = state.value == ConnectionSta
  * disconnected error, or `false` if skipped/caught (invoking [onDisconnected] with
  * [disconnectedMessage] when provided).
  */
-internal fun runConnectedSessionAction(
+internal inline fun runConnectedSessionAction(
     session: ViewerSession,
     disconnectedMessage: String? = null,
-    onDisconnected: ((String) -> Unit)? = null,
+    noinline onDisconnected: ((String) -> Unit)? = null,
     action: () -> Unit,
 ): Boolean {
     if (!session.isConnected()) {
