@@ -738,5 +738,15 @@
     <string name="planet_fly_state_off">وضع المشي</string>
     <string name="planet_hold_state_held">مضغوط</string>
     <string name="planet_hold_state_released">محرّر</string>
-    <string name="planet_renderer_gles3_required">يتطلب Linkpoint Worlds الإصدار OpenGL ES 3.0 أو أحدث. يبلغ هذا الجهاز عن OpenGL ES %1$d.%2$d.</string>
+
+    <string name="world_places_tab_destinations">الوجهات</string>
+    <string name="world_places_destinations_hint">اضغط على أي رابط SLurl للانتقال داخل العالم</string>
+    <string name="world_places_destinations_open_fullscreen">فتح بملء الشاشة</string>
+    <string name="world_places_destinations_reload">إعادة التحميل</string>
+    <string name="world_places_destinations_reload_cd">إعادة تحميل دليل الوجهات</string>
+    <string name="teleport_maturity_account_summary">تصنيف الحساب: %1$s · مؤهل حتى %2$s</string>
+    <string name="teleport_maturity_account_current_only">تصنيف الحساب: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">رفع التصنيف وإعادة المحاولة</string>
+    <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
+    <string name="teleport_maturity_settings">إعدادات النضج</string>
 </resources>

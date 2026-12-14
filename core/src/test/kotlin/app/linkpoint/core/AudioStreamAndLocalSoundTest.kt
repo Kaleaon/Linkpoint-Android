@@ -1,21 +1,21 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundAssets
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundEvent
 import app.linkpoint.core.audio.SoundScene
 import app.linkpoint.core.audio.StreamUrlResolver
-import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
-import java.net.InetAddress
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.util.UUID
 
 class AudioStreamAndLocalSoundTest {
 
@@ -79,7 +79,9 @@ class AudioStreamAndLocalSoundTest {
     fun soundSceneSilencesMutedObjectsAndPublishesActiveSources() {
         val played = ArrayList<UUID>()
         val backend = object : SoundBackend {
-            override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) { played += soundId }
+            override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+                played += soundId
+            }
             override fun setVolume(channel: Int, left: Float, right: Float) {}
             override fun stop(channel: Int) {}
         }

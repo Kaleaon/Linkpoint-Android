@@ -8,16 +8,24 @@
 #   4. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
 #      minor/patch-only grouping, isolation of high-risk toolchain updates, and parity
 #      between `# dependabot-hold:` markers in gradle/libs.versions.toml and Gradle ignore rules.
-#   5. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
-#      bypass, strict up-to-date checks, and exact match against CI job names.
+#   5. Validates .github/rulesets/main-protection.json (including pull_request
+#      review thread resolution and stale review dismissal),
+#      .github/rulesets/shared-branches-protection.json (non_fast_forward on shared
+#      branches without deletion or pull_request rules), .coderabbit.yaml
+#      request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
-#   7. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
-#      .github/actions/setup-android-sdk/action.yml (SDK package and v2 cache key) and
-#      .github/workflows/reusable-verify.yml (key Gradle tasks, unconditional
-#      tools/ci/check_repo_guardrails.sh execution in preflight, and
-#      needs: [preflight] on every downstream verification job).
+#   7. Validates .githooks/pre-commit, AGENTS.md, docs/AUTO-PUBLISH.md, and README.md
+#      parity against .github/actions/setup-android-sdk/action.yml (SDK package and v2
+#      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
+#      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
+#      in preflight, and needs: [preflight] on every downstream verification job),
+#      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
+#      in local --write-verification-metadata commands), .github/rulesets/main-protection.json
+#      (all required status checks listed in docs/AUTO-PUBLISH.md), and
+#      .github/workflows/publish.yml (no stale push-triggered publishing claims when
+#      publish.yml has no push trigger).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
@@ -27,8 +35,9 @@
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 #  11. Verifies all actions/cache* references across .github/workflows/*.yml and
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
-#  12. Verifies app/src/main/AndroidManifest.xml is well-formed XML (catches
-#      duplicate attributes introduced by auto-merges).
+#  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
+#      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
+#      using Python's xml.etree.ElementTree.
 
 set -euo pipefail
 
@@ -46,6 +55,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -103,7 +113,7 @@ fi
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
 # Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
-EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_DIST_SHA256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
 EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
 WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
@@ -149,22 +159,73 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify app/src/main/AndroidManifest.xml is well-formed XML (e.g. no duplicate attributes from auto-merges).
-MANIFEST_PATH="app/src/main/AndroidManifest.xml"
-if [ ! -f "$MANIFEST_PATH" ]; then
-    echo "check_repo_guardrails error: required file '$MANIFEST_PATH' is missing." >&2
+# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, and gradle/verification-metadata.xml.
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
 fi
 if ! python3 -c 'import sys, xml.etree.ElementTree as ET
-try:
-    ET.parse(sys.argv[1])
-except ET.ParseError as exc:
-    sys.stderr.write(f"check_repo_guardrails error: {sys.argv[1]} is not well-formed XML: {exc}\n")
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+required_files = (
+    "app/src/main/AndroidManifest.xml",
+    "gradle/verification-metadata.xml",
+)
+res_rel = "app/src/main/res"
+
+errors: list[str] = []
+xml_files: list[Path] = []
+
+for rel in required_files:
+    path = repo_root / rel
+    if not path.is_file():
+        errors.append(f"check_repo_guardrails error: required file '\''{rel}'\'' is missing.")
+    else:
+        xml_files.append(path)
+
+res_dir = repo_root / res_rel
+if not res_dir.is_dir():
+    errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' is missing.")
+else:
+    res_xml = sorted(
+        (p for p in res_dir.rglob("*.xml") if not p.is_dir()),
+        key=lambda p: p.relative_to(repo_root).as_posix(),
+    )
+    if not res_xml:
+        errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' contains no XML files.")
+    else:
+        xml_files.extend(res_xml)
+
+xml_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+
+for xml_path in xml_files:
+    rel = xml_path.relative_to(repo_root).as_posix()
+    try:
+        ET.parse(xml_path)
+    except ET.ParseError as exc:
+        line, col = exc.position
+        if line is not None and col is not None:
+            errors.append(
+                f"check_repo_guardrails error: {rel} is not well-formed XML (line {line}, column {col}): {exc}"
+            )
+        else:
+            errors.append(f"check_repo_guardrails error: {rel} is not well-formed XML: {exc}")
+    except OSError as exc:
+        errors.append(f"check_repo_guardrails error: {rel} could not be read: {exc}")
+
+if errors:
+    for err in errors:
+        sys.stderr.write(f"{err}\n")
     sys.exit(1)
-' "$MANIFEST_PATH"; then
+
+print(
+    f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed "
+    "(app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml)."
+)
+' "$REPO_ROOT"; then
     exit 1
 fi
-echo "[check_repo_guardrails] OK: $MANIFEST_PATH is well-formed XML."
 
 ./tools/ci/check_pinned_actions.sh
 
@@ -412,22 +473,39 @@ rule_types = rules.map { |r| r["type"] }
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
 end
 
+pr_rule = rules.find { |r| r["type"] == "pull_request" }
+if pr_rule
+  pr_params = pr_rule["parameters"] || {}
+  unless pr_params["required_review_thread_resolution"] == true
+    errors << "main-protection.json: pull_request.required_review_thread_resolution must be true"
+  end
+  unless pr_params["dismiss_stale_reviews_on_push"] == true
+    errors << "main-protection.json: pull_request.dismiss_stale_reviews_on_push must be true"
+  end
+end
+
 mq = rules.find { |r| r["type"] == "merge_queue" }
 if mq
   mq_params = mq["parameters"] || {}
-  unless %w[MERGE SQUASH].include?(mq_params["merge_method"])
-    errors << "main-protection.json: merge_queue.merge_method must be MERGE or SQUASH (got #{mq_params["merge_method"].inspect})"
-  end
-  unless mq_params["grouping_strategy"] == "ALLGREEN"
-    errors << "main-protection.json: merge_queue.grouping_strategy must be ALLGREEN (got #{mq_params["grouping_strategy"].inspect})"
-  end
-  timeout = mq_params["check_response_timeout_minutes"]
-  unless timeout.is_a?(Integer) && timeout >= 60 && timeout <= 360
-    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 60 and 360 (got #{timeout.inspect})"
+  expected_mq = {
+    "grouping_strategy" => "ALLGREEN",
+    "merge_method" => "SQUASH",
+    "check_response_timeout_minutes" => 60,
+    "max_entries_to_build" => 5,
+    "max_entries_to_merge" => 5,
+    "min_entries_to_merge" => 1,
+    "min_entries_to_merge_wait_minutes" => 2
+  }
+  expected_mq.each do |key, expected_val|
+    actual_val = mq_params[key]
+    unless actual_val == expected_val
+      errors << "main-protection.json: merge_queue.#{key} must be #{expected_val.inspect}, got #{actual_val.inspect}"
+    end
   end
 end
 
 rsc = rules.find { |r| r["type"] == "required_status_checks" }
+required_status_check_contexts = []
 if rsc
   params = rsc["parameters"] || {}
   unless params["strict_required_status_checks_policy"] == true
@@ -458,13 +536,11 @@ if rsc
   end
 
   expected_contexts = [
-    "verify / Core & MockGrid JVM Tests",
-    "verify / Android App Unit Tests & Lint",
-    "verify / Android App Debug & Release APKs",
-    "verify / Android App Instrumentation & JNI Tests",
+    "verify / Verify Gate",
     "OpenSim Live Gate"
   ]
   actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
+  required_status_check_contexts = actual_contexts
   unless actual_contexts.sort == expected_contexts.sort
     errors << "main-protection.json: required_status_checks must be #{expected_contexts.inspect}, got #{actual_contexts.inspect}"
   end
@@ -472,6 +548,79 @@ if rsc
     unless workflow_job_names.include?(ctx)
       errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml"
     end
+  end
+end
+
+# 2b. Validate .github/rulesets/shared-branches-protection.json
+shared_branch_patterns = %w[
+  refs/heads/stitch/*
+  refs/heads/fix/*
+  refs/heads/feature/*
+  refs/heads/release/*
+  refs/heads/dependabot/*
+]
+shared_ruleset_path = File.join(repo_root, ".github", "rulesets", "shared-branches-protection.json")
+if !File.exist?(shared_ruleset_path)
+  errors << "shared-branches-protection.json: file not found"
+else
+  shared_ruleset = JSON.parse(File.read(shared_ruleset_path))
+  errors << "shared-branches-protection.json: target must be branch" unless shared_ruleset["target"] == "branch"
+  errors << "shared-branches-protection.json: enforcement must be active" unless shared_ruleset["enforcement"] == "active"
+  errors << "shared-branches-protection.json: bypass_actors must be empty" unless shared_ruleset["bypass_actors"] == []
+
+  shared_includes = shared_ruleset.dig("conditions", "ref_name", "include") || []
+  shared_branch_patterns.each do |pattern|
+    unless shared_includes.include?(pattern)
+      errors << "shared-branches-protection.json: ref_name.include missing #{pattern.inspect}"
+    end
+  end
+
+  shared_rules = shared_ruleset["rules"] || []
+  shared_rule_types = shared_rules.map { |r| r["type"] }
+  unless shared_rule_types.include?("non_fast_forward")
+    errors << "shared-branches-protection.json: missing required rule \"non_fast_forward\""
+  end
+  %w[deletion pull_request].each do |forbidden_type|
+    if shared_rule_types.include?(forbidden_type)
+      errors << "shared-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
+    end
+  end
+end
+
+# 2c. Validate .coderabbit.yaml review gating settings
+coderabbit_path = File.join(repo_root, ".coderabbit.yaml")
+if !File.exist?(coderabbit_path)
+  errors << ".coderabbit.yaml: file not found"
+else
+  coderabbit = YAML.safe_load(File.read(coderabbit_path, encoding: "UTF-8"), permitted_classes: [], aliases: false)
+  reviews_cfg = coderabbit.is_a?(Hash) ? coderabbit["reviews"] : nil
+  if !reviews_cfg.is_a?(Hash)
+    errors << ".coderabbit.yaml: missing reviews section"
+  else
+    unless reviews_cfg["request_changes_workflow"] == true
+      errors << ".coderabbit.yaml: reviews.request_changes_workflow must be true"
+    end
+    unless reviews_cfg["profile"] == "assertive"
+      errors << ".coderabbit.yaml: reviews.profile must be \"assertive\""
+    end
+    unless reviews_cfg.dig("auto_review", "enabled") == true
+      errors << ".coderabbit.yaml: reviews.auto_review.enabled must be true"
+    end
+  end
+end
+
+# 2d. Validate .githooks/pre-push blocks main and enforces shared-branch ancestry checks
+pre_push_path = File.join(repo_root, ".githooks", "pre-push")
+pre_push_text = File.read(pre_push_path, encoding: "UTF-8")
+unless pre_push_text.include?("refs/heads/main")
+  errors << ".githooks/pre-push: must block direct pushes to refs/heads/main"
+end
+unless pre_push_text.include?("git merge-base --is-ancestor")
+  errors << ".githooks/pre-push: must enforce non-fast-forward ancestry checks with git merge-base --is-ancestor"
+end
+shared_branch_patterns.each do |pattern|
+  unless pre_push_text.include?(pattern)
+    errors << ".githooks/pre-push: must enforce ancestry checks for shared branch pattern #{pattern.inspect}"
   end
 end
 
@@ -668,10 +817,65 @@ end
   end
 end
 
+["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
+  file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
+  unfolded = file_text.gsub(/\\\r?\n/, " ")
+  write_cmd_matches = unfolded.scan(/`([^`]*\.\/gradlew\b[^`]*--write-verification-metadata[^`]*)`/).flatten
+  if write_cmd_matches.empty?
+    write_cmd_matches = unfolded.lines.map(&:strip).select do |line|
+      line.match?(/\.\/gradlew\b/) && line.include?("--write-verification-metadata")
+    end
+  end
+  if write_cmd_matches.empty?
+    errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
+  elsif write_cmd_matches.any? { |cmd| !cmd.match?(/(?:^|\s):app:assembleDebugAndroidTest(?:\s|$)/) }
+    errors << "#{rel_path}: local --write-verification-metadata command must include :app:assembleDebugAndroidTest"
+  end
+end
+
+agents_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
+unless agents_text.match?(/(?:^|\s|`):app:pixel6Api34AtdDebugAndroidTest(?:\s|`|$)/)
+  errors << "AGENTS.md: must document local :app:pixel6Api34AtdDebugAndroidTest instrumentation command"
+end
+
+auto_publish_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
+required_status_check_contexts.each do |ctx|
+  unless auto_publish_text.include?(ctx)
+    errors << "docs/AUTO-PUBLISH.md: missing required status check #{ctx.inspect} from .github/rulesets/main-protection.json"
+  end
+end
+
 # 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
 #    and keeps release artifact upload/download names deterministic and aligned
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
 publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+publish_triggers = if publish_wf.is_a?(Hash)
+                     publish_wf.key?("on") ? publish_wf["on"] : publish_wf[true]
+                   end
+publish_trigger_names = case publish_triggers
+                        when Hash then publish_triggers.keys.map(&:to_s)
+                        when Array then publish_triggers.map(&:to_s)
+                        when String, Symbol then [publish_triggers.to_s]
+                        else []
+                        end
+unless publish_trigger_names.include?("push")
+  stale_publish_push_patterns = [
+    /every\s+(?:code\s+)?push\s+to\s+`?main`?/i,
+    /code\s+pushes\s+to\s+`?main`?\s+are\s+verified\s+and\s+published/i,
+    /push(?:es)?\s+to\s+`?main`?\s+(?:trigger|triggers)\s+`?(?:\.github\/workflows\/)?publish\.yml`?/i
+  ]
+  ["AGENTS.md", "docs/AUTO-PUBLISH.md", "README.md"].each do |rel_path|
+    doc_path = File.join(repo_root, rel_path)
+    if !File.exist?(doc_path)
+      errors << "#{rel_path}: required documentation file is missing"
+      next
+    end
+    normalized_text = File.read(doc_path, encoding: "UTF-8").gsub(/\s+/, " ")
+    if stale_publish_push_patterns.any? { |pat| normalized_text.match?(pat) }
+      errors << "#{rel_path}: claims push-triggered publishing to main, but .github/workflows/publish.yml has no push trigger (triggers: #{publish_trigger_names.inspect})"
+    end
+  end
+end
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
 release_upload_names = []
 if !build_job.is_a?(Hash)
@@ -698,9 +902,11 @@ else
     errors << "publish.yml (job build): must target environment: production-release (got #{raw_env.inspect})"
   end
 
-  build_outputs = build_job["outputs"].is_a?(Hash) ? build_job["outputs"] : {}
-  if build_outputs.key?("artifact_name")
-    errors << "publish.yml (job build): must not export artifact_name in outputs (secret-bearing job outputs risk masking; use a deterministic artifact name instead)"
+  build_outputs = build_job["outputs"]
+  if build_outputs.is_a?(Hash) && !build_outputs.empty?
+    errors << "publish.yml (job build): must not export job outputs (found #{build_outputs.keys.map(&:to_s).sort.inspect}; secret-bearing job outputs risk GitHub Actions masking and must be derived deterministically in jobs.release)"
+  elsif !build_outputs.nil? && !build_outputs.is_a?(Hash)
+    errors << "publish.yml (job build): must not define outputs (got #{build_outputs.inspect})"
   end
 
   build_steps = build_job["steps"].is_a?(Array) ? build_job["steps"] : []
@@ -729,7 +935,44 @@ release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : n
 if !release_job.is_a?(Hash)
   errors << "publish.yml: missing release job"
 else
+  if release_job["if"].to_s.include?("needs.build.outputs.")
+    errors << "publish.yml (job release): if must not reference needs.build.outputs. (got #{release_job["if"].inspect})"
+  end
+  if release_job["env"].is_a?(Hash)
+    release_job["env"].each do |env_key, env_val|
+      if env_val.to_s.include?("needs.build.outputs.")
+        errors << "publish.yml (job release, env.#{env_key}): must not reference needs.build.outputs. (got #{env_val.inspect})"
+      end
+    end
+  end
+
   release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  release_steps.each_with_index do |step, idx|
+    next unless step.is_a?(Hash)
+
+    step_label = step["name"] || "step ##{idx + 1}"
+    if step["if"].to_s.include?("needs.build.outputs.")
+      errors << "publish.yml (job release, #{step_label.inspect}): if must not reference needs.build.outputs. (got #{step["if"].inspect})"
+    end
+    if step["run"].to_s.include?("needs.build.outputs.")
+      errors << "publish.yml (job release, #{step_label.inspect}): run must not reference needs.build.outputs."
+    end
+    if step["env"].is_a?(Hash)
+      step["env"].each do |env_key, env_val|
+        if env_val.to_s.include?("needs.build.outputs.")
+          errors << "publish.yml (job release, #{step_label.inspect}, env.#{env_key}): must not reference needs.build.outputs. (got #{env_val.inspect})"
+        end
+      end
+    end
+    if step["with"].is_a?(Hash)
+      step["with"].each do |with_key, with_val|
+        if with_val.to_s.include?("needs.build.outputs.")
+          errors << "publish.yml (job release, #{step_label.inspect}, with.#{with_key}): must not reference needs.build.outputs. (got #{with_val.inspect})"
+        end
+      end
+    end
+  end
+
   download_steps = release_steps.each_with_index.select do |step, _idx|
     step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/download-artifact@")
   end
@@ -742,9 +985,7 @@ else
       download_name = with_cfg["name"].to_s.strip
       if download_name.empty?
         errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
-      elsif download_name.include?("needs.build.outputs.")
-        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not reference needs.build.outputs. (got #{download_name.inspect})"
-      elsif !release_upload_names.empty? && !release_upload_names.include?(download_name)
+      elsif !download_name.include?("needs.build.outputs.") && !release_upload_names.empty? && !release_upload_names.include?(download_name)
         errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
       end
     end

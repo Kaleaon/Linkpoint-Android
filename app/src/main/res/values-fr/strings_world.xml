@@ -705,5 +705,15 @@
     <string name="planet_fly_state_off">À pied</string>
     <string name="planet_hold_state_held">Maintenu</string>
     <string name="planet_hold_state_released">Relâché</string>
-    <string name="planet_renderer_gles3_required">Linkpoint Worlds nécessite OpenGL ES 3.0 ou supérieur. Cet appareil indique OpenGL ES %1$d.%2$d.</string>
+
+    <string name="world_places_tab_destinations">Destinations</string>
+    <string name="world_places_destinations_hint">Touchez un lien SLurl pour vous téléporter</string>
+    <string name="world_places_destinations_open_fullscreen">Ouvrir en plein écran</string>
+    <string name="world_places_destinations_reload">Recharger</string>
+    <string name="world_places_destinations_reload_cd">Recharger le guide des destinations</string>
+    <string name="teleport_maturity_account_summary">Maturité du compte : %1$s · Éligible jusqu’à %2$s</string>
+    <string name="teleport_maturity_account_current_only">Maturité du compte : %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Augmenter le niveau et réessayer</string>
+    <string name="teleport_maturity_raising">Mise à jour du niveau…</string>
+    <string name="teleport_maturity_settings">Paramètres de maturité</string>
 </resources>

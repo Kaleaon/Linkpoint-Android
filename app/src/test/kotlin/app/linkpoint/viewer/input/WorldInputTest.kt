@@ -1511,4 +1511,211 @@ class WorldInputTest {
             job.cancel()
         }
     }
+
+    @Test
+    fun overlappingDualKeyboardKeysStayHeldUntilLastKeyReleasesAndEmitSinglePulse() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val pulses = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.movementPulses.collect { pulses += it } }
+        try {
+            // Press W then Up (both bound to MOVE_FORWARD): emits a single pulse on 0 -> 1 transition.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(listOf(WorldAction.MOVE_FORWARD), pulses)
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(listOf(WorldAction.MOVE_FORWARD), pulses)
+
+            // Releasing W keeps MOVE_FORWARD active because Up is still held.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+            // Releasing Up drops MOVE_FORWARD to 0.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+            // Pressing Up again transitions 0 -> 1 and emits a fresh pulse.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(listOf(WorldAction.MOVE_FORWARD, WorldAction.MOVE_FORWARD), pulses)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun overlappingShiftFallbackAndModifierReleasePreservesRemainingHoldSources() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Hold both Shift+A and Shift+Left (STRAFE_LEFT) plus Shift+W and Shift+Up (fallback MOVE_FORWARD).
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, shift = true))
+        assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+        // Release A with shift=false (modifier mismatch): removes only Shift+A, leaving Shift+Left active.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = false, shift = false))
+        assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+        // Lifting Shift clears Shift+Left (STRAFE_LEFT) while keeping both W and Up (MOVE_FORWARD) active.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SHIFT_LEFT, down = false, shift = false))
+        assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+        // Releasing W leaves Up still holding MOVE_FORWARD until Up releases.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false, shift = false))
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, shift = false))
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+    }
+
+    @Test
+    fun overlappingKeyboardAndGamepadHoldsPreserveActionAndZoomSeparation() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val pulses = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.movementPulses.collect { pulses += it } }
+        try {
+            // Hold keyboard E and gamepad Button A (both JUMP_FLY_UP).
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+            assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+            assertEquals(listOf(WorldAction.JUMP_FLY_UP), pulses)
+
+            // Releasing keyboard E keeps JUMP_FLY_UP active while gamepad A stays held.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = false))
+            assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+
+            // Releasing gamepad A clears JUMP_FLY_UP.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true))
+            assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+            // Hold digital R2 and keyboard Ctrl+= (both ZOOM_IN).
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+            assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(controller.axes.value.rightTriggerPressed)
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = true, ctrl = true))
+            assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(controller.axes.value.rightTriggerPressed)
+
+            // Releasing Ctrl+= drops zoomDeltaWithoutRightTrigger back to 0 while digital R2 keeps zoomDelta at +1.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = false, ctrl = true))
+            assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(controller.axes.value.rightTriggerPressed)
+
+            // Re-pressing Ctrl+= then lifting Ctrl removes only the keyboard chord, preserving gamepad R2.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = true, ctrl = true))
+            assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_CTRL_LEFT, down = false, ctrl = false))
+            assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(controller.axes.value.rightTriggerPressed)
+
+            // Releasing R2 clears ZOOM_IN completely.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertFalse(controller.axes.value.rightTriggerPressed)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun overlappingVirtualTriggerHandoffAndClearHeldResetAllSources() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // 1. Virtual analog R2 trigger overlapping with keyboard Ctrl+=.
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 1.0f))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.axes.value.rightTriggerPressed)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = true, ctrl = true))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // Releasing analog R2 keeps keyboard ZOOM_IN active.
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = false, ctrl = true))
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 2. Virtual HAT-to-digital handoff overlapping with keyboard W.
+        val pulses = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.movementPulses.collect { pulses += it } }
+        try {
+            assertTrue(controller.dispatchMotionDirect(hatY = -1.0f))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(listOf(WorldAction.MOVE_FORWARD), pulses)
+
+            // Overlapping keyboard W and hardware digital DPAD_UP handoff must not emit duplicate pulses.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(listOf(WorldAction.MOVE_FORWARD), pulses)
+
+            // Releasing W keeps MOVE_FORWARD held by the adopted digital DPAD_UP source.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+            // Releasing digital DPAD_UP clears MOVE_FORWARD cleanly.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+            // 3. clearHeld resets all overlapping keyboard and gamepad sources across multiple actions.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = true, ctrl = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+            assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+            pulses.clear()
+            controller.clearHeld()
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertFalse(controller.axes.value.rightTriggerPressed)
+
+            // After clearHeld, a fresh press transitions 0 -> 1 and emits a new pulse.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(listOf(WorldAction.MOVE_FORWARD), pulses)
+        } finally {
+            job.cancel()
+        }
+    }
 }

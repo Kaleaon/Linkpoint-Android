@@ -7,15 +7,19 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.world.FilamentInitStatus
+import app.linkpoint.viewer.world.FilamentRuntimeState
+import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -153,17 +157,19 @@ class PlanetScreenTest {
     }
 
     @Test
-    fun gles2DeviceShowsUnavailableNoticeWithoutInstantiatingPlanetRendererOrReportingCrash() {
+    fun gles2DeviceFallsBackToGlesPlanetRendererWithoutInitializingFilament() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val gles2Config = ConfigurationInfo().apply {
             reqGlEsVersion = 0x00020000
         }
         Shadows.shadowOf(activityManager).setDeviceConfigurationInfo(gles2Config)
+        NativeGraphicsLoader.resetForTesting()
 
-        val priorRendererErrors = app.host.bugReporter.reports.value.count {
-            it.severity == BugReportSeverity.RENDERER_ERROR
-        }
+        val preFlight = evaluatePlanetPreFlight(app, filamentInitError = null)
+        assertEquals(RenderEngineBackend.OPENGL_ES, preFlight.activeBackend)
+        assertFalse(preFlight.isFilamentSupported)
+        assertEquals(RenderFallbackReason.GlesVersionTooLow(2, 0), preFlight.fallbackReason)
 
         val session = LocalWorldSession(
             params = PlanetParams(seed = 77L, name = "GLES 2 World"),
@@ -176,20 +182,13 @@ class PlanetScreenTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("planet_renderer_unavailable").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("OpenGL ES 2.0", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("planet_surface").assertDoesNotExist()
-
-        val afterRendererErrors = app.host.bugReporter.reports.value.count {
-            it.severity == BugReportSeverity.RENDERER_ERROR
-        }
         assertEquals(
-            "GLES 2.0 pre-flight must not file a renderer crash report",
-            priorRendererErrors,
-            afterRendererErrors,
+            "GLES 2.0 pre-flight must skip NativeGraphicsLoader.ensureInitialized before GlesPlanetRenderer fallback",
+            FilamentInitStatus.NOT_ATTEMPTED,
+            FilamentRuntimeState.status,
         )
 
-        // Leave control remains functional on the unavailable screen.
+        // Leave control remains functional on GLES 2.0 devices.
         val _ = composeRule.onNodeWithTag("planet_leave").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("planet_leave_confirm").assertIsDisplayed().performClick()

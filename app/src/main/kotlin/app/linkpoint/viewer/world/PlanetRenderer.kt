@@ -15,6 +15,7 @@ import app.linkpoint.core.worlds.Quatd
 import app.linkpoint.core.worlds.Vec3d
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.MemoryTrimTier
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
@@ -45,12 +46,33 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.sqrt
+
+/**
+ * Pure-Kotlin helper that evaluates the pre-flight backend status for Linkpoint Worlds using the
+ * same capability probe, driver denylist, and user backend/API preferences as [WorldRenderer].
+ */
+internal fun resolvePlanetBackendStatus(
+    vulkanCapability: VulkanCapabilityInfo,
+    glesMajor: Int = 3,
+    glesMinor: Int = 0,
+    requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    filamentInitError: Throwable? = FilamentRuntimeState.initError,
+): RenderBackendStatus = RenderBackendProbe.evaluatePreFlight(
+    requested = requestedBackend,
+    glesMajor = glesMajor,
+    glesMinor = glesMinor,
+    filamentApiPreference = filamentApiPreference,
+    vulkanCapability = vulkanCapability,
+    filamentInitError = filamentInitError,
+)
 
 /**
  * Pure-Kotlin pre-flight decision for [PlanetRenderer] that preserves [RenderBackendStatus.activeBackend],
  * [RenderBackendStatus.activeFilamentApi], and [RenderBackendStatus.fallbackReason] from
- * [RenderBackendProbe.evaluatePreFlight] so OpenGL ES 2.0 devices fail fast before touching native Filament.
+ * [RenderBackendProbe.evaluatePreFlight] so OpenGL ES 2.0 devices bypass native Filament init.
  */
 internal data class PlanetPreFlightDecision(
     val activeBackend: RenderEngineBackend,
@@ -65,14 +87,16 @@ internal fun evaluatePlanetPreFlight(
     vulkanCapability: VulkanCapabilityInfo,
     glesMajor: Int = 3,
     glesMinor: Int = 0,
+    requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
 ): PlanetPreFlightDecision {
-    val status = RenderBackendProbe.evaluatePreFlight(
-        requested = RenderEngineBackend.FILAMENT,
+    val status = resolvePlanetBackendStatus(
+        vulkanCapability = vulkanCapability,
         glesMajor = glesMajor,
         glesMinor = glesMinor,
-        filamentApiPreference = FilamentGraphicsApi.AUTO,
-        vulkanCapability = vulkanCapability,
+        requestedBackend = requestedBackend,
+        filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
     )
     return PlanetPreFlightDecision(
@@ -84,6 +108,8 @@ internal fun evaluatePlanetPreFlight(
 
 internal fun evaluatePlanetPreFlight(
     context: Context,
+    requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
 ): PlanetPreFlightDecision {
     val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
@@ -92,9 +118,41 @@ internal fun evaluatePlanetPreFlight(
         vulkanCapability = vulkanCapability,
         glesMajor = glesMajor,
         glesMinor = glesMinor,
+        requestedBackend = requestedBackend,
+        filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
     )
 }
+
+/**
+ * Pure-Kotlin helper that selects the requested Filament graphics API for [PlanetRenderer]
+ * using the same Vulkan capability probe, driver denylist, and user preferences as [WorldRenderer].
+ */
+internal fun resolvePlanetFilamentApi(
+    vulkanCapability: VulkanCapabilityInfo,
+    glesMajor: Int = 3,
+    glesMinor: Int = 0,
+    requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    filamentInitError: Throwable? = FilamentRuntimeState.initError,
+): FilamentBackendApi = resolvePlanetBackendStatus(
+    vulkanCapability = vulkanCapability,
+    glesMajor = glesMajor,
+    glesMinor = glesMinor,
+    requestedBackend = requestedBackend,
+    filamentApiPreference = filamentApiPreference,
+    filamentInitError = filamentInitError,
+).activeFilamentApi
+
+internal fun resolvePlanetFilamentApi(
+    context: Context,
+    requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+): FilamentBackendApi = evaluatePlanetPreFlight(
+    context = context,
+    requestedBackend = requestedBackend,
+    filamentApiPreference = filamentApiPreference,
+).activeFilamentApi
 
 /**
  * Pure-Kotlin render budget profile for [PlanetRenderer] resolved from [DeviceTier],
@@ -112,8 +170,9 @@ internal data class PlanetRenderProfile(
 )
 
 /**
- * Shared lighting and View quality defaults for [PlanetRenderer], kept consistent with
- * [WorldRenderer] and unit-testable on the JVM without native Filament handles.
+ * Shared lighting, mesh density, and View quality policy helpers for [PlanetRenderer] and
+ * [app.linkpoint.viewer.world.gles.GlesPlanetRenderer], kept consistent with [WorldRenderer]
+ * and unit-testable on the JVM without native Filament handles.
  */
 internal object PlanetRendererConfig {
     /** Normalized vector pointing toward the directional sun. */
@@ -127,6 +186,13 @@ internal object PlanetRendererConfig {
 
     /** Normalized sun intensity consistent with `WorldRenderer.SUN_INTENSITY` (design §6). */
     const val SUN_INTENSITY: Float = 3.0f
+
+    const val LOW_TERRAIN_RESOLUTION: Int = 24
+    const val LOW_SEA_RESOLUTION: Int = 16
+    const val LOW_MID_TERRAIN_RESOLUTION: Int = 36
+    const val LOW_MID_SEA_RESOLUTION: Int = 24
+    const val FULL_TERRAIN_RESOLUTION: Int = PlanetMeshLoader.TERRAIN_RESOLUTION
+    const val FULL_SEA_RESOLUTION: Int = PlanetMeshLoader.SEA_RESOLUTION
 
     /** Resolve the complete [PlanetRenderProfile] from hardware tier, power saver, and thermal state. */
     fun resolveRenderProfile(
@@ -161,18 +227,91 @@ internal object PlanetRendererConfig {
         )
     }
 
+    /** Resolve the nearest SL [GraphicsPreset] tier from [PlanetRenderSettings]. */
+    fun resolveQualityTier(settings: PlanetRenderSettings): GraphicsPreset {
+        var best = GraphicsPreset.MID
+        var bestScore = Float.MAX_VALUE
+        for (preset in GraphicsPreset.entries) {
+            val score =
+                abs(preset.drawDistanceMeters - settings.drawDistanceMeters) / 64f +
+                    abs(preset.maxDrawnObjects - settings.maxDrawnObjects) / 400f +
+                    abs(preset.lodFactor - settings.lodFactor) * 1.2f
+            if (score < bestScore) {
+                bestScore = score
+                best = preset
+            }
+        }
+        return best
+    }
+
+    /**
+     * Scale `PlanetMesh.generate` terrain and sea resolutions from the active quality tier,
+     * device tier, and power state: 24/16 on Constrained, Low, or Battery Saver, 36/24 on Low-Mid,
+     * and 48/32 on Mid through Ultra.
+     */
+    fun resolveMeshResolution(
+        settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        powerConstrained: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): PlanetMeshResolution {
+        val tier = resolveQualityTier(settings)
+        return when {
+            deviceTier == DeviceTier.CONSTRAINED || settings.batterySaverEnabled || powerConstrained || tier == GraphicsPreset.LOW ->
+                PlanetMeshResolution(terrain = LOW_TERRAIN_RESOLUTION, sea = LOW_SEA_RESOLUTION)
+
+            tier == GraphicsPreset.LOW_MID ->
+                PlanetMeshResolution(terrain = LOW_MID_TERRAIN_RESOLUTION, sea = LOW_MID_SEA_RESOLUTION)
+
+            else ->
+                PlanetMeshResolution(terrain = FULL_TERRAIN_RESOLUTION, sea = FULL_SEA_RESOLUTION)
+        }
+    }
+
     /** Resolve Dynamic Resolution scaling consistent with [WorldRenderer]. */
     fun resolveDynamicResolutionProfile(
-        deviceTier: DeviceTier = DeviceTier.STANDARD,
-        batterySaverEnabled: Boolean = false,
+        settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        osPowerSaveMode: Boolean = false,
         pictureInPictureMode: Boolean = false,
-    ): WorldRenderOptimization.RenderResolutionProfile = resolveRenderProfile(
-        deviceTier = deviceTier,
-        batterySaverEnabled = batterySaverEnabled,
-        thermalTier = thermalTier,
+    ): WorldRenderOptimization.RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
+        dynamicResolutionEnabled = settings.dynamicResolutionEnabled,
+        drawDistanceMeters = settings.drawDistanceMeters,
+        maxDrawnObjects = settings.maxDrawnObjects,
+        batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
         pictureInPictureMode = pictureInPictureMode,
-    ).resolutionProfile
+        thermalTier = thermalTier,
+    )
+
+    /** Resolve Filament AA / post-FX options consistent with [WorldRenderer]. */
+    fun resolveQualityPostOptions(
+        settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        thermalThrottling: Boolean = false,
+        osPowerSaveMode: Boolean = false,
+    ): WorldRenderOptimization.QualityPostOptionsProfile = WorldRenderOptimization.resolveQualityPostOptions(
+        antiAliasingMode = settings.antiAliasingMode,
+        ssaoQuality = SsaoQuality.OFF,
+        ssrEnabled = false,
+        dynamicSkyIbl = false,
+        postProcessingActive = true,
+        batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
+        thermalThrottling = thermalThrottling,
+    )
+
+    /** Resolve color grading output and temporal dithering profile consistent with [WorldRenderer]. */
+    fun resolveColorGradingOutputProfile(
+        settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        displayWideColorGamut: Boolean = false,
+        osPowerSaveMode: Boolean = false,
+        thermalThrottling: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    ): WorldRenderOptimization.ColorGradingOutputProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+        phototoolsGradingActive = false,
+        displayWideColorGamut = displayWideColorGamut,
+        batterySaverEnabled = settings.batterySaverEnabled,
+        osPowerSaveMode = osPowerSaveMode,
+        thermalThrottling = thermalThrottling,
+        thermalTier = thermalTier,
+    )
 
     private fun normalize3(x: Float, y: Float, z: Float): FloatArray {
         val len = sqrt(x * x + y * y + z * z)
@@ -187,6 +326,7 @@ internal object PlanetRendererConfig {
  * Deliberately separate from WorldRenderer (which is Linden-session-shaped).
  * Shared with the Linden path: Vulkan-with-GLES-fallback engine creation,
  * guarded Filament surface lifecycle, View AA/ColorGrading/DynamicResolution,
+ * AdaptiveVSyncController / DevicePowerDisplayMonitor pacing,
  * [Materials] (`prim_lit` / `flat`), and tangent-quat vertex packing in [Geometry].
  *
  * Precision: session state is f64 world space; conversion to f32 happens
@@ -195,17 +335,19 @@ internal object PlanetRendererConfig {
 class PlanetRenderer(
     context: Context,
     private val session: WorldSession,
-    requestedFilamentApi: FilamentBackendApi = evaluatePlanetPreFlight(context).activeFilamentApi,
+    settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+    requestedFilamentApi: FilamentBackendApi = resolvePlanetFilamentApi(
+        context = context,
+        requestedBackend = settings.renderEngineBackend,
+        filamentApiPreference = settings.filamentGraphicsApi,
+    ),
     private val deviceTier: DeviceTier = DeviceTier.STANDARD,
-    initialBatterySaverEnabled: Boolean = false,
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
-) : SurfaceHolder.Callback,
-    Choreographer.FrameCallback,
-    RenderMemoryTrimmable {
+) : PlanetRenderSurface,
+    Choreographer.FrameCallback {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val pendingTrim = PendingTrimSignal()
 
     @Volatile
@@ -213,9 +355,6 @@ class PlanetRenderer(
 
     @Volatile
     private var destroyed = false
-
-    @Volatile
-    var batterySaverEnabled: Boolean = initialBatterySaverEnabled
 
     @Volatile
     var pictureInPictureMode: Boolean = false
@@ -258,12 +397,35 @@ class PlanetRenderer(
     private val colorGrading: ColorGrading = ColorGrading.Builder()
         .toneMapper(ToneMapper.Linear())
         .build(engine)
+    private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val vsyncController = AdaptiveVSyncController()
+    private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private var indirectLight: IndirectLight? = null
     private var swapChain: SwapChain? = null
     private var attachedHolder: SurfaceHolder? = null
     private var width = 1
     private var height = 1
     private var lastFrameNs = 0L
+    private var lastRenderedFrameNanos = 0L
+
+    @Volatile
+    private var currentSettings: PlanetRenderSettings = settings
+
+    @Volatile
+    private var viewQualityDirty = true
+
+    @Volatile
+    private var vsyncDirty = true
+
+    private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
+    private var appliedResolutionProfile: WorldRenderOptimization.RenderResolutionProfile? = null
+    private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
+    private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
+        mode = settings.vsyncMode,
+        displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+        power = DevicePowerState(appBatterySaver = settings.batterySaverEnabled),
+    )
 
     private val entities = mutableListOf<Int>()
     private val vertexBuffers = mutableListOf<VertexBuffer>()
@@ -271,31 +433,27 @@ class PlanetRenderer(
     private val instances = mutableListOf<MaterialInstance>()
     private val avatarTransform = FloatArray(16)
     private val dynResOptions = View.DynamicResolutionOptions()
+    private val taaOptions = View.TemporalAntiAliasingOptions()
+    private val msaaOptions = View.MultiSampleAntiAliasingOptions()
     private val meshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val meshLoadJob: Job
     private var avatarEntity = 0
     private var skybox: Skybox? = null
-    private var appliedBatterySaver = initialBatterySaverEnabled
-    private var appliedThermalTier = ThermalHeadroomTier.NORMAL
-    private var appliedPictureInPicture = false
-    private var activeProfile: PlanetRenderProfile
+    private var activeProfile: PlanetRenderProfile = PlanetRendererConfig.resolveRenderProfile(
+        deviceTier = deviceTier,
+        batterySaverEnabled = settings.batterySaverEnabled,
+    )
 
     init {
+        displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
+        displayPowerMonitor.start()
+
         view.scene = scene
         view.camera = camera
         view.colorGrading = colorGrading
-        displayPowerMonitor.updateAppBatterySaver(initialBatterySaverEnabled)
-        val initialPowerState = displayPowerMonitor.telemetry.value.powerState
-        appliedBatterySaver = initialBatterySaverEnabled || initialPowerState.osPowerSaveMode
-        appliedThermalTier = initialPowerState.thermalTier
-        appliedPictureInPicture = pictureInPictureMode
-        activeProfile = PlanetRendererConfig.resolveRenderProfile(
-            deviceTier = deviceTier,
-            batterySaverEnabled = appliedBatterySaver,
-            thermalTier = appliedThermalTier,
-            pictureInPictureMode = appliedPictureInPicture,
-        )
-        applyRenderProfile(activeProfile)
+        view.isPostProcessingEnabled = true
+        syncViewQuality()
+        syncVSyncAndDisplayInfo()
 
         skybox = Skybox.Builder().color(0.35f, 0.55f, 0.85f, 1f).build(engine).also { scene.skybox = it }
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
@@ -315,10 +473,17 @@ class PlanetRenderer(
             .build(engine)
             .also { scene.indirectLight = it }
         avatarEntity = buildAvatarMarker()
+        val initialTelemetry = displayPowerMonitor.telemetry.value
+        val meshResolution = PlanetRendererConfig.resolveMeshResolution(
+            settings = settings,
+            powerConstrained = initialTelemetry.powerState.isPowerConstrained,
+            deviceTier = deviceTier,
+        )
         meshLoadJob = PlanetMeshLoader.launchLoad(
             scope = meshScope,
             session = session,
-            deviceTier = deviceTier,
+            terrainResolution = meshResolution.terrain,
+            seaResolution = meshResolution.sea,
             isDestroyed = { destroyed },
             onReady = { meshes ->
                 uploadTerrain(meshes.terrain)
@@ -331,6 +496,14 @@ class PlanetRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun updatePictureInPictureMode(inPip: Boolean) {
+        if (destroyed || pictureInPictureMode == inPip) return
+        pictureInPictureMode = inPip
+        displayPowerMonitor.updatePictureInPictureMode(inPip)
+        viewQualityDirty = true
+        vsyncDirty = true
+    }
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
@@ -340,11 +513,87 @@ class PlanetRenderer(
         }
     }
 
-    private fun applyRenderProfile(profile: PlanetRenderProfile) {
-        view.isPostProcessingEnabled = profile.postProcessingEnabled
-        view.antiAliasing = if (profile.antiAliasingEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
-        view.dithering = if (profile.temporalDitheringEnabled) View.Dithering.TEMPORAL else View.Dithering.NONE
-        val resProfile = profile.resolutionProfile
+    override fun updateSettings(settings: PlanetRenderSettings) {
+        if (destroyed || settings == currentSettings) return
+        val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
+            settings.batterySaverEnabled != currentSettings.batterySaverEnabled
+        currentSettings = settings
+        displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
+        viewQualityDirty = true
+        if (vsyncChanged) {
+            vsyncController.resetLoadState()
+            vsyncDirty = true
+        }
+    }
+
+    private fun syncViewQuality() {
+        val telemetry = displayPowerMonitor.telemetry.value
+        val powerState = telemetry.powerState
+        val settings = currentSettings
+        val inPip = pictureInPictureMode
+        val effectiveBatterySaver = settings.batterySaverEnabled || powerState.osPowerSaveMode
+        val nextProfile = PlanetRendererConfig.resolveRenderProfile(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalTier = powerState.thermalTier,
+            pictureInPictureMode = inPip,
+        )
+        activeProfile = nextProfile
+        val resProfile = if (deviceTier == DeviceTier.CONSTRAINED) {
+            nextProfile.resolutionProfile
+        } else {
+            PlanetRendererConfig.resolveDynamicResolutionProfile(
+                settings = settings,
+                thermalTier = powerState.thermalTier,
+                osPowerSaveMode = powerState.osPowerSaveMode,
+                pictureInPictureMode = inPip,
+            )
+        }
+        val qualityPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = settings,
+            thermalThrottling = powerState.isThermalProtectionActive,
+            osPowerSaveMode = powerState.osPowerSaveMode,
+        )
+        val colorGradingProfile = PlanetRendererConfig.resolveColorGradingOutputProfile(
+            settings = settings,
+            displayWideColorGamut = telemetry.isWideColorGamut,
+            osPowerSaveMode = powerState.osPowerSaveMode,
+            thermalThrottling = powerState.thermalThrottling,
+            thermalTier = powerState.thermalTier,
+        )
+        if (!viewQualityDirty &&
+            appliedResolutionProfile == resProfile &&
+            appliedQualityPostOptions == qualityPost &&
+            appliedColorGradingProfile == colorGradingProfile
+        ) {
+            return
+        }
+        viewQualityDirty = false
+        appliedResolutionProfile = resProfile
+        appliedQualityPostOptions = qualityPost
+        appliedColorGradingProfile = colorGradingProfile
+
+        view.isPostProcessingEnabled = nextProfile.postProcessingEnabled
+        view.dithering = if (colorGradingProfile.temporalDitheringEnabled && nextProfile.temporalDitheringEnabled) {
+            View.Dithering.TEMPORAL
+        } else {
+            View.Dithering.NONE
+        }
+        view.antiAliasing = if (qualityPost.fxaaEnabled && nextProfile.antiAliasingEnabled) {
+            View.AntiAliasing.FXAA
+        } else {
+            View.AntiAliasing.NONE
+        }
+        taaOptions.enabled = qualityPost.taaEnabled && nextProfile.antiAliasingEnabled
+        if (taaOptions.enabled) {
+            taaOptions.feedback = 0.04f
+        }
+        view.temporalAntiAliasingOptions = taaOptions
+        val effectiveMsaa = if (nextProfile.antiAliasingEnabled) qualityPost.msaaSampleCount else 1
+        msaaOptions.enabled = effectiveMsaa > 1
+        msaaOptions.sampleCount = effectiveMsaa
+        view.multiSampleAntiAliasingOptions = msaaOptions
+
         dynResOptions.enabled = resProfile.enabled
         dynResOptions.minScale = resProfile.minScale
         dynResOptions.maxScale = resProfile.maxScale
@@ -352,30 +601,40 @@ class PlanetRenderer(
         view.dynamicResolutionOptions = dynResOptions
     }
 
-    private fun syncRuntimeProfile() {
-        val powerState = displayPowerMonitor.telemetry.value.powerState
-        val effectiveBatterySaver = batterySaverEnabled || powerState.osPowerSaveMode
-        val thermalTier = powerState.thermalTier
-        val inPip = pictureInPictureMode
-        if (effectiveBatterySaver == appliedBatterySaver &&
-            thermalTier == appliedThermalTier &&
-            inPip == appliedPictureInPicture
-        ) {
-            return
+    private fun syncVSyncAndDisplayInfo() {
+        val telemetry = displayPowerMonitor.telemetry.value
+        val telemetryChanged = telemetry != appliedDisplayTelemetry
+        if (telemetryChanged || viewQualityDirty) {
+            syncViewQuality()
         }
-        appliedBatterySaver = effectiveBatterySaver
-        appliedThermalTier = thermalTier
-        appliedPictureInPicture = inPip
-        displayPowerMonitor.updateAppBatterySaver(batterySaverEnabled)
-        displayPowerMonitor.updatePictureInPictureMode(inPip)
-        val nextProfile = PlanetRendererConfig.resolveRenderProfile(
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalTier = thermalTier,
-            pictureInPictureMode = inPip,
+        if (!telemetryChanged && !vsyncDirty) return
+
+        if (telemetryChanged) {
+            renderer.displayInfo = Renderer.DisplayInfo(
+                telemetry.refreshRateHz,
+                telemetry.presentationDeadlineNanos,
+                telemetry.appVsyncOffsetNanos,
+            )
+            appliedDisplayTelemetry = telemetry
+        }
+
+        val decision = vsyncController.resolve(
+            mode = currentSettings.vsyncMode,
+            displayRefreshHz = telemetry.refreshRateHz,
+            power = telemetry.powerState,
         )
-        activeProfile = nextProfile
-        applyRenderProfile(nextProfile)
+        val decisionChanged = decision != currentVSyncDecision || vsyncDirty
+        vsyncDirty = false
+        if (decisionChanged) {
+            currentVSyncDecision = decision
+            renderer.frameRateOptions = Renderer.FrameRateOptions(
+                decision.headRoomRatio,
+                decision.scaleRate,
+                decision.historySize,
+                decision.vsyncInterval,
+            )
+            surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+        }
     }
 
     /** Lit opaque PBR instance owned by [materials] (backface culling enabled via `doubleSided = false`). */
@@ -482,6 +741,9 @@ class PlanetRenderer(
         started = true
         displayPowerMonitor.start()
         if (swapChain == null) swapChain = engine.createSwapChain(holder.surface)
+        surfaceFrameRateApplier.reset()
+        vsyncDirty = true
+        syncVSyncAndDisplayInfo()
         Choreographer.getInstance().removeFrameCallback(this)
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -499,9 +761,11 @@ class PlanetRenderer(
         started = false
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
+        surfaceFrameRateApplier.reset()
         swapChain?.let {
             engine.flushAndWait()
             engine.destroySwapChain(it)
+            val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
         }
         swapChain = null
         trimDispatcher.onStopped()
@@ -513,10 +777,15 @@ class PlanetRenderer(
         if (pendingTrim.isPending) {
             drainPendingTrim(fromStoppedHandler = false)
         }
-        syncRuntimeProfile()
-        if (!WorldRenderOptimization.shouldRenderFrame(
+        syncVSyncAndDisplayInfo()
+        if (!AdaptiveVSyncController.shouldRenderFrame(
                 frameTimeNanos = frameTimeNs,
-                lastRenderedFrameNanos = lastFrameNs,
+                lastRenderedFrameNanos = lastRenderedFrameNanos,
+                decision = currentVSyncDecision,
+            ) ||
+            !WorldRenderOptimization.shouldRenderFrame(
+                frameTimeNanos = frameTimeNs,
+                lastRenderedFrameNanos = lastRenderedFrameNanos,
                 batterySaverEnabled = activeProfile.capTo30Fps,
             )
         ) {
@@ -540,20 +809,23 @@ class PlanetRenderer(
         camera.lookAt(camPos.x, camPos.y, camPos.z, look.x, look.y, look.z, st.up.x, st.up.y, st.up.z)
 
         val sc = swapChain ?: return
+        if (attachedHolder?.surface?.isValid != true || width <= 0 || height <= 0) return
         if (renderer.beginFrame(sc, frameTimeNs)) {
+            lastRenderedFrameNanos = frameTimeNs
             renderer.render(view)
             renderer.endFrame()
         }
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (destroyed) return
         destroyed = true
         started = false
         trimDispatcher.cancel()
-        displayPowerMonitor.stop()
         meshLoadJob.cancel()
         meshScope.cancel()
+        displayPowerMonitor.stop()
+        surfaceFrameRateApplier.reset()
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)
         attachedHolder = null
@@ -648,30 +920,45 @@ internal object PlanetMeshLoader {
 
     suspend fun generateMeshes(
         session: WorldSession,
-        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        deviceTier: DeviceTier,
+    ): GeneratedPlanetMeshes = generateMeshes(
+        session = session,
+        terrainResolution = terrainResolutionFor(deviceTier),
+        seaResolution = seaResolutionFor(deviceTier),
+    )
+
+    suspend fun generateMeshes(
+        session: WorldSession,
+        terrainResolution: Int = TERRAIN_RESOLUTION,
+        seaResolution: Int = SEA_RESOLUTION,
     ): GeneratedPlanetMeshes {
         currentCoroutineContext().ensureActive()
-        val terrain = PlanetMesh.generate(session, resolution = terrainResolutionFor(deviceTier))
+        val terrain = PlanetMesh.generate(session, resolution = terrainResolution)
         currentCoroutineContext().ensureActive()
         // Sea-level sphere: terrain below radius reads as ocean floor.
         val seaSession = object : WorldSession by session {
             override fun heightAt(direction: Vec3d): Double = 0.0
         }
-        val sea = PlanetMesh.generate(seaSession, resolution = seaResolutionFor(deviceTier))
+        val sea = PlanetMesh.generate(seaSession, resolution = seaResolution)
         return GeneratedPlanetMeshes(terrain = terrain, sea = sea)
     }
 
     fun launchLoad(
         scope: CoroutineScope,
         session: WorldSession,
-        deviceTier: DeviceTier = DeviceTier.STANDARD,
         computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
         uploadDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+        terrainResolution: Int = TERRAIN_RESOLUTION,
+        seaResolution: Int = SEA_RESOLUTION,
         isDestroyed: () -> Boolean,
         onReady: (GeneratedPlanetMeshes) -> Unit,
     ): Job = scope.launch(computeDispatcher) {
         if (isDestroyed()) return@launch
-        val meshes = generateMeshes(session, deviceTier = deviceTier)
+        val meshes = generateMeshes(
+            session = session,
+            terrainResolution = terrainResolution,
+            seaResolution = seaResolution,
+        )
         withContext(uploadDispatcher) {
             if (!isDestroyed()) {
                 onReady(meshes)

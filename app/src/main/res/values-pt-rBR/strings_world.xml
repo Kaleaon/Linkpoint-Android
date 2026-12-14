@@ -705,5 +705,15 @@
     <string name="planet_fly_state_off">Andando</string>
     <string name="planet_hold_state_held">Pressionado</string>
     <string name="planet_hold_state_released">Solto</string>
-    <string name="planet_renderer_gles3_required">O Linkpoint Worlds requer OpenGL ES 3.0 ou superior. Este dispositivo informa OpenGL ES %1$d.%2$d.</string>
+
+    <string name="world_places_tab_destinations">Destinos</string>
+    <string name="world_places_destinations_hint">Toque em qualquer link SLurl para teletransportar</string>
+    <string name="world_places_destinations_open_fullscreen">Abrir em tela cheia</string>
+    <string name="world_places_destinations_reload">Recarregar</string>
+    <string name="world_places_destinations_reload_cd">Recarregar guia de destinos</string>
+    <string name="teleport_maturity_account_summary">Classificação da conta: %1$s · Elegível até %2$s</string>
+    <string name="teleport_maturity_account_current_only">Classificação da conta: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Aumentar classificação e tentar novamente</string>
+    <string name="teleport_maturity_raising">Atualizando classificação…</string>
+    <string name="teleport_maturity_settings">Configurações de maturidade</string>
 </resources>
