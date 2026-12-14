@@ -1418,6 +1418,137 @@ class CofCoordinatorAndAttachmentTrackerTest {
     }
 
     @Test
+    fun partialBatchDeleteRemovesSucceededLinksAndAppliesVersionsBeforeMarkingCofStale(): Unit = runBlocking {
+        val cofId = UUID.randomUUID()
+        val link1 = InventoryItem(UUID.randomUUID(), cofId, "Shirt", ViewerSession.AT_LINK, 18, "", UUID.randomUUID())
+        val link2 = InventoryItem(UUID.randomUUID(), cofId, "Pants", ViewerSession.AT_LINK, 18, "", UUID.randomUUID())
+        val link3 = InventoryItem(UUID.randomUUID(), cofId, "Boots", ViewerSession.AT_LINK, 6, "", UUID.randomUUID())
+
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(cofId to listOf(link1, link2, link3)),
+                loaded = setOf(cofId),
+            ),
+        )
+        val appliedVersions = CopyOnWriteArrayList<Map<String, Int>>()
+        val removedFromFolder = CopyOnWriteArrayList<UUID>()
+        val failures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+
+        val partialAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
+            override suspend fun deleteItemWithVersions(itemId: String): app.linkpoint.core.inventory.AisMutationResult<Boolean> = when (itemId) {
+                link1.id.toString() -> app.linkpoint.core.inventory.AisMutationResult(true, mapOf(cofId.toString() to 15), usedAis = true)
+                link2.id.toString() -> throw app.linkpoint.core.inventory.AisHttpException(403, "Forbidden")
+                link3.id.toString() -> app.linkpoint.core.inventory.AisMutationResult(true, mapOf(cofId.toString() to 16), usedAis = true)
+                else -> app.linkpoint.core.inventory.AisMutationResult(true, emptyMap(), usedAis = true)
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+        }
+
+        val repo = InventoryRepository(partialAis, UdpInventoryDataSource())
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> failures += msg to cause },
+            onUpdatedCategoryVersions = { versions -> appliedVersions += versions },
+            onItemsRemovedFromFolder = { _, ids -> removedFromFolder += ids },
+        )
+
+        val ok = coordinator.removeLinksByIds(cofId, listOf(link1.id, link2.id, link3.id))
+        assertFalse("Partial batch delete must return false", ok)
+        assertEquals(
+            "Succeeded link1 and link3 must be removed from local COF while failed link2 remains",
+            listOf(link2.id),
+            invFlow.value.items[cofId]?.map { it.id },
+        )
+        assertEquals(setOf(link1.id, link3.id), removedFromFolder.toSet())
+        assertEquals(listOf(mapOf(cofId.toString() to 16)), appliedVersions.toList())
+        assertFalse("COF must be marked stale after partial delete failure", cofId in invFlow.value.loaded)
+        assertEquals(1, failures.size)
+        assertTrue(failures[0].second is app.linkpoint.core.inventory.AisHttpException)
+    }
+
+    @Test
+    fun partialChunkedCreateLinksRecordsConfirmedLinksAndVersionsBeforeMarkingCofStale(): Unit = runBlocking {
+        val cofId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val item1 = InventoryItem(UUID.randomUUID(), outfitId, "Jacket", 5, 18, "", UUID.randomUUID())
+        val item2 = InventoryItem(UUID.randomUUID(), outfitId, "Gloves", 5, 18, "", UUID.randomUUID())
+        val item3 = InventoryItem(UUID.randomUUID(), outfitId, "Boots", 6, 6, "", UUID.randomUUID())
+        val link1Id = UUID.randomUUID()
+        val link2Id = UUID.randomUUID()
+
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(cofId to emptyList(), outfitId to listOf(item1, item2, item3)),
+                loaded = setOf(cofId, outfitId),
+            ),
+        )
+        val appliedVersions = CopyOnWriteArrayList<Map<String, Int>>()
+        val addedLocalIds = CopyOnWriteArrayList<UUID>()
+        val failures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+
+        var chunkCalls = 0
+        val aisClient = app.linkpoint.core.inventory.AisClient(
+            transport = app.linkpoint.core.inventory.OkHttpAisTransport { _, _, _, _ ->
+                chunkCalls++
+                if (chunkCalls == 1) {
+                    app.linkpoint.core.inventory.AisHttpResponse(
+                        201,
+                        """
+                        {
+                          "_embedded": {
+                            "links": [
+                              {"item_id": "$link1Id", "target_id": "${item1.id}"},
+                              {"item_id": "$link2Id", "target_id": "${item2.id}"}
+                            ]
+                          },
+                          "_updated_category_versions": {"$cofId": 24}
+                        }
+                        """.trimIndent(),
+                    )
+                } else {
+                    app.linkpoint.core.inventory.AisHttpResponse(403, "Forbidden")
+                }
+            },
+            capabilityUrl = "http://grid.example/ais",
+            maxLinksPerBatch = 2,
+        )
+
+        val repo = InventoryRepository(aisClient, UdpInventoryDataSource())
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> failures += msg to cause },
+            onUpdatedCategoryVersions = { versions -> appliedVersions += versions },
+            onLocalInventoryIdsCreated = { ids -> addedLocalIds += ids },
+        )
+
+        val ok = coordinator.syncAddItems(itemsToLink = listOf(item1, item2, item3))
+        assertFalse("Partial chunked link creation must return false", ok)
+        assertEquals(
+            "Links from chunk 1 must be recorded into local COF even though chunk 2 failed",
+            listOf(link1Id, link2Id),
+            invFlow.value.items[cofId]?.map { it.id },
+        )
+        assertEquals(listOf(link1Id, link2Id), addedLocalIds.toList())
+        assertEquals(listOf(mapOf(cofId.toString() to 24)), appliedVersions.toList())
+        assertFalse("COF must be marked stale after chunk 2 failure", cofId in invFlow.value.loaded)
+        assertEquals(1, failures.size)
+        assertTrue(failures[0].second is app.linkpoint.core.inventory.AisHttpException)
+    }
+
+    @Test
     fun syncAddItemsWritesWearableOrderDescriptionsForStackableSlotsAndPreservesOthers(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
