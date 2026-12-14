@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.audio
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.util.Log
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.ActiveSoundInfo
@@ -12,8 +15,8 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +24,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Connects the session to the speakers: feeds simulator sound events to a [SoundScene], re-places
@@ -31,7 +37,7 @@ class SoundController(
     context: Context,
     private val session: ViewerSession,
     sounds: SoundFetcher,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
     soundStageDir: File? = null,
 ) {
@@ -46,15 +52,19 @@ class SoundController(
         mutedIds = { session.mutedIds.value },
     )
     private val _playing = MutableStateFlow(0)
+
     /** How many 3D sound channels are playing right now. */
     val playing: StateFlow<Int> = _playing.asStateFlow()
 
     private val _activeSources = MutableStateFlow<List<ActiveSoundInfo>>(emptyList())
+
     /** Live list of audible 3D sound sources (for SoundScreen monitoring & 1-tap object mute). */
     val activeSources: StateFlow<List<ActiveSoundInfo>> = _activeSources.asStateFlow()
 
     @Volatile private var cameraPos: Vec3? = null
+
     @Volatile private var cameraForward: Vec3? = null
+
     @Volatile private var avatarPos: Vec3? = null
 
     /**
@@ -87,7 +97,12 @@ class SoundController(
             }
         }
         // New region, new sounds: nothing from the old one should keep playing or fire late.
-        scope.launch { session.region.map { it?.handle }.distinctUntilChanged().collect { scene.stopAll(); _activeSources.value = emptyList() } }
+        scope.launch {
+            session.region.map { it?.handle }.distinctUntilChanged().collect {
+                scene.stopAll()
+                _activeSources.value = emptyList()
+            }
+        }
         scope.launch {
             while (true) {
                 delay(TICK_MS)
@@ -147,6 +162,43 @@ class SoundController(
         }
     }
 
+    /**
+     * Plays a warm 440 -> 660 Hz stereo sweep panning Left -> Center -> Right on the 3D spatial
+     * audio bus ([AudioAttributes.USAGE_MEDIA]), gated on [AudioSettings.effectiveSoundOn] and
+     * scaled by [AudioSettings.effectiveSoundVolume].
+     */
+    fun playStereoPanTest() {
+        playStereoPanTest(settings.value, scope, ::playStereoPcmMedia)
+    }
+
+    private fun playStereoPcmMedia(pcm: ShortArray) {
+        val byteLen = pcm.size * 2
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val format = AudioFormat.Builder()
+            .setSampleRate(STEREO_TEST_SAMPLE_RATE)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+            .build()
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(attrs)
+            .setAudioFormat(format)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(byteLen)
+            .build()
+        try {
+            val _ = track.write(pcm, 0, pcm.size)
+            track.play()
+            val durationMs = (pcm.size / 2) * 1000L / STEREO_TEST_SAMPLE_RATE
+            Thread.sleep(durationMs + 80L)
+        } finally {
+            val _ = runCatching { track.stop() }
+            val _ = runCatching { track.release() }
+        }
+    }
+
     /** Switch staged sound directory and flush in-memory SoundPool samples when changing grids. */
     fun switchCacheDirectory(newDir: File) {
         scene.stopAll()
@@ -168,8 +220,44 @@ class SoundController(
         backend.release()
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "SoundController"
         const val TICK_MS = 100L
+        const val STEREO_TEST_SAMPLE_RATE = 44_100
+
+        internal fun playStereoPanTest(
+            cfg: AudioSettings,
+            scope: CoroutineScope,
+            playPcm: (ShortArray) -> Unit,
+        ) {
+            val vol = cfg.effectiveSoundVolume
+            if (!cfg.effectiveSoundOn || vol <= 0.001f) return
+            val _ = scope.launch(Dispatchers.Default) {
+                val _ = runCatching {
+                    val pcm = synthesizeStereoPanTest(vol)
+                    playPcm(pcm)
+                }.onFailure { err ->
+                    Log.w(TAG, "Stereo pan test failed: ${err.message}")
+                }
+            }
+        }
+
+        internal fun synthesizeStereoPanTest(volume: Float): ShortArray {
+            val gain = (volume * 0.45f).coerceIn(0f, 0.7f)
+            val frames = (STEREO_TEST_SAMPLE_RATE * 0.70).toInt()
+            val out = ShortArray(frames * 2)
+            for (i in 0 until frames) {
+                val t = i.toDouble() / STEREO_TEST_SAMPLE_RATE
+                val progress = i.toDouble() / frames
+                val freq = 440.0 + 220.0 * progress
+                val env = minOf(1.0, t / 0.02) * minOf(1.0, (0.70 - t) / 0.08)
+                val wave = sin(2.0 * PI * freq * t) * env * gain * 32767.0
+                val leftW = (1.0 - progress).coerceIn(0.0, 1.0)
+                val rightW = progress.coerceIn(0.0, 1.0)
+                out[i * 2] = (wave * leftW).toInt().coerceIn(-32767, 32767).toShort()
+                out[i * 2 + 1] = (wave * rightW).toInt().coerceIn(-32767, 32767).toShort()
+            }
+            return out
+        }
     }
 }

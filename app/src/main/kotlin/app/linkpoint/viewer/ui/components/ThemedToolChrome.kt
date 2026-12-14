@@ -1144,7 +1144,7 @@ fun ThemedHudChip(
 
 /**
  * Shared theme-adapted HUD chip for toggling global master audio mute in the 3D viewport toolbar.
- * Exposes `Role.Switch`, `"Mute all audio"`, and `"Muted"` / `"Unmuted"` `stateDescription`
+ * Exposes `Role.Switch`, `"Mute world audio"`, and `"Muted"` / `"Unmuted"` `stateDescription`
  * while preserving >= 48.dp touch target height and palette-safe contrast via [ThemedHudChip].
  */
 @Composable

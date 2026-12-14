@@ -4,13 +4,13 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
 enum class UiSoundEffect {
     IM_RECEIVED,
@@ -19,14 +19,13 @@ enum class UiSoundEffect {
     SNAPSHOT_SHUTTER,
     FRIEND_ONLINE,
     ALERT,
-    STEREO_TEST,
 }
 
 /**
  * Pure-Kotlin procedural local UI & viewer feedback sound engine.
  *
  * Synthesizes crisp 44.1 kHz 16-bit stereo PCM cues on demand via [AudioTrack] without requiring
- * bundled audio assets, respecting [AudioSettings.effectiveUiVolume] and master mute.
+ * bundled audio assets, respecting [AudioSettings.effectiveUiVolume] independently of world master mute.
  */
 class LocalUiSounds(
     private val scope: CoroutineScope,
@@ -54,7 +53,6 @@ class LocalUiSounds(
             UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
             UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
             UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
-            UiSoundEffect.STEREO_TEST -> stereoPanTest(gain)
         }
     }
 
@@ -79,14 +77,16 @@ class LocalUiSounds(
             val t = i.toDouble() / SAMPLE_RATE
             val env = exp(-14.0 * t) * minOf(1.0, t / 0.005)
             val s = (sin(2.0 * PI * f1 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-            out[i * 2] = s; out[i * 2 + 1] = s
+            out[i * 2] = s
+            out[i * 2 + 1] = s
         }
         for (i in 0 until n2) {
             val t = i.toDouble() / SAMPLE_RATE
             val env = exp(-12.0 * t) * minOf(1.0, t / 0.005)
             val s = (sin(2.0 * PI * f2 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
             val idx = (n1 + i) * 2
-            out[idx] = s; out[idx + 1] = s
+            out[idx] = s
+            out[idx + 1] = s
         }
         return out
     }
@@ -106,7 +106,8 @@ class LocalUiSounds(
                 }
             }
             val s = ((sum / freqs.size) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-            out[i * 2] = s; out[i * 2 + 1] = s
+            out[i * 2] = s
+            out[i * 2 + 1] = s
         }
         return out
     }
@@ -122,25 +123,8 @@ class LocalUiSounds(
             val click1 = exp(-180.0 * t)
             val click2 = if (t > 0.032) exp(-160.0 * (t - 0.032)) else 0.0
             val s = (noise * (click1 + click2 * 0.8) * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-            out[i * 2] = s; out[i * 2 + 1] = s
-        }
-        return out
-    }
-
-    /** Plays a warm tone that pans cleanly from Left -> Center -> Right so users can verify stereo spatial audio. */
-    private fun stereoPanTest(gain: Float): ShortArray {
-        val frames = (SAMPLE_RATE * 0.70).toInt()
-        val out = ShortArray(frames * 2)
-        for (i in 0 until frames) {
-            val t = i.toDouble() / SAMPLE_RATE
-            val progress = i.toDouble() / frames
-            val freq = 440.0 + 220.0 * progress
-            val env = minOf(1.0, t / 0.02) * minOf(1.0, (0.70 - t) / 0.08)
-            val wave = sin(2.0 * PI * freq * t) * env * gain * 32767.0
-            val leftW = (1.0 - progress).coerceIn(0.0, 1.0)
-            val rightW = progress.coerceIn(0.0, 1.0)
-            out[i * 2] = (wave * leftW).toInt().coerceIn(-32767, 32767).toShort()
-            out[i * 2 + 1] = (wave * rightW).toInt().coerceIn(-32767, 32767).toShort()
+            out[i * 2] = s
+            out[i * 2 + 1] = s
         }
         return out
     }
