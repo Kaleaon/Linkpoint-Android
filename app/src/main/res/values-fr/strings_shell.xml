@@ -468,6 +468,7 @@
     <string name="shell_login_crt_off">CRT:NON</string>
     <string name="shell_login_world_seed">Monde · graine %1$d</string>
     <string name="shell_login_delete_grid_cd">Supprimer %1$s</string>
+    <string name="shell_login_remove_account_cd">Supprimer le compte enregistré %1$s</string>
     <string name="shell_login_world_display_name">Nom d\'affichage</string>
     <string name="shell_login_world_offline_planet_desc">Votre propre planète hors ligne, générée à partir de la graine %1$d. Faites-en le tour complet en passant par les deux pôles. Aucun compte requis.</string>
     <string name="shell_login_world_enter">Entrer dans Mon Monde</string>
@@ -590,4 +591,15 @@
     <string name="qr_scan_confirm_apply">Remplir les détails</string>
     <string name="qr_places_share_current_cd">Afficher le code QR de la position actuelle</string>
     <string name="qr_places_share_item_cd">Afficher le code QR pour %1$s</string>
+    <string name="more_destinations_label">Destinations</string>
+    <string name="more_destinations_subtitle">Guide des destinations de la grille</string>
+    <string name="dest_guide_empty_title">Aucun guide des destinations</string>
+    <string name="dest_guide_empty_body">%1$s ne publie pas d\'URL de guide des destinations. Utilisez la recherche ou la téléportation pour explorer les régions.</string>
+    <string name="dest_guide_open_grid_search">Recherche grille</string>
+    <string name="dest_guide_open_teleport">Téléportation</string>
+    <string name="shell_root_teleport_open_map">Ouvrir sur la carte</string>
+    <string name="shell_root_teleport_save_recent">Enregistrer</string>
+    <string name="shell_root_teleport_saved_recent">Enregistré</string>
+    <string name="shell_root_teleport_blocked_disconnected">Téléportation indisponible hors ligne ou pendant la reconnexion.</string>
+    <string name="shell_root_teleport_blocked_rlva">Téléportation bloquée par les restrictions de lieu RLVa actives.</string>
 </resources>

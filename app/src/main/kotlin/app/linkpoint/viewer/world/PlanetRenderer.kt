@@ -595,6 +595,7 @@ class PlanetRenderer(
         swapChain?.let {
             engine.flushAndWait()
             engine.destroySwapChain(it)
+            val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
         }
         swapChain = null
     }
@@ -629,6 +630,7 @@ class PlanetRenderer(
         camera.lookAt(camPos.x, camPos.y, camPos.z, look.x, look.y, look.z, st.up.x, st.up.y, st.up.z)
 
         val sc = swapChain ?: return
+        if (attachedHolder?.surface?.isValid != true || width <= 0 || height <= 0) return
         if (renderer.beginFrame(sc, frameTimeNs)) {
             lastRenderedFrameNanos = frameTimeNs
             renderer.render(view)

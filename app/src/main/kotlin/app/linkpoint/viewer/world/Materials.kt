@@ -1537,6 +1537,7 @@ class Materials(
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
         emissiveMask: Boolean = false,
+        legacyNormalUv: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1560,11 +1561,12 @@ class Materials(
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             isolationKey = isolationKey,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask)
+                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = false)
             }
@@ -1595,6 +1597,7 @@ class Materials(
         emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
         emissiveMask: Boolean = false,
+        legacyNormalUv: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1619,11 +1622,12 @@ class Materials(
             khrEmissive = ke,
             cutoff = cutoff,
             emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             isolationKey = isolationKey,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask)
+                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
                 mi.setParameter("uGlow", app.glow)
                 mi.setMaskThreshold(cutoff)
                 applyCachedLitGlobals(mi, includeFog = true)
@@ -1649,6 +1653,7 @@ class Materials(
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
         emissiveMask: Boolean = false,
+        legacyNormalUv: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1672,11 +1677,12 @@ class Materials(
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             isolationKey = isolationKey,
         )
         return litBlendInstances.getOrPut(key) {
             primLitBlend.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_BLEND, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask)
+                applyLitParams(mi, CacheKind.LIT_BLEND, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -1710,6 +1716,7 @@ class Materials(
         mrTexture: Texture?,
         emissiveTexture: Texture?,
         emissiveMask: Boolean,
+        legacyNormalUv: Boolean,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
         mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
@@ -1725,6 +1732,7 @@ class Materials(
         mi.setParameter("uTexture", texture ?: white, sampler)
         trackTextureBinding(texture, mi, cacheKind, cacheKey, "uTexture", "uUseTexture")
         mi.setParameter("uUseNormalMap", if (normalTexture != null) 1f else 0f)
+        mi.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
         mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
         mi.setParameter("uKhrNormalRotation", kn.rotation)
         mi.setParameter("uNormalMap", normalTexture ?: white, sampler)

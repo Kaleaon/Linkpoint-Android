@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -421,9 +424,8 @@ fun PlanetScreen(
     Box(Modifier.fillMaxSize()) {
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
-            Surface(
-                shape = look.panelShape,
-                tonalElevation = 2.dp,
+            ThemedCard(
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 24.dp)
@@ -432,7 +434,6 @@ fun PlanetScreen(
                 Text(
                     text = stringResource(R.string.render_fallback_filament_init_failed, initErrorDetail),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
                 )
             }
         } else {
@@ -496,6 +497,11 @@ fun PlanetScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = session.params.name,
@@ -528,7 +534,7 @@ fun PlanetScreen(
                     }
                 }
 
-                val flyStateDesc = stringResource(
+                val flyStateDescription = stringResource(
                     if (fly) R.string.planet_fly_state_on else R.string.planet_fly_state_off,
                 )
                 val pillBorder = BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder)
@@ -621,7 +627,7 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { stateDescription = flyStateDesc }
+                                    .semantics { stateDescription = flyStateDescription }
                                     .testTag("planet_fly"),
                             ) {
                                 Text(
@@ -784,6 +790,7 @@ private fun PlanetHoldAction(
     contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
     onHeld: (Boolean) -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     var held by remember { mutableStateOf(false) }
@@ -835,7 +842,7 @@ private fun PlanetHoldAction(
         stateDescription = stateDesc,
         shape = shape,
         border = border,
-        tonalElevation = 4.dp,
+        tonalElevation = look.cardElevation,
         pointerInputKey = tag,
         modifier = modifier.testTag(tag),
     ) {

@@ -129,6 +129,18 @@ class AndroidSoundBackendLockOrderTest {
                     "Line ${idx + 1} calls delete() while holding synchronized(lock): $rawLine",
                     code.contains("delete()"),
                 )
+                assertFalse(
+                    "Line ${idx + 1} calls pauseAndFlush() while holding synchronized(lock): $rawLine",
+                    code.contains(".pauseAndFlush()"),
+                )
+                assertFalse(
+                    "Line ${idx + 1} calls stopAllVoices() while holding synchronized(lock): $rawLine",
+                    code.contains(".stopAllVoices()"),
+                )
+                assertFalse(
+                    "Line ${idx + 1} calls headTracker/tracker stop() while holding synchronized(lock): $rawLine",
+                    code.contains("tracker.stop()") || code.contains("headTracker?.stop()"),
+                )
             }
         }
     }
@@ -512,9 +524,68 @@ class AndroidSoundBackendLockOrderTest {
         }
     }
 
+    @Test
+    fun `sound_stage enforces LRU byte cap across MediaPlayer paths and protects active channels`() {
+        // Each padded long Ogg payload is 180 bytes; cap at 400 bytes allows 2 files, not 3.
+        val harness = TestHarness(maxStagedBytes = 400L)
+        val newGridDir = Files.createTempDirectory("android-sound-backend-next-grid").toFile()
+        try {
+            fun longOggBytes(fill: Byte): ByteArray {
+                val base = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 44_100L * 10L)
+                return ByteArray(180) { idx -> if (idx < base.size) base[idx] else fill }
+            }
+
+            val s1 = UUID.randomUUID()
+            val s2 = UUID.randomUUID()
+            val s3 = UUID.randomUUID()
+            harness.seedSound(s1, longOggBytes(1))
+            harness.seedSound(s2, longOggBytes(2))
+            harness.seedSound(s3, longOggBytes(3))
+
+            // Play and stop s1 so it is staged on disk but inactive.
+            harness.backend.play(channel = 1, soundId = s1, left = 0.8f, right = 0.8f, loop = false)
+            harness.drainAll()
+            val file1 = File(harness.dir, "$s1.ogg")
+            assertTrue("s1.ogg must be staged", file1.isFile)
+            harness.backend.stop(channel = 1)
+            harness.drainAll()
+
+            // Play s2 and keep channel 2 active.
+            harness.backend.play(channel = 2, soundId = s2, left = 0.8f, right = 0.8f, loop = true)
+            harness.drainAll()
+            val file2 = File(harness.dir, "$s2.ogg")
+            assertTrue("s2.ogg must be staged", file2.isFile)
+            assertEquals(360L, harness.backend.stagedBytesUsed())
+
+            // Play s3: total would be 540B > 400B -> oldest inactive (s1) must be evicted, active s2 kept.
+            harness.backend.play(channel = 3, soundId = s3, left = 0.8f, right = 0.8f, loop = false)
+            harness.drainAll()
+            val file3 = File(harness.dir, "$s3.ogg")
+            assertFalse("Oldest inactive staged sound s1.ogg must be evicted", file1.exists())
+            assertTrue("Active channel sound s2.ogg must never be evicted", file2.isFile)
+            assertTrue("Newly staged sound s3.ogg must exist", file3.isFile)
+            assertTrue(
+                "stagedBytesUsed() (${harness.backend.stagedBytesUsed()}) must stay within 400B cap",
+                harness.backend.stagedBytesUsed() <= 400L,
+            )
+
+            // Grid switch with clearOldDir = true must wipe old staged sounds.
+            harness.backend.resetForGridSwitch(newDir = newGridDir, clearOldDir = true)
+            harness.drainAll()
+            assertFalse("Old grid s2.ogg must be cleared on grid switch", file2.exists())
+            assertFalse("Old grid s3.ogg must be cleared on grid switch", file3.exists())
+            assertEquals(0L, harness.backend.stagedBytesUsed())
+        } finally {
+            harness.close()
+            newGridDir.deleteRecursively()
+        }
+    }
+
     // ---- Test doubles and helpers ----
 
-    private class TestHarness {
+    private class TestHarness(
+        maxStagedBytes: Long = AndroidSoundBackend.DEFAULT_MAX_STAGED_BYTES,
+    ) {
         val dir: File = Files.createTempDirectory("android-sound-backend-test").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private val soundPayloads = HashMap<UUID, ByteArray>()
@@ -563,6 +634,7 @@ class AndroidSoundBackendLockOrderTest {
                 callbackScheduler = scheduler,
                 ioExecutor = ioExecutor,
                 shutdownIoExecutorOnRelease = true,
+                maxStagedBytes = maxStagedBytes,
             ).also { b ->
                 b.onFinished = { ch -> finishedChannels += ch }
             }
