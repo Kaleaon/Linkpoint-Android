@@ -478,6 +478,7 @@
     <string name="shell_login_log_in">登录</string>
     <string name="shell_login_password_saved_disclosure">已保存的密码和 MFA 哈希值在 Android Keystore 中静态加密，仅发送至您选择的网格。</string>
     <string name="shell_login_password_not_saved_disclosure">密码仅发送至网格登录服务，不会保存在此设备上。</string>
+    <string name="shell_login_language_cd">语言：%1$s</string>
     <string name="shell_login_sound">声音</string>
     <string name="shell_login_tab_sign_in">登录</string>
     <string name="shell_login_tab_splash_destinations">欢迎页与目的地</string>
