@@ -56,8 +56,8 @@ vec3 atmosphereColor(vec3 dir) {
     return clamp(color, vec3(0.0), vec3(5.0));
 }
 
-// The sky shader outputs linear light; the viewer tone maps and converts to sRGB in a later
-// pass. This soft clip plus the sRGB curve reproduces that for a bright sky in display range.
+// Soft-clip linear atmospheric radiance without gamma encoding; Filament's post-processing
+// ColorGrading pipeline handles tone mapping and sRGB/Display-P3 OETF once per frame.
 vec3 toneMapSky(vec3 c) {
-    return pow(vec3(1.0) - exp(-c * 1.2), vec3(1.0 / 2.2));
+    return vec3(1.0) - exp(-c * 1.2);
 }

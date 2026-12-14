@@ -55,6 +55,7 @@ class PlanetScreenAndMyWorldTest {
     private val holdPadTags = listOf(
         "planet_look_up",
         "planet_look_down",
+        "planet_jump",
         "planet_turn_left",
         "planet_turn_right",
         "planet_strafe_left",
@@ -93,7 +94,18 @@ class PlanetScreenAndMyWorldTest {
 
         composeRule.waitForIdle()
 
-        for (tag in allControlTags) {
+        verifyControlTagsFitViewport(allControlTags, fontScale)
+
+        val _ = composeRule.onNodeWithTag("planet_fly").performClick()
+        composeRule.waitForIdle()
+
+        verifyControlTagsFitViewport(allControlTags + "planet_descend", fontScale)
+
+        app.host.leaveWorld()
+    }
+
+    private fun verifyControlTagsFitViewport(tags: List<String>, fontScale: Float) {
+        for (tag in tags) {
             val node = composeRule.onNodeWithTag(tag)
             val _ = node.assertExists().assertIsDisplayed()
             val bounds = node.getUnclippedBoundsInRoot()
@@ -116,8 +128,6 @@ class PlanetScreenAndMyWorldTest {
                 height >= 47.5.dp,
             )
         }
-
-        app.host.leaveWorld()
     }
 
     @Test
@@ -142,11 +152,18 @@ class PlanetScreenAndMyWorldTest {
             )
         }
 
+        composeRule.onNodeWithTag("planet_descend").assertDoesNotExist()
+
         val flyNode = composeRule.onNodeWithTag("planet_fly")
         val _ = flyNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Walking"))
         val _ = flyNode.performClick()
         composeRule.waitForIdle()
         val _ = flyNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Flying"))
+        val _ = composeRule.onNodeWithTag("planet_descend").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+                .and(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+                .and(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Released")),
+        )
 
         val _ = composeRule.onNodeWithTag("planet_leave").performClick()
         composeRule.waitForIdle()

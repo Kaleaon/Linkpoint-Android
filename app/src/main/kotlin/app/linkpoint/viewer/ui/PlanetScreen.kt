@@ -58,7 +58,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
 
-private const val JUMP_IMPULSE_MS = 120L
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
 private const val READOUT_POLL_MS = 250L
 
@@ -81,12 +80,10 @@ fun PlanetScreen(
     session: WorldSession,
     isInPip: Boolean = false,
 ) {
-    val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val look = LocalLinkpointLook.current
     val inputRef = remember(session) { AtomicReference(MoveInput.NONE) }
     var fly by rememberSaveable { mutableStateOf(false) }
-    var jumpJob by remember { mutableStateOf<Job?>(null) }
     var readoutSnapshot by remember(session) {
         val initial = session.state
         mutableStateOf(
@@ -115,13 +112,11 @@ fun PlanetScreen(
     }
 
     LaunchedEffect(session, fly) {
-        update { it.copy(fly = fly) }
+        update { it.copy(fly = fly, descend = if (fly) it.descend else false) }
     }
 
     DisposableEffect(session) {
         onDispose {
-            jumpJob?.cancel()
-            jumpJob = null
             inputRef.set(MoveInput.NONE)
         }
     }
@@ -288,32 +283,35 @@ fun PlanetScreen(
                             }
                         }
                         val jumpControl: @Composable (Modifier) -> Unit = { mod ->
-                            ThemedButton(
-                                onClick = {
-                                    performHaptic(HapticEffect.MOVEMENT_PRESS)
-                                    jumpJob?.cancel()
-                                    jumpJob = scope.launch {
-                                        update { it.copy(jump = true) }
-                                        try {
-                                            delay(JUMP_IMPULSE_MS)
-                                        } finally {
-                                            update { it.copy(jump = false) }
-                                        }
-                                    }
-                                },
-                                variant = ThemedButtonVariant.PRIMARY,
+                            val jumpLabel = stringResource(
+                                if (fly) R.string.world_world_up else R.string.planet_action_jump,
+                            )
+                            PlanetHoldAction(
+                                label = jumpLabel,
+                                contentDescription = jumpLabel,
+                                tag = "planet_jump",
+                                shape = look.buttonShape,
+                                border = pillBorder,
+                                textStyle = MaterialTheme.typography.labelLarge,
                                 contentPadding = upperPillPadding,
-                                modifier = mod
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("planet_jump"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.planet_action_jump),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) { held ->
+                                update { it.copy(jump = held) }
+                            }
+                        }
+                        val descendControl: @Composable (Modifier) -> Unit = { mod ->
+                            val descendLabel = stringResource(R.string.world_world_down)
+                            PlanetHoldAction(
+                                label = descendLabel,
+                                contentDescription = descendLabel,
+                                tag = "planet_descend",
+                                shape = look.buttonShape,
+                                border = pillBorder,
+                                textStyle = MaterialTheme.typography.labelLarge,
+                                contentPadding = upperPillPadding,
+                                modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) { held ->
+                                update { it.copy(descend = held) }
                             }
                         }
                         val flyControl: @Composable (Modifier) -> Unit = { mod ->
@@ -322,7 +320,7 @@ fun PlanetScreen(
                                     val nextFly = !fly
                                     performHaptic(if (nextFly) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF)
                                     fly = nextFly
-                                    update { it.copy(fly = nextFly) }
+                                    update { it.copy(fly = nextFly, descend = if (nextFly) it.descend else false) }
                                 },
                                 variant = if (fly) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                                 contentPadding = upperPillPadding,
@@ -356,6 +354,9 @@ fun PlanetScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 jumpControl(Modifier.weight(1f))
+                                if (fly) {
+                                    descendControl(Modifier.weight(1f))
+                                }
                                 flyControl(Modifier.weight(1f))
                             }
                         } else {
@@ -366,6 +367,9 @@ fun PlanetScreen(
                                 lookUpControl(Modifier.weight(1f))
                                 lookDownControl(Modifier.weight(1f))
                                 jumpControl(Modifier.weight(1f))
+                                if (fly) {
+                                    descendControl(Modifier.weight(1f))
+                                }
                                 flyControl(Modifier.weight(1f))
                             }
                         }

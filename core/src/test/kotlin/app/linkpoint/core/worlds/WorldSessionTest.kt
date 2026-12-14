@@ -2,10 +2,11 @@ package app.linkpoint.core.worlds
 
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class WorldSessionTest {
 
@@ -41,6 +42,9 @@ class WorldSessionTest {
         repeat(steps) {
             val st = s.tick(MoveInput(forward = 1.0), dt)
             assertTrue(st.position.length().isFinite())
+            assertTrue("lost ground contact while walking", st.grounded)
+            val groundR = s.params.radius + s.heightAt(st.position.normalized(Vec3d.Y))
+            assertEquals(groundR, st.position.length(), 1e-9)
             val upDot = st.orientation.rotate(Vec3d.Y).dot(st.up)
             assertTrue("up drifted from surface normal: $upDot", upDot > 0.999)
             val step = kotlin.math.acos(st.forward.dot(prevForward).coerceIn(-1.0, 1.0))
@@ -53,6 +57,128 @@ class WorldSessionTest {
         assertTrue("did not complete the loop", s.state.position.minus(spawn).length() < 12.0)
     }
 
+    @Test fun walkingAt60And120FpsStaysGroundedAcrossSlopes() {
+        for (fps in listOf(60, 120)) {
+            val s = session()
+            val dt = 1.0 / fps
+            var prevHeight = s.heightAt(s.state.position.normalized(Vec3d.Y))
+            var sawUphill = false
+            var sawDownhill = false
+            repeat(fps * 15) { step ->
+                val st = s.tick(MoveInput(forward = 1.0), dt)
+                val groundR = s.params.radius + s.heightAt(st.position.normalized(Vec3d.Y))
+                assertTrue("lost ground at $fps FPS step $step", st.grounded)
+                assertEquals(0.0, st.radialVelocity, 0.0)
+                assertEquals(groundR, st.position.length(), 1e-9)
+                val h = s.heightAt(st.position.normalized(Vec3d.Y))
+                if (h > prevHeight + 1e-4) sawUphill = true
+                if (h < prevHeight - 1e-4) sawDownhill = true
+                prevHeight = h
+            }
+            assertTrue("expected uphill terrain at $fps FPS", sawUphill)
+            assertTrue("expected downhill terrain at $fps FPS", sawDownhill)
+        }
+    }
+
+    @Test fun downhillJumpTapLeavesAndReturnsToGround() {
+        val s = session()
+        val dt = 1.0 / 120.0
+        var prevHeight = s.heightAt(s.state.position.normalized(Vec3d.Y))
+        var foundDownhill = false
+        for (step in 0 until 120 * 15) {
+            val st = s.tick(MoveInput(forward = 1.0), dt)
+            val h = s.heightAt(st.position.normalized(Vec3d.Y))
+            if (h < prevHeight - 1e-4) {
+                foundDownhill = true
+                break
+            }
+            prevHeight = h
+        }
+        assertTrue("expected a downhill slope", foundDownhill)
+
+        val jumpState = s.tick(MoveInput(forward = 1.0, jump = true), dt)
+        val jumpGroundR = s.params.radius + s.heightAt(jumpState.position.normalized(Vec3d.Y))
+        assertFalse("downhill jump tap should leave ground", jumpState.grounded)
+        assertTrue("downhill jump tap should have upward velocity", jumpState.radialVelocity > 0.0)
+        assertTrue("downhill jump tap should rise above terrain", jumpState.position.length() > jumpGroundR)
+
+        var landed = false
+        for (step in 0 until 120 * 3) {
+            val st = s.tick(MoveInput(forward = 1.0), dt)
+            if (st.grounded) {
+                landed = true
+                assertEquals(0.0, st.radialVelocity, 0.0)
+                break
+            }
+        }
+        assertTrue("avatar should land after downhill jump", landed)
+    }
+
+    @Test fun uphillJumpTapStartsAboveTerrain() {
+        val s = session()
+        val dt = 1.0 / 120.0
+        var prevHeight = s.heightAt(s.state.position.normalized(Vec3d.Y))
+        var foundUphill = false
+        for (step in 0 until 120 * 15) {
+            val st = s.tick(MoveInput(forward = 1.0), dt)
+            val h = s.heightAt(st.position.normalized(Vec3d.Y))
+            if (h > prevHeight + 1e-4) {
+                foundUphill = true
+                break
+            }
+            prevHeight = h
+        }
+        assertTrue("expected an uphill slope", foundUphill)
+
+        val jumpState = s.tick(MoveInput(forward = 1.0, jump = true), dt)
+        val jumpGroundR = s.params.radius + s.heightAt(jumpState.position.normalized(Vec3d.Y))
+        assertFalse("uphill jump tap should leave ground", jumpState.grounded)
+        assertTrue("uphill jump tap should preserve upward velocity", jumpState.radialVelocity > 0.0)
+        assertTrue("uphill jump tap should start above terrain", jumpState.position.length() > jumpGroundR)
+    }
+
+    @Test fun disablingFlightInMidAirFallsSmoothlyAndLands() {
+        val s = session()
+        val dt = 1.0 / 60.0
+        repeat(30) {
+            val st = s.tick(MoveInput(fly = true, jump = true), dt)
+            assertFalse("flying avatar should not be grounded", st.grounded)
+        }
+        val hover = s.tick(MoveInput(fly = true), dt)
+        assertFalse("hovering avatar should not be grounded", hover.grounded)
+        assertEquals(0.0, hover.radialVelocity, 0.0)
+        val peakAltitude = hover.position.length() - (s.params.radius + s.heightAt(hover.position.normalized(Vec3d.Y)))
+        assertTrue("expected to gain altitude while flying: $peakAltitude", peakAltitude > 2.0)
+
+        val firstFall = s.tick(MoveInput.NONE, dt)
+        val firstFallAltitude = firstFall.position.length() - (s.params.radius + s.heightAt(firstFall.position.normalized(Vec3d.Y)))
+        assertFalse("disabling fly in mid-air must not snap to ground", firstFall.grounded)
+        assertTrue("avatar should still be high above terrain on first fall tick", firstFallAltitude > 1.5)
+        assertTrue("gravity should accelerate avatar downward", firstFall.radialVelocity < 0.0)
+
+        var fallTicks = 1
+        while (!s.state.grounded && fallTicks < 60 * 5) {
+            val _ = s.tick(MoveInput.NONE, dt)
+            fallTicks++
+        }
+        assertTrue("avatar should eventually land after disabling flight", s.state.grounded)
+        assertTrue("landing from altitude should take multiple ticks", fallTicks > 10)
+        assertEquals(0.0, s.state.radialVelocity, 0.0)
+        val landGroundR = s.params.radius + s.heightAt(s.state.position.normalized(Vec3d.Y))
+        assertEquals(landGroundR, s.state.position.length(), 1e-9)
+    }
+
+    @Test fun flyingAlongTerrainNeverSetsGrounded() {
+        val s = session()
+        val dt = 1.0 / 60.0
+        repeat(60 * 5) { step ->
+            val st = s.tick(MoveInput(forward = 1.0, fly = true), dt)
+            assertFalse("flying avatar should not become grounded at step $step", st.grounded)
+            val groundR = s.params.radius + s.heightAt(st.position.normalized(Vec3d.Y))
+            assertTrue("flying avatar should not clip underground", st.position.length() >= groundR - 1e-9)
+        }
+    }
+
     @Test fun jumpLeavesAndReturnsToGround() {
         val s = session()
         s.tick(MoveInput(jump = true), 1.0 / 30.0)
@@ -63,6 +189,77 @@ class WorldSessionTest {
         }
         assertTrue(sawAirborne)
         assertTrue(s.state.grounded)
+    }
+
+    @Test fun flyAscentHoverAndTerrainClampedDescent() {
+        val s = session()
+        val dt = 1.0 / 30.0
+        val startR = s.state.position.length()
+
+        // Ascend while flying.
+        repeat(30) {
+            val st = s.tick(MoveInput(fly = true, jump = true), dt)
+            assertFalse(st.grounded)
+            assertEquals(LocalWorldSession.FLY_SPEED * 0.6, st.radialVelocity, 1e-9)
+        }
+        val peakR = s.state.position.length()
+        assertTrue("expected altitude gain while flying", peakR > startR + 5.0)
+
+        // Hover when neither jump nor descend is active.
+        repeat(15) {
+            val st = s.tick(MoveInput(fly = true), dt)
+            assertFalse(st.grounded)
+            assertEquals(0.0, st.radialVelocity, 1e-9)
+            assertEquals(peakR, st.position.length(), 1e-9)
+        }
+
+        // Descend smoothly and clamp at terrain surface.
+        val firstDescent = s.tick(MoveInput(fly = true, descend = true), dt)
+        assertFalse(firstDescent.grounded)
+        assertEquals(-LocalWorldSession.FLY_SPEED * 0.6, firstDescent.radialVelocity, 1e-9)
+        assertTrue(firstDescent.position.length() < peakR)
+
+        repeat(60) {
+            s.tick(MoveInput(fly = true, descend = true), dt)
+        }
+        val landed = s.state
+        val groundR = s.params.radius + s.heightAt(landed.position.normalized(Vec3d.Y))
+        assertTrue(landed.grounded)
+        assertEquals(0.0, landed.radialVelocity, 1e-9)
+        assertEquals(groundR, landed.position.length(), 1e-9)
+
+        // Lifting off again after terrain-clamped descent works cleanly.
+        val liftoff = s.tick(MoveInput(fly = true, jump = true), dt)
+        assertFalse(liftoff.grounded)
+        assertEquals(LocalWorldSession.FLY_SPEED * 0.6, liftoff.radialVelocity, 1e-9)
+        assertTrue(liftoff.position.length() > groundR)
+    }
+
+    @Test fun flyJumpAndDescendCancelToHover() {
+        val s = session()
+        val dt = 1.0 / 30.0
+        repeat(15) {
+            s.tick(MoveInput(fly = true, jump = true), dt)
+        }
+        val hoverR = s.state.position.length()
+        repeat(15) {
+            val st = s.tick(MoveInput(fly = true, jump = true, descend = true), dt)
+            assertFalse(st.grounded)
+            assertEquals(0.0, st.radialVelocity, 1e-9)
+            assertEquals(hoverR, st.position.length(), 1e-9)
+        }
+    }
+
+    @Test fun groundedDescendIsNoOp() {
+        val s = session()
+        val dt = 1.0 / 30.0
+        val initialPos = s.state.position
+        repeat(30) {
+            val st = s.tick(MoveInput(descend = true), dt)
+            assertTrue(st.grounded)
+            assertEquals(0.0, st.radialVelocity, 1e-9)
+            assertEquals(initialPos.length(), st.position.length(), 1e-9)
+        }
     }
 
     @Test fun cameraPoseIsBehindAndAbove() {
@@ -97,7 +294,9 @@ class WorldSessionTest {
                 mesh.positions[i * 3 + 1].toDouble(),
                 mesh.positions[i * 3 + 2].toDouble(),
             )
-            val a = vert(i0); val b = vert(i1); val c = vert(i2)
+            val a = vert(i0)
+            val b = vert(i1)
+            val c = vert(i2)
             val n = b.minus(a).cross(c.minus(a))
             val centroid = a.plus(b).plus(c)
             assertTrue("face $f winds inward", n.dot(centroid) > 0.0)
@@ -118,8 +317,12 @@ class WorldSessionTest {
 
     @Test fun storedWorldDestinationDecodesAndRoundTrips() {
         val world = Grid(
-            key = "world:home", label = "Home Planet", loginUrl = "",
-            kind = DestinationKind.LINKPOINT_WORLD, worldTicket = "ticket-abc", worldSeed = 7L,
+            key = "world:home",
+            label = "Home Planet",
+            loginUrl = "",
+            kind = DestinationKind.LINKPOINT_WORLD,
+            worldTicket = "ticket-abc",
+            worldSeed = 7L,
         )
         val encoded = Grid.encodeCustomList(listOf(world, Grid.AGNI))
         val decoded = Grid.decodeCustomList(encoded)

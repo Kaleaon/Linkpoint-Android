@@ -279,4 +279,92 @@ class ScriptControlTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun setMovementPreservesBodyYawWhenTurnIsBlockedAndRestoresAfterPassOnOrRelease() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            // Establish an initial bodyYaw heading.
+            s.setMovement(forward = 0, strafe = 0, yaw = 0.5f, turn = 0)
+            assertEquals(0.5f, s.bodyYawRadians, 1e-4f)
+
+            // Block YAW_POS only (PassToAgent = false): left turn must preserve bodyYaw while still sending YAW_POS.
+            sim.inject(Outgoing(Msg.ScriptControlChange, controlChangeBody(Triple(true, AgentControl.YAW_POS, false)), true))
+            val _ = s.scriptControls.awaitStateValue(what = "YAW_POS blocked") { it.takeIf { st -> st.isBlocked(AgentControl.YAW_POS) } }
+
+            s.setMovement(forward = 0, strafe = 0, yaw = 1.25f, turn = 1)
+            val blockedLeftUpdate = sim.awaitState(what = "blocked YAW_POS AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.YAW_POS != 0L }
+            }
+            assertEquals(0.5f, s.bodyYawRadians, 1e-4f)
+            assertTrue(agentUpdateFlags(blockedLeftUpdate) and AgentControl.TURN_LEFT == 0L)
+            assertEquals(0, s.locomotion.value.turn)
+
+            // Unblocked direction (YAW_NEG / right turn) still updates bodyYaw and emits TURN_RIGHT.
+            s.setMovement(forward = 0, strafe = 0, yaw = 0.2f, turn = -1)
+            val unblockedRightUpdate = sim.awaitState(what = "unblocked YAW_NEG AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf {
+                    (agentUpdateFlags(it) and AgentControl.YAW_NEG != 0L) &&
+                        (agentUpdateFlags(it) and AgentControl.TURN_RIGHT != 0L)
+                }
+            }
+            assertEquals(0.2f, s.bodyYawRadians, 1e-4f)
+            assertTrue(agentUpdateFlags(unblockedRightUpdate) and AgentControl.TURN_RIGHT != 0L)
+            assertEquals(-1, s.locomotion.value.turn)
+
+            // Block YAW_NEG (PassToAgent = false): right turn must preserve bodyYaw while still sending YAW_NEG.
+            sim.inject(Outgoing(Msg.ScriptControlChange, controlChangeBody(Triple(true, AgentControl.YAW_NEG, false)), true))
+            val _ = s.scriptControls.awaitStateValue(what = "YAW_NEG blocked") { it.takeIf { st -> st.isBlocked(AgentControl.YAW_NEG) } }
+
+            s.setMovement(forward = 0, strafe = 0, yaw = -0.9f, turn = -1)
+            val blockedRightUpdate = sim.awaitState(what = "blocked YAW_NEG AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf {
+                    (agentUpdateFlags(it) and AgentControl.YAW_NEG != 0L) &&
+                        (agentUpdateFlags(it) and AgentControl.TURN_RIGHT == 0L)
+                }
+            }
+            assertEquals(0.2f, s.bodyYawRadians, 1e-4f)
+            assertTrue(agentUpdateFlags(blockedRightUpdate) and AgentControl.TURN_RIGHT == 0L)
+            assertEquals(0, s.locomotion.value.turn)
+
+            // PassToAgent = true on YAW_POS allows bodyYaw to update again on left turns.
+            sim.inject(Outgoing(Msg.ScriptControlChange, controlChangeBody(Triple(true, AgentControl.YAW_POS, true)), true))
+            val _ = s.scriptControls.awaitStateValue(what = "YAW_POS pass-on") {
+                it.takeIf { st -> (st.passOnMask and AgentControl.YAW_POS) != 0L && !st.isBlocked(AgentControl.YAW_POS) }
+            }
+
+            s.setMovement(forward = 0, strafe = 0, yaw = 1.1f, turn = 1)
+            val passOnLeftUpdate = sim.awaitState(what = "pass-on YAW_POS AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf {
+                    (agentUpdateFlags(it) and AgentControl.YAW_POS != 0L) &&
+                        (agentUpdateFlags(it) and AgentControl.TURN_LEFT != 0L)
+                }
+            }
+            assertEquals(1.1f, s.bodyYawRadians, 1e-4f)
+            assertTrue(agentUpdateFlags(passOnLeftUpdate) and AgentControl.TURN_LEFT != 0L)
+            assertEquals(1, s.locomotion.value.turn)
+
+            // Release all controls: right turn updates bodyYaw normally again.
+            s.releaseScriptControls()
+            assertEquals(ScriptControlState.NONE, s.scriptControls.value)
+            val _ = sim.awaitPacket(Msg.ForceScriptControlRelease)
+
+            s.setMovement(forward = 0, strafe = 0, yaw = -0.4f, turn = -1)
+            val restoredRightUpdate = sim.awaitState(what = "restored YAW_NEG AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf {
+                    (agentUpdateFlags(it) and AgentControl.YAW_NEG != 0L) &&
+                        (agentUpdateFlags(it) and AgentControl.TURN_RIGHT != 0L)
+                }
+            }
+            assertEquals(-0.4f, s.bodyYawRadians, 1e-4f)
+            assertTrue(agentUpdateFlags(restoredRightUpdate) and AgentControl.TURN_RIGHT != 0L)
+            assertEquals(-1, s.locomotion.value.turn)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
 }
