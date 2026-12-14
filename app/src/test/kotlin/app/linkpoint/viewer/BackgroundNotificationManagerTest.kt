@@ -1682,4 +1682,74 @@ class BackgroundNotificationManagerTest {
             replyTarget,
         )
     }
+
+    @Test
+    fun `applyChannelSound configures setSound null null for silent sentinel and resolves sound for default or custom`() {
+        var appliedNullPair = false
+        var resolveCalled = false
+        var attrsCalled = false
+
+        AndroidBackgroundNotificationPoster.applyChannelSound(
+            toneUri = app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            setSound = { uri, attrs ->
+                assertNull(uri)
+                assertNull(attrs)
+                appliedNullPair = true
+            },
+            resolveSound = {
+                resolveCalled = true
+                null
+            },
+            audioAttributes = {
+                attrsCalled = true
+                null
+            },
+        )
+        assertTrue(appliedNullPair)
+        assertFalse("Silent channel must not resolve default sound URI", resolveCalled)
+        assertFalse("Silent channel must not construct audio attributes", attrsCalled)
+
+        // Default (null) and Custom URIs invoke resolveSound + audioAttributes.
+        val resolvedInputs = mutableListOf<String?>()
+        var setSoundCalls = 0
+        AndroidBackgroundNotificationPoster.applyChannelSound(
+            toneUri = null,
+            setSound = { _, _ -> setSoundCalls++ },
+            resolveSound = { input ->
+                resolvedInputs += input
+                null
+            },
+            audioAttributes = { null },
+        )
+        AndroidBackgroundNotificationPoster.applyChannelSound(
+            toneUri = "content://media/internal/audio/media/77",
+            setSound = { _, _ -> setSoundCalls++ },
+            resolveSound = { input ->
+                resolvedInputs += input
+                null
+            },
+            audioAttributes = { null },
+        )
+        assertEquals(2, setSoundCalls)
+        assertEquals(listOf(null, "content://media/internal/audio/media/77"), resolvedInputs)
+
+        // Rotating a channel to Silent propagates the silent sentinel.
+        val events = mutableListOf<String>()
+        val createdId = rotateVersionedChannel(
+            channel = BackgroundNotificationChannel.LOCAL_CHAT,
+            previousRevision = 1,
+            nextRevision = 2,
+            toneUri = app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            deleteChannel = { oldId -> events += "delete:$oldId" },
+            createChannel = { _, newId, uri -> events += "create:$newId:${uri ?: "default"}" },
+        )
+        assertEquals("local_chat_v2", createdId)
+        assertEquals(
+            listOf(
+                "delete:local_chat_v1",
+                "create:local_chat_v2:silent",
+            ),
+            events,
+        )
+    }
 }

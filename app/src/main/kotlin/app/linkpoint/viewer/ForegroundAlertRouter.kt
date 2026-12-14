@@ -34,7 +34,12 @@ class ForegroundAlertRouter(
     private val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>>,
     private val paymentNotices: StateFlow<List<PaymentNotice>>,
     private val groupNotices: StateFlow<List<GroupNotice>>,
-    private val playSound: (effect: UiSoundEffect, senderId: UUID?, respectDoNotDisturb: Boolean) -> Unit,
+    private val playSound: (
+        effect: UiSoundEffect,
+        senderId: UUID?,
+        respectDoNotDisturb: Boolean,
+        channel: AlertBackgroundChannel?,
+    ) -> Unit,
 ) {
     private val started = AtomicBoolean(false)
 
@@ -63,10 +68,14 @@ class ForegroundAlertRouter(
 
     private fun dispatch(classification: AlertClassification?) {
         if (classification == null) return
+        val channel = classification.backgroundChannel.takeIf {
+            classification.soundEffect != UiSoundEffect.PAYMENT
+        }
         playSound(
             classification.soundEffect,
             classification.senderId,
             classification.respectDoNotDisturb,
+            channel,
         )
     }
 

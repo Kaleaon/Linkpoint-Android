@@ -62,6 +62,7 @@ class ForegroundAlertRouterTest {
         val paymentNotices = MutableStateFlow(initialPaymentNotices)
         val groupNotices = MutableStateFlow(initialGroupNotices)
         val played = mutableListOf<SoundCall>()
+        val playedChannels = mutableListOf<AlertBackgroundChannel?>()
 
         val router = ForegroundAlertRouter(
             scope = scope.backgroundScope,
@@ -73,7 +74,7 @@ class ForegroundAlertRouterTest {
             scriptPermissions = scriptPermissions,
             paymentNotices = paymentNotices,
             groupNotices = groupNotices,
-            playSound = { effect, senderId, respectDnd ->
+            playSound = { effect, senderId, respectDnd, channel ->
                 val allowed = policy?.shouldPlay(
                     effect = effect,
                     settings = settings.value,
@@ -84,6 +85,7 @@ class ForegroundAlertRouterTest {
                 ) ?: true
                 if (allowed) {
                     played += SoundCall(effect, senderId, respectDnd)
+                    playedChannels += channel
                 }
             },
         )
@@ -391,6 +393,54 @@ class ForegroundAlertRouterTest {
                 SoundCall(UiSoundEffect.ALERT, null, true),
             ),
             fixture.played,
+        )
+    }
+
+    @Test
+    fun `group chat routes to GROUP_CHAT channel while IM routes to PRIVATE_IM and payments stay procedural`() = runTest {
+        val fixture = RouterFixture(this)
+        fixture.router.start()
+        runCurrent()
+
+        val senderId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        fixture.chat.value = listOf(
+            ChatEntry(1L, ChatKind.IM, senderId, "Alice", "Hello", outgoing = false, timestampMs = 1_000L),
+        )
+        fixture.groupChat.value = mapOf(
+            groupId to listOf(
+                GroupChatEntry(2L, groupId, senderId, "Alice", "Group hi", outgoing = false, timestampMs = 2_000L),
+            ),
+        )
+        fixture.paymentNotices.value = listOf(
+            PaymentNotice(
+                id = 3L,
+                direction = PaymentDirection.INCOMING,
+                targetId = senderId,
+                targetName = "Alice",
+                isResident = true,
+                amount = 10,
+                status = PaymentStatus.RECEIVED,
+                timestampMs = 3_000L,
+            ),
+        )
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
+                SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
+                SoundCall(UiSoundEffect.PAYMENT, senderId, true),
+            ),
+            fixture.played,
+        )
+        assertEquals(
+            listOf(
+                AlertBackgroundChannel.PRIVATE_IM,
+                AlertBackgroundChannel.GROUP_CHAT,
+                null,
+            ),
+            fixture.playedChannels,
         )
     }
 }

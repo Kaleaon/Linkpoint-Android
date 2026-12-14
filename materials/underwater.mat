@@ -65,16 +65,18 @@ fragment {
         float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
 
-        // Refracted colour: the water's fog tint, lit by what reaches the
+        // Linearise uFogColor once so surface tint and fogLinear combine in linear
+        // scene-referred space before premultiplied alpha output.
+        vec3 fogLinear = pow(materialParams.uFogColor, vec3(2.2));
+        // Refracted colour: the water's linearised fog tint, lit by what reaches the
         // surface — the same term water.mat uses.
-        vec3 color = pow(clamp(materialParams.uFogColor
-            * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0), vec3(1.0 / 2.2));
+        vec3 color = clamp(fogLinear
+            * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0);
 
         // Water fog (WaterFog.getWaterFogViewNoClip, waterFogF.glsl:40-73,
         // world-space port): the eye is below the plane while this material
         // is bound, so the ray starts at the eye (int_v = eye) and l is the
-        // eye-to-fragment distance. The fog colour is linearised with the
-        // trunk's unlit 2.2-gamma pair (s247 precedent).
+        // eye-to-fragment distance.
         vec3 view = -viewDir;
         float es = -view.z;
         float e0 = max(materialParams.uWaterHeight - materialParams.uCameraPos.z, 0.0);
@@ -86,7 +88,6 @@ fragment {
         float t3 = pow(0.98, t2 * l) - 1.0;
         float fogL = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);
         float fogD = pow(0.98, l * kd);
-        vec3 fogLinear = pow(materialParams.uFogColor, vec3(2.2));
         // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
         // Phase 5 track, step (c)+(d)): a trunk choice — the spec gives
         // the key but no formula, and a true light-shaft pass (a
