@@ -92,6 +92,9 @@
     <string name="shell_root_reconnecting">Reconnecting…</string>
     <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_root_open_split_cockpit">Open split-screen cockpit</string>
+    <string name="shell_root_open_bottom_cockpit">Open bottom cockpit</string>
+    <string name="shell_root_collapse_side_cockpit">Collapse side cockpit</string>
+    <string name="shell_root_collapse_bottom_cockpit">Collapse bottom cockpit</string>
     <string name="shell_root_split_cockpit_label">Cockpit</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
