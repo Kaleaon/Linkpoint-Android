@@ -397,6 +397,16 @@ class MonotonicCircuitAndPauseTest {
             val session = ViewerSession(
                 http = noHttp,
                 scope = sc,
+                circuitFactory = { s, h, p ->
+                    Circuit(
+                        scope = s,
+                        remote = InetSocketAddress(InetAddress.getByName(h), p),
+                        resendIntervalMs = 60_000L, // keep resends out of the way of fake monotonic clock jumps
+                        ackIntervalMs = 20L,
+                        monotonicClock = fakeMono::get,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                },
                 monotonicClock = fakeMono::get,
                 backgroundPauseDelayMs = 10_000L,
                 foregroundIdleUpdateIntervalMs = 1_000L,
@@ -462,17 +472,28 @@ class MonotonicCircuitAndPauseTest {
                 session.setForeground(false)
                 fakeMono.addAndGet(10_000L)
                 val _ = session.agentPaused.awaitState(what = "agentPaused true") { it }
-                val _ = sim.awaitState(what = "2nd AgentPause") { f -> f.packets.count { it.first == Msg.AgentPause }.takeIf { it >= 2 } }
-                val resumeCountBeforeRebind = sim.packets.count { it.first == Msg.AgentResume }
+                val _ = sim.awaitState(what = "2nd AgentPause") { f -> 3.takeIf { it in f.agentPauses } }
+                val resumeSerialsBeforeRebind = sim.agentResumes.distinct()
+                assertEquals(listOf(2), resumeSerialsBeforeRebind)
                 assertTrue(session.rebindActiveTransport())
                 assertTrue("background rebindActiveTransport must preserve agentPaused parity", session.agentPaused.value)
                 assertEquals(2_000L, session.idleAgentUpdateIntervalMs())
                 delay(120)
-                assertEquals(resumeCountBeforeRebind, sim.packets.count { it.first == Msg.AgentResume })
+                // Circuit.rebind() retransmits any unacked reliable packets still in pending on the new socket,
+                // so compare distinct serial numbers rather than raw UDP datagram count.
+                assertEquals(resumeSerialsBeforeRebind, sim.agentResumes.distinct())
 
                 session.setForeground(true)
                 val resumeAfterRebindBody = sim.awaitState(what = "AgentResume after rebind") { f ->
-                    f.packets.filter { it.first == Msg.AgentResume }.drop(resumeCountBeforeRebind).firstOrNull()?.second
+                    f.packets
+                        .filter { it.first == Msg.AgentResume }
+                        .firstOrNull { (_, body) ->
+                            val r = WireReader(body)
+                            r.uuid()
+                            r.uuid()
+                            r.u32().toInt() !in resumeSerialsBeforeRebind
+                        }
+                        ?.second
                 }
                 assertFalse(session.agentPaused.value)
                 assertEquals(1_000L, session.idleAgentUpdateIntervalMs())
