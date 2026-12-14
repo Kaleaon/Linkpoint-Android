@@ -73,6 +73,7 @@
     <string name="inventory_share_failed">Item konnte nicht geteilt werden.</string>
     <string name="inventory_properties_title">Artikeleigenschaften</string>
     <string name="inventory_properties_creator">Schöpfer</string>
+    <string name="inventory_properties_copied_uuid">%1$s in die Zwischenablage kopiert.</string>
     <string name="inventory_properties_owner">Eigentümer</string>
     <string name="inventory_properties_acquired">Erworben</string>
     <string name="inventory_properties_description">Beschreibung</string>

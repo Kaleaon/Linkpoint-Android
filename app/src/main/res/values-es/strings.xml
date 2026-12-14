@@ -75,6 +75,7 @@
     <string name="inventory_share_failed">No podía compartir el artículo.</string>
     <string name="inventory_properties_title">Propiedades del artículo</string>
     <string name="inventory_properties_creator">Creador</string>
+    <string name="inventory_properties_copied_uuid">Se copió %1$s al portapapeles.</string>
     <string name="inventory_properties_owner">Propietario</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_description">Descripción</string>

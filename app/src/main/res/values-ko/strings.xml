@@ -71,6 +71,7 @@
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
     <string name="inventory_properties_title">제품 특성</string>
     <string name="inventory_properties_creator">(주)이앤씨</string>
+    <string name="inventory_properties_copied_uuid">%1$s을(를) 클립보드에 복사했습니다.</string>
     <string name="inventory_properties_owner">의 의 의</string>
     <string name="inventory_properties_acquired">인증 및 인증</string>
     <string name="inventory_properties_description">의 특징</string>
