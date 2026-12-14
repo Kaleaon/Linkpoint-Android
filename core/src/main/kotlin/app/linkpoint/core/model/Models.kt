@@ -682,7 +682,7 @@ data class InventoryState(
         }
         for (list in grouped.values) {
             if (list.size > 1) {
-                list.sortBy { it.name.lowercase() }
+                list.sortWith(CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
             }
         }
         grouped
@@ -690,6 +690,57 @@ data class InventoryState(
 
     private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    }
+
+    private val trashSubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val trashId = trashFolderIdCached ?: return@lazy emptySet()
+        val inTrash = HashSet<UUID>()
+        inTrash.add(trashId)
+        val notInTrash = HashSet<UUID>()
+        val path = ArrayList<UUID>()
+        for (folderId in folders.keys) {
+            if (folderId in inTrash || folderId in notInTrash) continue
+            path.clear()
+            var cur: UUID? = folderId
+            var foundTrash = false
+            while (cur != null) {
+                if (cur in inTrash) {
+                    foundTrash = true
+                    break
+                }
+                if (cur in notInTrash || cur in path) {
+                    break
+                }
+                path.add(cur)
+                cur = folders[cur]?.parentId
+            }
+            if (foundTrash) {
+                inTrash.addAll(path)
+            } else {
+                notInTrash.addAll(path)
+            }
+        }
+        inTrash
+    }
+
+    private val loadedItemCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (items.isEmpty()) return@lazy 0
+        var total = 0
+        for (folderItems in items.values) {
+            total += folderItems.size
+        }
+        if (total == 0) return@lazy 0
+        val seen = HashSet<UUID>((total * 4) / 3 + 1)
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                seen.add(item.id)
+            }
+        }
+        seen.size
+    }
+
+    private val unloadedFolderCountCached: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.keys.count { it !in loaded }
     }
 
     fun children(folder: UUID): List<InventoryFolder> = childrenByParent[folder].orEmpty()
@@ -714,6 +765,7 @@ data class InventoryState(
 
     /** Return the target item UUID for an `AT_LINK` item, or `item.id` when direct/unresolved. */
     fun linkTargetId(item: InventoryItem): UUID {
+        if (item.assetType != 24) return item.id
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -735,8 +787,13 @@ data class InventoryState(
      * Determine the effective asset type of [item], resolving `AT_LINK` targets when loaded
      * and falling back to [InventoryItem.invType] when the target folder has not been fetched.
      */
-    fun effectiveAssetType(item: InventoryItem): Int {
-        val resolved = resolveItem(item)
+    fun effectiveAssetType(item: InventoryItem): Int = effectiveAssetTypeForResolved(resolveItem(item))
+
+    /**
+     * Determine the effective asset type from an already-resolved [InventoryItem] (the result of
+     * [resolveItem]), avoiding redundant link resolution in hot filtering loops.
+     */
+    fun effectiveAssetTypeForResolved(resolved: InventoryItem): Int {
         if (resolved.assetType != 24) return resolved.assetType
         return when (resolved.invType) {
             0, 15 -> {
@@ -842,15 +899,7 @@ data class InventoryState(
     }
 
     /** Total number of distinct loaded items across all loaded folders. */
-    fun totalLoadedItemCount(): Int {
-        val seen = HashSet<UUID>()
-        for (folderItems in items.values) {
-            for (item in folderItems) {
-                seen.add(item.id)
-            }
-        }
-        return seen.size
-    }
+    fun totalLoadedItemCount(): Int = loadedItemCount
 
     /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
@@ -878,14 +927,14 @@ data class InventoryState(
 
     /** True when [item] resides directly in Trash or inside a subfolder under Trash. */
     fun isItemInTrash(item: InventoryItem): Boolean {
-        val trash = trashFolderId() ?: return false
-        return isInSubtree(item.parentId, trash)
+        if (trashFolderIdCached == null) return false
+        return item.parentId in trashSubtreeIds
     }
 
     /** True when [folderId] is inside Trash (strictly below the Trash root itself). */
     fun isFolderInTrash(folderId: UUID): Boolean {
-        val trash = trashFolderId() ?: return false
-        return folderId != trash && isInSubtree(folderId, trash)
+        val trash = trashFolderIdCached ?: return false
+        return folderId != trash && folderId in trashSubtreeIds
     }
 
     /** True when [folderId] is the Current Outfit folder (`typeDefault == 46`) or lies inside its subtree. */
@@ -1061,18 +1110,18 @@ data class InventoryState(
     ): List<InventoryFolder> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        val trashId = if (includeTrash) null else trashFolderId()
+        val excludedTrash = if (includeTrash || trashFolderIdCached == null) emptySet() else trashSubtreeIds
         return folders.values
             .filter { folder ->
                 folder.id != rootId &&
-                    (trashId == null || !isInSubtree(folder.id, trashId)) &&
+                    folder.id !in excludedTrash &&
                     folder.name.contains(q, ignoreCase = true)
-            }.sortedBy { it.name.lowercase() }
+            }.sortedWith(CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
     }
 
     /** Count of known folders in the skeleton whose contents have not yet been loaded. */
     val unloadedFolderCount: Int
-        get() = folders.keys.count { it !in loaded }
+        get() = unloadedFolderCountCached
 
     /** Filters [source] by [assetTypes] (using effective asset types for links) and sorts by [sortOrder]. */
     fun filterAndSortItems(
@@ -1134,12 +1183,12 @@ data class InventoryState(
     ): List<InventoryItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        val trashId = if (includeTrash) null else trashFolderId()
+        val excludedTrash = if (includeTrash || trashFolderIdCached == null) emptySet() else trashSubtreeIds
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for (folderItems in items.values) {
             for (item in folderItems) {
-                if (trashId != null && isInSubtree(item.parentId, trashId)) continue
+                if (item.parentId in excludedTrash) continue
                 if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
                 val resolved = resolveItem(item)
                 val matchesQuery =
@@ -1159,11 +1208,8 @@ data class InventoryState(
         source: List<InventoryItem>,
         sortOrder: InventorySortOrder,
     ): List<InventoryItem> = when (sortOrder) {
-        InventorySortOrder.NAME_ASC -> source.sortedBy { it.name.lowercase() }
-
-        InventorySortOrder.NEWEST_FIRST -> source.sortedWith(
-            compareByDescending<InventoryItem> { it.creationDate }.thenBy { it.name.lowercase() },
-        )
+        InventorySortOrder.NAME_ASC -> source.sortedWith(CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+        InventorySortOrder.NEWEST_FIRST -> source.sortedWith(NEWEST_FIRST_ITEM_COMPARATOR)
     }
 
     /**
@@ -1183,6 +1229,20 @@ data class InventoryState(
             compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
                 .thenBy { folderBreadcrumb(it.id).lowercase() },
         )
+
+    companion object {
+        private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
+            Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+
+        private val CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
+            Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+
+        private val NEWEST_FIRST_ITEM_COMPARATOR: Comparator<InventoryItem> =
+            Comparator { a, b ->
+                val byDate = b.creationDate.compareTo(a.creationDate)
+                if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
+            }
+    }
 }
 
 /** Sort order for displaying inventory items. */
