@@ -325,6 +325,227 @@ class AndroidSoundBackendBinauralTest {
         }
     }
 
+    @Test
+    fun `in-flight PCM decode overlapping resetForGridSwitch never populates pcmCache or cancels new-grid decode for same UUID`() {
+        val soundId = UUID.randomUUID()
+        val firstDecodeStarted = CountDownLatch(1)
+        val allowFirstDecodeFinish = CountDownLatch(1)
+        val seenDecodes = AtomicInteger(0)
+        val harness = BinauralHarness(
+            beforeDecode = { id ->
+                if (id == soundId && seenDecodes.incrementAndGet() == 1) {
+                    firstDecodeStarted.countDown()
+                    val _ = allowFirstDecodeFinish.await(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        val newGridDir = Files.createTempDirectory("android-sound-binaural-new-grid").toFile()
+        try {
+            val staleClip = FloatArray(300) { 0.25f }
+            val newGridClip = FloatArray(300) { 0.75f }
+            harness.seedSound(soundId, fakeOggVorbis(sampleRate = 44_100), staleClip)
+
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 1, soundId = soundId, loop = false, left = 0.8f, right = 0.8f)
+            assertTrue("Expected stale decode to start on IO thread", firstDecodeStarted.await(3, TimeUnit.SECONDS))
+
+            // Switch grids while the prior-grid PCM decode is still running.
+            harness.backend.resetForGridSwitch(newDir = newGridDir, clearOldDir = false)
+            assertFalse("pcmCache must be empty right after grid switch", harness.backend.isPcmCached(soundId))
+
+            // Case 1: Let stale decode finish with no new-grid request — pcmCache must remain empty.
+            allowFirstDecodeFinish.countDown()
+            val ioDrained = CountDownLatch(1)
+            harness.ioExecutor.execute { ioDrained.countDown() }
+            assertTrue("Expected stale decode task to finish", ioDrained.await(3, TimeUnit.SECONDS))
+            assertFalse("Stale PCM decode must not populate pcmCache after grid switch", harness.backend.isPcmCached(soundId))
+            assertEquals(0, harness.backend.cachedPcmCount)
+            assertFalse("New grid dir must not contain stale .ogg", File(newGridDir, "$soundId.ogg").exists())
+
+            // Case 2: Overlap a second stale decode with a new-grid play for the exact same UUID.
+            val secondStaleStarted = CountDownLatch(1)
+            val allowSecondStaleFinish = CountDownLatch(1)
+            val overlapHarness = BinauralHarness(
+                beforeDecode = { id ->
+                    if (id == soundId && secondStaleStarted.count > 0L) {
+                        secondStaleStarted.countDown()
+                        val _ = allowSecondStaleFinish.await(5, TimeUnit.SECONDS)
+                    }
+                },
+            )
+            val overlapNewDir = Files.createTempDirectory("android-sound-binaural-overlap-grid").toFile()
+            try {
+                overlapHarness.seedSound(soundId, fakeOggVorbis(sampleRate = 44_100), staleClip)
+                overlapHarness.backend.setListenerPose(Listener(Vec3.ZERO))
+                overlapHarness.backend.play(channel = 1, soundId = soundId, loop = false, left = 0.8f, right = 0.8f)
+                assertTrue("Expected first decode to start", secondStaleStarted.await(3, TimeUnit.SECONDS))
+
+                overlapHarness.backend.resetForGridSwitch(newDir = overlapNewDir, clearOldDir = false)
+                overlapHarness.sounds.clear()
+                overlapHarness.seedSound(soundId, fakeOggVorbis(sampleRate = 22_050), newGridClip)
+                overlapHarness.backend.play(channel = 2, soundId = soundId, loop = false, left = 0.8f, right = 0.8f)
+
+                // Release the stale decode: it must NOT remove soundId from decodingPcm for the queued new-grid decode.
+                allowSecondStaleFinish.countDown()
+                overlapHarness.awaitFinishedChannel(2)
+                assertEquals("Both stale and new-grid decodes should have run", 2, overlapHarness.decodeCount.get())
+                assertTrue("New-grid decoded PCM should be cached", overlapHarness.backend.isPcmCached(soundId))
+            } finally {
+                allowSecondStaleFinish.countDown()
+                overlapHarness.close()
+                overlapNewDir.deleteRecursively()
+            }
+        } finally {
+            allowFirstDecodeFinish.countDown()
+            harness.close()
+            newGridDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `in-flight legacy ogg staging overlapping resetForGridSwitch never writes to new dir and unloads orphan sample`() {
+        val oldDir = Files.createTempDirectory("android-sound-legacy-old").toFile()
+        val newDir = Files.createTempDirectory("android-sound-legacy-new").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val ioExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "TestLegacyStageIoThread").apply { isDaemon = true }
+        }
+        val callbackExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "TestLegacyCallbackThread").apply { isDaemon = true }
+        }
+        val scheduler = object : AndroidSoundBackend.CallbackScheduler {
+            override fun post(action: Runnable) {
+                callbackExecutor.execute(action)
+            }
+
+            override fun postDelayed(action: Runnable, delayMs: Long) = Unit
+            override fun removeCallbacks(action: Runnable) = Unit
+            override fun shutdown() {
+                callbackExecutor.shutdown()
+            }
+        }
+
+        val soundId1 = UUID.randomUUID()
+        val soundId2 = UUID.randomUUID()
+        val payloads = mapOf(
+            soundId1 to fakeOggVorbis(sampleRate = 44_100, totalSamples = 22_050L),
+            soundId2 to fakeOggVorbis(sampleRate = 22_050, totalSamples = 22_050L),
+        )
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                val id = UUID.fromString(url.substringAfter("sound_id=").substringBefore('&'))
+                val bytes = payloads[id]
+                return if (bytes != null) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val sounds = SoundFetcher(fakeHttp, scope, { "https://example.invalid/asset" })
+        sounds.request(soundId1)
+        sounds.request(soundId2)
+
+        val loadStarted = CountDownLatch(1)
+        val allowLoadFinish = CountDownLatch(1)
+        val unloadedSamples = CopyOnWriteArrayList<Int>()
+        val loadedPaths = CopyOnWriteArrayList<String>()
+        val nextSampleId = AtomicInteger(41)
+        val fakePool = object : AndroidSoundBackend.PoolHandle {
+            override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) = Unit
+            override fun load(path: String): Int {
+                loadedPaths += path
+                val id = nextSampleId.incrementAndGet()
+                loadStarted.countDown()
+                val _ = allowLoadFinish.await(5, TimeUnit.SECONDS)
+                return id
+            }
+
+            override fun unload(sampleId: Int) {
+                unloadedSamples += sampleId
+            }
+
+            override fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int = 1
+            override fun setVolume(streamId: Int, left: Float, right: Float) = Unit
+            override fun stop(streamId: Int) = Unit
+            override fun release() = Unit
+        }
+        val fakePlayer = object : AndroidSoundBackend.PlayerHandle {
+            override fun setDataSource(path: String) = Unit
+            override fun setLooping(loop: Boolean) = Unit
+            override fun setVolume(left: Float, right: Float) = Unit
+            override fun setOnPreparedListener(listener: () -> Unit) = Unit
+            override fun setOnCompletionListener(listener: () -> Unit) = Unit
+            override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Unit) = Unit
+            override fun prepareAsync() = Unit
+            override fun start() = Unit
+            override fun stopResetRelease() = Unit
+        }
+
+        val backend = AndroidSoundBackend(
+            dir = oldDir,
+            sounds = sounds,
+            poolFactory = { fakePool },
+            playerFactory = { fakePlayer },
+            callbackScheduler = scheduler,
+            ioExecutor = ioExecutor,
+            shutdownIoExecutorOnRelease = true,
+        )
+
+        val blockIo = CountDownLatch(1)
+        val ioBlocked = CountDownLatch(1)
+        try {
+            // Wait for async SoundPool initialization on callbackExecutor.
+            val poolInitDrained = CountDownLatch(1)
+            callbackExecutor.execute { poolInitDrained.countDown() }
+            assertTrue(poolInitDrained.await(3, TimeUnit.SECONDS))
+
+            // Part 1: Hold ioExecutor so ShortStageRequest for soundId1 is queued before resetForGridSwitch(newDir).
+            ioExecutor.execute {
+                ioBlocked.countDown()
+                val _ = blockIo.await(5, TimeUnit.SECONDS)
+            }
+            assertTrue(ioBlocked.await(3, TimeUnit.SECONDS))
+
+            backend.play(channel = 1, soundId = soundId1, loop = false, left = 0.8f, right = 0.8f)
+            backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
+            blockIo.countDown()
+
+            val ioDrained1 = CountDownLatch(1)
+            ioExecutor.execute { ioDrained1.countDown() }
+            assertTrue(ioDrained1.await(3, TimeUnit.SECONDS))
+            assertFalse(
+                "Queued pre-switch stage request must not write .ogg into new grid dir",
+                File(newDir, "$soundId1.ogg").exists(),
+            )
+
+            // Part 2: Stage soundId2 into newDir, pause inside pool.load, switch grids again, and verify orphan sample is unloaded.
+            val thirdDir = Files.createTempDirectory("android-sound-legacy-third").toFile()
+            try {
+                backend.play(channel = 2, soundId = soundId2, loop = false, left = 0.8f, right = 0.8f)
+                assertTrue("Expected SoundPool.load to start", loadStarted.await(3, TimeUnit.SECONDS))
+                backend.resetForGridSwitch(newDir = thirdDir, clearOldDir = false)
+                allowLoadFinish.countDown()
+
+                val cbDrained = CountDownLatch(1)
+                callbackExecutor.execute { cbDrained.countDown() }
+                assertTrue(cbDrained.await(3, TimeUnit.SECONDS))
+
+                assertTrue("Orphan sampleId 42 must be unloaded after grid switch", 42 in unloadedSamples)
+                assertFalse("Third grid dir must not contain stale .ogg", File(thirdDir, "$soundId2.ogg").exists())
+            } finally {
+                thirdDir.deleteRecursively()
+            }
+        } finally {
+            blockIo.countDown()
+            allowLoadFinish.countDown()
+            backend.release()
+            val _ = runCatching { ioExecutor.awaitTermination(5, TimeUnit.SECONDS) }
+            val _ = runCatching { callbackExecutor.awaitTermination(5, TimeUnit.SECONDS) }
+            scope.cancel()
+            oldDir.deleteRecursively()
+            newDir.deleteRecursively()
+        }
+    }
+
     // ---- Test doubles ----
 
     @Test

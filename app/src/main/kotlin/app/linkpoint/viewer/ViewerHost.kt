@@ -141,6 +141,7 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
@@ -869,6 +870,7 @@ class ViewerHost(
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
+        maxDimension = prefs.maxTextureDimension,
         diskCache = caches.textures,
         maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
         maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
@@ -928,7 +930,11 @@ class ViewerHost(
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
-    val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
+    val voiceEngine = AndroidWebRtcVoiceEngine(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+    )
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(
@@ -982,6 +988,7 @@ class ViewerHost(
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
         channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -994,6 +1001,7 @@ class ViewerHost(
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
                 mutedIds = session.mutedIds.value,
+                cooldownBucket = cooldownBucket,
             )
         ) {
             val played = if (channel != null) {
@@ -1002,7 +1010,7 @@ class ViewerHost(
                 uiSounds.play(effect)
             }
             if (played) {
-                uiSoundPolicy.recordPlayed(effect.category)
+                uiSoundPolicy.recordPlayed(cooldownBucket)
             }
         }
     }
@@ -1018,12 +1026,13 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
                 channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
@@ -1284,6 +1293,9 @@ class ViewerHost(
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
 
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    val maxTextureDimension = MutableStateFlow(prefs.maxTextureDimension)
+
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
 
@@ -1458,6 +1470,7 @@ class ViewerHost(
     )
 
     private val _notificationPermissionVersion = MutableStateFlow(0)
+    private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
     /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
     val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
@@ -1582,10 +1595,13 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             notificationTonePreview.stop()
         }
         if (inForeground) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
@@ -2001,9 +2017,12 @@ class ViewerHost(
 
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
         }
+        systemAudioPolicyGate.startObserving()
+        systemAudioPolicyGate.warmUpAsync()
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -2722,7 +2741,8 @@ class ViewerHost(
             kotlinx.coroutines.flow.combine(
                 parcelAudio.mediaNotificationState,
                 audioSettings,
-            ) { mediaState, audio ->
+                parcelAudioLocaleRefresh,
+            ) { mediaState, audio, _ ->
                 mediaState to audio.masterMuted
             }.collect { (mediaState, masterMuted) ->
                 withContext(Dispatchers.Main) {
@@ -3335,6 +3355,7 @@ class ViewerHost(
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = false)
             caches.switchGrid(targetKey)
+            backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
@@ -4439,6 +4460,11 @@ class ViewerHost(
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
     }
 
+    fun refreshParcelAudioLocale() {
+        parcelAudio.refreshLocale()
+        parcelAudioLocaleRefresh.value += 1
+    }
+
     fun setDynamicSkyIbl(on: Boolean) {
         prefs.dynamicSkyIbl = on
         dynamicSkyIbl.value = on
@@ -4593,6 +4619,15 @@ class ViewerHost(
             maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
             totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
         )
+    }
+
+    fun setMaxTextureDimension(dimension: Int) {
+        prefs.maxTextureDimension = dimension
+        val clamped = prefs.maxTextureDimension
+        maxTextureDimension.value = clamped
+        val prev = textures.maxDimension
+        textures.updateMaxDimension(clamped)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5458,6 +5493,7 @@ class ViewerHost(
         dynamicSkyIbl = dynamicSkyIbl.value,
         gpuSkinningEnabled = gpuSkinningEnabled.value,
         vramBudgetMb = vramBudgetMb.value,
+        maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
@@ -5482,6 +5518,7 @@ class ViewerHost(
         setDynamicSkyIbl(s.dynamicSkyIbl)
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
         setVramBudgetMb(s.vramBudgetMb)
+        setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
@@ -5744,6 +5781,10 @@ class ViewerHost(
             maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
             totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
         )
+        maxTextureDimension.value = prefs.maxTextureDimension
+        val prevTexDim = textures.maxDimension
+        textures.updateMaxDimension(prefs.maxTextureDimension)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, textures.maxDimension)
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
@@ -6358,13 +6399,19 @@ class ViewerHost(
 
     // ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------
 
+    private fun connectedSelfName(): String? = if (session.state.value == ConnectionState.CONNECTED) {
+        session.selfName?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+
     fun activeAccountKey(): String {
         val grid = prefs.gridKey.ifBlank { "agni" }
-        val name = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "resident" }
+        val name = connectedSelfName() ?: prefs.rememberedName.ifBlank { "resident" }
         return "${grid}_$name"
     }
 
-    fun activeAccountLabel(): String = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
+    fun activeAccountLabel(): String = connectedSelfName() ?: prefs.rememberedName.ifBlank { "Resident" }
 
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled

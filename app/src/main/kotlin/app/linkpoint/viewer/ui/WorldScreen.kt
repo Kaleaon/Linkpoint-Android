@@ -1035,7 +1035,15 @@ fun WorldScreen(
                             effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
                             enabled = host.hapticFeedbackEnabled.value,
                         )
-                        val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                        val touched = host.session.touchObject(
+                            hit.obj.localId,
+                            hit.faceIndex,
+                            hit.worldPoint,
+                            hit.uv,
+                            hit.st,
+                            hit.normal,
+                            hit.binormal,
+                        )
                         val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                         val label = props?.name?.takeIf { it.isNotBlank() }
                             ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }

@@ -75,27 +75,37 @@ class WorldPickerTest {
         assertEquals(9f, sideHit.worldPoint.x, 1e-4f)
         assertEquals(20.5f, sideHit.worldPoint.y, 1e-4f)
         assertEquals(30.6f, sideHit.worldPoint.z, 1e-4f)
-        assertTrue("UV should be within [0,1]: ${sideHit.uv}", sideHit.uv.x in 0f..1f && sideHit.uv.y in 0f..1f)
+        assertTrue("ST should be within [0,1]: ${sideHit.st}", sideHit.st.x in 0f..1f && sideHit.st.y in 0f..1f)
 
-        val expectedSt = HudLayout.stCoords(sideHit.uv.x, sideHit.uv.y, textures.face(sideHit.faceIndex))
-        assertEquals(expectedSt.x, sideHit.st.x, 1e-5f)
-        assertEquals(expectedSt.y, sideHit.st.y, 1e-5f)
+        val expectedUv = HudLayout.stCoords(sideHit.st.x, sideHit.st.y, textures.face(sideHit.faceIndex))
+        assertEquals(expectedUv.x, sideHit.uv.x, 1e-5f)
+        assertEquals(expectedUv.y, sideHit.uv.y, 1e-5f)
+        assertEquals(-1f, sideHit.normal.x, 1e-4f)
+        assertEquals(0f, sideHit.normal.y, 1e-4f)
+        assertEquals(0f, sideHit.normal.z, 1e-4f)
+        assertEquals(1f, sideHit.binormal.length(), 1e-4f)
+        assertEquals(0f, sideHit.normal.dot(sideHit.binormal), 1e-4f)
 
-        // Specifically verify a face with non-trivial repeat/offset/rotation transforms ST away from UV.
+        // Specifically verify a face with non-trivial repeat/offset/rotation transforms UV away from ST.
         val customBox = box.copy(textures = TextureEntry(defaultFace, mapOf(sideHit.faceIndex to customFaceTex)))
         val customHit = WorldPicker.pick(rayFromMinusX, sceneOf(customBox))!!
-        val transformedSt = HudLayout.stCoords(customHit.uv.x, customHit.uv.y, customFaceTex)
-        assertEquals(transformedSt.x, customHit.st.x, 1e-5f)
-        assertEquals(transformedSt.y, customHit.st.y, 1e-5f)
-        assertNotEquals("TE repeat/offset/rotation must transform ST", customHit.uv.x, customHit.st.x, 1e-3f)
+        val transformedUv = HudLayout.stCoords(customHit.st.x, customHit.st.y, customFaceTex)
+        assertEquals(transformedUv.x, customHit.uv.x, 1e-5f)
+        assertEquals(transformedUv.y, customHit.uv.y, 1e-5f)
+        assertNotEquals("TE repeat/offset/rotation must transform UV", customHit.st.x, customHit.uv.x, 1e-3f)
 
-        // Approach from +Z straight down onto top center: face 0, UV ~ (0.5, 0.5).
+        // Approach from +Z straight down onto top center: face 0, ST ~ (0.5, 0.5), normal = +Z.
         val rayFromTop = Ray3(origin = Vec3(10f, 20f, 40f), dir = Vec3(0f, 0f, -1f))
         val topHit = WorldPicker.pick(rayFromTop, store)!!
         assertEquals(0, topHit.faceIndex)
         assertEquals(33f, topHit.worldPoint.z, 1e-4f)
-        assertEquals(0.5f, topHit.uv.x, 1e-3f)
-        assertEquals(0.5f, topHit.uv.y, 1e-3f)
+        assertEquals(0.5f, topHit.st.x, 1e-3f)
+        assertEquals(0.5f, topHit.st.y, 1e-3f)
+        assertEquals(0f, topHit.normal.x, 1e-4f)
+        assertEquals(0f, topHit.normal.y, 1e-4f)
+        assertEquals(1f, topHit.normal.z, 1e-4f)
+        assertEquals(1f, topHit.binormal.length(), 1e-4f)
+        assertEquals(0f, topHit.normal.dot(topHit.binormal), 1e-4f)
     }
 
     @Test

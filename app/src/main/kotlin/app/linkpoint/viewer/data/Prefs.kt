@@ -627,6 +627,21 @@ class Prefs(
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    var maxTextureDimension: Int
+        get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
+            sp.getInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+            ),
+        )
+        set(v) = sp.edit {
+            putInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(v),
+            )
+        }
+
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
         get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
@@ -748,6 +763,7 @@ class Prefs(
             putBoolean("dynamic_sky_ibl", s.dynamicSkyIbl)
             putBoolean("gpu_skinning_enabled", s.gpuSkinningEnabled)
             putInt("vram_budget_mb", s.vramBudgetMb)
+            putInt("max_texture_dimension", s.maxTextureDimension)
             putInt("max_avatar_complexity", s.maxAvatarComplexity)
             putString("anti_aliasing_mode", s.antiAliasingMode.key)
             putString("ssao_quality", s.ssaoQuality.key)
@@ -1821,6 +1837,7 @@ private val GRAPHICS_PERSISTED_KEYS: List<String> = listOf(
     "dynamic_sky_ibl",
     "gpu_skinning_enabled",
     "vram_budget_mb",
+    "max_texture_dimension",
     "max_avatar_complexity",
     "anti_aliasing_mode",
     "ssao_quality",

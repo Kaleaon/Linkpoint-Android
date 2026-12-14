@@ -344,6 +344,13 @@ class ReconnectContinuityAndClassifierTest {
             // Trigger a transient disconnect with reconnect intent preserved.
             session.triggerTransientDisconnectForTesting()
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+            assertNull("Transient disconnect must clear live selfId", session.selfId)
+            assertNull("Transient disconnect must clear live selfName", session.selfName)
+            assertEquals(
+                "Transient disconnect must reset live presence status to ONLINE",
+                PresenceStatus.ONLINE,
+                session.presenceConfig.value.status,
+            )
 
             val captured = session.currentReconnectSnapshotForTesting()
             assertNotNull("Expected reconnect snapshot after transient disconnect", captured)
@@ -360,7 +367,8 @@ class ReconnectContinuityAndClassifierTest {
 
             session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
 
-            // Group chat history and unread counts restored immediately.
+            // Group chat history, unread counts, and presence status restored immediately.
+            assertEquals(PresenceStatus.AWAY, session.presenceConfig.value.status)
             assertEquals(listOf("Hello group 1"), session.groupChat.value[g1]?.map { it.text })
             assertEquals(listOf("Hello group 2"), session.groupChat.value[g2]?.map { it.text })
             assertEquals(null, session.unreadGroupCounts.value[g1])
@@ -382,10 +390,12 @@ class ReconnectContinuityAndClassifierTest {
             session.setPresence(PresenceStatus.BUSY)
             session.triggerTransientDisconnectForTesting()
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+            assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
 
             sim.imsReceived.clear()
             sim.animationsReceived.clear()
             session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+            assertEquals(PresenceStatus.BUSY, session.presenceConfig.value.status)
 
             sim.signal.awaitCondition(what = "UDP group start fallback and BUSY_ANIM_ID replay") {
                 val udpGroupStarts = sim.imsReceived
@@ -436,6 +446,7 @@ class ReconnectContinuityAndClassifierTest {
 
             // 3. Transient disconnect followed by different agentId discards snapshot without leaking.
             session.connect(loginResult(simA.agent, simA.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+            session.setPresence(PresenceStatus.AWAY)
             session.startGroupSession(g1)
             simA.sendGroupChat(g1, peer, "Alice", "Account A private group chat")
             val _ = session.groupChat.awaitState(what = "msg for account A") { it[g1]?.size == 1 }
@@ -444,13 +455,20 @@ class ReconnectContinuityAndClassifierTest {
             assertNotNull(session.currentReconnectSnapshotForTesting())
 
             simB.imsReceived.clear()
+            simB.animationsReceived.clear()
             session.connect(loginResult(simB.agent, simB.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+            assertEquals("Account B must start ONLINE", PresenceStatus.ONLINE, session.presenceConfig.value.status)
+            assertFalse(
+                "Account B must not replay Account A AWAY animation",
+                simB.animationsReceived.any { it.first == PresenceStatus.AWAY_ANIM_ID },
+            )
             assertTrue("Account B must not receive Account A group chat", session.groupChat.value.isEmpty())
             assertTrue("Account B must not receive Account A unread counts", session.unreadGroupCounts.value.isEmpty())
             assertTrue("Account B must not auto-rejoin Account A groups", session.activeGroupSessions.value.isEmpty())
             assertNull(session.currentReconnectSnapshotForTesting())
 
             // 4. Transient disconnect followed by different gridKey discards snapshot without leaking.
+            session.setPresence(PresenceStatus.BUSY)
             session.startGroupSession(g1)
             simB.sendGroupChat(g1, peer, "Bob", "Agni group chat")
             val _ = session.groupChat.awaitState(what = "msg on Agni") { it[g1]?.size == 1 }
@@ -458,7 +476,13 @@ class ReconnectContinuityAndClassifierTest {
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
             assertNotNull(session.currentReconnectSnapshotForTesting())
 
+            simB.animationsReceived.clear()
             session.connect(loginResult(simB.agent, simB.socket.localPort, seedCapability = ""), grid = Grid.ADITI)
+            assertEquals("Aditi must start ONLINE", PresenceStatus.ONLINE, session.presenceConfig.value.status)
+            assertFalse(
+                "Aditi must not replay Agni BUSY animation",
+                simB.animationsReceived.any { it.first == PresenceStatus.BUSY_ANIM_ID },
+            )
             assertTrue("Aditi must not receive Agni group chat", session.groupChat.value.isEmpty())
             assertTrue("Aditi must not receive Agni unread counts", session.unreadGroupCounts.value.isEmpty())
             assertTrue("Aditi must not auto-rejoin Agni groups", session.activeGroupSessions.value.isEmpty())
