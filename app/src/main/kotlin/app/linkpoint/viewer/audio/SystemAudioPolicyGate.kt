@@ -231,7 +231,7 @@ class SystemAudioPolicyGate internal constructor(
                 }
 
                 val manager = audioManager
-                if (sdkInt >= Build.VERSION_CODES.S && manager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sdkInt >= Build.VERSION_CODES.S && manager != null) {
                     val _ = runCatching {
                         val listener = Api31ModeChangedBridge.register(
                             audioManager = manager,
@@ -239,7 +239,9 @@ class SystemAudioPolicyGate internal constructor(
                             onModeChanged = onAudioModeChanged,
                         )
                         unregisterModeListener = {
-                            Api31ModeChangedBridge.unregister(manager, listener)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                Api31ModeChangedBridge.unregister(manager, listener)
+                            }
                         }
                     }
                 }
