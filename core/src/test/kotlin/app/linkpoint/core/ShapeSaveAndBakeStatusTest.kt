@@ -776,6 +776,11 @@ class ShapeSaveAndBakeStatusTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updateIndex = handledUploads - 1
+                    val updatePkt = eventually {
+                        sim.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updateIndex)
+                    }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
                 }
             }
             try {
