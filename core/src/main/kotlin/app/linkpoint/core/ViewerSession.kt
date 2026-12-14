@@ -665,6 +665,18 @@ class ViewerSession(
     private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
+    private val attachmentRlvaGate by lazy {
+        AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = wornAttachmentTracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { _inventory.value },
+            attachedItemIdsProvider = { attachedItemIds },
+            objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
+            expandAttachmentItemIds = ::expandAttachmentItemIds,
+        )
+    }
 
     private data class PendingWorldAttach(
         val localId: Long,
@@ -5088,9 +5100,10 @@ class ViewerSession(
                             }
                         }
                     }
-                    _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
+                    val nextWearables = updated.mapValues { (_, list) -> list.toList() }
                     val triggerLegacySync = synchronized(wearablesSyncLock) {
                         wearablesSyncedFromServer = true
+                        _wornWearables.value = nextWearables
                         if (circuit != null && _state.value == ConnectionState.CONNECTED) {
                             initialWearablesSyncPending = false
                             true
@@ -9548,7 +9561,7 @@ class ViewerSession(
                 }
 
                 inv.effectiveAssetType(item) == 6 || inv.effectiveAssetType(item) == 49 -> {
-                    if (!rlva.canAddOutfit()) continue
+                    if (!attachmentRlvaGate.canAttachSharedItem(folderPath, replaceExisting = eff.replaceExisting).isAllowed) continue
                     val targetId = inv.linkTargetId(item)
                     c.send(
                         Messages.rezSingleAttachmentFromInv(
@@ -9604,6 +9617,7 @@ class ViewerSession(
             if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
         }
         var wearablesChanged = false
+        var rlvaReleased = false
         val detachedTargetIds = LinkedHashSet<UUID>()
 
         for ((folderPath, rawItem) in entries) {
@@ -9632,14 +9646,20 @@ class ViewerSession(
             }
             val effType = inv.effectiveAssetType(item)
             if (effType == 6 || effType == 49) {
+                if (!attachmentRlvaGate.canDetachSharedItem(folderPath, rawItem.id, targetId).isAllowed) {
+                    continue
+                }
                 c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
-                attachedItemIds.remove(targetId)
-                attachedItemIds.remove(rawItem.id)
-                attachedItemIds.remove(item.id)
+                val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
+                attachedItemIds.removeAll(idsToClear)
+                for (id in idsToClear) {
+                    wornAttachmentTracker.removeFallback(id)
+                    pendingOptimisticCofAdds.remove(id)
+                }
                 syncWornAttachmentIds()
-                detachedTargetIds += targetId
-                detachedTargetIds += rawItem.id
-                detachedTargetIds += item.id
+                attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
+                rlvaReleased = true
+                detachedTargetIds += idsToClear
             } else {
                 val slot = resolveWearableType(item)
                 if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfit(slot.name.lowercase())) {
@@ -9648,6 +9668,10 @@ class ViewerSession(
                     detachedTargetIds += item.id
                 }
             }
+        }
+        if (rlvaReleased && rlva.enabled) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
         }
         if (wearablesChanged) {
             val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
@@ -12190,7 +12214,6 @@ class ViewerSession(
         val removedTargetIds = LinkedHashSet<UUID>()
         var removedCount = 0
         var skippedRlvaCount = 0
-        val canModifyOutfit = rlva.canModifyOutfit()
 
         for ((slot, layers) in current.entries.sortedBy { it.key.code }) {
             if (layers.isEmpty()) continue
@@ -12198,7 +12221,7 @@ class ViewerSession(
                 updated[slot] = layers
                 continue
             }
-            if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+            if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                 updated[slot] = layers
                 skippedRlvaCount += layers.size
                 continue
@@ -12220,7 +12243,7 @@ class ViewerSession(
                 if (targetId in removedTargetIds || item.id in removedTargetIds) continue
                 val slot = resolveWearableSlot(item, inv) ?: continue
                 if (slot.isBodyPart) continue
-                if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+                if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                     skippedRlvaCount++
                     continue
                 }
@@ -12290,12 +12313,6 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
         }
-        val rlvAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
-        if (!rlvAllowed) {
-            val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
-        }
         val loadedBefore = invBefore.loaded
         val needOutfit = folderId !in loadedBefore
         val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
@@ -12354,6 +12371,12 @@ class ViewerSession(
         val attachmentItems = resolvedContents.attachmentItems
         val gestureItems = resolvedContents.gestureItems
         if (resolvedContents.rawItemCount == 0) {
+            val clothingAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
+            if (!clothingAllowed) {
+                val msg = "Outfit changes are restricted by RLVa"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.BlockedByRlva(msg)
+            }
             return OutfitActionResult.Failed("Outfit folder is empty")
         }
         if (wearableItems.isEmpty() && attachmentItems.isEmpty() && gestureItems.isEmpty()) {
@@ -12473,7 +12496,12 @@ class ViewerSession(
             }
         }
 
-        val attachmentsBlockedByRlva = attachmentItems.isNotEmpty() && !rlva.canAddOutfit()
+        val attachDecision = if (attachmentItems.isNotEmpty()) {
+            attachmentRlvaGate.canAttach(attachmentPt = 0, add = true)
+        } else {
+            AttachmentRlvaGate.Decision.Allowed
+        }
+        val attachmentsBlockedByRlva = attachDecision is AttachmentRlvaGate.Decision.Blocked
         val validatedAttachmentItems = if (attachmentsBlockedByRlva) {
             rlvaBlockedCount += attachmentItems.size
             emptyList()
@@ -14433,19 +14461,17 @@ class ViewerSession(
             )
         }
         val basePt = attachmentPt and 0x7F
-        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
-        val allowed = if (add) {
-            rlva.canAddOutfit()
-        } else {
-            rlva.canModifyOutfit() && isDetachAllowedByRlva(ptName, basePt.takeIf { it > 0 })
-        }
-        if (!allowed) {
-            val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
+        val targetId = inv.linkTargetId(resolved)
+        val attachDecision = attachmentRlvaGate.canAttach(
+            attachmentPt = basePt,
+            add = add,
+            excludeItemIds = setOf(targetId, item.id),
+        )
+        if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(attachDecision.reason)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
-        val targetId = inv.linkTargetId(resolved)
         val replacedIds = if (!add && basePt > 0) {
             findDisplacedAttachmentItemIds(basePt, excludeIds = setOf(targetId, item.id))
         } else {
@@ -14539,19 +14565,14 @@ class ViewerSession(
             ?.assetId
             ?: inv.findItem(itemId)?.let { inv.linkTargetId(it) }
             ?: itemId
-        val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(itemId)
-        val effectivePointName = attachmentPointName.trim().ifEmpty {
-            resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
-        }
-        val normalizedPoint = WornAttachmentTracker.normalizePointName(effectivePointName)
-        if (!isDetachAllowedByRlva(effectivePointName, resolvedPointId)) {
-            val detail = if (normalizedPoint.isNotEmpty()) {
-                "Detaching from $normalizedPoint is restricted by RLVa"
-            } else {
-                "Detaching is restricted by RLVa"
-            }
-            _notices.tryEmit(ViewerNotice.Error(detail))
-            return OutfitActionResult.BlockedByRlva(detail)
+        val detachDecision = attachmentRlvaGate.canDetachInventoryItem(
+            itemId = itemId,
+            targetId = targetId,
+            rawPointName = attachmentPointName,
+        )
+        if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         val idsToClear = expandAttachmentItemIds(setOf(itemId, targetId))
@@ -14562,22 +14583,7 @@ class ViewerSession(
             pendingOptimisticCofAdds.remove(id)
             if (syncCof) recordOptimisticCofRemoval(id)
         }
-        rlva.releaseObject(targetId)
-        if (itemId != targetId) rlva.releaseObject(itemId)
-        val selfObj = scene.findByFullId(agentId)
-        if (selfObj != null) {
-            val inv = _inventory.value
-            val itemName = inv.findItem(targetId)?.name?.takeIf { it.isNotBlank() }
-                ?: inv.findItem(itemId)?.name?.takeIf { it.isNotBlank() }
-            val attachedObjs = scene.bodyAttachmentsOf(selfObj.localId) + scene.wornHudCandidates(selfObj.localId)
-            for (obj in attachedObjs) {
-                val fullId = obj.fullId ?: continue
-                val nameMatches = itemName != null && _objectProperties.value[fullId]?.name?.equals(itemName, ignoreCase = true) == true
-                if (fullId == targetId || fullId == itemId || nameMatches) {
-                    rlva.releaseObject(fullId)
-                }
-            }
-        }
+        attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
         if (rlva.enabled) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
@@ -14610,10 +14616,10 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        if (!rlva.canDetach()) {
-            val msg = "Detaching is restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
+        val globalDetachDecision = attachmentRlvaGate.canDetachAllGlobal()
+        if (globalDetachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(globalDetachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(globalDetachDecision.reason)
         }
 
         val inv = _inventory.value
@@ -14638,8 +14644,7 @@ class ViewerSession(
                     hud.fullId?.let { skippedHudItemIds.add(it) }
                     continue
                 }
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", hud.attachmentPoint)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachSceneObject(hud.localId).isAllowed) {
                     skippedRlvaCount++
                     hud.attachItemId?.let { lockedItemIds.add(it) }
                     hud.fullId?.let { lockedItemIds.add(it) }
@@ -14650,21 +14655,19 @@ class ViewerSession(
                     hud.attachItemId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
                     hud.fullId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(hud, hud))
                 }
             }
 
             val bodyAttachments = scene.bodyAttachmentsOf(selfObj.localId)
             for (obj in bodyAttachments) {
                 if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", obj.attachmentPoint)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
                     skippedRlvaCount++
                     obj.attachItemId?.let { lockedItemIds.add(it) }
                     obj.fullId?.let { lockedItemIds.add(it) }
@@ -14675,13 +14678,12 @@ class ViewerSession(
                     obj.attachItemId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
                     obj.fullId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, obj))
                 }
             }
         }
@@ -14713,8 +14715,7 @@ class ViewerSession(
                 if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
                     continue
                 }
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", resolvedPointId)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
                     skippedRlvaCount++
                     continue
                 }
@@ -14722,8 +14723,7 @@ class ViewerSession(
                     fallbackItemIdsToDetach.add(targetId)
                     detachedTargetIds.add(item.id)
                     detachedTargetIds.add(targetId)
-                    rlvaReleaseIds.add(targetId)
-                    rlvaReleaseIds.add(item.id)
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForItem(item.id, targetId, includeNameFallback = true))
                 }
             }
         }
@@ -14791,17 +14791,16 @@ class ViewerSession(
     ): Boolean {
         requireConnected()
         val basePt = attachmentPt and 0x7F
-        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
-        val allowed = if (add) {
-            rlva.canAddOutfit()
-        } else {
-            rlva.canModifyOutfit() && isDetachAllowedByRlva(ptName, basePt.takeIf { it > 0 })
-        }
-        if (!allowed) {
-            _notices.tryEmit(ViewerNotice.Error("Attaching objects is restricted by RLVa"))
+        val worldObj = scene.get(localId)
+        val attachDecision = attachmentRlvaGate.canAttach(
+            attachmentPt = basePt,
+            add = add,
+            excludeItemIds = setOfNotNull(worldObj?.attachItemId, worldObj?.fullId),
+        )
+        if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
             return false
         }
-        val worldObj = scene.get(localId)
         val replacedIds = if (!add && basePt > 0) {
             findDisplacedAttachmentItemIds(basePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
         } else {
@@ -14881,24 +14880,14 @@ class ViewerSession(
         val obj = scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val targetLocalId = root?.localId ?: localId
-        val resolvedPointId = root?.attachmentPoint?.takeIf { it > 0 } ?: obj?.attachmentPoint?.takeIf { it > 0 }
-        val effectivePointName = attachmentPointName.trim().ifEmpty {
-            resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
-        }
-        if (!isDetachAllowedByRlva(effectivePointName, resolvedPointId)) {
-            val normalizedPoint = WornAttachmentTracker.normalizePointName(effectivePointName)
-            val detail = if (normalizedPoint.isNotEmpty()) {
-                "Detaching from $normalizedPoint is restricted by RLVa"
-            } else {
-                "Detaching is restricted by RLVa"
-            }
-            _notices.tryEmit(ViewerNotice.Error(detail))
-            return OutfitActionResult.BlockedByRlva(detail)
+        val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
+        if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
         val attachItemId = root?.attachItemId ?: obj?.attachItemId
-        root?.fullId?.let { rlva.releaseObject(it) }
-        obj?.fullId?.takeIf { it != root?.fullId }?.let { rlva.releaseObject(it) }
+        attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
         if (attachItemId != null) {
             val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
             attachedItemIds.removeAll(idsToClear)
@@ -14922,15 +14911,6 @@ class ViewerSession(
         }
         system("Detaching scene object #$targetLocalId…")
         return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
-    }
-
-    private fun isDetachAllowedByRlva(
-        rawOrCanonicalPointName: String = "",
-        pointId: Int? = null,
-    ): Boolean {
-        if (!rlva.canDetach()) return false
-        val candidates = WornAttachmentTracker.rlvaCandidateNames(rawOrCanonicalPointName, pointId)
-        return candidates.all { rlva.canDetach(it) }
     }
 
     private fun expandAttachmentItemIds(itemIds: Set<UUID>): Set<UUID> {
@@ -15166,10 +15146,6 @@ class ViewerSession(
      */
     fun wearFolderOutfitItems(folderId: UUID): Int {
         requireConnected()
-        if (!rlva.canAddOutfit()) {
-            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-            return 0
-        }
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()
         val unresolvedLinks = rawItems.filter { needsLinkTargetFetch(it, inv) }
@@ -15209,6 +15185,8 @@ class ViewerSession(
         var unresolvedWearables = 0
         var unsyncedWearablesSkipped = false
         var limitNotified = false
+        var rlvaBlocked = false
+        val attachmentsAllowed = attachmentRlvaGate.canAttach(attachmentPt = 0, add = true).isAllowed
         val wearablesSynced = wearablesSyncedFromServer
         for (rawItem in rawItems) {
             val item = resolveLinkedItem(rawItem, inv)
@@ -15238,6 +15216,7 @@ class ViewerSession(
                     if (!slot.allowsMultipleLayers) {
                         val replacedInSlot = existingList.map { it.itemId }.filter { it != item.id }
                         if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                            rlvaBlocked = true
                             continue
                         }
                         val alreadyInSlot = existingList.any { it.itemId == item.id }
@@ -15255,6 +15234,7 @@ class ViewerSession(
                         appliedWearables += item
                     } else {
                         if (!rlva.canAddOutfit(layerName)) {
+                            rlvaBlocked = true
                             continue
                         }
                         val alreadyInSlot = existingList.any { it.itemId == item.id }
@@ -15277,7 +15257,13 @@ class ViewerSession(
                     }
                 }
 
-                item.assetType == 6 || item.assetType == 49 -> attachments += item
+                item.assetType == 6 || item.assetType == 49 -> {
+                    if (attachmentsAllowed) {
+                        attachments += item
+                    } else {
+                        rlvaBlocked = true
+                    }
+                }
 
                 rawItem.assetType == AT_LINK && rawItem.invType == 18 -> unresolvedWearables++
             }
@@ -15329,6 +15315,9 @@ class ViewerSession(
             syncWornAttachmentIds()
         }
         val count = appliedWearables.size + attachments.size
+        if (count == 0 && rlvaBlocked) {
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+        }
         if (count > 0) {
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = appliedWearables.isNotEmpty()) {
                 val _ = cofCoordinator.syncAddItems(
