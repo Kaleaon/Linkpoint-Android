@@ -586,6 +586,13 @@ class WorldRenderer(
     private val projectorShadowPass = ProjectorShadowPass(engine, scene)
     private var activeBoundProjector: SpotProjector? = null
     private var projectorShadowEnabledThisFrame: Boolean = false
+    private var projectorShadowTargetValid: Boolean = false
+    private var projectorShadowWasActive: Boolean = false
+    private var projectorShadowLastProjector: SpotProjector? = null
+    private var projectorShadowFramesSinceRedraw: Int = 0
+    private var projectorShadowLastStructuralVersion: Long = -1L
+    private var projectorShadowSceneMotionDirty: Boolean = false
+    private var projectorShadowAvatarMoved: Boolean = false
 
     /**
      * The per-eye refraction passes for the stereoscopic preview (same
@@ -1452,7 +1459,7 @@ class WorldRenderer(
         sx: Float,
         sy: Float,
         sz: Float,
-    ) {
+    ): Boolean {
         d.worldCenterPos = Vec3(px, py, pz)
         d.worldCenterRot = Quat(qx, qy, qz, qw)
         d.appliedScale = Vec3(sx, sy, sz)
@@ -1465,7 +1472,9 @@ class WorldRenderer(
         if (!scratchTx.contentEquals(d.tx)) {
             System.arraycopy(scratchTx, 0, d.tx, 0, 16)
             tm.setTransform(tm.getInstance(d.entity), d.tx)
+            return true
         }
+        return false
     }
 
     // ---- surface and frame loop ---------------------------------------------------------------
@@ -1626,12 +1635,40 @@ class WorldRenderer(
                 update(dt, frameTimeNanos)
                 val boundProjector = activeBoundProjector
                 if (projectorShadowEnabledThisFrame && boundProjector != null) {
-                    // Unbind the depth target before writing to it to prevent a read/write feedback loop.
-                    materials.bindProjectorShadowMap(null, null)
-                    val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
-                    materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                    val structuralVer = session.scene.structuralVersion
+                    val redrawShadow = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                        hasValidTarget = projectorShadowTargetValid && projectorShadowPass.isReady && materials.hasBoundProjectorShadow,
+                        wasActivePreviousFrame = projectorShadowWasActive,
+                        framesSinceLastRedraw = projectorShadowFramesSinceRedraw,
+                        previousProjector = projectorShadowLastProjector,
+                        currentProjector = boundProjector,
+                        structuralVersionChanged = structuralVer != projectorShadowLastStructuralVersion,
+                        hasSceneMotion = projectorShadowSceneMotionDirty,
+                        avatarMoved = projectorShadowAvatarMoved,
+                    )
+                    if (redrawShadow) {
+                        // Unbind the depth target before writing to it to prevent a read/write feedback loop.
+                        materials.bindProjectorShadowMap(null, null)
+                        val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
+                        materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                        projectorShadowTargetValid = projectorShadowPass.isReady
+                        projectorShadowLastProjector = boundProjector
+                        projectorShadowFramesSinceRedraw = 0
+                        projectorShadowLastStructuralVersion = structuralVer
+                        projectorShadowSceneMotionDirty = false
+                        projectorShadowAvatarMoved = false
+                    } else {
+                        projectorShadowFramesSinceRedraw++
+                    }
+                    projectorShadowWasActive = true
                 } else {
                     materials.bindProjectorShadowMap(null, null)
+                    projectorShadowTargetValid = false
+                    projectorShadowWasActive = false
+                    projectorShadowLastProjector = null
+                    projectorShadowFramesSinceRedraw = 0
+                    projectorShadowSceneMotionDirty = false
+                    projectorShadowAvatarMoved = false
                 }
                 val cubemap = cubemapPoseOverride
                 if (cubemap != null) {
@@ -1997,6 +2034,9 @@ class WorldRenderer(
         val materialVer = materialFetcher.completionVersion
         val materialChanged = materialVer != lastMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        if (motionBatch.localIds.isNotEmpty() || motionBatch.overflowed) {
+            projectorShadowSceneMotionDirty = true
+        }
         if (motionBatch.overflowed) {
             forceSync = true
         }
@@ -2223,7 +2263,9 @@ class WorldRenderer(
             }
             if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null)) {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
-                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
+                if (applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)) {
+                    projectorShadowAvatarMoved = true
+                }
             } else if (d.ownerAvatarLocalId != null) {
                 if (localId !in animatedDrawnIds) {
                     val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
@@ -2238,16 +2280,21 @@ class WorldRenderer(
                         session.scene,
                         d.isRiggedAttachment,
                     ) ?: continue
-                    applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                    if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
             } else {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
-                applyTransformIfChanged(
-                    d,
-                    wt.first.x, wt.first.y, wt.first.z,
-                    wt.second.x, wt.second.y, wt.second.z, wt.second.w,
-                    abs(o.scale.x), abs(o.scale.y), abs(o.scale.z),
-                )
+                if (applyTransformIfChanged(
+                        d,
+                        wt.first.x, wt.first.y, wt.first.z,
+                        wt.second.x, wt.second.y, wt.second.z, wt.second.w,
+                        abs(o.scale.x), abs(o.scale.y), abs(o.scale.z),
+                    )
+                ) {
+                    projectorShadowSceneMotionDirty = true
+                }
                 if (o.sculpt?.kind == SculptKind.MESH && d.meshLod != null) {
                     val dx = wt.first.x - camPos[0]
                     val dy = wt.first.y - camPos[1]
@@ -2525,12 +2572,16 @@ class WorldRenderer(
             refreshTextures(d, o, distMeters = dist)
             when {
                 o.isAvatar -> {
-                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)
+                    if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
 
                 d.isAnimesh && d.riggedDecoded != null -> {
                     // Rigged Animesh bakes o.scale.z into AvatarRig.computePose; keep entity transform unit-scaled.
-                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)
+                    if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
 
                 c.ownerAvatar != null && c.attachRoot != null -> {
@@ -2543,11 +2594,15 @@ class WorldRenderer(
                         session.scene,
                         d.isRiggedAttachment,
                     ) ?: continue
-                    applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                    if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
 
                 else -> {
-                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
+                    if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))) {
+                        projectorShadowSceneMotionDirty = true
+                    }
                 }
             }
         }
@@ -2590,7 +2645,9 @@ class WorldRenderer(
             }
             keep += o.localId
             refreshTextures(d, o, distMeters = item.distMeters)
-            applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
+            if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))) {
+                projectorShadowSceneMotionDirty = true
+            }
         }
         staticInstancePool.syncBatches(instancedBatches)
         sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
@@ -3050,7 +3107,9 @@ class WorldRenderer(
                 if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
                 }
-                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
+                if (applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)) {
+                    projectorShadowAvatarMoved = true
+                }
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
@@ -3067,7 +3126,9 @@ class WorldRenderer(
                     session.scene,
                     d.isRiggedAttachment,
                 ) ?: continue
-                applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                    projectorShadowAvatarMoved = true
+                }
             }
         }
     }
