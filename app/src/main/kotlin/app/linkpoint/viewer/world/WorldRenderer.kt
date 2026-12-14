@@ -22,6 +22,7 @@ import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -525,6 +526,13 @@ class WorldRenderer(
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
+    private val trimDispatcher = RenderThreadTrimDispatcher(
+        pendingTrim = pendingTrim,
+        mainHandler = mainHandler,
+        isStarted = { started },
+        isDestroyed = { destroyed },
+        onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
+    )
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GpuFace>(
         maxEntries = MAX_PRIM_CACHE_ENTRIES,
         maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
@@ -1303,7 +1311,8 @@ class WorldRenderer(
 
     @Volatile override var stats = WorldStats(engineLabel = activeFilamentApi.engineLabel)
         private set
-    private var started = false
+
+    @Volatile private var started = false
     private var aspect = 1.0
 
     private val sharedTexturePooledListener: (UUID, app.linkpoint.viewer.world.shared.SharedTextureEntry) -> Unit = { id, _ ->
@@ -1521,6 +1530,7 @@ class WorldRenderer(
         }
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
+        trimDispatcher.onStopped()
     }
 
     @Volatile private var destroyed = false
@@ -6043,12 +6053,18 @@ class WorldRenderer(
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
     override fun trimMemory(aggressive: Boolean) {
-        if (destroyed) return
-        pendingTrim.request(aggressive)
+        trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
     }
 
-    private fun drainPendingTrim() {
-        val aggressive = pendingTrim.consume() ?: return
+    override fun trimMemory(tier: MemoryTrimTier) {
+        trimDispatcher.requestTrim(tier)
+    }
+
+    private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val tier = pendingTrim.consumeTier() ?: return
+        val aggressive = tier.isAggressive
+        gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         materials.trimCaches(aggressive)
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
@@ -6060,6 +6076,9 @@ class WorldRenderer(
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
+        }
+        if (fromStoppedHandler) {
+            engine.flushAndWait()
         }
     }
 
@@ -6407,6 +6426,7 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null

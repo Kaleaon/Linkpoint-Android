@@ -5583,10 +5583,21 @@ class ViewerHost(
      * Raw assets remain persisted in [caches] so visible assets reload without re-downloading.
      */
     fun trimMemory(aggressive: Boolean) {
+        trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
+    }
+
+    /**
+     * Release evictable CPU and GPU caches according to [tier] without clearing disk caches.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val aggressive = tier.isAggressive
+        streamingCache.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
+        animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
-        activeRenderEngineRegistry.dispatchTrimMemory(aggressive)
+        soundController.trimMemory(aggressive)
+        activeRenderEngineRegistry.dispatchTrimMemory(tier)
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()

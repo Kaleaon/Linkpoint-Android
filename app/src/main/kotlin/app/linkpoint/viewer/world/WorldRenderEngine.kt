@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
@@ -228,5 +229,6 @@ interface WorldRenderEngine {
     fun start()
     fun stop()
     fun trimMemory(aggressive: Boolean)
+    fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
     fun destroy()
 }

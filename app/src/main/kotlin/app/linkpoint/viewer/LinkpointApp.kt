@@ -66,6 +66,36 @@ internal fun initializeStartupGraphics(
     )
 }
 
+/**
+ * Three-tier Android memory pressure model mapped from `ComponentCallbacks2.onTrimMemory`
+ * and `onLowMemory`.
+ */
+enum class MemoryTrimTier(
+    val gpuTextureBudgetFraction: Double,
+    val isAggressive: Boolean,
+) {
+    /** Early foreground pressure (`TRIM_MEMORY_RUNNING_MODERATE`, level 5): trim GPU textures to 75%. */
+    MODERATE(gpuTextureBudgetFraction = 0.75, isAggressive = false),
+
+    /** Moderate pressure (`TRIM_MEMORY_RUNNING_LOW`, level 10, or `TRIM_MEMORY_UI_HIDDEN`): trim to 50%. */
+    NORMAL(gpuTextureBudgetFraction = 0.50, isAggressive = false),
+
+    /** Severe or background pressure (`TRIM_MEMORY_RUNNING_CRITICAL`, level 15, `TRIM_MEMORY_BACKGROUND`+, or `onLowMemory`). */
+    AGGRESSIVE(gpuTextureBudgetFraction = 0.0, isAggressive = true),
+}
+
+/**
+ * Pure-Kotlin mapping from Android's `ComponentCallbacks2.onTrimMemory` level to [MemoryTrimTier].
+ * Numeric literals 5/10/15 cover foreground `TRIM_MEMORY_RUNNING_MODERATE/LOW/CRITICAL` on API < 34
+ * without referencing deprecated constants; `TRIM_MEMORY_UI_HIDDEN` / `TRIM_MEMORY_BACKGROUND` handle API 34+.
+ */
+internal fun mapTrimMemoryLevel(level: Int): MemoryTrimTier? = when {
+    level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == 15 -> MemoryTrimTier.AGGRESSIVE
+    level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || level == 10 -> MemoryTrimTier.NORMAL
+    level == 5 -> MemoryTrimTier.MODERATE
+    else -> null
+}
+
 open class LinkpointApp : Application() {
     lateinit var bugReporter: AutoBugReporter
         private set
@@ -166,11 +196,13 @@ open class LinkpointApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (!::host.isInitialized) return
-        // Level 10/15 cover foreground RUNNING_LOW/RUNNING_CRITICAL on API < 34 without
-        // referencing deprecated constants; TRIM_MEMORY_UI_HIDDEN / BACKGROUND handle API 34+.
-        val aggressive = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == 15
-        if (aggressive || level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || level == 10) {
-            host.trimMemory(aggressive = aggressive)
-        }
+        val tier = mapTrimMemoryLevel(level) ?: return
+        host.trimMemory(tier)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (!::host.isInitialized) return
+        host.trimMemory(MemoryTrimTier.AGGRESSIVE)
     }
 }
