@@ -1318,10 +1318,32 @@ private fun AppearanceEditorTab(
     }
 
     fun discardCurrentSlot() {
-        val nextState = host.appearanceDraft.onWearableDiscarded(selectedSlot, wornItemId)
+        val slot = selectedSlot
+        val itemId = wornItemId
+        val current = host.appearanceDraft.state.value
+        val previousWearable = current.activeWearableFor(slot, itemId)
+        val previousParams = current.params.copyOf()
+        val wasSlotDirty = current.isSlotDirty(slot, itemId)
+        val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
         statusMessage = "Discarded unsaved changes"
         errorMessage = null
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
+        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slot.label)
+        val undoLabel = ctx.getString(R.string.shell_undo_action)
+        scope.launch {
+            val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                val restored = host.appearanceDraft.restoreSlotSnapshot(
+                    slot = slot,
+                    previousWearable = previousWearable,
+                    previousParams = previousParams,
+                    wasSlotDirty = wasSlotDirty,
+                    itemId = itemId,
+                )
+                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slot.label)
+                errorMessage = null
+                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+            }
+        }
     }
 
     val groupedSliders =
@@ -1547,7 +1569,7 @@ private fun AppearanceEditorTab(
                                 )
                             }
                             ThemedButton(
-                                enabled = isSlotDirty && !savingWearable,
+                                enabled = isSlotDirty && !savingWearable && !isSyncActive,
                                 variant = ThemedButtonVariant.TEXT,
                                 onClick = { discardCurrentSlot() },
                                 modifier =
@@ -2037,7 +2059,7 @@ private fun AppearanceEditorTab(
                                 val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
                                 val undoLabel = ctx.getString(R.string.shell_undo_action)
                                 scope.launch {
-                                    showUndoSnackbar(snack, msg, undoLabel) {
+                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
                                         val restored =
                                             host.appearanceDraft.restoreSlotSnapshot(
                                                 slot = WearableType.SHAPE,

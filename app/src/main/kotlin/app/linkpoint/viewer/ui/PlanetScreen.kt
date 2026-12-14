@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.view.SurfaceView
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,19 +19,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.world.PlanetRenderer
-import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * B0 manifold planet screen. Controls are plain hold/tap pads (no
@@ -56,7 +59,9 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
         while (true) {
             val st = session.state
             readout = "%.1f, %.1f, %.1f m · %s".format(
-                st.position.x, st.position.y, st.position.z,
+                st.position.x,
+                st.position.y,
+                st.position.z,
                 if (st.grounded) "grounded" else "airborne",
             )
             delay(250)
@@ -94,8 +99,9 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { host.leaveWorld() },
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.testTag("planet_leave"),
                     ) { Text("Leave") }
                 }
@@ -105,22 +111,34 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     // Left cluster: turn + strafe
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("⟲", "planet_turn_left") { held -> update { it.copy(yawDelta = if (held) 0.03 else 0.0) } }
-                        HoldPad("⟳", "planet_turn_right") { held -> update { it.copy(yawDelta = if (held) -0.03 else 0.0) } }
+                        HoldPad("⟲", "Turn left", "planet_turn_left") { held ->
+                            update { it.copy(yawDelta = if (held) 0.03 else 0.0) }
+                        }
+                        HoldPad("⟳", "Turn right", "planet_turn_right") { held ->
+                            update { it.copy(yawDelta = if (held) -0.03 else 0.0) }
+                        }
                     }
                     // Right cluster: look + jump/fly
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("Look ↑", "planet_look_up") { held -> update { it.copy(pitchDelta = if (held) 0.02 else 0.0) } }
-                        HoldPad("Look ↓", "planet_look_down") { held -> update { it.copy(pitchDelta = if (held) -0.02 else 0.0) } }
+                        HoldPad("Look ↑", "Look up", "planet_look_up") { held ->
+                            update { it.copy(pitchDelta = if (held) 0.02 else 0.0) }
+                        }
+                        HoldPad("Look ↓", "Look down", "planet_look_down") { held ->
+                            update { it.copy(pitchDelta = if (held) -0.02 else 0.0) }
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("◀", "planet_strafe_left") { held -> update { it.copy(strafe = if (held) -1.0 else 0.0) } }
-                        HoldPad("▶", "planet_strafe_right") { held -> update { it.copy(strafe = if (held) 1.0 else 0.0) } }
+                        HoldPad("◀", "Strafe left", "planet_strafe_left") { held ->
+                            update { it.copy(strafe = if (held) -1.0 else 0.0) }
+                        }
+                        HoldPad("▶", "Strafe right", "planet_strafe_right") { held ->
+                            update { it.copy(strafe = if (held) 1.0 else 0.0) }
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                        ThemedButton(
                             onClick = {
                                 update { it.copy(jump = true) }
                                 // Renderer consumes jump as an impulse next tick;
@@ -132,18 +150,23 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                             },
                             modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_jump"),
                         ) { Text("Jump") }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 fly = !fly
                                 val f = fly
                                 update { it.copy(fly = f) }
                             },
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),
                         ) { Text(if (fly) "Fly ✓" else "Fly") }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("▲", "planet_forward") { held -> update { it.copy(forward = if (held) 1.0 else 0.0) } }
-                        HoldPad("▼", "planet_back") { held -> update { it.copy(forward = if (held) -1.0 else 0.0) } }
+                        HoldPad("▲", "Move forward", "planet_forward") { held ->
+                            update { it.copy(forward = if (held) 1.0 else 0.0) }
+                        }
+                        HoldPad("▼", "Move backward", "planet_back") { held ->
+                            update { it.copy(forward = if (held) -1.0 else 0.0) }
+                        }
                     }
                 }
                 Spacer(Modifier.size(4.dp))
@@ -152,30 +175,54 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     }
 }
 
-/** Press-and-hold pad: reports held state; plain tap also works (brief hold). */
+private const val HOLD_PAD_TAP_PULSE_MS = 180L
+
+/** Press-and-hold pad: reports held state; plain tap and assistive activation also work (brief hold). */
 @Composable
-private fun HoldPad(label: String, tag: String, onHeld: (Boolean) -> Unit) {
-    Surface(
+private fun HoldPad(
+    label: String,
+    contentDescription: String,
+    tag: String,
+    onHeld: (Boolean) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var held by remember { mutableStateOf(false) }
+    var tapPulseJob by remember { mutableStateOf<Job?>(null) }
+    val latestOnHeld by rememberUpdatedState(onHeld)
+
+    ThemedHoldActionButton(
+        active = held,
+        onHoldStart = {
+            tapPulseJob?.cancel()
+            held = true
+            latestOnHeld(true)
+        },
+        onHoldEnd = {
+            tapPulseJob?.cancel()
+            held = false
+            latestOnHeld(false)
+        },
+        onAccessibleActivate = {
+            tapPulseJob?.cancel()
+            held = true
+            latestOnHeld(true)
+            tapPulseJob =
+                scope.launch {
+                    try {
+                        delay(HOLD_PAD_TAP_PULSE_MS)
+                    } finally {
+                        held = false
+                        latestOnHeld(false)
+                    }
+                }
+        },
+        contentDescription = contentDescription,
+        stateDescription = if (held) "Held" else "Released",
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 4.dp,
-        modifier = Modifier
-            .size(width = 64.dp, height = 56.dp)
-            .testTag(tag)
-            .pointerInput(tag) {
-                detectTapGestures(
-                    onPress = {
-                        onHeld(true)
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            onHeld(false)
-                        }
-                    },
-                )
-            },
+        pointerInputKey = tag,
+        modifier = Modifier.size(width = 64.dp, height = 56.dp).testTag(tag),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
-        }
+        Text(label, style = MaterialTheme.typography.titleMedium)
     }
 }

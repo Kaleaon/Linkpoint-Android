@@ -66,15 +66,18 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
@@ -121,6 +124,9 @@ import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
  * unit tests and a loopback fake simulator.
  */
 private const val ARRIVAL_GRACE_MS = 2_500L
+
+/** Delay before re-requesting a teleport after a failed destination arrival handshake. */
+private const val TELEPORT_RETRY_DELAY_MS = 1_000L
 
 /** How long after a re-request a TeleportFailed (before the next TeleportStart) is taken to belong to the replaced attempt. */
 private const val STALE_FAILURE_WINDOW_MS = 45_000L
@@ -243,6 +249,9 @@ class ViewerSession(
     private val eventQueueMinHeldPollMs: Long = EventQueue.DEFAULT_MIN_HELD_POLL_MS,
     private val eventQueueStaleTimeoutMs: Long = DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS,
     private val maxEventQueueWatchdogRecoveries: Int = DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
+    private val arrivalGraceMs: Long = ARRIVAL_GRACE_MS,
+    private val teleportRetryDelayMs: Long = TELEPORT_RETRY_DELAY_MS,
+    private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -916,6 +925,24 @@ class ViewerSession(
 
     /** World map simulator metadata keyed by `(gridX, gridY)` from `MapBlockReply` and current region handshakes. */
     val mapBlocks: StateFlow<Map<Pair<Int, Int>, MapBlockInfo>> = _mapBlocks
+    private val _mapBlocksLoading = MutableStateFlow(false)
+
+    /** True while a chunked `MapBlockRequest` batch is awaiting simulator replies. */
+    val mapBlocksLoading: StateFlow<Boolean> = _mapBlocksLoading
+    private val _mapItems = MutableStateFlow<Map<Long, Map<Int, List<MapItemInfo>>>>(emptyMap())
+
+    /**
+     * World map region items from `MapItemReply` (Low 411), keyed by `regionHandle` -> `MapItemType` -> items.
+     * Includes agent locations, telehubs, infohubs, events, popular places, and classifieds.
+     */
+    val mapItems: StateFlow<Map<Long, Map<Int, List<MapItemInfo>>>> = _mapItems
+    private val _resolvedLandmarks = MutableStateFlow<Map<UUID, ResolvedLandmark>>(emptyMap())
+
+    /** User landmarks (from Inventory `Landmarks` & `Favorites`) resolved to World Map coordinates. */
+    val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
+    private val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
+    private val mapItemLastRequestedMs = ConcurrentHashMap<Long, Long>()
+    private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val _trackedFriendLocation = MutableStateFlow<TrackedFriendLocation?>(null)
 
     /** Live friend map tracking state from `FindAgent` (Low 256), or null when no friend is tracked. */
@@ -1865,6 +1892,12 @@ class ViewerSession(
         _appearanceDraftResetRevision.update { it + 1L }
         _mapServerUrl.value = result.mapServerUrl
         _mapBlocks.value = emptyMap()
+        _mapBlocksLoading.value = false
+        _mapItems.value = emptyMap()
+        _resolvedLandmarks.value = emptyMap()
+        mapBlockScheduler.clear()
+        mapItemLastRequestedMs.clear()
+        landmarkResolutionInFlight.clear()
         _trackedFriendLocation.value = null
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L
@@ -2356,7 +2389,7 @@ class ViewerSession(
         while (teleportInFlight && monotonicClock() - startWait < 30_000) delay(50)
         // Right after arriving, the new region's event queue has usually not announced its neighbours yet; if we sent the
         // request now they would be announced (and connected) in the middle of the teleport. Let that happen first.
-        val grace = arrivedAt + ARRIVAL_GRACE_MS - monotonicClock()
+        val grace = arrivedAt + arrivalGraceMs - monotonicClock()
         if (arrivedAt != 0L && grace > 0) settleDelay(grace)
         val end = monotonicClock() + maxWaitMs
         while (monotonicClock() < end && children.values.any { !it.heard && monotonicClock() - it.openedAt < maxWaitMs }) settleDelay(50)
@@ -2771,14 +2804,18 @@ class ViewerSession(
                         }
                         launch { fetchPendingGestureAssets() }
                         // Voice gate (U-10): SimulatorFeatures are fetched per region
-                        // entry; entering a region leaves the old region's voice.
-                        launch {
-                            voice.onRegionEntered(
-                                seedUrl = seed,
-                                prefetchedFeatures = seedResult.simulatorFeatures,
-                                featuresCapUrl = caps["SimulatorFeatures"],
-                                seedAlreadyFetched = true,
-                            )
+                        // entry; entering a region leaves the old region's voice. Skip on
+                        // EventQueue 404 cap-refresh retries so a retry cannot race with
+                        // teardown(preserveVoiceIntent = true) and consume rejoin intent.
+                        if (goneRefreshes == 0) {
+                            launch {
+                                voice.onRegionEntered(
+                                    seedUrl = seed,
+                                    prefetchedFeatures = seedResult.simulatorFeatures,
+                                    featuresCapUrl = caps["SimulatorFeatures"],
+                                    seedAlreadyFetched = true,
+                                )
+                            }
                         }
                         launch { fetchOfflineMsgs(caps) }
                         caps["ExtEnvironment"]?.let { url ->
@@ -3178,7 +3215,7 @@ class ViewerSession(
                     teleportRetriesLeft--
                     _notices.tryEmit(ViewerNotice.Teleport("The teleport did not complete; trying again…"))
                     updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…", requireActive = true)
-                    delay(1_000)
+                    delay(teleportRetryDelayMs)
                     teleportAskedAt = monotonicClock()
                     retriedAt = monotonicClock()
                     awaitingRetryStart = true
@@ -3983,6 +4020,7 @@ class ViewerSession(
             }
 
             is Incoming.MapBlocks -> {
+                _mapBlocksLoading.value = false
                 if (m.blocks.isNotEmpty()) {
                     _mapBlocks.update { current ->
                         val next = HashMap(current)
@@ -3993,6 +4031,7 @@ class ViewerSession(
                         }
                         next
                     }
+                    enrichResolvedLandmarksFromBlocks(m.blocks)
                 }
                 val canonicalSentinel = m.blocks.any { it.x == 0 && it.y == 0 && it.name.isBlank() }
                 val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && monotonicClock() >= mapBlockRequestActiveUntilMs
@@ -4024,6 +4063,22 @@ class ViewerSession(
                     val sentinelForTeleport = !searchCompletedThisPacket && (canonicalSentinel || emptyReplyWithoutMapBlocks)
                     if (target == null || matched || sentinelForTeleport) {
                         waiter.complete(m.blocks)
+                    }
+                }
+            }
+
+            is Incoming.MapItems -> {
+                val validItems = m.items.filter { it.globalX > 0L || it.globalY > 0L }
+                if (validItems.isNotEmpty()) {
+                    val grouped = validItems.groupBy { it.regionHandle }
+                    _mapItems.update { current ->
+                        val next = HashMap(current)
+                        for ((handle, itemsForRegion) in grouped) {
+                            val existingByType = next[handle].orEmpty().toMutableMap()
+                            existingByType[m.itemType] = itemsForRegion
+                            next[handle] = existingByType
+                        }
+                        next
                     }
                 }
             }
@@ -4797,6 +4852,7 @@ class ViewerSession(
                     (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
                 }
                 incrementUnreadNotice(parsed.groupId)
+                recordGroupNoticeNotification(notice)
             }
 
             ImDialog.LURE_USER -> {
@@ -4931,16 +4987,6 @@ class ViewerSession(
         _groupNotices.update { list ->
             (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
         }
-        val entry = GroupNoticeMessage(
-            groupId = parsed.groupId,
-            subject = subject,
-            message = parsed.body,
-            fromName = m.fromName,
-            receivedAt = tsMs,
-        )
-        _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
-        incrementUnreadNotice(parsed.groupId)
-        system("[Group Notice] ${m.fromName}: $subject")
     }
 
     /** Ask [toId] to be friends. The answer arrives later as a friendship accepted/declined message. */
@@ -5159,6 +5205,29 @@ class ViewerSession(
             )
         }
         system(if (favItem != null) "Created landmark \"$lmName\" and pinned to Favorites" else "Created landmark \"$lmName\"")
+        val resolvedEntry = ResolvedLandmark(
+            itemId = txId,
+            assetId = txId,
+            name = lmName,
+            description = lmDesc,
+            isFavorite = favItem != null,
+            regionHandle = cur.handle,
+            regionName = simName,
+            gridX = cur.gridX,
+            gridY = cur.gridY,
+            localX = px.toFloat(),
+            localY = py.toFloat(),
+            localZ = pz.toFloat(),
+            status = ResolvedLandmark.Status.RESOLVED,
+        )
+        _resolvedLandmarks.update { current ->
+            val next = HashMap(current)
+            next[txId] = resolvedEntry
+            if (favItem != null) {
+                next[favItem.id] = resolvedEntry.copy(itemId = favItem.id, assetId = favItem.assetId, isFavorite = true)
+            }
+            next
+        }
         return txId
     }
 
@@ -5361,6 +5430,19 @@ class ViewerSession(
         _groupNotices.update { list ->
             list.map { n ->
                 if (updates.containsKey(n.groupId)) n.copy(groupName = updates.getValue(n.groupId)) else n
+            }
+        }
+        val groupUpdatesById = updates.mapKeys { it.key.toString() }
+        if (_notifications.value.any { it.kind == NotificationKind.GROUP_NOTICE && it.groupId in groupUpdatesById }) {
+            mutateNotifications { list ->
+                list.map { item ->
+                    val resolvedName = item.groupId?.let { groupUpdatesById[it] }
+                    if (item.kind == NotificationKind.GROUP_NOTICE && resolvedName != null) {
+                        item.copy(subtitle = formatGroupNoticeSubtitle(resolvedName, item.senderName.orEmpty()))
+                    } else {
+                        item
+                    }
+                }
             }
         }
         _parcelObjectOwners.update { list ->
@@ -8136,7 +8218,7 @@ class ViewerSession(
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = 0L
         pendingSitState = true
-        pendingSitUntilMs = monotonicClock() + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
         _isGroundSitting.value = false
         clearFlightState(clearPending = true)
         clearReconciledPosture()
@@ -8170,7 +8252,7 @@ class ViewerSession(
         _sitCamera.value = null
         val now = monotonicClock()
         pendingSitState = false
-        pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = now + sitTransitionGraceMs
         sitOnGroundLatchUntilMs = 0L
         standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
         _isSeated.value = false
@@ -8204,7 +8286,7 @@ class ViewerSession(
         _sitCamera.value = null
         val now = monotonicClock()
         pendingSitState = true
-        pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = now + sitTransitionGraceMs
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
         _isSeated.value = true
@@ -13550,6 +13632,41 @@ class ViewerSession(
         val offerSubtype: NotificationOfferSubtype,
     )
 
+    private fun formatGroupNoticeSubtitle(groupName: String, senderName: String): String {
+        val cleanGroup = groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
+        val cleanSender = senderName.trim().takeIf { it.isNotEmpty() && it != "—" }
+        return buildString {
+            if (cleanGroup != null) append(cleanGroup)
+            if (cleanSender != null) {
+                if (isNotEmpty()) append(" · ")
+                append("From ")
+                append(cleanSender)
+            }
+        }
+    }
+
+    private fun recordGroupNoticeNotification(notice: GroupNotice) {
+        val record = NotificationRecord(
+            id = "group_notice_${notice.id}",
+            category = if (notice.hasAttachment) NotificationCategory.ACTIONABLE else NotificationCategory.ALERTS,
+            kind = NotificationKind.GROUP_NOTICE,
+            title = notice.subject.ifBlank { "Group Notice" },
+            subtitle = formatGroupNoticeSubtitle(notice.groupName, notice.senderName),
+            body = notice.body,
+            timestampMs = notice.timestampMs,
+            status = NotificationStatus.UNREAD,
+            senderName = notice.senderName.trim().takeIf { it.isNotEmpty() && it != "—" },
+            referenceId = notice.id.toString(),
+            sessionBound = false,
+            groupId = notice.groupId.takeIf { it != UUID(0, 0) }?.toString(),
+            hasAttachment = notice.hasAttachment,
+            attachmentName = notice.attachmentName,
+            attachmentTypeLabel = notice.attachmentTypeLabel,
+        )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
+    }
+
     private fun addNotification(record: NotificationRecord) {
         mutateNotifications { list ->
             (listOf(record) + list.filterNot { it.id == record.id }).take(NotificationCodec.MAX_HISTORY)
@@ -15486,6 +15603,313 @@ class ViewerSession(
     }
 
     /**
+     * Grid-wide chunked, deduplicated `MapBlockRequest` loader for the World Map viewport.
+     * Splits large rectangles into aligned 8x8 chunks ordered nearest-to-center first, skips
+     * chunks queried within the cache TTL unless [forceRefresh] is true, and returns the number
+     * of chunk requests transmitted.
+     */
+    fun requestMapBlocksForViewport(
+        minX: Int,
+        maxX: Int,
+        minY: Int,
+        maxY: Int,
+        centerX: Float = (minX + maxX) / 2f,
+        centerY: Float = (minY + maxY) / 2f,
+        forceRefresh: Boolean = false,
+    ): Int {
+        if (_state.value != ConnectionState.CONNECTED) return 0
+        if (pendingMapNameTarget != null || activeRegionSearch != null) return 0
+        val chunks = mapBlockScheduler.planChunks(
+            minX = minX,
+            maxX = maxX,
+            minY = minY,
+            maxY = maxY,
+            centerX = centerX,
+            centerY = centerY,
+            forceRefresh = forceRefresh,
+        )
+        if (chunks.isEmpty()) return 0
+        mapBlockRequestActiveUntilMs = monotonicClock() + 3_000L
+        _mapBlocksLoading.value = true
+        val activeCircuit = circuit ?: return 0
+        for (chunk in chunks) {
+            activeCircuit.send(
+                Messages.mapBlockRequest(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    minX = chunk.minX,
+                    maxX = chunk.maxX,
+                    minY = chunk.minY,
+                    maxY = chunk.maxY,
+                ),
+            )
+        }
+        return chunks.size
+    }
+
+    /**
+     * Request detailed map items (agent dots, telehubs, infohubs, events, popular places,
+     * classifieds) for a simulator identified by [regionHandle] via `MapItemRequest` (Low 410).
+     * Deduplicated per region with a 15-second cooldown unless [forceRefresh] is true.
+     */
+    fun requestRegionMapItems(
+        regionHandle: Long,
+        itemTypes: List<Int> = MapItemType.DEFAULT_SIM_INFO_TYPES,
+        forceRefresh: Boolean = false,
+    ): Int {
+        if (_state.value != ConnectionState.CONNECTED || regionHandle <= 0L) return 0
+        val now = monotonicClock()
+        val last = mapItemLastRequestedMs[regionHandle]
+        if (!forceRefresh && last != null && (now - last) < MAP_ITEM_REFRESH_COOLDOWN_MS) {
+            return 0
+        }
+        mapItemLastRequestedMs[regionHandle] = now
+        val activeCircuit = circuit ?: return 0
+        var sent = 0
+        for (itemType in itemTypes) {
+            activeCircuit.send(
+                Messages.mapItemRequest(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemType = itemType,
+                    regionHandle = regionHandle,
+                ),
+            )
+            sent++
+        }
+        return sent
+    }
+
+    /**
+     * Fetch and parse the Landmark asset (`assetType = 3`) via `ViewerAsset` (`?landmark_id=<uuid>`)
+     * with disk cache support. Returns null if the asset cannot be downloaded or parsed.
+     */
+    suspend fun fetchLandmarkAsset(assetId: UUID): app.linkpoint.core.tools.LandmarkAssetData? {
+        val cacheKey = "landmark_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        val bytes = if (cached != null) {
+            cached
+        } else {
+            if (_state.value != ConnectionState.CONNECTED) return null
+            val cap = _capabilities.value["ViewerAsset"] ?: return null
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}landmark_id=$assetId"
+            val r = runCatching {
+                http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
+            }.getOrNull() ?: return null
+            if (!r.ok) return null
+            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            r.body
+        }
+        return LandmarkAssetParser.parse(String(bytes, Charsets.UTF_8))
+    }
+
+    /**
+     * Resolve loaded `Favorites` and `Landmarks` inventory items onto World Map grid coordinates
+     * so they can be displayed as interactive map pins and inspected in the World Map Landmarks tab.
+     */
+    fun resolveLandmarksForMap(forceRefresh: Boolean = false) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val favs = _favoriteLandmarks.value
+        val all = _allLandmarks.value
+        val favIds = favs.map { it.id }.toHashSet()
+        val combined = LinkedHashMap<UUID, InventoryItem>()
+        for (item in favs) combined[item.id] = item
+        for (item in all) combined.putIfAbsent(item.id, item)
+        if (combined.isEmpty()) return
+
+        val currentResolved = _resolvedLandmarks.value
+        val toResolve = ArrayList<Pair<InventoryItem, Boolean>>()
+        for ((id, item) in combined) {
+            val existing = currentResolved[id]
+            val isFav = id in favIds
+            if (!forceRefresh && existing != null && existing.status == ResolvedLandmark.Status.RESOLVED) {
+                if (existing.isFavorite != isFav) {
+                    _resolvedLandmarks.update { map -> map + (id to existing.copy(isFavorite = isFav)) }
+                }
+                continue
+            }
+            if (landmarkResolutionInFlight.add(id)) {
+                toResolve += item to isFav
+            }
+        }
+        if (toResolve.isEmpty()) return
+
+        // Seed pending entries so the UI reflects loaded landmarks immediately.
+        _resolvedLandmarks.update { current ->
+            val next = HashMap(current)
+            for ((item, isFav) in toResolve) {
+                val assetId = resolveLandmarkAssetId(item)
+                val existing = next[item.id]
+                if (existing == null) {
+                    next[item.id] = ResolvedLandmark(
+                        itemId = item.id,
+                        assetId = assetId,
+                        name = item.name,
+                        description = item.description,
+                        isFavorite = isFav,
+                        status = ResolvedLandmark.Status.PENDING,
+                    )
+                }
+            }
+            next
+        }
+
+        scope.launch(Dispatchers.IO) {
+            for ((item, isFav) in toResolve) {
+                try {
+                    val resolved = resolveSingleLandmark(item, isFav)
+                    _resolvedLandmarks.update { current -> current + (item.id to resolved) }
+                    if (resolved.gridX != null && resolved.gridY != null) {
+                        val key = resolved.gridX to resolved.gridY
+                        if (key !in _mapBlocks.value) {
+                            val _ = requestMapBlocksForViewport(
+                                minX = resolved.gridX,
+                                maxX = resolved.gridX,
+                                minY = resolved.gridY,
+                                maxY = resolved.gridY,
+                                centerX = resolved.gridX + 0.5f,
+                                centerY = resolved.gridY + 0.5f,
+                            )
+                        }
+                    }
+                } finally {
+                    landmarkResolutionInFlight.remove(item.id)
+                }
+            }
+        }
+    }
+
+    private suspend fun resolveSingleLandmark(item: InventoryItem, isFavorite: Boolean): ResolvedLandmark {
+        val assetId = resolveLandmarkAssetId(item)
+        val hint = LandmarkAssetParser.parseLocationHint(item.name, item.description)
+
+        // 1. Primary path: fetch Landmark asset via ViewerAsset capability.
+        val assetData = if (assetId != null && assetId != Messages.NULL_UUID) {
+            fetchLandmarkAsset(assetId)
+        } else {
+            null
+        }
+        if (assetData != null && assetData.gridX != null && assetData.gridY != null && assetData.regionHandle != null) {
+            val block = _mapBlocks.value[assetData.gridX to assetData.gridY]
+            val currentRegion = _region.value?.takeIf { it.handle == assetData.regionHandle }
+            val regionName = block?.name?.takeIf { it.isNotBlank() }
+                ?: currentRegion?.name?.takeIf { it.isNotBlank() }
+                ?: hint?.regionName
+            return ResolvedLandmark(
+                itemId = item.id,
+                assetId = assetId,
+                name = item.name,
+                description = item.description,
+                isFavorite = isFavorite,
+                regionHandle = assetData.regionHandle,
+                regionName = regionName,
+                gridX = assetData.gridX,
+                gridY = assetData.gridY,
+                localX = assetData.localX,
+                localY = assetData.localY,
+                localZ = assetData.localZ,
+                status = ResolvedLandmark.Status.RESOLVED,
+            )
+        }
+
+        // 2. Fallback path: match region-name hint against already-loaded map blocks or current region.
+        if (hint != null) {
+            val matchedBlock = _mapBlocks.value.values.firstOrNull {
+                MapTiles.isBlockOnline(it) && it.name.equals(hint.regionName, ignoreCase = true)
+            }
+            if (matchedBlock != null) {
+                return ResolvedLandmark(
+                    itemId = item.id,
+                    assetId = assetId,
+                    name = item.name,
+                    description = item.description,
+                    isFavorite = isFavorite,
+                    regionHandle = MapTiles.regionHandle(matchedBlock.x, matchedBlock.y),
+                    regionName = matchedBlock.name,
+                    gridX = matchedBlock.x,
+                    gridY = matchedBlock.y,
+                    localX = hint.localX,
+                    localY = hint.localY,
+                    localZ = hint.localZ,
+                    status = ResolvedLandmark.Status.RESOLVED,
+                )
+            }
+            val cur = _region.value
+            if (cur != null && cur.handle != 0L && cur.name.equals(hint.regionName, ignoreCase = true)) {
+                return ResolvedLandmark(
+                    itemId = item.id,
+                    assetId = assetId,
+                    name = item.name,
+                    description = item.description,
+                    isFavorite = isFavorite,
+                    regionHandle = cur.handle,
+                    regionName = cur.name,
+                    gridX = cur.gridX,
+                    gridY = cur.gridY,
+                    localX = hint.localX,
+                    localY = hint.localY,
+                    localZ = hint.localZ,
+                    status = ResolvedLandmark.Status.RESOLVED,
+                )
+            }
+            return ResolvedLandmark(
+                itemId = item.id,
+                assetId = assetId,
+                name = item.name,
+                description = item.description,
+                isFavorite = isFavorite,
+                regionName = hint.regionName,
+                localX = hint.localX,
+                localY = hint.localY,
+                localZ = hint.localZ,
+                status = ResolvedLandmark.Status.UNRESOLVED,
+            )
+        }
+
+        return ResolvedLandmark(
+            itemId = item.id,
+            assetId = assetId,
+            name = item.name,
+            description = item.description,
+            isFavorite = isFavorite,
+            status = ResolvedLandmark.Status.UNRESOLVED,
+        )
+    }
+
+    private fun enrichResolvedLandmarksFromBlocks(blocks: List<MapBlockInfo>) {
+        if (blocks.isEmpty() || _resolvedLandmarks.value.isEmpty()) return
+        val byGrid = blocks.associateBy { it.x to it.y }
+        val byName = blocks.filter { MapTiles.isBlockOnline(it) }.associateBy { it.name.lowercase() }
+        _resolvedLandmarks.update { current ->
+            var changed = false
+            val next = HashMap(current)
+            for ((id, lm) in current) {
+                if (lm.gridX != null && lm.gridY != null && lm.regionName.isNullOrBlank()) {
+                    val blk = byGrid[lm.gridX to lm.gridY]
+                    if (blk != null && blk.name.isNotBlank()) {
+                        next[id] = lm.copy(regionName = blk.name)
+                        changed = true
+                    }
+                } else if (lm.status != ResolvedLandmark.Status.RESOLVED && !lm.regionName.isNullOrBlank()) {
+                    val blk = byName[lm.regionName.lowercase()]
+                    if (blk != null) {
+                        next[id] = lm.copy(
+                            regionHandle = MapTiles.regionHandle(blk.x, blk.y),
+                            regionName = blk.name,
+                            gridX = blk.x,
+                            gridY = blk.y,
+                            status = ResolvedLandmark.Status.RESOLVED,
+                        )
+                        changed = true
+                    }
+                }
+            }
+            if (changed) next else current
+        }
+    }
+
+    /**
      * Live partial-name World Map region search (`MapNameRequest` -> accumulated `MapBlockReply`).
      * Accumulates all online matching [MapBlockInfo] entries until the `(0, 0, "")` sentinel
      * arrives or [timeoutMs] elapses, isolated from active [teleport] lookups and viewport
@@ -16200,6 +16624,11 @@ class ViewerSession(
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
         }
+        resolveNotificationsByReference(
+            referenceId = notice.id.toString(),
+            status = NotificationStatus.RESOLVED,
+            resolutionSummary = "Saved to Inventory",
+        )
     }
 
     /** Decline the inventory attachment on a received [GroupNotice] (`IM_GROUP_NOTICE_INVENTORY_DECLINED`, dialog = 34). */
@@ -16220,6 +16649,11 @@ class ViewerSession(
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.DECLINED) else it }
         }
+        resolveNotificationsByReference(
+            referenceId = notice.id.toString(),
+            status = NotificationStatus.RESOLVED,
+            resolutionSummary = "Declined",
+        )
     }
 
     private fun parseInventoryType(value: Any?, nameToType: (String) -> Int): Int = when (value) {
@@ -18809,6 +19243,12 @@ class ViewerSession(
         _estateCovenant.value = null
         _mapServerUrl.value = null
         _mapBlocks.value = emptyMap()
+        _mapBlocksLoading.value = false
+        _mapItems.value = emptyMap()
+        _resolvedLandmarks.value = emptyMap()
+        mapBlockScheduler.clear()
+        mapItemLastRequestedMs.clear()
+        landmarkResolutionInFlight.clear()
         _trackedFriendLocation.value = null
         _terrainVersion.value = 0
         pendingMapNameTarget = null
@@ -19605,6 +20045,7 @@ class ViewerSession(
         private const val LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY = 4
         private const val MAX_INCOMING_OFFER_IDS = 512
         private const val MAX_LOCAL_INVENTORY_TX_IDS = 128
+        private const val MAP_ITEM_REFRESH_COOLDOWN_MS = 15_000L
     }
 
     /**
