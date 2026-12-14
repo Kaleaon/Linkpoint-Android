@@ -16,19 +16,17 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Outbound ModifyMaterialParams write path (design §6, step 7; pinned official
@@ -48,8 +46,7 @@ class MaterialWriterTest {
 
     private class RecordingHttp(var reply: HttpResponse) : Http {
         val posts = ArrayList<Triple<String, ByteArray, String>>()
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
         override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
             posts += Triple(url, body, contentType)
             return reply
@@ -91,11 +88,13 @@ class MaterialWriterTest {
 
     @Test fun mixedRequestNeverPutsBothKeysInOneElement() {
         val w = writer(RecordingHttp(successReply()))
-        val req = w.buildRequest(listOf(
-            MaterialUpdate.Modify(objectId, 0, "{}"),
-            MaterialUpdate.Apply(objectId, 1, assetId),
-            MaterialUpdate.Apply(objectId, 2, Llsd.NIL_UUID),
-        ))
+        val req = w.buildRequest(
+            listOf(
+                MaterialUpdate.Modify(objectId, 0, "{}"),
+                MaterialUpdate.Apply(objectId, 1, assetId),
+                MaterialUpdate.Apply(objectId, 2, Llsd.NIL_UUID),
+            ),
+        )
         val el = elementsOf(req)
         assertEquals(3, el.size)
         assertTrue(el[0].containsKey("gltf_json") && !el[0].containsKey("asset_id"))
@@ -210,8 +209,10 @@ class MaterialWriterTest {
         assertEquals(baseUuid, back.textures[TextureSlot.BASE_COLOR])
         assertEquals(mrUuid, back.textures[TextureSlot.METALLIC_ROUGHNESS])
         val xf = back.transforms[TextureSlot.BASE_COLOR]!!
-        assertEquals(0.1f, xf.offsetU, 0.001f); assertEquals(0.2f, xf.offsetV, 0.001f)
-        assertEquals(2f, xf.scaleU, 0.001f); assertEquals(3f, xf.scaleV, 0.001f)
+        assertEquals(0.1f, xf.offsetU, 0.001f)
+        assertEquals(0.2f, xf.offsetV, 0.001f)
+        assertEquals(2f, xf.scaleU, 0.001f)
+        assertEquals(3f, xf.scaleV, 0.001f)
         assertEquals(0.5f, xf.rotation, 0.001f)
     }
 
@@ -255,8 +256,7 @@ class MaterialWriterTest {
         var modifyReply = successReply()
         val modifyPosts = ArrayList<ByteArray>()
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -270,10 +270,12 @@ class MaterialWriterTest {
                     200,
                     Llsd.toXml(mapOf("ModifyMaterialParams" to modifyCapUrl)).toByteArray(),
                 )
+
                 modifyCapUrl -> {
                     modifyPosts += body
                     modifyReply
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -303,9 +305,8 @@ class MaterialWriterTest {
                 raw = emptyMap(),
             )
             session.connect(login)
-            val deadline = System.currentTimeMillis() + 5000L
-            while (session.capabilities.value["ModifyMaterialParams"] == null && System.currentTimeMillis() < deadline) {
-                delay(20)
+            val _ = session.capabilities.awaitState(what = "ModifyMaterialParams") {
+                "ModifyMaterialParams" in it
             }
             assertEquals(modifyCapUrl, session.capabilities.value["ModifyMaterialParams"])
 

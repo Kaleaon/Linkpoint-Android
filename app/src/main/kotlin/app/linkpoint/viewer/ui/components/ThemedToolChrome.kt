@@ -224,9 +224,9 @@ internal fun panelChromeStyle(
 
     // Structural pack-specific decorators kept as compact slots rather than per-screen switches
     val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-    val spine = when (look.card) {
-        CardStyle.CAP -> PanelSpineStyle.LCARS_ELBOW
-        CardStyle.RULE -> PanelSpineStyle.ART_DECO_RULE
+    val spine = when {
+        look.card == CardStyle.CAP -> PanelSpineStyle.LCARS_ELBOW
+        pack.navChrome == NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
         else -> PanelSpineStyle.NONE
     }
     val leadingBadge = when (pack.navChrome) {
@@ -298,7 +298,7 @@ internal fun panelChromeStyle(
     }
     val formatTitle: (String) -> String = when {
         look.card == CardStyle.FLAT -> { s -> s.lowercase() }
-        look.card == CardStyle.RULE -> { s -> "◆ ${s.uppercase()}" }
+        pack.navChrome == NavChrome.LEFT_RAIL -> { s -> "◆ ${s.uppercase()}" }
         look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> { s -> "[ ${s.uppercase()} ]" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }

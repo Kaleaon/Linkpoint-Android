@@ -22,7 +22,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,15 +43,6 @@ class OutfitsSearchSaveAndQuickStripTest {
         val url: String,
         val body: String?,
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     private fun testItem(
         id: UUID = UUID.randomUUID(),
@@ -269,7 +259,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
                 session.connect(testLogin(sim))
-                val _ = eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 
                 assertNull(session.activeBaseOutfitFolderId())
                 session.fetchInventoryFolders(listOf(cofId))
@@ -305,7 +295,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(testLogin(sim))
-                val _ = eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val folderCountBefore = session.inventory.value.folders.size
                 val res = session.updateCurrentOutfitInPlace(activeOutfitId)
@@ -359,7 +349,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(testLogin(sim))
-                val _ = eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val res = session.updateCurrentOutfitInPlace(activeOutfitId)
 
@@ -395,7 +385,7 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(testLogin(sim, sessionId = sessionId))
-                val _ = eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 // Inject worn wearables via AgentWearablesUpdate.
                 val wearablesPacket = buildAgentWearablesUpdate(
@@ -412,8 +402,8 @@ class OutfitsSearchSaveAndQuickStripTest {
                     ),
                 )
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket, true))
-                val _ = eventually {
-                    session.wornWearables.value[WearableType.JACKET]?.isNotEmpty()?.takeIf { it }
+                val _ = session.wornWearables.awaitState(what = "worn JACKET") {
+                    it[WearableType.JACKET]?.isNotEmpty() == true
                 }
 
                 // Lock pants via RLVa @remoutfit:pants=n.
@@ -440,8 +430,8 @@ class OutfitsSearchSaveAndQuickStripTest {
                 assertNull(remaining[WearableType.JACKET])
 
                 // Exactly one AgentIsNowWearing packet sent.
-                val _ = eventually {
-                    sim.packets.count { it.first == Msg.AgentIsNowWearing }.takeIf { it > packetsBefore }
+                sim.awaitCondition(what = "AgentIsNowWearing packet") {
+                    it.packets.count { p -> p.first == Msg.AgentIsNowWearing } > packetsBefore
                 }
                 assertEquals(1, sim.packets.count { it.first == Msg.AgentIsNowWearing } - packetsBefore)
             } finally {
@@ -467,7 +457,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val http = testHttp(calls, folderItems = mapOf(cofId to listOf(cofUnresolvedLink)))
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(testLogin(sim))
-                val _ = eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolders(listOf(cofId))
 
                 // Populate self avatar + 260 removable body attachments + 1 RLVa-locked chest attachment + 1 HUD.
@@ -525,8 +515,8 @@ class OutfitsSearchSaveAndQuickStripTest {
                 assertEquals(261, ok.itemCount) // 260 scene + 1 unresolved COF
                 assertTrue("Expected locked RLVa count in detail: ${ok.detail}", ok.detail?.contains("1 locked by RLVa") == true)
 
-                val detachPackets = eventually {
-                    sim.packets.filter { it.first == Msg.ObjectDetach }.takeIf { it.size == 2 }
+                val detachPackets = sim.awaitState(what = "2 ObjectDetach packets") {
+                    it.packets.filter { p -> p.first == Msg.ObjectDetach }.takeIf { list -> list.size == 2 }
                 }
                 val decodedChunks = detachPackets.map { decodeObjectDetachLocalIds(it.second) }
                 assertEquals(listOf(255, 5), decodedChunks.map { it.size })
@@ -535,8 +525,8 @@ class OutfitsSearchSaveAndQuickStripTest {
                 assertFalse("RLVa-locked attachment must not be detached", lockedLocalId in allSentLocalIds)
                 assertFalse("HUD must not be detached when includeHuds=false", hudLocalId in allSentLocalIds)
 
-                val fallbackPackets = eventually {
-                    sim.packets.filter { it.first == Msg.DetachAttachmentIntoInv }.takeIf { it.isNotEmpty() }
+                val fallbackPackets = sim.awaitState(what = "DetachAttachmentIntoInv packet") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.isNotEmpty() }
                 }
                 assertEquals(1, fallbackPackets.size)
                 val fbReader = WireReader(fallbackPackets.single().second)

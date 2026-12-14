@@ -187,7 +187,7 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(infoSrc.contains("inventory_notecard_edit_retry"))
         assertTrue(infoSrc.contains("inventory_sheet_add_layer"))
         assertTrue(infoSrc.contains("wt.isStackable"))
-        assertTrue(infoSrc.contains("wearItem(item, replace = false)"))
+        assertTrue(infoSrc.contains("wearItemResult(item, replace = false)"))
 
         // GridSplashPanel: preserves fetchGridLiveInfo errors and handles SlurlWebView browser launch failures
         assertFalse(gridSplashSrc.contains("fetchGridLiveInfo(grid) }.getOrNull()"))

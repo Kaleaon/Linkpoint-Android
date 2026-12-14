@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SaveAs
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -541,7 +543,6 @@ private fun OutfitsAndWornTab(
                             host.session.rebakeAvatarTextures()
                         }
                     if (err != null) {
-                        host.session.rebakeAvatarTextures()
                         status = err
                     }
                 },
@@ -925,8 +926,8 @@ private fun OutfitsAndWornTab(
                         enabled = !isRequiredBodyPart,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
                         onClick = {
-                            val ok = host.session.takeOffWearableItem(worn.itemId)
-                            status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
+                            val res = host.session.takeOffWearableItemResult(worn.itemId)
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $label" }
                         },
                         modifier =
                         Modifier
@@ -1191,7 +1192,6 @@ private fun AppearanceEditorTab(
     }
     val params = editorState.params
     val isMale = editorState.isMale
-    val dirtySlots = editorState.dirtySlots
     val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.firstOrNull() ?: "Body") }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -1216,17 +1216,21 @@ private fun AppearanceEditorTab(
             "$base (Edited)".take(63)
         }
 
-    val wornEntry = wornWearables[selectedSlot]?.lastOrNull()
+    var selectedLayerIds by remember { mutableStateOf<Map<WearableType, UUID>>(emptyMap()) }
+    val slotLayers = wornWearables[selectedSlot].orEmpty()
+    val selectedLayerId = selectedLayerIds[selectedSlot]
+    val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
+    val wornItemId = wornEntry?.itemId
     val wornAssetId = wornEntry?.assetId
 
-    LaunchedEffect(selectedSlot, wornAssetId, loadRetryNonce) {
-        if (host.appearanceDraft.state.value.isSlotDirty(selectedSlot)) return@LaunchedEffect
-        host.appearanceDraft.onWearableLoading(selectedSlot)
+    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
+        if (host.appearanceDraft.state.value.isSlotDirty(selectedSlot, wornItemId)) return@LaunchedEffect
+        host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
         errorMessage = null
         var failureReason: String? = null
         val loaded =
             try {
-                host.session.fetchWornWearable(selectedSlot)
+                host.session.fetchWornWearable(selectedSlot, wornItemId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1234,27 +1238,27 @@ private fun AppearanceEditorTab(
                 null
             }
         if (loaded != null) {
-            host.appearanceDraft.onWearableLoaded(selectedSlot, loaded)
+            host.appearanceDraft.onWearableLoaded(selectedSlot, loaded, wornItemId)
         } else {
-            host.appearanceDraft.onWearableLoadFailed(selectedSlot, failureReason)
+            host.appearanceDraft.onWearableLoadFailed(selectedSlot, failureReason, wornItemId)
         }
     }
 
-    val slotLoadState = editorState.loadStateFor(selectedSlot)
+    val slotLoadState = editorState.loadStateFor(selectedSlot, wornItemId)
     val loadingWearable = slotLoadState is WearableLoadState.Loading
     val wearableLoadFailed = slotLoadState is WearableLoadState.LoadFailed
-    val activeWearable = editorState.activeWearableFor(selectedSlot)
-    val isSlotDirty = editorState.isSlotDirty(selectedSlot)
+    val activeWearable = editorState.activeWearableFor(selectedSlot, wornItemId)
+    val isSlotDirty = editorState.isSlotDirty(selectedSlot, wornItemId)
     val canModify =
         wornEntry != null &&
-            host.session.canModifyWearable(selectedSlot) &&
+            host.session.canModifyWearable(selectedSlot, wornItemId) &&
             (activeWearable?.permissions?.isModifiable != false)
     val canSaveInPlace =
         BodyShapeEditorLogic.canSaveWearableInPlace(
             loadState = slotLoadState,
             isSlotDirty = isSlotDirty,
             canModify = canModify,
-            hasRequiredCap = isConnected && host.session.canSaveWearableInPlace(selectedSlot),
+            hasRequiredCap = isConnected && host.session.canSaveWearableInPlace(selectedSlot, wornItemId),
             saving = savingWearable,
             syncActive = isSyncActive,
         )
@@ -1264,7 +1268,7 @@ private fun AppearanceEditorTab(
         nextParams: ByteArray,
         editedSpec: ShapeSliderSpec? = null,
     ) {
-        host.appearanceDraft.onWearableEdited(selectedSlot, nextWearable, nextParams)
+        host.appearanceDraft.onWearableEdited(selectedSlot, nextWearable, nextParams, wornItemId)
         statusMessage = null
         errorMessage = null
         applyShapePreviewToScene(
@@ -1306,7 +1310,7 @@ private fun AppearanceEditorTab(
                     errorMessage = err
                     host.appearanceDraft.onSyncFinishedWithError()
                 } else if (syncedOk) {
-                    host.appearanceDraft.onWearableSaved(WearableType.SHAPE, activeWearable)
+                    host.appearanceDraft.onWearableSaved(WearableType.SHAPE, activeWearable, wornItemId)
                 } else {
                     host.appearanceDraft.onSyncFinishedWithError()
                 }
@@ -1318,11 +1322,12 @@ private fun AppearanceEditorTab(
 
     fun discardCurrentSlot() {
         val slot = selectedSlot
+        val itemId = wornItemId
         val current = host.appearanceDraft.state.value
-        val previousWearable = current.activeWearableFor(slot)
+        val previousWearable = current.activeWearableFor(slot, itemId)
         val previousParams = current.params.copyOf()
-        val wasSlotDirty = current.isSlotDirty(slot)
-        val nextState = host.appearanceDraft.onWearableDiscarded(slot)
+        val wasSlotDirty = current.isSlotDirty(slot, itemId)
+        val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
         statusMessage = "Discarded unsaved changes"
         errorMessage = null
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
@@ -1335,6 +1340,7 @@ private fun AppearanceEditorTab(
                     previousWearable = previousWearable,
                     previousParams = previousParams,
                     wasSlotDirty = wasSlotDirty,
+                    itemId = itemId,
                 )
                 statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slot.label)
                 errorMessage = null
@@ -1430,7 +1436,14 @@ private fun AppearanceEditorTab(
                 ) {
                     items(availableSlots, key = { it.code }) { slot ->
                         val isSelected = slot == selectedSlot
-                        val chipHasDirty = slot in dirtySlots
+                        val chipHasDirty = editorState.hasDirtyLayerInSlot(slot)
+                        val layerCount = wornWearables[slot].orEmpty().size
+                        val slotTitle =
+                            if (slot.allowsMultipleLayers && layerCount > 1) {
+                                "${slot.label} ($layerCount)"
+                            } else {
+                                slot.label
+                            }
                         Surface(
                             onClick = { selectedSlot = slot },
                             shape = LocalLinkpointLook.current.chipShape,
@@ -1447,9 +1460,70 @@ private fun AppearanceEditorTab(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             ) {
                                 Text(
-                                    text = if (chipHasDirty) "${slot.label} •" else slot.label,
+                                    text = if (chipHasDirty) "$slotTitle •" else slotTitle,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1b. Inline Stacked Layer Selector Chips (shown for multi-layer BoM/clothing slots)
+            if (selectedSlot.allowsMultipleLayers && slotLayers.size > 1) {
+                item(key = "appearance_layer_chips_${selectedSlot.code}") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_outfits_appearance_layers_header),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text =
+                                stringResource(
+                                    R.string.settings_outfits_appearance_layers_active_count,
+                                    slotLayers.size,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("appearance_layer_chips"),
+                        ) {
+                            itemsIndexed(slotLayers, key = { _, layer -> layer.itemId }) { index, layer ->
+                                val isLayerSelected = layer.itemId == wornItemId
+                                val isLayerDirty = editorState.isSlotDirty(selectedSlot, layer.itemId)
+                                val layerName = layer.name.ifBlank { selectedSlot.label }
+                                val chipLabel = "${index + 1}. $layerName"
+                                ThemedChip(
+                                    selected = isLayerSelected,
+                                    onClick = {
+                                        selectedLayerIds = selectedLayerIds + (selectedSlot to layer.itemId)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (isLayerDirty) "$chipLabel •" else chipLabel,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("appearance_layer_${selectedSlot.name.lowercase()}_$index"),
                                 )
                             }
                         }
@@ -1732,13 +1806,22 @@ private fun AppearanceEditorTab(
                                     statusMessage = null
                                     scope.launch {
                                         try {
-                                            host.session.saveWearableInPlace(selectedSlot, wearableToSave, params)
+                                            host.session.saveWearableInPlace(
+                                                wearableType = selectedSlot,
+                                                wearable = wearableToSave,
+                                                visualParams = params,
+                                                itemId = wornItemId,
+                                            )
                                             val latestSync = host.session.appearanceSyncState.value
                                             if (latestSync is AppearanceSyncState.Failed) {
                                                 errorMessage = latestSync.message
                                             } else {
-                                                host.appearanceDraft.onWearableSaved(selectedSlot, wearableToSave)
-                                                statusMessage = "Saved ${selectedSlot.label}"
+                                                host.appearanceDraft.onWearableSaved(
+                                                    slot = selectedSlot,
+                                                    savedWearable = wearableToSave,
+                                                    itemId = wornItemId,
+                                                )
+                                                statusMessage = "Saved $wearableDisplayName"
                                             }
                                         } catch (e: CancellationException) {
                                             throw e
@@ -1761,7 +1844,12 @@ private fun AppearanceEditorTab(
                                 enabled =
                                 !savingWearable && !isSyncActive && !loadingWearable &&
                                     (selectedSlot == WearableType.SHAPE || activeWearable != null),
-                                variant = ThemedButtonVariant.OUTLINED,
+                                variant =
+                                if (!canModify && !loadingWearable && wornEntry != null) {
+                                    ThemedButtonVariant.PRIMARY
+                                } else {
+                                    ThemedButtonVariant.OUTLINED
+                                },
                                 onClick = {
                                     if (selectedSlot == WearableType.SHAPE) {
                                         showSaveAsDialog = true
@@ -2043,6 +2131,7 @@ private fun AppearanceEditorTab(
                                                 previousWearable = previousWearable,
                                                 previousParams = previousParams,
                                                 wasSlotDirty = wasSlotDirty,
+                                                itemId = wornItemId,
                                             )
                                         statusMessage = "Restored previous shape sliders"
                                         errorMessage = null
@@ -2318,13 +2407,20 @@ private fun AppearanceEditorTab(
                                         wearable = wearableToCopy,
                                         newName = chosenName,
                                         visualParams = params,
+                                        itemId = wornItemId,
                                     )
                                 val latestSync = host.session.appearanceSyncState.value
                                 if (latestSync is AppearanceSyncState.Failed) {
                                     errorMessage = latestSync.message
                                 } else {
                                     val savedCopy = wearableToCopy.copy(name = newWorn.name)
-                                    host.appearanceDraft.onWearableSaved(selectedSlot, savedCopy)
+                                    selectedLayerIds = selectedLayerIds + (selectedSlot to newWorn.itemId)
+                                    host.appearanceDraft.onWearableSaved(
+                                        slot = selectedSlot,
+                                        savedWearable = savedCopy,
+                                        itemId = wornItemId,
+                                        newItemId = newWorn.itemId,
+                                    )
                                     statusMessage = "Saved and wearing \"${newWorn.name}\""
                                 }
                             } catch (e: CancellationException) {

@@ -30,6 +30,7 @@ class FakeHttp(
     private val reply: suspend (String, String) -> HttpResponse,
 ) : Http {
     val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+    val requestSignal = TestSignal()
 
     override suspend fun get(
         url: String,
@@ -39,6 +40,7 @@ class FakeHttp(
     ): HttpResponse {
         requests +=
             url to ""
+        requestSignal.signal()
         return reply(url, "")
     }
 
@@ -52,6 +54,7 @@ class FakeHttp(
     ): HttpResponse {
         val text = body.toString(Charsets.UTF_8)
         requests += url to text
+        requestSignal.signal()
         return reply(url, text)
     }
 }
