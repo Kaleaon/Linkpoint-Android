@@ -178,6 +178,9 @@ private const val DEFAULT_MEAN_COLLISION_COOLDOWN_MS = 5_000L
 /** Coalescing window for high-frequency `ObjectPropertiesFamily` metadata StateFlow snapshots and owner name lookups. */
 internal const val OBJECT_METADATA_FLUSH_WINDOW_MS = 75L
 
+/** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
+internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -261,6 +264,7 @@ class ViewerSession(
     private val teleportRetryDelayMs: Long = TELEPORT_RETRY_DELAY_MS,
     private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
     private val inventoryUpdateConfirmTimeoutMs: Long = DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS,
+    private val movementRetryIntervalMs: Long = DEFAULT_MOVEMENT_RETRY_INTERVAL_MS,
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -1934,7 +1938,8 @@ class ViewerSession(
     private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
-    private var movementDone: CompletableDeferred<Unit>? = null
+
+    @Volatile private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
     private class RegionNameSearchWait(
         val query: String,
@@ -2768,11 +2773,23 @@ class ViewerSession(
             }
         }
         // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
-        promoted?.handshake?.let { onMessage(it) }
+        promoted?.handshake?.let { onMessage(it, allowMovementRetry = false) }
         if (promoted == null) fresh.send(Messages.useCircuitCode(code, sessionId, agentId))
         fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
+        val movementRetryJob = if (movementRetryIntervalMs > 0L) {
+            scope.launch {
+                while (isActive && !done.isCompleted) {
+                    delay(movementRetryIntervalMs)
+                    if (!done.isCompleted && circuit === fresh) {
+                        fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
+                    }
+                }
+            }
+        } else {
+            null
+        }
         try {
             withTimeout(timeoutMs) { done.await() }
         } catch (e: TimeoutCancellationException) {
@@ -2800,6 +2817,8 @@ class ViewerSession(
                 }
             }
             throw ce
+        } finally {
+            movementRetryJob?.cancel()
         }
         previous?.close()
         teleportAskedAt = 0
@@ -4067,7 +4086,7 @@ class ViewerSession(
         if (c.command == 8L) _parcelMedia.value = null
     }
 
-    private fun onMessage(rx: Received) {
+    private fun onMessage(rx: Received, allowMovementRetry: Boolean = true) {
         _raw.tryEmit(rx)
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
@@ -4235,6 +4254,10 @@ class ViewerSession(
                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
                 val code = currentCircuitCode.takeIf { it != 0 } ?: login!!.circuitCode
                 circuit?.send(Messages.agentThrottle(agentId, sessionId, code, activeThrottleBps()))
+                val pendingMovement = movementDone
+                if (allowMovementRetry && pendingMovement != null && !pendingMovement.isCompleted) {
+                    circuit?.send(Messages.completeAgentMovement(agentId, sessionId, code))
+                }
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager, m.regionId ?: it?.regionId)
@@ -21486,6 +21509,7 @@ class ViewerSession(
         withTimeoutOrNull(5_000) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
+            circuit?.flushAcksNow()
             teardown(preserveVoiceIntent = false)
         }
     }
