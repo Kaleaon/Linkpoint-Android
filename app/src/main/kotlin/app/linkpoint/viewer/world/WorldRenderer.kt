@@ -1406,6 +1406,7 @@ class WorldRenderer(
             .castShadows(false)
             .build(engine, sunEntity)
         scene.addEntity(sunEntity)
+        gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds
         gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement ->
             materials.onBeforeDestroyTexture(oldTexture, replacement)
             environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement)
@@ -4611,6 +4612,12 @@ class WorldRenderer(
             }
         }
 
+        fun collectActiveTextures(out: MutableSet<UUID>) {
+            for (batch in batches.values) {
+                out.addAll(batch.referencedTextures)
+            }
+        }
+
         fun collectActiveMaterialInstances(out: MutableSet<Long>, renderableManager: RenderableManager) {
             for (batch in batches.values) {
                 val ri = renderableManager.getInstance(batch.entity)
@@ -4683,6 +4690,9 @@ class WorldRenderer(
         }
 
         private fun destroyBatch(batch: StaticInstanceBatch) {
+            for (id in batch.referencedTextures) {
+                gpuTextures.touch(id)
+            }
             scene.remove(batch.entity)
             engine.destroyEntity(batch.entity)
             EntityManager.get().destroy(batch.entity)
@@ -4836,11 +4846,15 @@ class WorldRenderer(
             for (i in d.faces.indices) {
                 if (!d.appliedHidden[i]) {
                     rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f))
+                    touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.appliedHidden[i] = true
                     d.appliedIsBom[i] = false
+                    touchIfUnbound(d.appliedNormal[i], null)
                     d.appliedNormal[i] = null
+                    touchIfUnbound(d.appliedMr[i], null)
                     d.appliedMr[i] = null
+                    touchIfUnbound(d.appliedEmissive[i], null)
                     d.appliedEmissive[i] = null
                     d.pbrFp[i] = Int.MIN_VALUE
                     d.appliedShaderPath[i] = "hidden_water_prim"
@@ -4916,12 +4930,16 @@ class WorldRenderer(
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }
                 rm.setMaterialInstanceAt(inst, i, hiddenMi)
+                touchIfUnbound(d.applied[i], null)
                 d.applied[i] = null
                 d.desiredBase[i] = null
                 d.appliedHidden[i] = true
                 d.appliedIsBom[i] = isBom
+                touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
+                touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
@@ -5150,12 +5168,16 @@ class WorldRenderer(
             if (texHidden) {
                 val hiddenMi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 rm.setMaterialInstanceAt(inst, i, hiddenMi)
+                touchIfUnbound(d.applied[i], effectiveId)
                 d.applied[i] = effectiveId
                 d.desiredBase[i] = null
                 d.appliedHidden[i] = true
                 d.appliedIsBom[i] = isBom
+                touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
+                touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
@@ -5177,23 +5199,27 @@ class WorldRenderer(
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) } ?: emissiveTex
             val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             rm.setMaterialInstanceAt(inst, i, mi)
+            touchIfUnbound(d.applied[i], effectiveId)
             d.applied[i] = effectiveId
             d.desiredBase[i] = null
             d.appliedHidden[i] = false
             d.appliedIsBom[i] = isBom
             if (normalId == null || normalTex != null) {
+                touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
                 d.desiredNormal[i] = null
             } else {
                 d.desiredNormal[i] = normalId
             }
             if (mrId == null || mrTex != null) {
+                touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
                 d.desiredMr[i] = null
             } else {
                 d.desiredMr[i] = mrId
             }
             if (emissiveId == null || emissiveTex != null) {
+                touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredEmissive[i] = null
             } else {
@@ -5231,6 +5257,7 @@ class WorldRenderer(
                 val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
                 for (i in d.faces.indices) {
                     rm.setMaterialInstanceAt(inst, i, mi)
+                    touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.desiredBase[i] = null
                     d.desiredNormal[i] = null
@@ -5306,6 +5333,7 @@ class WorldRenderer(
                 if (d.appliedHidden[i]) {
                     val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
                     rm.setMaterialInstanceAt(inst, i, fallbackMi)
+                    touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.appliedHidden[i] = false
                     d.appliedPreview[i] = false
@@ -5333,6 +5361,7 @@ class WorldRenderer(
                 instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
             }
             rm.setMaterialInstanceAt(inst, i, mi)
+            touchIfUnbound(d.applied[i], appliedId)
             d.applied[i] = appliedId
             d.desiredBase[i] = null
             d.appliedHidden[i] = hidden
@@ -5345,7 +5374,21 @@ class WorldRenderer(
         }
     }
 
+    private fun touchIfUnbound(previous: UUID?, next: UUID?) {
+        if (previous != null && previous != next) {
+            gpuTextures.touch(previous)
+        }
+    }
+
+    private fun touchDrawnTextures(d: Drawn) {
+        for (id in d.applied) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedNormal) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedMr) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedEmissive) if (id != null) gpuTextures.touch(id)
+    }
+
     internal fun destroyDrawn(d: Drawn) {
+        touchDrawnTextures(d)
         d.owner.remove(d.entity)
         engine.destroyEntity(d.entity)
         EntityManager.get().destroy(d.entity)
@@ -6029,7 +6072,9 @@ class WorldRenderer(
                     engine.destroyMaterialInstance(mi)
                 }
                 particleTextureApplied.remove(inactiveKey)
-                particleBatchTextures.remove(inactiveKey)
+                if (particleBatchTextures.remove(inactiveKey) != null) {
+                    gpuTextures.touch(inactiveKey.first)
+                }
             }
             val mi = (if (key.second) materials.particleAdd else materials.particle).createInstance()
             mi.setParameter("uUseTexture", 0f)
@@ -6232,6 +6277,25 @@ class WorldRenderer(
         staticInstancePool.collectActiveFaces(active)
         hudRenderer.collectActiveFaces(active)
         beaconFace?.let { active.add(it) }
+        return active
+    }
+
+    private fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(drawn.size * 2)
+        for (d in drawn.values) {
+            for (id in d.applied) if (id != null) active += id
+            for (id in d.appliedNormal) if (id != null) active += id
+            for (id in d.appliedMr) if (id != null) active += id
+            for (id in d.appliedEmissive) if (id != null) active += id
+        }
+        staticInstancePool.collectActiveTextures(active)
+        hudRenderer.collectActiveTextures(active)
+        terrain.collectActiveTextures(active)
+        environmentRenderer.collectActiveTextures(active)
+        waterPrimRenderer.collectActiveTextures(active)
+        for (key in particleBatchTextures.keys) {
+            active += key.first
+        }
         return active
     }
 
