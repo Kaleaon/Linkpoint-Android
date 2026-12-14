@@ -211,10 +211,13 @@ fun LinkpointApp(host: ViewerHost) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
                 val isInPip by host.isInPictureInPictureMode.collectAsState()
-                when (state) {
-                    ConnectionState.DISCONNECTED -> LoginScreen(host)
-                    ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
-                    ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> Main(host, state, isInPip)
+                val worldSession by host.worldSession.collectAsState()
+                when {
+                    worldSession != null -> PlanetScreen(host, worldSession!!)
+                    state == ConnectionState.DISCONNECTED -> LoginScreen(host)
+                    state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
+                        ConnectingScreen(host, state)
+                    else -> Main(host, state, isInPip)
                 }
                 if (state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
