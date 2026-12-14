@@ -70,6 +70,7 @@ string:frame_rate_cap_auto
 string:group_tab_roles
 string:inventory_properties_sale_original
 string:parcel_prim_usage_label
+string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
 string:settings_outfits_appearance_shape_cat_torso
 string:settings_parcel_admin_owner_prim_summary

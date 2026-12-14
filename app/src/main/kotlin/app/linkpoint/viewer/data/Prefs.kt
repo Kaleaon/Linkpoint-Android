@@ -103,6 +103,11 @@ class Prefs(
     var localGridShareable: Boolean
         get() = sp.getBoolean("local_grid_shareable", false)
         set(v) = sp.edit { putBoolean("local_grid_shareable", v) }
+
+    /** Last server-synced account maturity rating wire code (`PG`, `M`, `A`), or empty when unknown. */
+    var lastSyncedMaturityRating: String
+        get() = sp.getString(KEY_ACCOUNT_MATURITY_RATING, "") ?: ""
+        set(v) = sp.edit { putString(KEY_ACCOUNT_MATURITY_RATING, v) }
     val localGridAccessCode: String
         get() {
             secrets.get(LOCAL_GRID_ACCESS_CODE).takeIf { it.isNotBlank() }?.let { return it }
@@ -381,6 +386,7 @@ class Prefs(
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
+        const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
