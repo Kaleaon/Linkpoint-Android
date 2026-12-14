@@ -294,7 +294,12 @@ private fun OutfitsAndWornTab(
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
 
-    LaunchedEffect(cofId, myOutfitsId) {
+    LaunchedEffect(
+        cofId,
+        myOutfitsId,
+        cofId != null && cofId in inv.loaded,
+        myOutfitsId != null && myOutfitsId in inv.loaded,
+    ) {
         loading = true
         try {
             val fetchError =
