@@ -58,6 +58,10 @@
     <string name="world_build_studio_add_item_title">Add Inventory Item to Object</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
+    <string name="world_build_studio_no_copy_badge">No Copy (moves out of Inventory)</string>
+    <string name="world_build_studio_move_no_copy_title">Move no-copy item?</string>
+    <string name="world_build_studio_move_no_copy_body">\"%1$s\" is no-copy. Moving it into this object will remove it from your Inventory.</string>
+    <string name="world_build_studio_move_no_copy_confirm">Move to Object</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_set_sale">Set Sale</string>
@@ -495,6 +499,36 @@
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
+    <string name="world_tools_avatar_health">Avatar Health</string>
+    <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_avatar_health_close_cd">Close Avatar Health</string>
+    <plurals name="world_avatar_health_active_animations">
+        <item quantity="one">Active animation</item>
+        <item quantity="other">Active animations</item>
+    </plurals>
+    <plurals name="world_avatar_health_animating_objects">
+        <item quantity="one">Animating object</item>
+        <item quantity="other">Animating objects</item>
+    </plurals>
+    <plurals name="world_avatar_health_captured_controls">
+        <item quantity="one">Captured control</item>
+        <item quantity="other">Captured controls</item>
+    </plurals>
+    <string name="world_avatar_health_stop_anims_title">Stop Avatar Animations</string>
+    <string name="world_avatar_health_stop_anims_subtitle">Stop all currently playing animations on your avatar</string>
+    <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
+    <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
+    <string name="world_avatar_health_reset_skeleton_title">Reset Skeleton &amp; Undeform</string>
+    <string name="world_avatar_health_reset_skeleton_subtitle">Clear poser offsets and restore avatar joints to rest pose</string>
+    <string name="world_avatar_health_refresh_attachments_title">Refresh Attachments</string>
+    <string name="world_avatar_health_refresh_attachments_subtitle">Resync worn mesh and scripted attachments with the region</string>
+    <string name="world_avatar_health_force_appearance_title">Force Appearance Update</string>
+    <string name="world_avatar_health_force_appearance_subtitle">Rebake Bakes on Mesh layers and classic wearables</string>
+    <string name="world_avatar_health_full_reset_button">Full Avatar Reset</string>
+    <string name="world_avatar_health_skeleton_reset_status">Cleared poser offsets and restored avatar skeleton</string>
+    <string name="world_avatar_health_offline_hint">Offline — skeleton reset is local; connect to revoke scripts or rebake</string>
+    <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
+    <string name="outfits_avatar_health_open_button">Open</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_tools_quick_routines">Quick Routines</string>
     <string name="quick_routines_section_title">Quick Routines</string>
@@ -513,4 +547,17 @@
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
     <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
     <string name="quick_routines_kill_switch_notice">Quick Routines are paused while the Emergency Kill Switch is engaged.</string>
+    <string name="sound_ui_interaction_cues_title">UI interaction &amp; layout transition cues</string>
+    <string name="sound_ui_interaction_cues_summary">Subtle audio feedback for buttons, toggles, sliders, tabs, and tool drawers.</string>
+    <string name="sound_ui_pack_theme_title">Layout-pack acoustic themes</string>
+    <string name="sound_ui_pack_theme_summary">Match cue timbre to the active layout pack (%1$s · %2$s).</string>
+    <string name="sound_ui_pack_theme_summary_neutral">Using the neutral acoustic profile across all layout packs.</string>
+    <string name="sound_preview_cues_label">Preview cues</string>
+    <string name="sound_preview_tab_drawer_cue">Tab &amp; Drawer Cue</string>
+    <string name="sound_preview_pack_switch_cue">Pack Switch Cue</string>
+    <string name="sound_audio_profile_retro_console">Retro Console</string>
+    <string name="sound_audio_profile_tactical_scifi">Tactical Sci-Fi</string>
+    <string name="sound_audio_profile_glass_aqua">Glass &amp; Aqua</string>
+    <string name="sound_audio_profile_minimal_editorial">Minimal Editorial</string>
+    <string name="sound_audio_profile_neutral">Neutral</string>
 </resources>
