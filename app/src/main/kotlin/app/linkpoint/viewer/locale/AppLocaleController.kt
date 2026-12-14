@@ -39,7 +39,15 @@ object AppLocaleController {
                     }
                     normalizedStored
                 } else {
-                    AppLanguages.normalizeTag(appLocales[0]?.toLanguageTag())
+                    val rawTag = appLocales[0]?.toLanguageTag().orEmpty()
+                    val normalized = AppLanguages.normalizeTag(rawTag)
+                    if (normalized.isNotEmpty() && !rawTag.equals(normalized, ignoreCase = true)) {
+                        // Migrate legacy tags (e.g. pt, zh-Hans) to canonical region-qualified tags.
+                        val _ = runCatching {
+                            manager.applicationLocales = LocaleList.forLanguageTags(normalized)
+                        }
+                    }
+                    normalized
                 }
             }
         }
