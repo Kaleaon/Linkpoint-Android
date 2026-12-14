@@ -23,6 +23,7 @@ import app.linkpoint.core.env.Sky
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -56,6 +57,7 @@ fun QuickPrefsDrawer(
     val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
     val phototoolsSky by host.phototoolsSkyState.collectAsState()
+    val audioCfg by host.audioSettings.collectAsState()
 
     ThemedToolPanel(
         title = "Quick-Prefs",
@@ -92,6 +94,42 @@ fun QuickPrefsDrawer(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_presence_${status.name.lowercase()}"),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            // Audio & Chimes quick mute controls
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_audio_section))
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_audio_master_mute),
+                checked = audioCfg.masterMuted,
+                onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
+                modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val quickAudioCategories = listOf(
+                    Triple(UiSoundCategory.CHAT, R.string.world_quick_prefs_audio_chat, "chat"),
+                    Triple(UiSoundCategory.IM_AND_GROUPS, R.string.world_quick_prefs_audio_im_groups, "im_groups"),
+                    Triple(UiSoundCategory.INVENTORY_AND_COMMERCE, R.string.world_quick_prefs_audio_offers, "inventory_commerce"),
+                    Triple(UiSoundCategory.WORLD_EVENTS, R.string.world_quick_prefs_audio_world, "world_events"),
+                    Triple(UiSoundCategory.CAMERA_AND_UI, R.string.world_quick_prefs_audio_camera, "camera_ui"),
+                )
+                for ((category, labelRes, tagSuffix) in quickAudioCategories) {
+                    val enabled = audioCfg.isCategoryEnabled(category)
+                    ThemedChip(
+                        selected = enabled && !audioCfg.masterMuted && audioCfg.uiSoundsOn,
+                        onClick = { host.setAudio { it.withCategoryEnabled(category, !enabled) } },
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_audio_$tagSuffix"),
                     )
                 }
             }
