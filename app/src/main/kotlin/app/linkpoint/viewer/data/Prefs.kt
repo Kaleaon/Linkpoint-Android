@@ -384,6 +384,8 @@ class Prefs(
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+        internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
+        internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -640,6 +642,12 @@ class Prefs(
         get() = sp.getString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.DEFAULT.key)
             ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
         set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
+
+    /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
+    var frameRateCapKey: String
+        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
 
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
     var predictiveTexturePreloading: Boolean
@@ -1046,6 +1054,16 @@ class Prefs(
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
+    /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
+    var cachedGpuRenderer: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER, v) }
+
+    /** `Build.FINGERPRINT` associated with [cachedGpuRenderer]. */
+    var cachedGpuRendererFingerprint: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
+
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
         get() = sp.getBoolean("aurora_god_rays_enabled", true)
@@ -1103,6 +1121,24 @@ class Prefs(
     var thumbstickPlacement: ThumbstickPlacement
         get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
         set(v) = sp.edit { putString("thumbstick_placement", v.name) }
+
+    /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
+    var hudOverlayLayoutSettings: HudOverlayLayoutSettings
+        get() = HudOverlayLayoutSettings(
+            globalScale = sp.getFloat("hud_global_scale", HudOverlayLayoutSettings.DEFAULT_GLOBAL_SCALE),
+            horizontalPadding = sp.getFloat("hud_padding_horizontal", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            topPadding = sp.getFloat("hud_padding_top", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            bottomPadding = sp.getFloat("hud_padding_bottom", HudOverlayLayoutSettings.DEFAULT_PADDING),
+        ).normalized()
+        set(v) {
+            val normalized = v.normalized()
+            sp.edit {
+                putFloat("hud_global_scale", normalized.globalScale)
+                putFloat("hud_padding_horizontal", normalized.horizontalPadding)
+                putFloat("hud_padding_top", normalized.topPadding)
+                putFloat("hud_padding_bottom", normalized.bottomPadding)
+            }
+        }
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean

@@ -3,16 +3,23 @@ package app.linkpoint.viewer.world
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLSurface
+import android.opengl.GLES20
 import android.os.Build
 import android.util.Log
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 
@@ -104,6 +111,14 @@ object RenderBackendProbe {
     private const val TAG = "RenderBackendProbe"
     private const val FILAMENT_MIN_GLES_MAJOR = 3
 
+    private val gpuProbeLock = Any()
+
+    @Volatile
+    private var cachedGpuRenderer: String? = null
+
+    @Volatile
+    private var cachedGpuRendererFingerprint: String? = null
+
     /** Packed Vulkan 1.1.0 version (`VK_MAKE_VERSION(1, 1, 0)`). */
     const val VULKAN_1_1_VERSION: Int = (1 shl 22) or (1 shl 12)
 
@@ -158,10 +173,35 @@ object RenderBackendProbe {
     }.getOrDefault(0 to 0)
 
     /**
-     * Probe the device's Vulkan hardware version and feature level via Android's [PackageManager]
-     * without initializing a Vulkan instance.
+     * Probe Android [ActivityManager] memory signals at startup and classify the device into
+     * [TextureMemoryTier.CONSTRAINED] or [TextureMemoryTier.STANDARD].
+     *
+     * Defaults to [TextureMemoryTier.STANDARD] when [ActivityManager] is unavailable.
      */
-    fun detectDeviceVulkanCapability(context: Context): VulkanCapabilityInfo = runCatching {
+    fun detectTextureMemoryTier(context: Context): TextureMemoryTier = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return TextureMemoryTier.STANDARD
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+        TextureMemoryTier.classify(
+            isLowRamDevice = am.isLowRamDevice,
+            totalRamBytes = memInfo.totalMem,
+            memoryClassMb = am.memoryClass,
+        )
+    }.getOrDefault(TextureMemoryTier.STANDARD)
+
+    /**
+     * Probe the device's Vulkan hardware version and feature level via Android's [PackageManager]
+     * without initializing a Vulkan instance, populating [VulkanCapabilityInfo.gpuRenderer] from
+     * the cached offscreen EGL `GL_RENDERER` probe.
+     *
+     * Pass [allowEglProbe] = `false` on latency-sensitive main-thread paths (such as cold startup)
+     * to read only cached metadata without creating a temporary EGL context.
+     */
+    fun detectDeviceVulkanCapability(
+        context: Context,
+        allowEglProbe: Boolean = true,
+    ): VulkanCapabilityInfo = runCatching {
         val pm = context.packageManager
         val features = pm.systemAvailableFeatures
         val versionFeature = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
@@ -180,6 +220,12 @@ object RenderBackendProbe {
             pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL, 0) -> 0
             else -> -1
         }
+        val prefs = runCatching { Prefs(context) }.getOrNull()
+        val gpuRenderer = resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = Build.FINGERPRINT.orEmpty(),
+            allowEglProbe = allowEglProbe,
+        )
         VulkanCapabilityInfo(
             supported = hasVersionFeature && major > 0,
             versionRaw = versionRaw,
@@ -188,11 +234,167 @@ object RenderBackendProbe {
             patch = patch,
             hardwareLevel = hardwareLevel,
             sdkInt = Build.VERSION.SDK_INT,
-            gpuRenderer = "",
+            gpuRenderer = gpuRenderer,
             deviceModel = Build.MODEL.orEmpty(),
             board = Build.BOARD.orEmpty(),
         )
     }.getOrDefault(VulkanCapabilityInfo(sdkInt = Build.VERSION.SDK_INT))
+
+    /**
+     * Thread-safe lookup for the device's `GL_RENDERER` string, checking in-memory cache and
+     * [Prefs] (keyed by [buildFingerprint]) before invoking [eglProbe].
+     */
+    internal fun resolveGpuRenderer(
+        prefs: Prefs?,
+        buildFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        allowEglProbe: Boolean = true,
+        eglProbe: () -> String = ::probeGpuRendererViaEgl,
+    ): String {
+        val normalizedFingerprint = buildFingerprint.trim()
+        synchronized(gpuProbeLock) {
+            val memRenderer = cachedGpuRenderer
+            if (!memRenderer.isNullOrBlank() && cachedGpuRendererFingerprint == normalizedFingerprint) {
+                return memRenderer
+            }
+            val persistedRenderer = runCatching { prefs?.cachedGpuRenderer?.trim().orEmpty() }.getOrDefault("")
+            val persistedFingerprint = runCatching { prefs?.cachedGpuRendererFingerprint?.trim().orEmpty() }.getOrDefault("")
+            if (persistedRenderer.isNotBlank() && persistedFingerprint == normalizedFingerprint) {
+                cachedGpuRenderer = persistedRenderer
+                cachedGpuRendererFingerprint = normalizedFingerprint
+                return persistedRenderer
+            }
+            if (!allowEglProbe) {
+                return ""
+            }
+            val probed = runCatching { eglProbe().trim() }.getOrDefault("")
+            if (probed.isNotBlank()) {
+                cachedGpuRenderer = probed
+                cachedGpuRendererFingerprint = normalizedFingerprint
+                try {
+                    prefs?.let {
+                        it.cachedGpuRenderer = probed
+                        it.cachedGpuRendererFingerprint = normalizedFingerprint
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to persist cached GPU renderer", t)
+                }
+            }
+            return probed
+        }
+    }
+
+    internal fun resetGpuRendererCacheForTests() {
+        synchronized(gpuProbeLock) {
+            cachedGpuRenderer = null
+            cachedGpuRendererFingerprint = null
+        }
+    }
+
+    /**
+     * Query `GLES20.GL_RENDERER` via a temporary 1x1 offscreen `EGL14` pbuffer and ES 2.0 context.
+     *
+     * If the calling thread already holds a current EGL context, reads `GL_RENDERER` directly
+     * without altering that context. Never terminates `EGL_DEFAULT_DISPLAY`.
+     */
+    private fun probeGpuRendererViaEgl(): String = runCatching {
+        val existingContext = EGL14.eglGetCurrentContext()
+        if (existingContext != null && existingContext != EGL14.EGL_NO_CONTEXT) {
+            return@runCatching GLES20.glGetString(GLES20.GL_RENDERER)?.trim().orEmpty()
+        }
+
+        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        if (display == null || display == EGL14.EGL_NO_DISPLAY) return@runCatching ""
+
+        val major = IntArray(1)
+        val minor = IntArray(1)
+        if (!EGL14.eglInitialize(display, major, 0, minor, 0)) {
+            return@runCatching ""
+        }
+
+        var context: EGLContext = EGL14.EGL_NO_CONTEXT
+        var surface: EGLSurface = EGL14.EGL_NO_SURFACE
+        try {
+            val configAttribs = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE,
+                EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE,
+                EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_RED_SIZE,
+                8,
+                EGL14.EGL_GREEN_SIZE,
+                8,
+                EGL14.EGL_BLUE_SIZE,
+                8,
+                EGL14.EGL_NONE,
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val numConfigs = IntArray(1)
+            val choseConfig = EGL14.eglChooseConfig(
+                display,
+                configAttribs,
+                0,
+                configs,
+                0,
+                configs.size,
+                numConfigs,
+                0,
+            )
+            val config = if (choseConfig && numConfigs[0] > 0) configs[0] else null
+            if (config == null) return@runCatching ""
+
+            val pbufferAttribs = intArrayOf(
+                EGL14.EGL_WIDTH,
+                1,
+                EGL14.EGL_HEIGHT,
+                1,
+                EGL14.EGL_NONE,
+            )
+            surface = EGL14.eglCreatePbufferSurface(display, config, pbufferAttribs, 0)
+                ?: EGL14.EGL_NO_SURFACE
+            if (surface == EGL14.EGL_NO_SURFACE) return@runCatching ""
+
+            val contextAttribs = intArrayOf(
+                EGL14.EGL_CONTEXT_CLIENT_VERSION,
+                2,
+                EGL14.EGL_NONE,
+            )
+            context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, contextAttribs, 0)
+                ?: EGL14.EGL_NO_CONTEXT
+            if (context == EGL14.EGL_NO_CONTEXT) return@runCatching ""
+
+            if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
+                return@runCatching ""
+            }
+
+            GLES20.glGetString(GLES20.GL_RENDERER)?.trim().orEmpty()
+        } finally {
+            val unbound = EGL14.eglMakeCurrent(
+                display,
+                EGL14.EGL_NO_SURFACE,
+                EGL14.EGL_NO_SURFACE,
+                EGL14.EGL_NO_CONTEXT,
+            )
+            if (!unbound) {
+                Log.w(TAG, "Failed to unbind temporary EGL probe context")
+            }
+            if (surface != EGL14.EGL_NO_SURFACE) {
+                val destroyedSurface = EGL14.eglDestroySurface(display, surface)
+                if (!destroyedSurface) {
+                    Log.w(TAG, "Failed to destroy temporary EGL probe pbuffer surface")
+                }
+            }
+            if (context != EGL14.EGL_NO_CONTEXT) {
+                val destroyedContext = EGL14.eglDestroyContext(display, context)
+                if (!destroyedContext) {
+                    Log.w(TAG, "Failed to destroy temporary EGL probe context")
+                }
+            }
+            val releasedThread = EGL14.eglReleaseThread()
+            if (!releasedThread) {
+                Log.w(TAG, "Failed to release temporary EGL probe thread state")
+            }
+        }
+    }.getOrDefault("")
 
     /**
      * Returns true when [capability] matches a known denylisted Vulkan GPU driver, SoC board,

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -28,7 +31,6 @@ import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -106,7 +108,7 @@ fun LinkpointStateBlock(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
 
     val accentColor: Color = when (kind) {
         StateBlockKind.EMPTY -> cs.primary
@@ -120,14 +122,24 @@ fun LinkpointStateBlock(
         // C.17: stale is muted — never ok/live colour.
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
-    val containerColor: Color = when (kind) {
+    val containerColor: Color? = when (kind) {
         StateBlockKind.ERROR -> cs.errorContainer.copy(alpha = 0.28f)
-        else -> cs.surfaceContainerLow
+        else -> null
     }
-    val borderStroke = BorderStroke(
-        width = layout.borderWidth.coerceAtLeast(1.dp),
-        color = if (kind == StateBlockKind.ERROR) cs.error.copy(alpha = 0.45f) else cs.outlineVariant,
-    )
+    val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {
+        BorderStroke(
+            width = look.controlBorderWidth,
+            color = cs.error.copy(alpha = 0.45f),
+        )
+    } else {
+        null
+    }
+    val accentBarColor: Color? = when (kind) {
+        StateBlockKind.ERROR -> cs.error
+        StateBlockKind.OFFLINE -> lp.warn
+        StateBlockKind.STALE -> cs.onSurfaceVariant
+        StateBlockKind.EMPTY, StateBlockKind.LOADING -> null
+    }
     val clampedProgress = StatePrimitivesDefaults.clampProgress(progress)
 
     Box(
@@ -136,11 +148,12 @@ fun LinkpointStateBlock(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = containerColor,
-            contentColor = cs.onSurface,
+        ThemedCard(
+            containerColor = containerColor,
+            contentColor = if (kind == StateBlockKind.ERROR) cs.onSurface else null,
             border = borderStroke,
+            useDefaultBorder = kind != StateBlockKind.ERROR,
+            accentBarColor = accentBarColor,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
@@ -149,6 +162,7 @@ fun LinkpointStateBlock(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -160,20 +174,19 @@ fun LinkpointStateBlock(
                         bounded = false,
                     )
                 } else {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = accentColor.copy(alpha = 0.14f),
-                        contentColor = accentColor,
-                        modifier = Modifier.size(44.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(look.badgeShape)
+                            .background(accentColor.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = accentColor,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                 }
 
@@ -210,12 +223,12 @@ fun LinkpointStateBlock(
                 }
 
                 if (!diagnosticLog.isNullOrBlank()) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerLowest,
-                        contentColor = cs.onSurfaceVariant,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(look.tileShape)
+                            .background(cs.surfaceContainerLowest)
+                            .border(look.controlBorderWidth, cs.outlineVariant, look.tileShape),
                     ) {
                         Text(
                             text = diagnosticLog,
@@ -304,11 +317,12 @@ private fun SkeletonBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Box(
         modifier = modifier
             .fillMaxWidth(widthFraction.coerceIn(0.05f, 1f))
             .height(height)
-            .clip(MaterialTheme.shapes.extraSmall)
+            .clip(look.progressTrackShape)
             .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
     )
 }
@@ -323,6 +337,7 @@ fun SkeletonCardList(
     contentDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val fallback = stringResource(R.string.loading_state_default)
     val resolved = LinkpointLoadingStateDefaults.resolveContentDescription(
         contentDescription = contentDescription,
@@ -339,10 +354,7 @@ fun SkeletonCardList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         repeat(count.coerceAtLeast(1)) { index ->
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -355,7 +367,7 @@ fun SkeletonCardList(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(look.badgeShape)
                             .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
                     )
                     Column(
@@ -448,6 +460,7 @@ fun SkeletonDetail(
     contentDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val fallback = stringResource(R.string.loading_state_default)
     val resolved = LinkpointLoadingStateDefaults.resolveContentDescription(
         contentDescription = contentDescription,
@@ -456,10 +469,7 @@ fun SkeletonDetail(
     )
     val shimmerAlpha = rememberSkeletonShimmerAlpha()
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .linkpointLoadingStatusSemantics(resolved)
@@ -483,7 +493,7 @@ fun SkeletonDetail(
                     modifier = Modifier
                         .weight(1f)
                         .height(28.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(look.tileShape)
                         .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
                 )
                 Spacer(Modifier.width(4.dp))
@@ -491,7 +501,7 @@ fun SkeletonDetail(
                     modifier = Modifier
                         .weight(1f)
                         .height(28.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(look.tileShape)
                         .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha * 0.85f)),
                 )
             }

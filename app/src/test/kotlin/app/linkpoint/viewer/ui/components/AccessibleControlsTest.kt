@@ -200,8 +200,8 @@ class AccessibleControlsTest {
     }
 
     @Test
-    fun teleportMilestoneColorsMeetWcagContrastAcrossAll1302PaletteByLayoutCombinations() {
-        assertEquals(62, Palettes.ALL.size)
+    fun teleportMilestoneColorsMeetWcagContrastAcrossAll1344PaletteByLayoutCombinations() {
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -787,7 +787,7 @@ class AccessibleControlsTest {
 
     @Test
     fun statusBadgeColorsMeetWcagContrastAcrossAllPaletteByLayoutCombinations() {
-        assertEquals(62, Palettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -1420,7 +1420,7 @@ class AccessibleControlsTest {
             )
         }
 
-        assertEquals(62, Palettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -1730,7 +1730,7 @@ class AccessibleControlsTest {
 
     @Test
     fun holdActionAndJoystickFocusIndicatorsMeetWcagContrastAcrossAllPaletteByLayoutCombinations() {
-        assertEquals(62, Palettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -2447,5 +2447,61 @@ class AccessibleControlsTest {
         assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
         assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
+    }
+
+    @Test
+    fun allUiIconButtonsMeet48DpTouchTargetMinimum() {
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+
+        val iconButtonRegex = Regex("""\bIconButton\s*\(""")
+        val sub48SizeRegex = Regex("""\.(size|width|height|requiredSize)\(\s*(\d+)\.dp\s*\)""")
+        val violations = mutableListOf<String>()
+
+        val ktFiles = uiRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiRoot).path }
+            .toList()
+
+        for (file in ktFiles) {
+            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+            val lines = file.readLines()
+            for (idx in lines.indices) {
+                if (!iconButtonRegex.containsMatchIn(lines[idx])) continue
+
+                // Collect the IconButton(...) parameter list up to its matching closing parenthesis.
+                var depth = 0
+                var started = false
+                val headerLines = mutableListOf<String>()
+                for (j in idx until minOf(lines.size, idx + 30)) {
+                    val current = lines[j]
+                    for (ch in current) {
+                        if (ch == '(') {
+                            depth++
+                            started = true
+                        } else if (ch == ')') {
+                            depth--
+                        }
+                    }
+                    headerLines += current
+                    if (started && depth <= 0) break
+                }
+
+                val header = headerLines.joinToString("\n")
+                for (match in sub48SizeRegex.findAll(header)) {
+                    val dpValue = match.groupValues[2].toInt()
+                    if (dpValue < 48) {
+                        violations += "$relPath:${idx + 1}: IconButton applies ${match.value} (< 48.dp)"
+                    }
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected 0 IconButton controls with sub-48dp explicit size modifiers, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
     }
 }
