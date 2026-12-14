@@ -4521,6 +4521,7 @@ fun WorldScreen(
                         ThemedBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
                             sheetState = toolSheetState,
+                            playTransitionSound = false,
                             modifier = Modifier.testTag(
                                 if (activeTool == ActiveWorldTool.TOOLS_MENU) "world_tools_drawer" else "world_active_tool_sheet",
                             ),

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
@@ -8,20 +9,29 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -31,6 +41,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AdaptiveSplitCockpitPane
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.HeaderActionIcons
 import app.linkpoint.viewer.ui.NotificationCenterDrawer
 import app.linkpoint.viewer.ui.PlacesDrawer
 import app.linkpoint.viewer.ui.QuickPrefsDrawer
@@ -43,7 +54,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -443,30 +457,52 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun audioMuteHudChipEmitsToggleOnAndToggleOff() {
-        val captured = mutableListOf<UiInteractionSound>()
-        var muted by mutableStateOf(false)
+        val chipCaptured = mutableListOf<UiInteractionSound>()
+        val buttonCaptured = mutableListOf<UiInteractionSound>()
+        var chipMuted by mutableStateOf(false)
+        var buttonMuted by mutableStateOf(false)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
-                    AudioMuteHudChip(
-                        muted = muted,
-                        onToggle = { muted = !muted },
-                        modifier = Modifier.testTag("test_audio_mute_chip"),
-                    )
+                Column {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { chipCaptured += it }) {
+                        AudioMuteHudChip(
+                            muted = chipMuted,
+                            onToggle = { chipMuted = !chipMuted },
+                            modifier = Modifier.testTag("test_audio_mute_chip"),
+                        )
+                    }
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { buttonCaptured += it }) {
+                        MasterAudioMuteButton(
+                            muted = buttonMuted,
+                            onToggle = { buttonMuted = !buttonMuted },
+                            modifier = Modifier.testTag("test_master_mute_button"),
+                        )
+                    }
                 }
             }
         }
 
+        // Unmuted -> Muted keeps checked = muted (Off -> On) and emits TOGGLE_OFF, matching MasterAudioMuteButton.
+        val _ = composeRule.onNodeWithTag("test_audio_mute_chip").assertIsOff()
         val _ = composeRule.onNodeWithTag("test_audio_mute_chip").performClick()
+        val _ = composeRule.onNodeWithTag("test_master_mute_button").performClick()
         composeRule.waitForIdle()
-        assertTrue(muted)
-        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+        assertTrue(chipMuted)
+        assertTrue(buttonMuted)
+        val _ = composeRule.onNodeWithTag("test_audio_mute_chip").assertIsOn()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), chipCaptured)
+        assertEquals(buttonCaptured, chipCaptured)
 
+        // Muted -> Unmuted keeps checked = muted (On -> Off) and emits TOGGLE_ON, matching MasterAudioMuteButton.
         val _ = composeRule.onNodeWithTag("test_audio_mute_chip").performClick()
+        val _ = composeRule.onNodeWithTag("test_master_mute_button").performClick()
         composeRule.waitForIdle()
-        assertFalse(muted)
-        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), captured)
+        assertFalse(chipMuted)
+        assertFalse(buttonMuted)
+        val _ = composeRule.onNodeWithTag("test_audio_mute_chip").assertIsOff()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF, UiInteractionSound.TOGGLE_ON), chipCaptured)
+        assertEquals(buttonCaptured, chipCaptured)
     }
 
     @Test
@@ -605,5 +641,393 @@ class ControlAudioCuesComposeTest {
         for (tag in chimeTags) {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotSelected()
         }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun worldScreenModalToolSheetHasSingleAudioOwnerWithoutDoubleEmit() {
+        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val modalSheetHostBlock = worldSrc
+            .substringAfter("activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET")
+            .substringBefore("world_tools_drawer")
+        assertTrue(
+            "WorldScreen MODAL_SHEET ThemedBottomSheet must pass playTransitionSound = false so LaunchedEffect(activeTool) is the single audio owner",
+            modalSheetHostBlock.contains("playTransitionSound = false"),
+        )
+
+        val captured = mutableListOf<UiInteractionSound>()
+        var sheetOpen by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    val performUiAudio = rememberUiAudioPerformer()
+                    var prevOpen by remember { mutableStateOf(false) }
+                    LaunchedEffect(sheetOpen) {
+                        if (sheetOpen != prevOpen) {
+                            performUiAudio(if (sheetOpen) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE)
+                        }
+                        prevOpen = sheetOpen
+                    }
+                    if (sheetOpen) {
+                        ThemedBottomSheet(
+                            onDismissRequest = { sheetOpen = false },
+                            playTransitionSound = false,
+                        ) {
+                            ThemedToolPanel(
+                                title = "World Tools",
+                                onClose = { sheetOpen = false },
+                                closeTestTag = "sim_modal_tool_close",
+                                embeddedInSheet = true,
+                            ) {
+                                Text("Tools body")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Opening emits DRAWER_OPEN once (no duplicate from ThemedBottomSheet).
+        sheetOpen = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Closing via embedded panel close button emits DRAWER_CLOSE once (no duplicate and no BUTTON_TAP).
+        val _ = composeRule.onNodeWithTag("tool_panel_close").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(sheetOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun placesAndNotificationDrawersRouteAllDismissPathsThroughOverlayHostOnce() {
+        val placesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        assertTrue(
+            "PlacesDrawer must route PredictiveBackDrawerContainer through dismissOverlay",
+            placesSrc.contains("PredictiveBackDrawerContainer(\n            onDismiss = dismissOverlay,"),
+        )
+        assertFalse(
+            "PlacesDrawer must not manually emit DRAWER_CLOSE",
+            placesSrc.contains("UiInteractionSound.DRAWER_CLOSE"),
+        )
+
+        val notifSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        assertTrue(
+            "NotificationCenterDrawer must route PredictiveBackDrawerContainer through dismissOverlay",
+            notifSrc.contains("PredictiveBackDrawerContainer(\n            onDismiss = dismissOverlay,"),
+        )
+        assertFalse(
+            "NotificationCenterDrawer must not manually emit DRAWER_CLOSE",
+            notifSrc.contains("UiInteractionSound.DRAWER_CLOSE"),
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val captured = mutableListOf<UiInteractionSound>()
+        var showPlaces by mutableStateOf(false)
+        var showNotifications by mutableStateOf(false)
+        var showCustomHost by mutableStateOf(false)
+        var capturedHostDismiss: (() -> Unit)? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (showPlaces) {
+                        PlacesDrawer(host = app.host, onDismiss = { showPlaces = false })
+                    }
+                    if (showNotifications) {
+                        NotificationCenterDrawer(host = app.host, onDismiss = { showNotifications = false })
+                    }
+                    if (showCustomHost) {
+                        AccessibleModalOverlayHost(
+                            paneTitle = "Predictive Host",
+                            onDismiss = { showCustomHost = false },
+                            overlayTestTag = "custom_overlay_host",
+                        ) { _, dismissOverlay ->
+                            capturedHostDismiss = dismissOverlay
+                            Text("Host body")
+                        }
+                    }
+                }
+            }
+        }
+
+        // PlacesDrawer scrim tap emits DRAWER_OPEN once and DRAWER_CLOSE once.
+        showPlaces = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        val _ = composeRule.onNodeWithTag("places_drawer_scrim").performClick()
+        composeRule.waitForIdle()
+        assertFalse(showPlaces)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // PlacesDrawer Escape key emits DRAWER_OPEN once and DRAWER_CLOSE once.
+        captured.clear()
+        showPlaces = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        val _ = composeRule.onNodeWithTag("places_drawer_overlay").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertFalse(showPlaces)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // NotificationCenterDrawer scrim tap emits DRAWER_OPEN once and DRAWER_CLOSE once.
+        captured.clear()
+        showNotifications = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        val _ = composeRule.onNodeWithTag("notification_center_scrim").performClick()
+        composeRule.waitForIdle()
+        assertFalse(showNotifications)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // NotificationCenterDrawer Escape key emits DRAWER_OPEN once and DRAWER_CLOSE once.
+        captured.clear()
+        showNotifications = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        val _ = composeRule.onNodeWithTag("notification_center_overlay").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertFalse(showNotifications)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // Host-exposed dismissOverlay callback (used by PredictiveBackDrawerContainer) is single-fire.
+        captured.clear()
+        showCustomHost = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        composeRule.runOnUiThread {
+            capturedHostDismiss?.invoke()
+            capturedHostDismiss?.invoke()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showCustomHost)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedAlertDialogEmitsTransitionAudioWhenEnabledAndStaysSilentWhenDisabled() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var showAlert by mutableStateOf(false)
+        var playSound by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (showAlert) {
+                        ThemedAlertDialog(
+                            onDismissRequest = { showAlert = false },
+                            title = { Text("Alert Title") },
+                            text = { Text("Alert Body") },
+                            confirmButton = {
+                                ThemedButton(
+                                    onClick = { showAlert = false },
+                                    modifier = Modifier.testTag("alert_confirm_btn"),
+                                ) {
+                                    Text("OK")
+                                }
+                            },
+                            playTransitionSound = playSound,
+                            modifier = Modifier.testTag("test_themed_alert_dialog"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Initial closed state emits nothing.
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Showing with playTransitionSound = true emits DRAWER_OPEN once.
+        showAlert = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // User dismissal via Dialog back press triggers onDismissRequest and emits DRAWER_CLOSE once.
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active AlertDialog" }
+            (dialog as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showAlert)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // Programmatic removal does NOT emit DRAWER_CLOSE.
+        captured.clear()
+        showAlert = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        showAlert = false
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Showing and dismissing with playTransitionSound = false emits nothing.
+        captured.clear()
+        playSound = false
+        showAlert = true
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active AlertDialog" }
+            (dialog as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showAlert)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp")
+    fun topBarActionsEmitButtonTap() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var balanceClicks = 0
+        var appearanceClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    Row {
+                        HeaderActionIcons(
+                            balance = "L$ 1,250",
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenMyProfile = {},
+                            onOpenAppearance = { appearanceClicks++ },
+                            onLogout = {},
+                            host = null,
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, appearanceClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Tapping topbar_account_hub_button must emit BUTTON_TAP before opening the Account Hub sheet",
+            captured.firstOrNull() == UiInteractionSound.BUTTON_TAP,
+        )
+        assertEquals(1, captured.count { it == UiInteractionSound.BUTTON_TAP })
+    }
+
+    @Test
+    fun macAquaTrafficLightsEmitButtonTapOnStandalonePanelAndRespectPlayCloseSound() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var standaloneClosed = false
+        var silentClosed = false
+        var playCloseSound by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    ThemedToolPanel(
+                        title = if (playCloseSound) "Standalone Aqua Panel" else "Embedded Aqua Panel",
+                        onClose = {
+                            if (playCloseSound) {
+                                standaloneClosed = true
+                            } else {
+                                silentClosed = true
+                            }
+                        },
+                        playCloseSound = playCloseSound,
+                    ) {
+                        Text("Aqua body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithContentDescription("Close window").performClick()
+        composeRule.waitForIdle()
+        assertTrue(standaloneClosed)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        // Verify playCloseSound = false suppresses BUTTON_TAP on MacAquaTrafficLights.
+        captured.clear()
+        playCloseSound = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithContentDescription("Close window").performClick()
+        composeRule.waitForIdle()
+        assertTrue(silentClosed)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    fun sharedMediaScrubberEmitsSliderDetentAcrossIntervals() {
+        val mediaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt")
+        val scrubberBlock = mediaSrc
+            .substringAfter("val scrubberHapticTracker = remember")
+            .substringBefore("shared_media_scrubber")
+        assertTrue(
+            "SharedMediaSheet scrubber must track detents with SliderHapticTracker and emit SLIDER_DETENT",
+            scrubberBlock.contains("SliderHapticTracker(") &&
+                scrubberBlock.contains("scrubberHapticTracker.onUserValueChange(") &&
+                scrubberBlock.contains("performUiAudio(UiInteractionSound.SLIDER_DETENT)"),
+        )
+
+        val captured = mutableListOf<UiInteractionSound>()
+        var fraction by mutableFloatStateOf(0f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    val performUiAudio = rememberUiAudioPerformer()
+                    val tracker = remember {
+                        SliderHapticTracker(initialValue = fraction, valueRange = 0f..1f, steps = 0)
+                    }
+                    SideEffect {
+                        tracker.sync(fraction, 0f..1f, 0)
+                    }
+                    SkinSlider(
+                        value = fraction,
+                        onValueChange = { frac ->
+                            if (tracker.onUserValueChange(frac, 0f..1f, 0)) {
+                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                            }
+                            fraction = frac
+                        },
+                        modifier = Modifier.testTag("test_shared_media_scrubber"),
+                    )
+                }
+            }
+        }
+
+        // Scrubbing across multiple detent intervals emits SLIDER_DETENT.
+        val _ = composeRule.onNodeWithTag("test_shared_media_scrubber")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.25f)) }
+        composeRule.waitForIdle()
+        ShadowLooper.idleMainLooper(50L, TimeUnit.MILLISECONDS)
+        val _ = composeRule.onNodeWithTag("test_shared_media_scrubber")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.50f)) }
+        composeRule.waitForIdle()
+        ShadowLooper.idleMainLooper(50L, TimeUnit.MILLISECONDS)
+        val _ = composeRule.onNodeWithTag("test_shared_media_scrubber")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.75f)) }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                UiInteractionSound.SLIDER_DETENT,
+                UiInteractionSound.SLIDER_DETENT,
+                UiInteractionSound.SLIDER_DETENT,
+            ),
+            captured,
+        )
     }
 }

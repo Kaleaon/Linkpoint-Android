@@ -1772,6 +1772,7 @@ internal fun HeaderActionIcons(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
     val windowWidthDp =
         with(density) {
             LocalWindowInfo.current.containerSize.width
@@ -1913,7 +1914,10 @@ internal fun HeaderActionIcons(
             .clickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                onClick = onOpenBalance,
+                onClick = {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    onOpenBalance()
+                },
             ).testTag("topbar_balance_pill"),
     ) {
         Row(
@@ -2038,7 +2042,10 @@ internal fun HeaderActionIcons(
 
         // Anchor 2: Theme & Layout selector
         IconButton(
-            onClick = onOpenAppearance,
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onOpenAppearance()
+            },
             modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
         ) {
             Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
@@ -2046,7 +2053,10 @@ internal fun HeaderActionIcons(
 
         // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
         IconButton(
-            onClick = { showAccountHub = true },
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                showAccountHub = true
+            },
             modifier =
             Modifier
                 .testTag("topbar_account_hub_button")
