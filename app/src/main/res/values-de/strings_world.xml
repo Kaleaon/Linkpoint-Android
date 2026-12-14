@@ -625,4 +625,8 @@
     <string name="world_quick_prefs_gyro_unavailable">Rotationssensor auf diesem Gerät nicht verfügbar</string>
     <string name="world_quick_prefs_gyro_paused_stereo">Pausiert, solange Stereo-VR-Kopfverfolgung aktiv ist</string>
     <string name="world_gyro_recenter_chip">Gyro zentrieren</string>
+    <string name="world_tool_dock_drag_handle_cd">Größe der angedockten Werkzeugleiste ändern</string>
+    <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
+    <string name="world_tool_dock_detent_compact">Kompakte Höhe</string>
+    <string name="world_tool_dock_detent_expanded">Erweiterte Höhe</string>
 </resources>

@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +80,8 @@ fun WorldAoDrawer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val profile by host.aoProfile.collectAsState()
@@ -159,11 +164,41 @@ fun WorldAoDrawer(
             else -> "Active · ${runtime.detectedSlot.shortLabel} (no override assigned)"
         }
 
+    var localCollapsed by rememberSaveable { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
+
     ThemedToolPanel(
         title = "Animation Overrider",
         subtitle = liveSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        showBody = !collapsed,
+        headerActions = {
+            IconButton(
+                onClick = toggleCollapsed,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("ao_collapse_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = stringResource(
+                        if (collapsed) {
+                            R.string.world_tool_dock_expand
+                        } else {
+                            R.string.world_tool_dock_collapse
+                        },
+                    ),
+                )
+            }
+        },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_ao_drawer"),

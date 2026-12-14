@@ -170,6 +170,8 @@ fun PhototoolsDrawer(
     onCameraChanged: () -> Unit = {},
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
     gyroViewfinderState: GyroViewfinderState = GyroViewfinderState(),
     onToggleGyroViewfinder: (Boolean) -> Unit = {},
     onRecenterGyroViewfinder: () -> Unit = {},
@@ -230,7 +232,15 @@ fun PhototoolsDrawer(
         host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
     }
 
-    var collapsed by rememberSaveable { mutableStateOf(false) }
+    var localCollapsed by rememberSaveable { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
     var lookPresetName by rememberSaveable { mutableStateOf("") }
 
     ThemedToolPanel(
@@ -241,7 +251,7 @@ fun PhototoolsDrawer(
         showBody = !collapsed,
         headerActions = {
             IconButton(
-                onClick = { collapsed = !collapsed },
+                onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("phototools_collapse_toggle"),

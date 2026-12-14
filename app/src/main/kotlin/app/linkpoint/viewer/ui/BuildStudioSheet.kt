@@ -178,6 +178,8 @@ fun BuildStudioSheet(
     onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -264,7 +266,15 @@ fun BuildStudioSheet(
     val canLink = effectiveSelectedIds.size >= 2
     val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObject?.localId
 
-    var collapsed by rememberSaveable { mutableStateOf(false) }
+    var localCollapsed by rememberSaveable { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
 
     ThemedToolPanel(
         title =
@@ -292,7 +302,7 @@ fun BuildStudioSheet(
         showBody = !collapsed,
         headerActions = {
             IconButton(
-                onClick = { collapsed = !collapsed },
+                onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("build_studio_collapse_toggle"),

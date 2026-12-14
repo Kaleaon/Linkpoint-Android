@@ -614,4 +614,8 @@
     <string name="world_quick_prefs_gyro_unavailable">이 기기에서는 회전 센서를 사용할 수 없습니다</string>
     <string name="world_quick_prefs_gyro_paused_stereo">스테레오 VR 헤드 트래킹 활성화 중 일시 중지됨</string>
     <string name="world_gyro_recenter_chip">자이로 재중앙 정렬</string>
+    <string name="world_tool_dock_drag_handle_cd">도킹된 도구 패널 크기 조정</string>
+    <string name="world_tool_dock_detent_peek">헤더 미리보기</string>
+    <string name="world_tool_dock_detent_compact">간략 높이</string>
+    <string name="world_tool_dock_detent_expanded">확장 높이</string>
 </resources>
