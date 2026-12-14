@@ -85,13 +85,16 @@ APP_BUILD_RE = re.compile(
 
 APP_INSTRUMENTATION_RE = re.compile(
     r"^("
-    r"app/src/main/"
-    r"|app/src/androidTest/"
+    r"app/src/androidTest/"
+    r"|app/src/main/AndroidManifest\.xml$"
+    r"|app/src/main/res/xml/"
+    r"|app/src/main/cpp/"
     r"|app/build\.gradle"
-    r"|core/src/main/"
-    r"|core/build\.gradle"
-    r"|materials/"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(notifications|tiles|widgets|voice)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )
 
@@ -219,7 +222,7 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "app-instrumentation":
         if not flags["app_instrumentation"]:
             lines.append(
-                "No app runtime, instrumentation test, core main, material, or build changes detected; "
+                "No manifest, native JNI, component entry-point, androidTest, or build changes detected; "
                 "skipping Android Managed Device instrumentation tests."
             )
         else:

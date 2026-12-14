@@ -269,11 +269,15 @@ open class ViewerService : Service() {
 
     private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
 
+    private fun isVoiceContinuityActive(): Boolean = resolveHost()?.session?.voice?.voiceContinuityActive?.value == true ||
+        lastVoiceActive ||
+        lastVoiceConnecting
+
     private fun ensureWifiLockController(): WifiLockController {
         wifiLockController?.let { return it }
         val store = prefs ?: Prefs(this).also { prefs = it }
         return WifiLockController(
-            isKeepWifiOn = { store.keepWifiOn && isSessionActive() && !isAgentPaused() },
+            isKeepWifiOn = { isSessionActive() && (store.keepWifiOn || isVoiceContinuityActive()) },
             registerListener = { store.registerOnSharedPreferenceChangeListener(it) },
             unregisterListener = { store.unregisterOnSharedPreferenceChangeListener(it) },
             acquireLock = {
@@ -283,9 +287,10 @@ open class ViewerService : Service() {
 
                     override fun acquire() {
                         resolveLockManager()?.syncWifiLock(
-                            keepWifiOn = true,
+                            keepWifiOn = store.keepWifiOn,
                             sessionActive = isSessionActive(),
                             agentPaused = isAgentPaused(),
+                            voiceContinuityActive = isVoiceContinuityActive(),
                         )
                     }
 
@@ -294,6 +299,7 @@ open class ViewerService : Service() {
                             keepWifiOn = false,
                             sessionActive = isSessionActive(),
                             agentPaused = isAgentPaused(),
+                            voiceContinuityActive = false,
                         )
                     }
                 }
@@ -512,6 +518,7 @@ open class ViewerService : Service() {
         if (masterMuted != null) {
             lastMasterMuted = masterMuted
         }
+        syncWifiLock()
 
         val notification = buildNotification(
             context = this,
