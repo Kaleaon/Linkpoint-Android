@@ -64,8 +64,10 @@ class AndroidSoundBackend private constructor(
     private val shutdownIoExecutorOnRelease: Boolean,
     private val spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
     private val spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+    maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     private val maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
 ) : SoundBackend {
+    private val maxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
 
     internal interface PoolHandle {
         fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit)
@@ -119,6 +121,7 @@ class AndroidSoundBackend private constructor(
         context: Context,
         sounds: SoundFetcher,
         cacheDir: File = File(context.cacheDir, "sounds"),
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     ) : this(
         context = context,
         dir = cacheDir,
@@ -129,6 +132,7 @@ class AndroidSoundBackend private constructor(
             .build(),
         spatializerMonitor = createPlatformSpatializerMonitor(context),
         spatialAudioEngine = createPlatformSpatialAudioEngine(),
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
 
     private constructor(
@@ -138,6 +142,7 @@ class AndroidSoundBackend private constructor(
         audioAttrs: AudioAttributes,
         spatializerMonitor: SpatializerMonitor,
         spatialAudioEngine: SpatialAudioEngine,
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -160,6 +165,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease = true,
         spatializerMonitor = spatializerMonitor,
         spatialAudioEngine = spatialAudioEngine,
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
 
     /** Legacy SoundPool/MediaPlayer constructor retained for fallback, spatializer, & lock-order unit tests. */
@@ -173,6 +179,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease: Boolean = true,
         spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
         spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
         maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
     ) : this(
         dir = dir,
@@ -187,6 +194,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
         spatializerMonitor = spatializerMonitor,
         spatialAudioEngine = spatialAudioEngine,
+        maxPcmCacheBytes = maxPcmCacheBytes,
         maxStagedBytes = maxStagedBytes,
     )
 
@@ -202,6 +210,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease: Boolean = true,
         spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
         spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
         maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
     ) : this(
         dir = dir,
@@ -216,6 +225,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
         spatializerMonitor = spatializerMonitor,
         spatialAudioEngine = spatialAudioEngine,
+        maxPcmCacheBytes = maxPcmCacheBytes,
         maxStagedBytes = maxStagedBytes,
     )
 
@@ -228,11 +238,14 @@ class AndroidSoundBackend private constructor(
     internal val renderThreadParked = AtomicBoolean(false)
     internal val renderLoopIterations = AtomicInteger(0)
 
+    @Volatile internal var onRenderThreadParked: (() -> Unit)? = null
+
     @Volatile private var binauralEnabled = pcmDecoder != null && audioSinkFactory != null
 
     @Volatile private var pool: PoolHandle? = null
     private var released = false
     private var suspended = false
+    private var gridGeneration = 0L
 
     // ---- Binaural HRTF engine state ----
     private val mixer: BinauralHrtfMixer? = if (binauralEnabled) {
@@ -299,6 +312,8 @@ class AndroidSoundBackend private constructor(
         val players = ArrayList<PlayerHandle>()
         val unloads = ArrayList<Int>()
         val deleteSoundIds = ArrayList<UUID>()
+        var deleteGeneration: Long = -1L
+        var deleteDir: File? = null
         val spatialChannels = ArrayList<Int>()
     }
 
@@ -307,6 +322,8 @@ class AndroidSoundBackend private constructor(
         val chan: Chan,
         val soundId: UUID,
         val bytes: ByteArray?,
+        val generation: Long,
+        val targetDir: File,
     )
 
     private class BinauralStartRequest(
@@ -318,6 +335,8 @@ class AndroidSoundBackend private constructor(
     private class PcmDecodeRequest(
         val soundId: UUID,
         val bytes: ByteArray?,
+        val generation: Long,
+        val targetDir: File,
     )
 
     private class PoolPlayRequest(
@@ -329,6 +348,8 @@ class AndroidSoundBackend private constructor(
     private class ShortStageRequest(
         val soundId: UUID,
         val bytes: ByteArray?,
+        val generation: Long,
+        val targetDir: File,
     )
 
     private class LongStageRequest(
@@ -336,6 +357,8 @@ class AndroidSoundBackend private constructor(
         val chan: Chan,
         val soundId: UUID,
         val bytes: ByteArray?,
+        val generation: Long,
+        val targetDir: File,
     )
 
     private val channels = HashMap<Int, Chan>()
@@ -441,6 +464,7 @@ class AndroidSoundBackend private constructor(
                     renderWakeLock.withLock {
                         while (!renderStopped.get() && renderSuspended.get()) {
                             renderThreadParked.set(true)
+                            onRenderThreadParked?.invoke()
                             val _ = runCatching {
                                 renderWakeCondition.await()
                             }
@@ -624,7 +648,7 @@ class AndroidSoundBackend private constructor(
                 }
             if (useSpatial && activeSpatialCount < spatialAudioEngine.maxVoices) {
                 c.spatialReserved = true
-                spatialStageRequest = SpatialStageRequest(channel, c, soundId, sounds.peek(soundId)?.bytes)
+                spatialStageRequest = SpatialStageRequest(channel, c, soundId, sounds.peek(soundId)?.bytes, gridGeneration, dir)
             } else {
                 val cachedPcm = pcmCache[soundId]
                 if (cachedPcm != null) {
@@ -632,7 +656,7 @@ class AndroidSoundBackend private constructor(
                     startReq = BinauralStartRequest(channel, c, cachedPcm)
                 } else if (soundId !in decodingPcm) {
                     decodingPcm += soundId
-                    decodeReq = PcmDecodeRequest(soundId, sounds.peek(soundId)?.bytes)
+                    decodeReq = PcmDecodeRequest(soundId, sounds.peek(soundId)?.bytes, gridGeneration, dir)
                 }
             }
         }
@@ -679,7 +703,9 @@ class AndroidSoundBackend private constructor(
         val decoder = pcmDecoder ?: return
         submitIo {
             val shouldContinue = synchronized(lock) {
-                if (released || suspended || req.soundId !in decodingPcm) {
+                if (released || gridGeneration != req.generation) {
+                    false
+                } else if (suspended || req.soundId !in decodingPcm) {
                     val _ = decodingPcm.remove(req.soundId)
                     false
                 } else {
@@ -688,7 +714,7 @@ class AndroidSoundBackend private constructor(
             }
             if (!shouldContinue) return@submitIo
 
-            val diskFile = File(dir, "${req.soundId}.ogg").takeIf { it.isFile && it.length() > 0L }
+            val diskFile = File(req.targetDir, "${req.soundId}.ogg").takeIf { it.isFile && it.length() > 0L }
             val decoded = decoder.decode(req.bytes, diskFile)
 
             val finishedChannels = ArrayList<Int>(2)
@@ -696,8 +722,8 @@ class AndroidSoundBackend private constructor(
             val startRequests = ArrayList<BinauralStartRequest>(2)
 
             synchronized(lock) {
+                if (released || gridGeneration != req.generation) return@synchronized
                 val _ = decodingPcm.remove(req.soundId)
-                if (released) return@synchronized
                 if (decoded == null || decoded.isEmpty()) {
                     for ((channel, c) in channels.toMap()) {
                         if (c.soundId == req.soundId && !c.binauralActive && !c.spatialActive && !c.spatialReserved) {
@@ -730,13 +756,13 @@ class AndroidSoundBackend private constructor(
         pcmCache[soundId] = pcm
         pcmCacheBytes += pcm.size * 4L
 
-        if (pcmCache.size <= MAX_PCM_ENTRIES && pcmCacheBytes <= MAX_PCM_CACHE_BYTES) return
+        if (pcmCache.size <= MAX_PCM_ENTRIES && pcmCacheBytes <= maxPcmCacheBytesLimit) return
         val busy = HashSet<UUID>(channels.size + decodingPcm.size)
         for (c in channels.values) busy += c.soundId
         busy.addAll(decodingPcm)
         busy += soundId
         val it = pcmCache.entries.iterator()
-        while ((pcmCache.size > MAX_PCM_ENTRIES || pcmCacheBytes > MAX_PCM_CACHE_BYTES) && it.hasNext()) {
+        while ((pcmCache.size > MAX_PCM_ENTRIES || pcmCacheBytes > maxPcmCacheBytesLimit) && it.hasNext()) {
             val (id, buf) = it.next()
             if (id in busy) continue
             pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
@@ -745,10 +771,12 @@ class AndroidSoundBackend private constructor(
     }
 
     /**
-     * Evict idle decoded PCM buffers under Android memory pressure.
+     * Evict idle decoded PCM buffers under Android memory pressure without interrupting
+     * active channels or deleting staged `.ogg` files on disk.
      * Holds [lock], preserves sounds referenced by active [channels] or [decodingPcm],
-     * and evicts least-recently-used idle entries down to 50% of current cached bytes on
-     * normal trim or all idle entries on aggressive trim.
+     * and evicts least-recently-used idle entries down to the lower of 50% of current
+     * cached bytes and 50% of [maxPcmCacheBytesLimit] on normal trim, or all idle entries
+     * on aggressive trim.
      */
     fun trimMemory(aggressive: Boolean) {
         synchronized(lock) {
@@ -756,7 +784,11 @@ class AndroidSoundBackend private constructor(
             val busy = HashSet<UUID>(channels.size + decodingPcm.size)
             for (c in channels.values) busy += c.soundId
             busy.addAll(decodingPcm)
-            val targetBytes = if (aggressive) 0L else pcmCacheBytes / 2L
+            val targetBytes = if (aggressive) {
+                0L
+            } else {
+                minOf(pcmCacheBytes / 2L, (maxPcmCacheBytesLimit / 2L).coerceAtLeast(0L))
+            }
             val it = pcmCache.entries.iterator()
             while (it.hasNext() && (aggressive || pcmCacheBytes > targetBytes)) {
                 val (id, buf) = it.next()
@@ -766,6 +798,10 @@ class AndroidSoundBackend private constructor(
             }
         }
     }
+
+    internal fun pcmCacheEntryCountForTesting(): Int = synchronized(lock) { pcmCache.size }
+
+    internal fun pcmCacheBytesForTesting(): Long = synchronized(lock) { pcmCacheBytes }
 
     internal val cachedPcmCount: Int
         get() = synchronized(lock) { pcmCache.size }
@@ -813,7 +849,7 @@ class AndroidSoundBackend private constructor(
                 }
             if (useSpatial && activeSpatialCount < spatialAudioEngine.maxVoices) {
                 c.spatialReserved = true
-                spatialStageRequest = SpatialStageRequest(channel, c, soundId, sounds.peek(soundId)?.bytes)
+                spatialStageRequest = SpatialStageRequest(channel, c, soundId, sounds.peek(soundId)?.bytes, gridGeneration, dir)
             } else if (shouldUseLongPlayerLocked(soundId)) {
                 longStageRequest = reserveLongChannelLocked(channel, c, finishedChannels, detached)
             } else {
@@ -824,7 +860,7 @@ class AndroidSoundBackend private constructor(
                     }
                 } else if (soundId !in stagingSamples) {
                     stagingSamples += soundId
-                    shortStageRequest = ShortStageRequest(soundId, sounds.peek(soundId)?.bytes)
+                    shortStageRequest = ShortStageRequest(soundId, sounds.peek(soundId)?.bytes, gridGeneration, dir)
                 }
             }
         }
@@ -882,6 +918,7 @@ class AndroidSoundBackend private constructor(
         val oldDir: File
         synchronized(lock) {
             if (released) return
+            gridGeneration++
             oldDir = dir
             if (newDir != null) {
                 dir = newDir
@@ -946,6 +983,7 @@ class AndroidSoundBackend private constructor(
             if (released) return
             released = true
             suspended = false
+            gridGeneration++
             for ((ch, c) in channels) stopChannelLocked(ch, c, detached)
             channels.clear()
             pcmCache.clear()
@@ -1005,18 +1043,20 @@ class AndroidSoundBackend private constructor(
         submitIo {
             val initialSpatial: ChannelSpatialState =
                 synchronized(lock) {
-                    if (released || suspended || channels[req.channel] !== req.chan || !req.chan.spatialReserved) {
+                    if (released || suspended || gridGeneration != req.generation || channels[req.channel] !== req.chan || !req.chan.spatialReserved) {
                         return@submitIo
                     }
                     req.chan.spatialState ?: fallbackSpatialState(req.chan)
                 }
 
-            val file = ensureDiskFile(req.soundId, req.bytes)
+            val file = ensureDiskFile(req.soundId, req.bytes, req.targetDir, req.generation)
             if (file == null) {
                 val finishedChannels = ArrayList<Int>(1)
                 val detached = DetachedResources()
                 synchronized(lock) {
-                    finishNowLocked(req.channel, req.chan, finishedChannels, detached)
+                    if (gridGeneration == req.generation) {
+                        finishNowLocked(req.channel, req.chan, finishedChannels, detached)
+                    }
                 }
                 cleanupDetached(detached)
                 for (ch in finishedChannels) onFinished(ch)
@@ -1024,7 +1064,7 @@ class AndroidSoundBackend private constructor(
             }
 
             val canStartSpatial = synchronized(lock) {
-                !released && !suspended && channels[req.channel] === req.chan
+                !released && !suspended && gridGeneration == req.generation && channels[req.channel] === req.chan
             }
             if (!canStartSpatial) return@submitIo
 
@@ -1042,14 +1082,16 @@ class AndroidSoundBackend private constructor(
                 }
 
             if (!started) {
-                fallbackToStereoAfterSpatialFailure(req.channel, req.chan)
+                if (synchronized(lock) { !released && !suspended && gridGeneration == req.generation }) {
+                    fallbackToStereoAfterSpatialFailure(req.channel, req.chan)
+                }
                 return@submitIo
             }
 
             var stopOrphanSpatial = false
             var latestSpatial: ChannelSpatialState? = null
             synchronized(lock) {
-                if (released || suspended || channels[req.channel] !== req.chan || !spatializerMonitor.status.value.isActive) {
+                if (released || suspended || gridGeneration != req.generation || channels[req.channel] !== req.chan || !spatializerMonitor.status.value.isActive) {
                     stopOrphanSpatial = true
                 } else {
                     req.chan.spatialActive = true
@@ -1058,7 +1100,7 @@ class AndroidSoundBackend private constructor(
             }
             if (stopOrphanSpatial) {
                 spatialAudioEngine.stopVoice(req.channel)
-                if (!synchronized(lock) { released || suspended }) {
+                if (synchronized(lock) { !released && !suspended && gridGeneration == req.generation }) {
                     fallbackToStereoAfterSpatialFailure(req.channel, req.chan)
                 }
                 return@submitIo
@@ -1090,7 +1132,7 @@ class AndroidSoundBackend private constructor(
                     binauralStartReq = BinauralStartRequest(channel, c, cachedPcm)
                 } else if (c.soundId !in decodingPcm) {
                     decodingPcm += c.soundId
-                    pcmDecodeReq = PcmDecodeRequest(c.soundId, sounds.peek(c.soundId)?.bytes)
+                    pcmDecodeReq = PcmDecodeRequest(c.soundId, sounds.peek(c.soundId)?.bytes, gridGeneration, dir)
                 }
             } else if (shouldUseLongPlayerLocked(c.soundId)) {
                 longStageRequest = reserveLongChannelLocked(channel, c, finishedChannels, detached)
@@ -1102,7 +1144,7 @@ class AndroidSoundBackend private constructor(
                     }
                 } else if (c.soundId !in stagingSamples) {
                     stagingSamples += c.soundId
-                    shortStageRequest = ShortStageRequest(c.soundId, sounds.peek(c.soundId)?.bytes)
+                    shortStageRequest = ShortStageRequest(c.soundId, sounds.peek(c.soundId)?.bytes, gridGeneration, dir)
                 }
             }
         }
@@ -1225,7 +1267,7 @@ class AndroidSoundBackend private constructor(
             return null
         }
         c.longReserved = true
-        return LongStageRequest(channel, c, c.soundId, sounds.peek(c.soundId)?.bytes)
+        return LongStageRequest(channel, c, c.soundId, sounds.peek(c.soundId)?.bytes, gridGeneration, dir)
     }
 
     private fun onPoolLoadComplete(sampleId: Int, status: Int) {
@@ -1360,15 +1402,16 @@ class AndroidSoundBackend private constructor(
     private fun scheduleShortStage(req: ShortStageRequest) {
         submitIo {
             val shouldContinue = synchronized(lock) {
-                !released && req.soundId in stagingSamples
+                !released && gridGeneration == req.generation && req.soundId in stagingSamples
             }
             if (!shouldContinue) return@submitIo
 
-            val file = ensureDiskFile(req.soundId, req.bytes)
+            val file = ensureDiskFile(req.soundId, req.bytes, req.targetDir, req.generation)
             if (file == null) {
                 val finishedChannels = ArrayList<Int>(2)
                 val detached = DetachedResources()
                 synchronized(lock) {
+                    if (released || gridGeneration != req.generation) return@synchronized
                     stagingSamples.remove(req.soundId)
                     for ((channel, c) in channels.toMap()) {
                         if (c.soundId == req.soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
@@ -1381,16 +1424,21 @@ class AndroidSoundBackend private constructor(
                 return@submitIo
             }
 
+            val stillCurrent = synchronized(lock) {
+                !released && gridGeneration == req.generation && req.soundId in stagingSamples
+            }
+            if (!stillCurrent) return@submitIo
+
             callbackScheduler.post {
-                loadStagedSampleOnCallbackThread(req.soundId, file)
+                loadStagedSampleOnCallbackThread(req.soundId, file, req.generation)
             }
         }
     }
 
-    private fun loadStagedSampleOnCallbackThread(soundId: UUID, file: File) {
+    private fun loadStagedSampleOnCallbackThread(soundId: UUID, file: File, expectedGeneration: Long) {
         val trimDetached = DetachedResources()
         val shouldLoad = synchronized(lock) {
-            if (released || soundId !in stagingSamples) {
+            if (released || gridGeneration != expectedGeneration || soundId !in stagingSamples) {
                 false
             } else if (soundId in samples || soundId in longSoundOverrides) {
                 stagingSamples.remove(soundId)
@@ -1410,7 +1458,10 @@ class AndroidSoundBackend private constructor(
             }
         }
         if (trimDetached.deleteSoundIds.isNotEmpty()) {
-            scheduleConditionalDeletes(trimDetached.deleteSoundIds)
+            val deleteDir = trimDetached.deleteDir
+            if (deleteDir != null) {
+                scheduleConditionalDeletes(trimDetached.deleteSoundIds, trimDetached.deleteGeneration, deleteDir)
+            }
         }
 
         val sampleId = if (activePool != null) {
@@ -1431,10 +1482,12 @@ class AndroidSoundBackend private constructor(
         var unloadOrphanSample = 0
 
         synchronized(lock) {
-            stagingSamples.remove(soundId)
-            if (released) {
+            if (released || gridGeneration != expectedGeneration) {
                 if (sampleId > 0) unloadOrphanSample = sampleId
-            } else if (sampleId <= 0) {
+                return@synchronized
+            }
+            stagingSamples.remove(soundId)
+            if (sampleId <= 0) {
                 for ((channel, c) in channels.toMap()) {
                     if (c.soundId == soundId && c.isAwaitingPoolLocked()) {
                         finishNowLocked(channel, c, finishedChannels, detached)
@@ -1472,34 +1525,41 @@ class AndroidSoundBackend private constructor(
     private fun scheduleLongStage(req: LongStageRequest) {
         submitIo {
             val stillActive = synchronized(lock) {
-                !released && !suspended && channels[req.channel] === req.chan
+                !released && !suspended && gridGeneration == req.generation && channels[req.channel] === req.chan
             }
             if (!stillActive) return@submitIo
 
-            val file = ensureDiskFile(req.soundId, req.bytes)
+            val file = ensureDiskFile(req.soundId, req.bytes, req.targetDir, req.generation)
             if (file == null) {
                 val finishedChannels = ArrayList<Int>(1)
                 val detached = DetachedResources()
                 synchronized(lock) {
-                    finishNowLocked(req.channel, req.chan, finishedChannels, detached)
+                    if (gridGeneration == req.generation) {
+                        finishNowLocked(req.channel, req.chan, finishedChannels, detached)
+                    }
                 }
                 cleanupDetached(detached)
                 for (ch in finishedChannels) onFinished(ch)
                 return@submitIo
             }
 
+            val canPost = synchronized(lock) {
+                !released && !suspended && gridGeneration == req.generation && channels[req.channel] === req.chan
+            }
+            if (!canPost) return@submitIo
+
             callbackScheduler.post {
-                startLongPlayerOnCallbackThread(req.channel, req.chan, file)
+                startLongPlayerOnCallbackThread(req.channel, req.chan, file, req.generation)
             }
         }
     }
 
-    private fun startLongPlayerOnCallbackThread(channel: Int, c: Chan, file: File) {
+    private fun startLongPlayerOnCallbackThread(channel: Int, c: Chan, file: File, expectedGeneration: Long) {
         val factory = playerFactory ?: return
         val left: Float
         val right: Float
         synchronized(lock) {
-            if (released || suspended || channels[channel] !== c) return
+            if (released || suspended || gridGeneration != expectedGeneration || channels[channel] !== c) return
             left = c.left
             right = c.right
         }
@@ -1614,28 +1674,39 @@ class AndroidSoundBackend private constructor(
      * Tracks staged `.ogg` files across spatial, SoundPool, and MediaPlayer paths and evicts LRU
      * inactive files when the total exceeds [maxStagedBytes].
      */
-    private fun ensureDiskFile(soundId: UUID, bytes: ByteArray?): File? {
-        val currentDir = dir
-        val file = File(currentDir, "$soundId.ogg")
+    private fun ensureDiskFile(
+        soundId: UUID,
+        bytes: ByteArray?,
+        targetDir: File,
+        expectedGeneration: Long,
+    ): File? {
+        if (synchronized(lock) { released || gridGeneration != expectedGeneration }) return null
+        val file = File(targetDir, "$soundId.ogg")
         return try {
             if (bytes == null) {
                 return if (file.isFile && file.length() > 0L) {
-                    trackStagedFileAndEvict(currentDir, soundId, file.length())
+                    if (synchronized(lock) { released || gridGeneration != expectedGeneration }) return null
+                    trackStagedFileAndEvict(targetDir, soundId, file.length(), expectedGeneration)
                     file
                 } else {
                     null
                 }
             }
-            if (!currentDir.exists()) {
-                val _ = currentDir.mkdirs()
+            if (!targetDir.exists()) {
+                val _ = targetDir.mkdirs()
             }
             if (file.isFile && file.length() == bytes.size.toLong()) {
-                trackStagedFileAndEvict(currentDir, soundId, file.length())
+                if (synchronized(lock) { released || gridGeneration != expectedGeneration }) return null
+                trackStagedFileAndEvict(targetDir, soundId, file.length(), expectedGeneration)
                 return file
             }
-            val tmp = File(currentDir, "$soundId.${System.nanoTime()}.tmp")
+            val tmp = File(targetDir, "$soundId.${System.nanoTime()}.tmp")
             try {
                 tmp.writeBytes(bytes)
+                if (synchronized(lock) { released || gridGeneration != expectedGeneration }) {
+                    val _ = tmp.delete()
+                    return null
+                }
                 if (!tmp.renameTo(file)) {
                     val _ = file.delete()
                     if (!tmp.renameTo(file)) {
@@ -1643,7 +1714,10 @@ class AndroidSoundBackend private constructor(
                         return null
                     }
                 }
-                trackStagedFileAndEvict(currentDir, soundId, file.length())
+                if (synchronized(lock) { released || gridGeneration != expectedGeneration }) {
+                    return null
+                }
+                trackStagedFileAndEvict(targetDir, soundId, file.length(), expectedGeneration)
                 file
             } catch (e: Exception) {
                 val _ = tmp.delete()
@@ -1655,8 +1729,10 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private fun seedStagedFilesFromDiskIfNeeded(currentDir: File) {
-        val alreadyScanned = synchronized(lock) { scannedStagedDir == currentDir }
+    private fun seedStagedFilesFromDiskIfNeeded(currentDir: File, expectedGeneration: Long) {
+        val alreadyScanned = synchronized(lock) {
+            released || gridGeneration != expectedGeneration || scannedStagedDir == currentDir
+        }
         if (alreadyScanned) return
         val existing = currentDir
             .listFiles { f -> f.isFile && f.name.endsWith(".ogg") }
@@ -1667,7 +1743,7 @@ class AndroidSoundBackend private constructor(
             }
             .orEmpty()
         synchronized(lock) {
-            if (dir != currentDir || scannedStagedDir == currentDir) return
+            if (released || gridGeneration != expectedGeneration || dir != currentDir || scannedStagedDir == currentDir) return
             for ((id, size) in existing) {
                 if (id !in stagedFiles) {
                     stagedFiles[id] = size
@@ -1678,11 +1754,16 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private fun trackStagedFileAndEvict(currentDir: File, soundId: UUID, sizeBytes: Long) {
-        seedStagedFilesFromDiskIfNeeded(currentDir)
+    private fun trackStagedFileAndEvict(
+        currentDir: File,
+        soundId: UUID,
+        sizeBytes: Long,
+        expectedGeneration: Long,
+    ) {
+        seedStagedFilesFromDiskIfNeeded(currentDir, expectedGeneration)
         val candidates = ArrayList<UUID>()
         synchronized(lock) {
-            if (released || dir != currentDir) return
+            if (released || gridGeneration != expectedGeneration || dir != currentDir) return
             val prev = stagedFiles.put(soundId, sizeBytes)
             if (prev != null) {
                 stagedBytesTotal = (stagedBytesTotal - prev).coerceAtLeast(0L)
@@ -1706,7 +1787,9 @@ class AndroidSoundBackend private constructor(
         }
         for (id in candidates) {
             val canDelete = synchronized(lock) {
-                dir == currentDir &&
+                !released &&
+                    gridGeneration == expectedGeneration &&
+                    dir == currentDir &&
                     id !in stagingSamples &&
                     id !in decodingPcm &&
                     channels.values.none { it.soundId == id }
@@ -1731,6 +1814,10 @@ class AndroidSoundBackend private constructor(
             readySamples.remove(sample)
             it.remove()
             detached.deleteSoundIds += id
+        }
+        if (detached.deleteSoundIds.isNotEmpty()) {
+            detached.deleteGeneration = gridGeneration
+            detached.deleteDir = dir
         }
     }
 
@@ -1772,7 +1859,10 @@ class AndroidSoundBackend private constructor(
             }
         }
         if (detached.deleteSoundIds.isNotEmpty()) {
-            scheduleConditionalDeletes(detached.deleteSoundIds)
+            val deleteDir = detached.deleteDir
+            if (deleteDir != null) {
+                scheduleConditionalDeletes(detached.deleteSoundIds, detached.deleteGeneration, deleteDir)
+            }
         }
     }
 
@@ -1792,13 +1882,14 @@ class AndroidSoundBackend private constructor(
         )
     }
 
-    private fun scheduleConditionalDeletes(soundIds: List<UUID>) {
+    private fun scheduleConditionalDeletes(soundIds: List<UUID>, expectedGeneration: Long, targetDir: File) {
         val snapshot = soundIds.toList()
         submitIo {
-            val currentDir = dir
             for (id in snapshot) {
                 val canDelete = synchronized(lock) {
-                    val ok = dir == currentDir &&
+                    val ok = !released &&
+                        gridGeneration == expectedGeneration &&
+                        dir == targetDir &&
                         id !in samples &&
                         id !in stagingSamples &&
                         id !in decodingPcm &&
@@ -1812,7 +1903,7 @@ class AndroidSoundBackend private constructor(
                     ok
                 }
                 if (canDelete) {
-                    val _ = runCatching { File(currentDir, "$id.ogg").delete() }
+                    val _ = runCatching { File(targetDir, "$id.ogg").delete() }
                 }
             }
         }
@@ -1974,22 +2065,24 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    internal companion object {
+    companion object {
+        const val DEFAULT_MAX_PCM_CACHE_BYTES: Long = 24L * 1024 * 1024
+        const val MAX_PCM_CACHE_BYTES: Long = DEFAULT_MAX_PCM_CACHE_BYTES
+        const val DEFAULT_MAX_STAGED_BYTES: Long = 32L * 1024 * 1024
+        private const val MIN_PCM_CACHE_BYTES: Long = 1024L
         const val TAG = "SoundBackend"
         const val MAX_STREAMS = 16
         const val MAX_SAMPLES = 48
         const val MAX_PCM_ENTRIES = 48
-        const val MAX_PCM_CACHE_BYTES = 24L * 1024 * 1024
-        const val DEFAULT_MAX_STAGED_BYTES = 32L * 1024 * 1024
         const val MAX_LONG_PLAYERS = 6
         const val SOUNDPOOL_MAX_DURATION_MS = 4_500L
         const val SOUNDPOOL_MAX_PCM_BYTES = 900_000L
 
-        const val STEREO_FRAME_BYTES = 4 // 2 channels * 16-bit PCM
-        const val TARGET_BUFFER_FRAMES = BinauralHrtfMixer.BLOCK_FRAMES * 4 // 1024 frames ~= 23.2 ms (< 50 ms)
-        const val TARGET_BUFFER_BYTES = TARGET_BUFFER_FRAMES * STEREO_FRAME_BYTES
-        const val IDLE_PAUSE_NS = 200_000_000L
-        const val IDLE_WAIT_MS = 50L
-        const val RENDER_JOIN_TIMEOUT_MS = 500L
+        private const val STEREO_FRAME_BYTES = 4 // 2 channels * 16-bit PCM
+        private const val TARGET_BUFFER_FRAMES = BinauralHrtfMixer.BLOCK_FRAMES * 4 // 1024 frames ~= 23.2 ms (< 50 ms)
+        private const val TARGET_BUFFER_BYTES = TARGET_BUFFER_FRAMES * STEREO_FRAME_BYTES
+        private const val IDLE_PAUSE_NS = 200_000_000L
+        private const val IDLE_WAIT_MS = 50L
+        private const val RENDER_JOIN_TIMEOUT_MS = 500L
     }
 }

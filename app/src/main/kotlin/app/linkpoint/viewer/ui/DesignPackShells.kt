@@ -340,14 +340,12 @@ private fun PipBoyTelemetryCell(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 9.sp,
             color = cs.onSurfaceVariant,
             maxLines = 1,
         )
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = cs.primary,
             maxLines = 1,
@@ -378,14 +376,12 @@ private fun PipBoyLinkGaugeCell(
             Text(
                 text = stringResource(R.string.shell_design_pack_link),
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 8.sp,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
             )
             Text(
                 text = statusLabel,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
                 color = cs.primary,
                 maxLines = 1,
@@ -519,7 +515,6 @@ internal fun StargateCommandShell(
                         Text(
                             text = stringResource(R.string.shell_design_pack_chv_0_locked, activeChevronIndex + 1),
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
                             color = cs.primary,
@@ -599,7 +594,6 @@ internal fun StargateCommandShell(
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 9.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         color = if (active) cs.primary else cs.onSurfaceVariant,
                                         maxLines = 1,
@@ -837,7 +831,6 @@ internal fun LiquidGlassShell(
                                 Text(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     maxLines = 1,

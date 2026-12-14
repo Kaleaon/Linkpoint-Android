@@ -11,6 +11,7 @@ import android.opengl.GLES20
 import android.os.Build
 import android.util.Log
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
@@ -130,24 +131,7 @@ object RenderBackendProbe {
      * Substrings identifying GPU drivers or software emulators known to exhibit Vulkan swapchain
      * stalls, missing extensions, or stability regressions in Auto mode.
      */
-    internal val VULKAN_DRIVER_DENYLIST: List<String> = listOf(
-        "swiftshader",
-        "llvmpipe",
-        "lavapipe",
-        "android emulator",
-        "goldfish",
-        "ranchu",
-        "powervr",
-        "rogue",
-        "ge8",
-        "mali-t8",
-        "mali-g71",
-        "mali-g72",
-        "adreno (tm) 4",
-        "adreno (tm) 5",
-        "adreno 4",
-        "adreno 5",
-    )
+    internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS
 
     /** Decode Android's `ConfigurationInfo.reqGlEsVersion` packed hex value (e.g. `0x00030002` -> 3.2). */
     fun decodeGlEsVersion(reqGlEsVersion: Int): Pair<Int, Int> {
@@ -174,21 +158,13 @@ object RenderBackendProbe {
     }.getOrDefault(0 to 0)
 
     /**
-     * Probe Android [ActivityManager] memory signals at startup and classify the device into
-     * [TextureMemoryTier.CONSTRAINED] or [TextureMemoryTier.STANDARD].
+     * Probe Android [ActivityManager] memory signals via [DeviceCapabilityProbe.probeDeviceTier]
+     * and derive [TextureMemoryTier.CONSTRAINED] or [TextureMemoryTier.STANDARD].
      *
      * Defaults to [TextureMemoryTier.STANDARD] when [ActivityManager] is unavailable.
      */
     fun detectTextureMemoryTier(context: Context): TextureMemoryTier = runCatching {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return TextureMemoryTier.STANDARD
-        val memInfo = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(memInfo)
-        TextureMemoryTier.classify(
-            isLowRamDevice = am.isLowRamDevice,
-            totalRamBytes = memInfo.totalMem,
-            memoryClassMb = am.memoryClass,
-        )
+        TextureMemoryTier.fromDeviceTier(DeviceCapabilityProbe.probeDeviceTier(context))
     }.getOrDefault(TextureMemoryTier.STANDARD)
 
     /**
@@ -204,7 +180,7 @@ object RenderBackendProbe {
         allowEglProbe: Boolean = true,
     ): VulkanCapabilityInfo = runCatching {
         val pm = context.packageManager
-        val features = pm.systemAvailableFeatures
+        val features = pm.systemAvailableFeatures.orEmpty()
         val versionFeature = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
         val levelFeature = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }
         val hasVersionFeature = versionFeature != null || pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)
@@ -596,6 +572,7 @@ object RenderBackendProbe {
         preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
         deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
+        memoryBudgetProfile: app.linkpoint.viewer.MemoryBudgetProfile = app.linkpoint.viewer.MemoryBudgetProfile.forAndroidContext(context),
         deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
@@ -622,6 +599,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                memoryBudgetProfile = memoryBudgetProfile,
             )
             return gles to preFlight
         }
@@ -640,6 +618,7 @@ object RenderBackendProbe {
                 preloadedCorePayloads = preloadedCorePayloads,
                 deferOptionalMaterials = deferOptionalMaterials,
                 requestedFilamentApi = preFlight.activeFilamentApi,
+                memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
@@ -675,6 +654,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                memoryBudgetProfile = memoryBudgetProfile,
             )
             gles to fallbackStatus
         }

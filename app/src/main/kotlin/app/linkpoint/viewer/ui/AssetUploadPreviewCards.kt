@@ -390,9 +390,8 @@ internal fun ColladaToGltfPipelineCard(
                         ) {
                             Text(
                                 text = conv.gltfJson,
-                                style = MaterialTheme.typography.bodySmall.copy(
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
                                 ),
                                 color = cs.onSurface,
                                 modifier = Modifier

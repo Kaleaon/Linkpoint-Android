@@ -35,6 +35,7 @@ class VoiceAudioFocusController internal constructor(
     private val onFocusSuspended: () -> Unit,
     private val onFocusRestored: () -> Unit,
     private val onFocusLostPermanently: () -> Unit = onFocusSuspended,
+    private val onAudioModeChanged: () -> Unit = {},
 ) {
     constructor(
         context: Context,
@@ -42,12 +43,14 @@ class VoiceAudioFocusController internal constructor(
         onFocusRestored: () -> Unit,
         onFocusLostPermanently: () -> Unit = onFocusSuspended,
         coordinator: AppAudioFocusCoordinator? = null,
+        onAudioModeChanged: () -> Unit = {},
     ) : this(
         bridge = AndroidAudioBridge(context.applicationContext, coordinator),
         sdkInt = Build.VERSION.SDK_INT,
         onFocusSuspended = onFocusSuspended,
         onFocusRestored = onFocusRestored,
         onFocusLostPermanently = onFocusLostPermanently,
+        onAudioModeChanged = onAudioModeChanged,
     )
 
     private val acquired = AtomicBoolean(false)
@@ -91,7 +94,7 @@ class VoiceAudioFocusController internal constructor(
             return false
         }
         isFocusMuted = false
-        val _ = runCatching { bridge.setMode(AudioManager.MODE_IN_COMMUNICATION) }
+        setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         val _ = runCatching { bridge.registerAudioBecomingNoisyReceiver { onAudioBecomingNoisy() } }
 
         if (sdkInt >= Build.VERSION_CODES.S) {
@@ -127,7 +130,7 @@ class VoiceAudioFocusController internal constructor(
             return false
         }
         isFocusMuted = false
-        val _ = runCatching { bridge.setMode(AudioManager.MODE_IN_COMMUNICATION) }
+        setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         if (sdkInt >= Build.VERSION_CODES.S) {
             refreshCommunicationRouting()
         } else {
@@ -159,7 +162,12 @@ class VoiceAudioFocusController internal constructor(
             val _ = runCatching { bridge.setSpeakerphoneOn(previousSpeakerphoneOn) }
         }
         val _ = runCatching { bridge.abandonAudioFocus(externalLoss = externalLoss) }
-        val _ = runCatching { bridge.setMode(previousAudioMode) }
+        setAudioMode(previousAudioMode)
+    }
+
+    private fun setAudioMode(mode: Int) {
+        val _ = runCatching { bridge.setMode(mode) }
+        val _ = runCatching { onAudioModeChanged() }
     }
 
     internal fun onAudioFocusChange(focusChange: Int) {
@@ -174,7 +182,7 @@ class VoiceAudioFocusController internal constructor(
 
             AudioManager.AUDIOFOCUS_GAIN -> {
                 isFocusMuted = false
-                val _ = runCatching { bridge.setMode(AudioManager.MODE_IN_COMMUNICATION) }
+                setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
                 if (sdkInt >= Build.VERSION_CODES.S) {
                     refreshCommunicationRouting()
                 } else {
