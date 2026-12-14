@@ -547,9 +547,12 @@ object McpCatalog {
         required: List<String> = emptyList(),
     ): JsonObject = buildJsonObject {
         put("type", "object")
-        put("properties", buildJsonObject {
-            for ((k, v) in props) put(k, v)
-        })
+        put(
+            "properties",
+            buildJsonObject {
+                for ((k, v) in props) put(k, v)
+            },
+        )
         if (required.isNotEmpty()) {
             put("required", JsonArray(required.map { JsonPrimitive(it) }))
         }

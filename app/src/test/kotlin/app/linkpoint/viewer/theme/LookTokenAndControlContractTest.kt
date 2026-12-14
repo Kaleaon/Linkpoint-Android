@@ -365,6 +365,10 @@ class LookTokenAndControlContractTest {
                 "$path must not iterate over legacy 5-item Tab.entries; use NavDestination.ALL_ITEMS / COMPACT_ITEMS",
                 tabEntriesPattern.containsMatchIn(src),
             )
+            assertFalse(
+                "$path must not reference removed LocalTabBadges; read state.badgeCount(dest)",
+                src.contains("LocalTabBadges"),
+            )
         }
 
         val canonical = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/CanonicalPackShells.kt")

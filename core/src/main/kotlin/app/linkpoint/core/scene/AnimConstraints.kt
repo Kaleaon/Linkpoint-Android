@@ -142,8 +142,7 @@ object AnimConstraints {
     }
 
     /** World position of a volume: its joint's world position plus [offset] rotated by the joint's world rotation. */
-    private fun volumePos(jointIdx: Int, worldPositions: Array<Vec3>, worldRotations: Array<Quat>, offset: Vec3): Vec3 =
-        worldPositions[jointIdx] + worldRotations[jointIdx].rotate(offset)
+    private fun volumePos(jointIdx: Int, worldPositions: Array<Vec3>, worldRotations: Array<Quat>, offset: Vec3): Vec3 = worldPositions[jointIdx] + worldRotations[jointIdx].rotate(offset)
 
     /**
      * Apply [applications] to the posed skeleton.
@@ -364,8 +363,13 @@ object AnimConstraints {
             // Keyframed source point: worldPos[srcIdx] + worldRot[srcIdx].rotate(sourceOffset)
             val s3 = srcIdx * 3
             val s4 = srcIdx * 4
-            val sqx = worldRot[s4]; val sqy = worldRot[s4 + 1]; val sqz = worldRot[s4 + 2]; val sqw = worldRot[s4 + 3]
-            val sox = c.sourceOffset.x; val soy = c.sourceOffset.y; val soz = c.sourceOffset.z
+            val sqx = worldRot[s4]
+            val sqy = worldRot[s4 + 1]
+            val sqz = worldRot[s4 + 2]
+            val sqw = worldRot[s4 + 3]
+            val sox = c.sourceOffset.x
+            val soy = c.sourceOffset.y
+            val soz = c.sourceOffset.z
             val stx0 = 2f * (sqy * soz - sqz * soy)
             val sty0 = 2f * (sqz * sox - sqx * soz)
             val stz0 = 2f * (sqx * soy - sqy * sox)
@@ -376,8 +380,13 @@ object AnimConstraints {
             // Target point: worldPos[tgtIdx] + worldRot[tgtIdx].rotate(targetOffset)
             val t3 = tgtIdx * 3
             val t4 = tgtIdx * 4
-            val tqx = worldRot[t4]; val tqy = worldRot[t4 + 1]; val tqz = worldRot[t4 + 2]; val tqw = worldRot[t4 + 3]
-            val tox = c.targetOffset.x; val toy = c.targetOffset.y; val toz = c.targetOffset.z
+            val tqx = worldRot[t4]
+            val tqy = worldRot[t4 + 1]
+            val tqz = worldRot[t4 + 2]
+            val tqw = worldRot[t4 + 3]
+            val tox = c.targetOffset.x
+            val toy = c.targetOffset.y
+            val toz = c.targetOffset.z
             val ttx0 = 2f * (tqy * toz - tqz * toy)
             val tty0 = 2f * (tqz * tox - tqx * toz)
             val ttz0 = 2f * (tqx * toy - tqy * tox)
@@ -391,7 +400,9 @@ object AnimConstraints {
                 var nz = tz - worldPos[t3 + 2]
                 var nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
                 if (nLen < 1e-9f) {
-                    val nsx = -sox; val nsy = -soy; val nsz = -soz
+                    val nsx = -sox
+                    val nsy = -soy
+                    val nsz = -soz
                     val ntx = 2f * (sqy * nsz - sqz * nsy)
                     val nty = 2f * (sqz * nsx - sqx * nsz)
                     val ntz = 2f * (sqx * nsy - sqy * nsx)
@@ -402,9 +413,13 @@ object AnimConstraints {
                 }
                 if (nLen > 1e-12f) {
                     val inv = 1f / nLen
-                    nx *= inv; ny *= inv; nz *= inv
+                    nx *= inv
+                    ny *= inv
+                    nz *= inv
                 } else {
-                    nx = 0f; ny = 0f; nz = 1f
+                    nx = 0f
+                    ny = 0f
+                    nz = 1f
                 }
                 val proj = (tx - ksx) * nx + (ty - ksy) * ny + (tz - ksz) * nz
                 tx = ksx + nx * proj
@@ -425,11 +440,16 @@ object AnimConstraints {
                 val dy: Float
                 val dz: Float
                 if (parentIdx < 0) {
-                    dx = wx; dy = wy; dz = wz
+                    dx = wx
+                    dy = wy
+                    dz = wz
                 } else {
                     val p4 = parentIdx * 4
                     // Rotate by parentRot.inverse() = (-pqx, -pqy, -pqz, pqw)
-                    val iqX = -worldRot[p4]; val iqY = -worldRot[p4 + 1]; val iqZ = -worldRot[p4 + 2]; val iqW = worldRot[p4 + 3]
+                    val iqX = -worldRot[p4]
+                    val iqY = -worldRot[p4 + 1]
+                    val iqZ = -worldRot[p4 + 2]
+                    val iqW = worldRot[p4 + 3]
                     val rtx = 2f * (iqY * wz - iqZ * wy)
                     val rty = 2f * (iqZ * wx - iqX * wz)
                     val rtz = 2f * (iqX * wy - iqY * wx)
@@ -463,11 +483,15 @@ object AnimConstraints {
             if (!chainOk) continue
             val rootIdx = chain[chainLength]
             val root3 = rootIdx * 3
-            val rootX = worldPos[root3]; val rootY = worldPos[root3 + 1]; val rootZ = worldPos[root3 + 2]
+            val rootX = worldPos[root3]
+            val rootY = worldPos[root3 + 1]
+            val rootZ = worldPos[root3 + 2]
 
             // Segment lengths from current (keyframed) world positions.
             val c1 = chain[1] * 3
-            val l0x = worldPos[c1] - ksx; val l0y = worldPos[c1 + 1] - ksy; val l0z = worldPos[c1 + 2] - ksz
+            val l0x = worldPos[c1] - ksx
+            val l0y = worldPos[c1 + 1] - ksy
+            val l0z = worldPos[c1 + 2] - ksz
             val len0 = kotlin.math.sqrt(l0x * l0x + l0y * l0y + l0z * l0z)
             jointLengths[0] = len0
             var sumLengths = len0
@@ -482,7 +506,9 @@ object AnimConstraints {
                 sumLengths += len
             }
             val c0 = chain[0] * 3
-            val s0x = ksx - worldPos[c0]; val s0y = ksy - worldPos[c0 + 1]; val s0z = ksz - worldPos[c0 + 2]
+            val s0x = ksx - worldPos[c0]
+            val s0y = ksy - worldPos[c0 + 1]
+            val s0z = ksz - worldPos[c0 + 2]
             val totalLength = sumLengths + kotlin.math.sqrt(s0x * s0x + s0y * s0y + s0z * s0z)
             if (totalLength <= 1e-9f) continue
             for (j in 1 until chainLength) {
@@ -490,7 +516,9 @@ object AnimConstraints {
             }
 
             // Reachability check.
-            val rdx = rootX - tx; val rdy = rootY - ty; val rdz = rootZ - tz
+            val rdx = rootX - tx
+            val rdy = rootY - ty
+            val rdz = rootZ - tz
             val toTargetSq = rdx * rdx + rdy * rdy + rdz * rdz
             val reachable = toTargetSq * UNREACHABLE_SLOP <= totalLength * totalLength
             val weight = if (reachable) easeWeight else 0f
@@ -522,7 +550,9 @@ object AnimConstraints {
                     val j3 = j * 3
                     val prev3 = (j - 1) * 3
                     val next3 = (j + 1) * 3
-                    val px = solvePos[j3]; val py = solvePos[j3 + 1]; val pz = solvePos[j3 + 2]
+                    val px = solvePos[j3]
+                    val py = solvePos[j3 + 1]
+                    val pz = solvePos[j3 + 2]
 
                     val tcx = solvePos[prev3] - px
                     val tcy = solvePos[prev3 + 1] - py
@@ -568,7 +598,10 @@ object AnimConstraints {
                 val childIdx = chain[j - 1]
                 val cur3 = curIdx * 3
                 val cur4 = curIdx * 4
-                val cqx = worldRot[cur4]; val cqy = worldRot[cur4 + 1]; val cqz = worldRot[cur4 + 2]; val cqw = worldRot[cur4 + 3]
+                val cqx = worldRot[cur4]
+                val cqy = worldRot[cur4 + 1]
+                val cqz = worldRot[cur4 + 2]
+                val cqw = worldRot[cur4 + 3]
 
                 val prev3 = (j - 1) * 3
                 val j3 = j * 3
@@ -580,7 +613,10 @@ object AnimConstraints {
                 val cay: Float
                 val caz: Float
                 if (j == 1) {
-                    val liveSqx = worldRot[s4]; val liveSqy = worldRot[s4 + 1]; val liveSqz = worldRot[s4 + 2]; val liveSqw = worldRot[s4 + 3]
+                    val liveSqx = worldRot[s4]
+                    val liveSqy = worldRot[s4 + 1]
+                    val liveSqz = worldRot[s4 + 2]
+                    val liveSqw = worldRot[s4 + 3]
                     val ltx = 2f * (liveSqy * soz - liveSqz * soy)
                     val lty = 2f * (liveSqz * sox - liveSqx * soz)
                     val ltz = 2f * (liveSqx * soy - liveSqy * sox)
@@ -604,29 +640,48 @@ object AnimConstraints {
                 }
 
                 // shortestArc(currentAt, targetAt) -> (fx, fy, fz, fw)
-                var fx = 0f; var fy = 0f; var fz = 0f; var fw = 1f
+                var fx = 0f
+                var fy = 0f
+                var fz = 0f
+                var fw = 1f
                 val caLen = kotlin.math.sqrt(cax * cax + cay * cay + caz * caz)
                 val taLen = kotlin.math.sqrt(tax * tax + tay * tay + taz * taz)
                 if (caLen >= 1e-9f && taLen >= 1e-9f) {
-                    val fnx = cax / caLen; val fny = cay / caLen; val fnz = caz / caLen
-                    val tnx = tax / taLen; val tny = tay / taLen; val tnz = taz / taLen
+                    val fnx = cax / caLen
+                    val fny = cay / caLen
+                    val fnz = caz / caLen
+                    val tnx = tax / taLen
+                    val tny = tay / taLen
+                    val tnz = taz / taLen
                     val dot = (fnx * tnx + fny * tny + fnz * tnz).coerceIn(-1f, 1f)
                     if (dot <= 1f - 1e-6f) {
                         if (dot < -1f + 1e-6f) {
-                            val ax: Float; val ay: Float; val az: Float
+                            val ax: Float
+                            val ay: Float
+                            val az: Float
                             if (kotlin.math.abs(fnx) < 0.9f) {
                                 // (1, 0, 0) x f = (0, -fnz, fny)
-                                ax = 0f; ay = -fnz; az = fny
+                                ax = 0f
+                                ay = -fnz
+                                az = fny
                             } else {
                                 // (0, 1, 0) x f = (fnz, 0, -fnx)
-                                ax = fnz; ay = 0f; az = -fnx
+                                ax = fnz
+                                ay = 0f
+                                az = -fnx
                             }
                             val aLen = kotlin.math.sqrt(ax * ax + ay * ay + az * az)
                             if (aLen > 1e-12f) {
                                 val inv = 1f / aLen
-                                fx = ax * inv; fy = ay * inv; fz = az * inv; fw = 0f
+                                fx = ax * inv
+                                fy = ay * inv
+                                fz = az * inv
+                                fw = 0f
                             } else {
-                                fx = 0f; fy = 0f; fz = 1f; fw = 0f
+                                fx = 0f
+                                fy = 0f
+                                fz = 1f
+                                fw = 0f
                             }
                         } else {
                             val cx = fny * tnz - fnz * tny
@@ -636,7 +691,10 @@ object AnimConstraints {
                             val qLen = kotlin.math.sqrt(cx * cx + cy * cy + cz * cz + cw * cw)
                             if (qLen > 1e-6f) {
                                 val inv = 1f / qLen
-                                fx = cx * inv; fy = cy * inv; fz = cz * inv; fw = cw * inv
+                                fx = cx * inv
+                                fy = cy * inv
+                                fz = cz * inv
+                                fw = cw * inv
                             }
                         }
                     }
@@ -650,12 +708,21 @@ object AnimConstraints {
 
                 // targetLocal = targetWorldRot * parentRot.inverse()
                 val parentIdx = parentIndex[curIdx]
-                var tlx: Float; var tly: Float; var tlz: Float; var tlw: Float
+                var tlx: Float
+                var tly: Float
+                var tlz: Float
+                var tlw: Float
                 if (parentIdx < 0) {
-                    tlx = twx; tly = twy; tlz = twz; tlw = tww
+                    tlx = twx
+                    tly = twy
+                    tlz = twz
+                    tlw = tww
                 } else {
                     val p4 = parentIdx * 4
-                    val ipx = -worldRot[p4]; val ipy = -worldRot[p4 + 1]; val ipz = -worldRot[p4 + 2]; val ipw = worldRot[p4 + 3]
+                    val ipx = -worldRot[p4]
+                    val ipy = -worldRot[p4 + 1]
+                    val ipz = -worldRot[p4 + 2]
+                    val ipw = worldRot[p4 + 3]
                     tlx = tww * ipx + twx * ipw + twy * ipz - twz * ipy
                     tly = tww * ipy - twx * ipz + twy * ipw + twz * ipx
                     tlz = tww * ipz + twx * ipy - twy * ipx + twz * ipw
@@ -663,10 +730,19 @@ object AnimConstraints {
                 }
 
                 if (weight < 1f - 1e-6f) {
-                    val ax = localRot[cur4]; val ay = localRot[cur4 + 1]; val az = localRot[cur4 + 2]; val aw = localRot[cur4 + 3]
-                    var bx = tlx; var by = tly; var bz = tlz; var bw = tlw
+                    val ax = localRot[cur4]
+                    val ay = localRot[cur4 + 1]
+                    val az = localRot[cur4 + 2]
+                    val aw = localRot[cur4 + 3]
+                    var bx = tlx
+                    var by = tly
+                    var bz = tlz
+                    var bw = tlw
                     if (ax * bx + ay * by + az * bz + aw * bw < 0f) {
-                        bx = -bx; by = -by; bz = -bz; bw = -bw
+                        bx = -bx
+                        by = -by
+                        bz = -bz
+                        bw = -bw
                     }
                     val omt = 1f - weight
                     tlx = ax * omt + bx * weight
@@ -693,12 +769,21 @@ object AnimConstraints {
 
             // End joint keeps its pre-solve world orientation.
             val endParentIdx = parentIndex[endIdx]
-            var elx: Float; var ely: Float; var elz: Float; var elw: Float
+            var elx: Float
+            var ely: Float
+            var elz: Float
+            var elw: Float
             if (endParentIdx < 0) {
-                elx = endBeforeX; ely = endBeforeY; elz = endBeforeZ; elw = endBeforeW
+                elx = endBeforeX
+                ely = endBeforeY
+                elz = endBeforeZ
+                elw = endBeforeW
             } else {
                 val ep4 = endParentIdx * 4
-                val ipx = -worldRot[ep4]; val ipy = -worldRot[ep4 + 1]; val ipz = -worldRot[ep4 + 2]; val ipw = worldRot[ep4 + 3]
+                val ipx = -worldRot[ep4]
+                val ipy = -worldRot[ep4 + 1]
+                val ipz = -worldRot[ep4 + 2]
+                val ipw = worldRot[ep4 + 3]
                 elx = endBeforeW * ipx + endBeforeX * ipw + endBeforeY * ipz - endBeforeZ * ipy
                 ely = endBeforeW * ipy - endBeforeX * ipz + endBeforeY * ipw + endBeforeZ * ipx
                 elz = endBeforeW * ipz + endBeforeX * ipy - endBeforeY * ipx + endBeforeZ * ipw
@@ -707,14 +792,26 @@ object AnimConstraints {
             val elLen = kotlin.math.sqrt(elx * elx + ely * ely + elz * elz + elw * elw)
             if (elLen > 1e-6f) {
                 val inv = 1f / elLen
-                elx *= inv; ely *= inv; elz *= inv; elw *= inv
+                elx *= inv
+                ely *= inv
+                elz *= inv
+                elw *= inv
             } else {
-                elx = 0f; ely = 0f; elz = 0f; elw = 1f
+                elx = 0f
+                ely = 0f
+                elz = 0f
+                elw = 1f
             }
             if (weight < 1f - 1e-6f) {
-                val ax = localRot[e4]; val ay = localRot[e4 + 1]; val az = localRot[e4 + 2]; val aw = localRot[e4 + 3]
+                val ax = localRot[e4]
+                val ay = localRot[e4 + 1]
+                val az = localRot[e4 + 2]
+                val aw = localRot[e4 + 3]
                 if (ax * elx + ay * ely + az * elz + aw * elw < 0f) {
-                    elx = -elx; ely = -ely; elz = -elz; elw = -elw
+                    elx = -elx
+                    ely = -ely
+                    elz = -elz
+                    elw = -elw
                 }
                 val omt = 1f - weight
                 val nx = ax * omt + elx * weight

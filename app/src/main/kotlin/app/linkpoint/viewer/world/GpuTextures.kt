@@ -197,6 +197,16 @@ class GpuTextures(
             coordinator.budgetBytes = value
         }
 
+    /**
+     * Lazy on-demand collector of texture UUIDs currently bound to active scene surfaces.
+     * Invoked only when an upload exceeds [budgetBytes] or during a foreground [trimMemory] pass.
+     */
+    var collectActiveTextureIds: (() -> Set<UUID>)?
+        get() = coordinator.collectActiveTextureIds
+        set(value) {
+            coordinator.collectActiveTextureIds = value
+        }
+
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
 
@@ -312,6 +322,11 @@ class GpuTextures(
 
     fun failed(id: UUID): Boolean = coordinator.failed(id)
 
+    /** Refresh the LRU timestamp of any resident variant of [id] when unbound from a surface. */
+    fun touch(id: UUID) {
+        coordinator.touch(id)
+    }
+
     /**
      * Upload one decoded media frame into its texture (design §6, Phase 5
      * playback; the viewer's `doMediaTexUpdate`, `llviewermedia.cpp:3107`).
@@ -359,6 +374,9 @@ class GpuTextures(
 
     /** Drop media textures idle longer than [ObjectMediaPlayback.MAX_INACTIVE_MS] (the viewer's 30 s rule). */
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
+
+    /** Flush all cached asset textures on the render thread while preserving active media textures. */
+    fun flushCachedTextures() = coordinator.flushCachedTextures()
 
     private fun uploadTexture(
         id: UUID,
