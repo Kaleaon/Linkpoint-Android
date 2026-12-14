@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -143,6 +144,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -2332,6 +2334,7 @@ private fun PolishedGlassShell(
                     for (dest in NavDestination.ALL_ITEMS) {
                         val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
+                        val interactionSource = remember { MutableInteractionSource() }
                         NavigationRailItem(
                             selected = active,
                             onClick = { state.onSelectDestination(dest) },
@@ -2352,7 +2355,10 @@ private fun PolishedGlassShell(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
+                            interactionSource = interactionSource,
+                            modifier = Modifier
+                                .linkpointFocusRingIndicator(interactionSource)
+                                .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
                 }

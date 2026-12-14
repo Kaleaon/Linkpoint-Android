@@ -39,6 +39,7 @@ data class MoveInput(
     val pitchDelta: Double = 0.0, // radians this tick, + = look up
     val jump: Boolean = false,
     val fly: Boolean = false,
+    val descend: Boolean = false,
 ) {
     companion object {
         val NONE = MoveInput()
@@ -146,7 +147,11 @@ class LocalWorldSession(
         val groundR = params.radius + heightAt(posDir)
         var grounded = wasGrounded
         if (input.fly) {
-            radialVel = if (input.jump) FLY_SPEED * 0.6 else 0.0
+            radialVel = when {
+                input.jump && !input.descend -> FLY_SPEED * 0.6
+                input.descend && !input.jump -> -FLY_SPEED * 0.6
+                else -> 0.0
+            }
             grounded = false
         } else if (wasGrounded && input.jump) {
             if (pos.length() < groundR) {

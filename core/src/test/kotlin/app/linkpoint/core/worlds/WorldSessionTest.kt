@@ -191,6 +191,77 @@ class WorldSessionTest {
         assertTrue(s.state.grounded)
     }
 
+    @Test fun flyAscentHoverAndTerrainClampedDescent() {
+        val s = session()
+        val dt = 1.0 / 30.0
+        val startR = s.state.position.length()
+
+        // Ascend while flying.
+        repeat(30) {
+            val st = s.tick(MoveInput(fly = true, jump = true), dt)
+            assertFalse(st.grounded)
+            assertEquals(LocalWorldSession.FLY_SPEED * 0.6, st.radialVelocity, 1e-9)
+        }
+        val peakR = s.state.position.length()
+        assertTrue("expected altitude gain while flying", peakR > startR + 5.0)
+
+        // Hover when neither jump nor descend is active.
+        repeat(15) {
+            val st = s.tick(MoveInput(fly = true), dt)
+            assertFalse(st.grounded)
+            assertEquals(0.0, st.radialVelocity, 1e-9)
+            assertEquals(peakR, st.position.length(), 1e-9)
+        }
+
+        // Descend smoothly and clamp at terrain surface.
+        val firstDescent = s.tick(MoveInput(fly = true, descend = true), dt)
+        assertFalse(firstDescent.grounded)
+        assertEquals(-LocalWorldSession.FLY_SPEED * 0.6, firstDescent.radialVelocity, 1e-9)
+        assertTrue(firstDescent.position.length() < peakR)
+
+        repeat(60) {
+            s.tick(MoveInput(fly = true, descend = true), dt)
+        }
+        val landed = s.state
+        val groundR = s.params.radius + s.heightAt(landed.position.normalized(Vec3d.Y))
+        assertTrue(landed.grounded)
+        assertEquals(0.0, landed.radialVelocity, 1e-9)
+        assertEquals(groundR, landed.position.length(), 1e-9)
+
+        // Lifting off again after terrain-clamped descent works cleanly.
+        val liftoff = s.tick(MoveInput(fly = true, jump = true), dt)
+        assertFalse(liftoff.grounded)
+        assertEquals(LocalWorldSession.FLY_SPEED * 0.6, liftoff.radialVelocity, 1e-9)
+        assertTrue(liftoff.position.length() > groundR)
+    }
+
+    @Test fun flyJumpAndDescendCancelToHover() {
+        val s = session()
+        val dt = 1.0 / 30.0
+        repeat(15) {
+            s.tick(MoveInput(fly = true, jump = true), dt)
+        }
+        val hoverR = s.state.position.length()
+        repeat(15) {
+            val st = s.tick(MoveInput(fly = true, jump = true, descend = true), dt)
+            assertFalse(st.grounded)
+            assertEquals(0.0, st.radialVelocity, 1e-9)
+            assertEquals(hoverR, st.position.length(), 1e-9)
+        }
+    }
+
+    @Test fun groundedDescendIsNoOp() {
+        val s = session()
+        val dt = 1.0 / 30.0
+        val initialPos = s.state.position
+        repeat(30) {
+            val st = s.tick(MoveInput(descend = true), dt)
+            assertTrue(st.grounded)
+            assertEquals(0.0, st.radialVelocity, 1e-9)
+            assertEquals(initialPos.length(), st.position.length(), 1e-9)
+        }
+    }
+
     @Test fun cameraPoseIsBehindAndAbove() {
         val s = session()
         val (camPos, _) = s.cameraPose()

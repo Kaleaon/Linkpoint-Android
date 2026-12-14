@@ -444,6 +444,7 @@
     <string name="sound_notif_channel_local_chat_desc">Nearby chat</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tone: %2$s</string>
     <string name="sound_notif_tone_default">System Default</string>
+    <string name="sound_notif_tone_silent">Silent</string>
     <string name="sound_notif_choose_tone">Choose Tone</string>
     <string name="sound_notif_preview">Preview</string>
     <string name="sound_notif_preview_cd">Preview %1$s</string>

@@ -466,6 +466,7 @@
     <string name="sound_notif_channel_local_chat_desc">周辺のチャット</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 通知音: %2$s</string>
     <string name="sound_notif_tone_default">システムデフォルト</string>
+    <string name="sound_notif_tone_silent">サイレント</string>
     <string name="sound_notif_choose_tone">通知音を選択</string>
     <string name="sound_notif_preview">試聴</string>
     <string name="sound_notif_preview_cd">%1$sを試聴</string>

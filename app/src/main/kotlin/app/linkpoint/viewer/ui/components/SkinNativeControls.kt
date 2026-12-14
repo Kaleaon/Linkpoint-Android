@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,7 +25,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1102,405 +1105,408 @@ fun SkinSlider(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        valueRange = valueRange,
-        steps = steps,
-        onValueChangeFinished = onValueChangeFinished,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        modifier = modifier,
-        thumb = {
-            when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> {
-                    val shape = RoundedCornerShape(1.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(width = 12.dp, height = 20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                            .background(cs.primary, shape)
-                            .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
-                    )
-                }
-
-                NavChrome.TOP_PIVOT -> {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 10.dp, height = 22.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                            .background(cs.onSurface, RectangleShape),
-                    )
-                }
-
-                NavChrome.LCARS_SPLIT_FRAME -> {
-                    val shape = RoundedCornerShape(999.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(width = 16.dp, height = 20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                            .clip(shape)
-                            .background(cs.primary)
-                            .border(1.5.dp, cs.background, shape),
-                    )
-                }
-
-                NavChrome.STARGATE_COMMAND -> {
-                    val shape = ChamferedCornerShape(3.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(width = 14.dp, height = 20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                            .clip(shape)
-                            .background(cs.primary)
-                            .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), shape),
-                    )
-                }
-
-                NavChrome.WINAMP_CLASSIC -> {
-                    // Beveled horizontal EQ fader knob with center grip line
-                    Box(
-                        modifier = Modifier
-                            .size(width = 14.dp, height = 22.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                            .bevel3DFrame(raised = true, thickness = 1.5.dp)
-                            .background(cs.surfaceContainerHighest),
-                        contentAlignment = Alignment.Center,
-                    ) {
+    val sliderRipple = remember { ripple() }
+    CompositionLocalProvider(LocalIndication provides sliderRipple) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            modifier = modifier,
+            thumb = {
+                when (navChrome) {
+                    NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> {
+                        val shape = RoundedCornerShape(1.dp)
                         Box(
                             modifier = Modifier
-                                .width(2.dp)
-                                .height(10.dp)
-                                .background(cs.primary),
+                                .size(width = 12.dp, height = 20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                .background(cs.primary, shape)
+                                .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
                         )
                     }
-                }
 
-                NavChrome.WIN95_CLASSIC -> {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 12.dp, height = 22.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                            .bevel3DFrame(raised = true, thickness = 1.5.dp)
-                            .background(cs.surfaceContainer),
-                    )
-                }
+                    NavChrome.TOP_PIVOT -> {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 10.dp, height = 22.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                .background(cs.onSurface, RectangleShape),
+                        )
+                    }
 
-                NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(lp.specularHighlight, cs.primaryContainer),
-                                ),
-                            )
-                            .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
-                    )
-                }
+                    NavChrome.LCARS_SPLIT_FRAME -> {
+                        val shape = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 16.dp, height = 20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                .clip(shape)
+                                .background(cs.primary)
+                                .border(1.5.dp, cs.background, shape),
+                        )
+                    }
 
-                NavChrome.PSP_XMB -> {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
-                            .clip(CircleShape)
-                            .background(cs.primary)
-                            .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
-                    )
-                }
+                    NavChrome.STARGATE_COMMAND -> {
+                        val shape = ChamferedCornerShape(3.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 14.dp, height = 20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                .clip(shape)
+                                .background(cs.primary)
+                                .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), shape),
+                        )
+                    }
 
-                NavChrome.LEFT_RAIL -> {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .rotate(45f)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                            .background(resolved.controlTrackOn)
-                            .border(1.5.dp, resolved.controlThumbOn),
-                    )
-                }
-
-                NavChrome.BOTTOM_EDITORIAL -> {
-                    val shape = RoundedCornerShape(2.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(width = 12.dp, height = 20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                            .clip(shape)
-                            .background(cs.onSurface)
-                            .border(1.dp, cs.surface, shape),
-                    )
-                }
-
-                NavChrome.M3_EXPRESSIVE -> {
-                    val shape = RoundedCornerShape(999.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(width = 8.dp, height = 26.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                            .clip(shape)
-                            .background(resolved.controlTrackOn)
-                            .border(1.5.dp, cs.surface, shape),
-                    )
-                }
-
-                NavChrome.SWISS_GRID -> {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 10.dp, height = 20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                            .clip(resolved.controlThumbShape)
-                            .background(resolved.controlTrackOn)
-                            .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
-                    )
-                }
-
-                NavChrome.BRUTALIST -> {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 12.dp, height = 22.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                            .clip(resolved.controlThumbShape)
-                            .background(resolved.controlTrackOn)
-                            .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
-                    )
-                }
-
-                NavChrome.SKEUOMORPH -> {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                            .clip(resolved.controlThumbShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(lp.specularHighlight, cs.surfaceContainerHigh),
-                                ),
-                            )
-                            .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
-                    )
-                }
-
-                NavChrome.CYBERPUNK -> {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 14.dp, height = 20.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                            .clip(resolved.controlThumbShape)
-                            .background(cs.primary)
-                            .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), resolved.controlThumbShape),
-                    )
-                }
-
-                else -> {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                            .clip(resolved.controlThumbShape)
-                            .background(resolved.controlTrackOn)
-                            .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
-                    )
-                }
-            }
-        },
-        track = { state ->
-            val span = state.valueRange.endInclusive - state.valueRange.start
-            val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(14.dp),
-            ) {
-                val centerY = size.height / 2f
-                val strokePx = 1.dp.toPx()
-                when (resolved.sliderTrackStyle) {
-                    SliderTrackStyle.SEGMENTED_BLOCKS -> {
-                        val blocks = 12
-                        val gap = 3.dp.toPx()
-                        val blockW = ((size.width - gap * (blocks - 1)) / blocks).coerceAtLeast(2f)
-                        val blockH = 8.dp.toPx()
-                        val filled = (frac * blocks).toInt().coerceIn(0, blocks)
-                        for (i in 0 until blocks) {
-                            val x = i * (blockW + gap)
-                            val topLeft = Offset(x, centerY - blockH / 2f)
-                            val blockSize = Size(blockW, blockH)
-                            drawRect(
-                                color = if (i < filled) cs.primary else lp.trackFill,
-                                topLeft = topLeft,
-                                size = blockSize,
-                            )
-                            drawRect(
-                                color = if (i < filled) cs.primary else lp.trackOutline,
-                                topLeft = topLeft,
-                                size = blockSize,
-                                style = Stroke(width = strokePx),
+                    NavChrome.WINAMP_CLASSIC -> {
+                        // Beveled horizontal EQ fader knob with center grip line
+                        Box(
+                            modifier = Modifier
+                                .size(width = 14.dp, height = 22.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                .background(cs.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .height(10.dp)
+                                    .background(cs.primary),
                             )
                         }
                     }
 
-                    SliderTrackStyle.SEGMENTED_PILLS -> {
-                        // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
-                        val segments = 10
-                        val gap = 4.dp.toPx()
-                        val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
-                        val segH = 12.dp.toPx()
-                        val r = CornerRadius(segH / 2f, segH / 2f)
-                        val filled = (frac * segments).toInt().coerceIn(0, segments)
-                        for (i in 0 until segments) {
-                            val x = i * (segW + gap)
+                    NavChrome.WIN95_CLASSIC -> {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 12.dp, height = 22.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                .background(cs.surfaceContainer),
+                        )
+                    }
+
+                    NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(lp.specularHighlight, cs.primaryContainer),
+                                    ),
+                                )
+                                .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
+                        )
+                    }
+
+                    NavChrome.PSP_XMB -> {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
+                                .clip(CircleShape)
+                                .background(cs.primary)
+                                .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
+                        )
+                    }
+
+                    NavChrome.LEFT_RAIL -> {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(45f)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                .background(resolved.controlTrackOn)
+                                .border(1.5.dp, resolved.controlThumbOn),
+                        )
+                    }
+
+                    NavChrome.BOTTOM_EDITORIAL -> {
+                        val shape = RoundedCornerShape(2.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 12.dp, height = 20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                .clip(shape)
+                                .background(cs.onSurface)
+                                .border(1.dp, cs.surface, shape),
+                        )
+                    }
+
+                    NavChrome.M3_EXPRESSIVE -> {
+                        val shape = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 8.dp, height = 26.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                .clip(shape)
+                                .background(resolved.controlTrackOn)
+                                .border(1.5.dp, cs.surface, shape),
+                        )
+                    }
+
+                    NavChrome.SWISS_GRID -> {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 10.dp, height = 20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                .clip(resolved.controlThumbShape)
+                                .background(resolved.controlTrackOn)
+                                .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                        )
+                    }
+
+                    NavChrome.BRUTALIST -> {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 12.dp, height = 22.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                .clip(resolved.controlThumbShape)
+                                .background(resolved.controlTrackOn)
+                                .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
+                        )
+                    }
+
+                    NavChrome.SKEUOMORPH -> {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                .clip(resolved.controlThumbShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(lp.specularHighlight, cs.surfaceContainerHigh),
+                                    ),
+                                )
+                                .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
+                        )
+                    }
+
+                    NavChrome.CYBERPUNK -> {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 14.dp, height = 20.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                .clip(resolved.controlThumbShape)
+                                .background(cs.primary)
+                                .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), resolved.controlThumbShape),
+                        )
+                    }
+
+                    else -> {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                .clip(resolved.controlThumbShape)
+                                .background(resolved.controlTrackOn)
+                                .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                        )
+                    }
+                }
+            },
+            track = { state ->
+                val span = state.valueRange.endInclusive - state.valueRange.start
+                val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp),
+                ) {
+                    val centerY = size.height / 2f
+                    val strokePx = 1.dp.toPx()
+                    when (resolved.sliderTrackStyle) {
+                        SliderTrackStyle.SEGMENTED_BLOCKS -> {
+                            val blocks = 12
+                            val gap = 3.dp.toPx()
+                            val blockW = ((size.width - gap * (blocks - 1)) / blocks).coerceAtLeast(2f)
+                            val blockH = 8.dp.toPx()
+                            val filled = (frac * blocks).toInt().coerceIn(0, blocks)
+                            for (i in 0 until blocks) {
+                                val x = i * (blockW + gap)
+                                val topLeft = Offset(x, centerY - blockH / 2f)
+                                val blockSize = Size(blockW, blockH)
+                                drawRect(
+                                    color = if (i < filled) cs.primary else lp.trackFill,
+                                    topLeft = topLeft,
+                                    size = blockSize,
+                                )
+                                drawRect(
+                                    color = if (i < filled) cs.primary else lp.trackOutline,
+                                    topLeft = topLeft,
+                                    size = blockSize,
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        }
+
+                        SliderTrackStyle.SEGMENTED_PILLS -> {
+                            // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
+                            val segments = 10
+                            val gap = 4.dp.toPx()
+                            val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
+                            val segH = 12.dp.toPx()
+                            val r = CornerRadius(segH / 2f, segH / 2f)
+                            val filled = (frac * segments).toInt().coerceIn(0, segments)
+                            for (i in 0 until segments) {
+                                val x = i * (segW + gap)
+                                drawRoundRect(
+                                    color = if (i < filled) cs.primary else lp.trackFill,
+                                    topLeft = Offset(x, centerY - segH / 2f),
+                                    size = Size(segW, segH),
+                                    cornerRadius = r,
+                                )
+                                drawRoundRect(
+                                    color = lp.trackOutline,
+                                    topLeft = Offset(x + strokePx / 2f, centerY - segH / 2f + strokePx / 2f),
+                                    size = Size((segW - strokePx).coerceAtLeast(1f), (segH - strokePx).coerceAtLeast(1f)),
+                                    cornerRadius = r,
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        }
+
+                        SliderTrackStyle.HAIRLINE -> {
+                            val h = 2.dp.toPx()
+                            drawRect(
+                                color = lp.trackOutline,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                            )
+                            drawRect(
+                                color = cs.primary,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width * frac, h),
+                            )
+                            // Swiss end-rule ticks
+                            val tickH = 8.dp.toPx()
+                            drawLine(
+                                color = lp.trackOutline,
+                                start = Offset(strokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(strokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = strokePx,
+                            )
+                            drawLine(
+                                color = lp.trackOutline,
+                                start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = strokePx,
+                            )
+                        }
+
+                        SliderTrackStyle.SHARP -> {
+                            val h = when (navChrome) {
+                                NavChrome.BRUTALIST -> 8.dp.toPx()
+                                NavChrome.PSP_XMB -> 5.dp.toPx()
+                                else -> 6.dp.toPx()
+                            }
+                            val insetFill = navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
+                            drawRect(
+                                color = lp.trackFill,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                            )
+                            drawRect(
+                                color = cs.primary,
+                                topLeft = Offset(0f, centerY - h / 2f + if (insetFill) 1f else 0f),
+                                size = Size(size.width * frac, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
+                            )
+                            drawRect(
+                                color = if (navChrome == NavChrome.BRUTALIST) resolved.controlBorder else lp.trackOutline,
+                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                                style = Stroke(width = strokePx),
+                            )
+                        }
+
+                        SliderTrackStyle.TACTILE_GROOVE -> {
+                            val h = 9.dp.toPx()
+                            val r = CornerRadius(h / 2f, h / 2f)
                             drawRoundRect(
-                                color = if (i < filled) cs.primary else lp.trackFill,
-                                topLeft = Offset(x, centerY - segH / 2f),
-                                size = Size(segW, segH),
+                                color = lp.trackFill,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                                cornerRadius = r,
+                            )
+                            drawRoundRect(
+                                color = cs.primary,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size((size.width * frac).coerceAtLeast(0f), h),
+                                cornerRadius = r,
+                            )
+                            // Soft top inner highlight rim for tactile depth
+                            drawLine(
+                                color = lp.specularHighlight.copy(alpha = 0.25f),
+                                start = Offset(h / 2f, centerY - h / 2f + strokePx),
+                                end = Offset((size.width - h / 2f).coerceAtLeast(h / 2f), centerY - h / 2f + strokePx),
+                                strokeWidth = strokePx,
+                            )
+                            drawRoundRect(
+                                color = lp.trackOutline,
+                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                                cornerRadius = r,
+                                style = Stroke(width = strokePx),
+                            )
+                        }
+
+                        SliderTrackStyle.CHAMFERED -> {
+                            val segments = 10
+                            val gap = 3.dp.toPx()
+                            val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
+                            val segH = 7.dp.toPx()
+                            val filled = (frac * segments).toInt().coerceIn(0, segments)
+                            for (i in 0 until segments) {
+                                val x = i * (segW + gap)
+                                val topLeft = Offset(x, centerY - segH / 2f)
+                                val segSize = Size(segW, segH)
+                                drawRect(
+                                    color = if (i < filled) cs.primary else lp.trackFill,
+                                    topLeft = topLeft,
+                                    size = segSize,
+                                )
+                                drawRect(
+                                    color = if (i < filled) cs.primary else cs.secondary.copy(alpha = 0.55f),
+                                    topLeft = topLeft,
+                                    size = segSize,
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        }
+
+                        SliderTrackStyle.ROUNDED -> {
+                            val h = 8.dp.toPx()
+                            val r = CornerRadius(h / 2f, h / 2f)
+                            drawRoundRect(
+                                color = lp.trackFill,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                                cornerRadius = r,
+                            )
+                            drawRoundRect(
+                                color = cs.primary,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size((size.width * frac).coerceAtLeast(0f), h),
                                 cornerRadius = r,
                             )
                             drawRoundRect(
                                 color = lp.trackOutline,
-                                topLeft = Offset(x + strokePx / 2f, centerY - segH / 2f + strokePx / 2f),
-                                size = Size((segW - strokePx).coerceAtLeast(1f), (segH - strokePx).coerceAtLeast(1f)),
+                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
                                 cornerRadius = r,
                                 style = Stroke(width = strokePx),
                             )
                         }
                     }
-
-                    SliderTrackStyle.HAIRLINE -> {
-                        val h = 2.dp.toPx()
-                        drawRect(
-                            color = lp.trackOutline,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width, h),
-                        )
-                        drawRect(
-                            color = cs.primary,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width * frac, h),
-                        )
-                        // Swiss end-rule ticks
-                        val tickH = 8.dp.toPx()
-                        drawLine(
-                            color = lp.trackOutline,
-                            start = Offset(strokePx / 2f, centerY - tickH / 2f),
-                            end = Offset(strokePx / 2f, centerY + tickH / 2f),
-                            strokeWidth = strokePx,
-                        )
-                        drawLine(
-                            color = lp.trackOutline,
-                            start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
-                            end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
-                            strokeWidth = strokePx,
-                        )
-                    }
-
-                    SliderTrackStyle.SHARP -> {
-                        val h = when (navChrome) {
-                            NavChrome.BRUTALIST -> 8.dp.toPx()
-                            NavChrome.PSP_XMB -> 5.dp.toPx()
-                            else -> 6.dp.toPx()
-                        }
-                        val insetFill = navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
-                        drawRect(
-                            color = lp.trackFill,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width, h),
-                        )
-                        drawRect(
-                            color = cs.primary,
-                            topLeft = Offset(0f, centerY - h / 2f + if (insetFill) 1f else 0f),
-                            size = Size(size.width * frac, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
-                        )
-                        drawRect(
-                            color = if (navChrome == NavChrome.BRUTALIST) resolved.controlBorder else lp.trackOutline,
-                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                            style = Stroke(width = strokePx),
-                        )
-                    }
-
-                    SliderTrackStyle.TACTILE_GROOVE -> {
-                        val h = 9.dp.toPx()
-                        val r = CornerRadius(h / 2f, h / 2f)
-                        drawRoundRect(
-                            color = lp.trackFill,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width, h),
-                            cornerRadius = r,
-                        )
-                        drawRoundRect(
-                            color = cs.primary,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size((size.width * frac).coerceAtLeast(0f), h),
-                            cornerRadius = r,
-                        )
-                        // Soft top inner highlight rim for tactile depth
-                        drawLine(
-                            color = lp.specularHighlight.copy(alpha = 0.25f),
-                            start = Offset(h / 2f, centerY - h / 2f + strokePx),
-                            end = Offset((size.width - h / 2f).coerceAtLeast(h / 2f), centerY - h / 2f + strokePx),
-                            strokeWidth = strokePx,
-                        )
-                        drawRoundRect(
-                            color = lp.trackOutline,
-                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                            cornerRadius = r,
-                            style = Stroke(width = strokePx),
-                        )
-                    }
-
-                    SliderTrackStyle.CHAMFERED -> {
-                        val segments = 10
-                        val gap = 3.dp.toPx()
-                        val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
-                        val segH = 7.dp.toPx()
-                        val filled = (frac * segments).toInt().coerceIn(0, segments)
-                        for (i in 0 until segments) {
-                            val x = i * (segW + gap)
-                            val topLeft = Offset(x, centerY - segH / 2f)
-                            val segSize = Size(segW, segH)
-                            drawRect(
-                                color = if (i < filled) cs.primary else lp.trackFill,
-                                topLeft = topLeft,
-                                size = segSize,
-                            )
-                            drawRect(
-                                color = if (i < filled) cs.primary else cs.secondary.copy(alpha = 0.55f),
-                                topLeft = topLeft,
-                                size = segSize,
-                                style = Stroke(width = strokePx),
-                            )
-                        }
-                    }
-
-                    SliderTrackStyle.ROUNDED -> {
-                        val h = 8.dp.toPx()
-                        val r = CornerRadius(h / 2f, h / 2f)
-                        drawRoundRect(
-                            color = lp.trackFill,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width, h),
-                            cornerRadius = r,
-                        )
-                        drawRoundRect(
-                            color = cs.primary,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size((size.width * frac).coerceAtLeast(0f), h),
-                            cornerRadius = r,
-                        )
-                        drawRoundRect(
-                            color = lp.trackOutline,
-                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                            cornerRadius = r,
-                            style = Stroke(width = strokePx),
-                        )
-                    }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
 }
