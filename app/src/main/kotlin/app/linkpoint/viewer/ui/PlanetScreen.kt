@@ -52,8 +52,6 @@ import java.util.concurrent.atomic.AtomicReference
 @Composable
 fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     val inputRef = remember { AtomicReference(MoveInput.NONE) }
-    val coroutineScope = rememberCoroutineScope()
-    var jumpPulseJob by remember { mutableStateOf<Job?>(null) }
     var fly by remember { mutableStateOf(false) }
     var readout by remember { mutableStateOf("") }
     var rendererErrorDetail by remember {
@@ -178,25 +176,27 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                             update { it.copy(strafe = if (held) 1.0 else 0.0) }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemedButton(
-                            onClick = {
-                                jumpPulseJob?.cancel()
-                                update { it.copy(jump = true) }
-                                // Renderer consumes jump as an impulse next tick;
-                                // clear shortly after so it does not retrigger.
-                                jumpPulseJob = coroutineScope.launch {
-                                    delay(JUMP_IMPULSE_MS)
-                                    update { it.copy(jump = false) }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val jumpLabel = stringResource(if (fly) R.string.world_world_up else R.string.world_world_jump)
+                            HoldPad(jumpLabel, jumpLabel, "planet_jump") { held ->
+                                update { it.copy(jump = held) }
+                            }
+                            if (fly) {
+                                val descendLabel = stringResource(R.string.world_world_down)
+                                HoldPad(descendLabel, descendLabel, "planet_descend") { held ->
+                                    update { it.copy(descend = held) }
                                 }
-                            },
-                            modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_jump"),
-                        ) { Text("Jump") }
+                            }
+                        }
                         ThemedButton(
                             onClick = {
                                 fly = !fly
                                 val f = fly
-                                update { it.copy(fly = f) }
+                                update { it.copy(fly = f, descend = if (f) it.descend else false) }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),
@@ -217,7 +217,6 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     }
 }
 
-private const val JUMP_IMPULSE_MS = 120L
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
 
 /** Press-and-hold pad: reports held state; plain tap and assistive activation also work (brief hold). */

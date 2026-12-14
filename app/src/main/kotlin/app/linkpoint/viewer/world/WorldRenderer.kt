@@ -186,6 +186,7 @@ internal object StaticInstancingPolicy {
     fun <T> partitionBatches(
         candidates: List<Pair<StaticInstanceBatchKey, T>>,
         maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+        localIdOf: ((T) -> Long)? = null,
     ): Pair<List<Pair<StaticInstanceBatchKey, List<T>>>, List<T>> {
         if (candidates.size < MIN_INSTANCES_PER_BATCH) {
             return emptyList<Pair<StaticInstanceBatchKey, List<T>>>() to candidates.map { it.second }
@@ -194,10 +195,24 @@ internal object StaticInstancingPolicy {
         for ((key, item) in candidates) {
             grouped.getOrPut(key) { ArrayList() }.add(item)
         }
+        val entries: Iterable<Map.Entry<StaticInstanceBatchKey, ArrayList<T>>> =
+            if (localIdOf != null) {
+                for (items in grouped.values) {
+                    items.sortBy(localIdOf)
+                }
+                grouped.entries.sortedWith(
+                    compareBy<Map.Entry<StaticInstanceBatchKey, ArrayList<T>>> { localIdOf(it.value[0]) }
+                        .thenBy { it.key.materialSignature }
+                        .thenBy { it.key.renderPriority }
+                        .thenBy { it.key.castShadows },
+                )
+            } else {
+                grouped.entries
+            }
         val batches = ArrayList<Pair<StaticInstanceBatchKey, List<T>>>()
         val singletons = ArrayList<T>()
         val chunkLimit = maxInstancesPerBatch.coerceAtLeast(MIN_INSTANCES_PER_BATCH)
-        for ((key, items) in grouped) {
+        for ((key, items) in entries) {
             if (items.size < MIN_INSTANCES_PER_BATCH) {
                 singletons.addAll(items)
             } else {
@@ -215,7 +230,52 @@ internal object StaticInstancingPolicy {
                 }
             }
         }
+        if (localIdOf != null && singletons.size > 1) {
+            singletons.sortBy(localIdOf)
+        }
         return batches to singletons
+    }
+
+    fun <T, F, M> canReuseBatch(
+        existingMemberIds: LongArray,
+        existingFaces: List<F>,
+        existingMaterials: List<M>,
+        candidateItems: List<T>,
+        candidateFaces: List<F>,
+        candidateMaterials: List<M>,
+        localIdOf: (T) -> Long,
+    ): Boolean {
+        if (existingMemberIds.size != candidateItems.size) return false
+        if (existingFaces != candidateFaces) return false
+        if (existingMaterials != candidateMaterials) return false
+        for (idx in candidateItems.indices) {
+            if (existingMemberIds[idx] != localIdOf(candidateItems[idx])) return false
+        }
+        return true
+    }
+
+    fun transformsDiffer(
+        existingTransforms: FloatArray,
+        candidateTransforms: FloatArray,
+        floatCount: Int,
+    ): Boolean {
+        if (existingTransforms.size < floatCount || candidateTransforms.size < floatCount) return true
+        for (i in 0 until floatCount) {
+            if (existingTransforms[i] != candidateTransforms[i]) return true
+        }
+        return false
+    }
+
+    fun hasAnyReferencedTexture(
+        referencedTextures: Set<UUID>,
+        uploaded: Set<UUID>,
+    ): Boolean {
+        if (uploaded.isEmpty() || referencedTextures.isEmpty()) return false
+        return if (uploaded.size <= referencedTextures.size) {
+            uploaded.any { it in referencedTextures }
+        } else {
+            referencedTextures.any { it in uploaded }
+        }
     }
 }
 
@@ -2491,7 +2551,11 @@ class WorldRenderer(
                 }
             }
         }
-        val (instancedBatches, staticSingletons) = StaticInstancingPolicy.partitionBatches(pendingStaticInstances)
+        val (instancedBatches, staticSingletons) =
+            StaticInstancingPolicy.partitionBatches(
+                candidates = pendingStaticInstances,
+                localIdOf = { it.candidate.obj.localId },
+            )
         for (item in staticSingletons) {
             val c = item.candidate
             val o = c.obj
@@ -3629,7 +3693,7 @@ class WorldRenderer(
             app.color[3]
         }
         if (hud && isInvisibleTex) {
-            return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting) to "prim_blend"
+            return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false) to "prim_blend"
         }
         val resolvedAlpha = AlphaResolver.resolve(
             hud = hud,
@@ -3651,14 +3715,24 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
         )
-        // Non-PBR rigged bodies/clothing and BoM faces default to matte skin/fabric PBR,
-        // and non-PBR static prims default to matte dielectric LEGACY_PRIM_PBR (metallic=0),
-        // never ResolvedPbr.sDefault (metallic=1.0), which makes faces look chrome.
-        val effectivePbr = resolved ?: if (isBom || (!hud && f.isGpuSkinned)) AVATAR_SKIN_PBR else LEGACY_PRIM_PBR
+        // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
+        // or fall back to matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR — never glTF sDefault (metallic = 1.0).
+        val effectivePbr = resolveEffectiveFacePbr(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            isBom = isBom,
+            isGpuSkinned = f.isGpuSkinned,
+            hud = hud,
+        )
+        val emissiveMask = resolveDiffuseAlphaEmissiveMask(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            hud = hud,
+        )
         val isolationKey = materialIsolationKeyForFace(o, f.faceIndex, hud)
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
-        val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
+        val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
         val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         val doubleSided = !hud && effectivePbr.doubleSided
@@ -3673,6 +3747,7 @@ class WorldRenderer(
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     cutoff = resolvedAlpha.alphaCutoff,
+                    emissiveMask = emissiveMask,
                     isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
@@ -3682,6 +3757,7 @@ class WorldRenderer(
                     normalTex?.texture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
                     isolationKey = isolationKey,
                 ) to "prim_lit"
 
@@ -3691,6 +3767,7 @@ class WorldRenderer(
                     normalTex?.texture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 
@@ -3702,6 +3779,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
+                    outputLinear = !hud,
                 ) to "prim_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
@@ -3712,6 +3790,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
+                    outputLinear = !hud,
                 ) to "prim"
         }
     }
@@ -3872,7 +3951,7 @@ class WorldRenderer(
                 shaderLabel = "hidden"
             } else {
                 val effectiveId = rawEffectiveId?.takeUnless { invisible }
-                val normalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, null)
+                val normalId = resolveEffectiveNormalTextureId(pbr, legacyMat, null)
                 val mrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, null)
                 val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null)
                 val allowLitBlend = isLitBlendAllowed()
@@ -4091,7 +4170,7 @@ class WorldRenderer(
         val transforms: FloatArray,
         val meshLod: String?,
         val referencedTextures: Set<UUID>,
-        val hasPreviewMip: Boolean,
+        var hasPreviewMip: Boolean,
         val localHalfExtents: Vec3,
     )
 
@@ -4100,6 +4179,9 @@ class WorldRenderer(
         private val memberToBatch = HashMap<Long, StaticInstanceBatch>()
         private val memberToIndex = HashMap<Long, Int>()
         private val memberMeshLod = HashMap<Long, String>()
+        private val activeKeys = HashSet<BatchSlotKey>()
+        private val chunkCounters = HashMap<StaticInstanceBatchKey, Int>()
+        private var scratchTransforms = FloatArray(StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH * 16)
 
         var totalInstanceCount: Int = 0
             private set
@@ -4110,8 +4192,8 @@ class WorldRenderer(
         fun meshLodFor(localId: Long): String? = memberMeshLod[localId]
 
         fun syncBatches(groups: List<Pair<StaticInstanceBatchKey, List<PendingStaticInstance>>>) {
-            val activeKeys = HashSet<BatchSlotKey>(groups.size * 2)
-            val chunkCounters = HashMap<StaticInstanceBatchKey, Int>()
+            activeKeys.clear()
+            chunkCounters.clear()
             memberToBatch.clear()
             memberToIndex.clear()
             memberMeshLod.clear()
@@ -4126,66 +4208,117 @@ class WorldRenderer(
                 val slotKey = BatchSlotKey(key, chunkIdx)
                 activeKeys += slotKey
 
-                val memberIds = LongArray(count)
-                val transforms = FloatArray(count * 16)
                 val first = items[0]
                 val localHalf = first.localHalfExtents
-                var minX = Float.MAX_VALUE
-                var minY = Float.MAX_VALUE
-                var minZ = Float.MAX_VALUE
-                var maxX = -Float.MAX_VALUE
-                var maxY = -Float.MAX_VALUE
-                var maxZ = -Float.MAX_VALUE
-                var batchHasPreview = false
-                val batchTextures = HashSet<UUID>()
-
-                for (idx in 0 until count) {
-                    val item = items[idx]
-                    val c = item.candidate
-                    val o = c.obj
-                    memberIds[idx] = o.localId
-                    val sx = abs(o.scale.x)
-                    val sy = abs(o.scale.y)
-                    val sz = abs(o.scale.z)
-                    Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
-                    System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
-                    val hx = sx * localHalf.x
-                    val hy = sy * localHalf.y
-                    val hz = sz * localHalf.z
-                    val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
-                    minX = minOf(minX, c.pos.x - boundRadius)
-                    minY = minOf(minY, c.pos.y - boundRadius)
-                    minZ = minOf(minZ, c.pos.z - boundRadius)
-                    maxX = maxOf(maxX, c.pos.x + boundRadius)
-                    maxY = maxOf(maxY, c.pos.y + boundRadius)
-                    maxZ = maxOf(maxZ, c.pos.z + boundRadius)
-                    if (item.hasPreviewMip) batchHasPreview = true
-                    batchTextures.addAll(item.referencedTextures)
-                }
-                val unionBox = Box(
-                    (minX + maxX) * 0.5f,
-                    (minY + maxY) * 0.5f,
-                    (minZ + maxZ) * 0.5f,
-                    ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
-                    ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
-                    ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
-                )
-
                 val existing = batches[slotKey]
                 val batch = if (existing != null &&
-                    existing.memberIds.contentEquals(memberIds) &&
-                    existing.faces == first.faces &&
-                    existing.materialInstances == first.materialInstances
+                    StaticInstancingPolicy.canReuseBatch(
+                        existingMemberIds = existing.memberIds,
+                        existingFaces = existing.faces,
+                        existingMaterials = existing.materialInstances,
+                        candidateItems = items,
+                        candidateFaces = first.faces,
+                        candidateMaterials = first.materialInstances,
+                        localIdOf = { it.candidate.obj.localId },
+                    )
                 ) {
-                    if (!existing.transforms.contentEquals(transforms)) {
-                        System.arraycopy(transforms, 0, existing.transforms, 0, transforms.size)
+                    val neededFloats = count * 16
+                    if (scratchTransforms.size < neededFloats) {
+                        scratchTransforms = FloatArray(neededFloats)
+                    }
+                    var minX = Float.MAX_VALUE
+                    var minY = Float.MAX_VALUE
+                    var minZ = Float.MAX_VALUE
+                    var maxX = -Float.MAX_VALUE
+                    var maxY = -Float.MAX_VALUE
+                    var maxZ = -Float.MAX_VALUE
+                    var batchHasPreview = false
+
+                    for (idx in 0 until count) {
+                        val item = items[idx]
+                        val c = item.candidate
+                        val o = c.obj
+                        val sx = abs(o.scale.x)
+                        val sy = abs(o.scale.y)
+                        val sz = abs(o.scale.z)
+                        Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
+                        System.arraycopy(scratchTx, 0, scratchTransforms, idx * 16, 16)
+                        val hx = sx * localHalf.x
+                        val hy = sy * localHalf.y
+                        val hz = sz * localHalf.z
+                        val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
+                        minX = minOf(minX, c.pos.x - boundRadius)
+                        minY = minOf(minY, c.pos.y - boundRadius)
+                        minZ = minOf(minZ, c.pos.z - boundRadius)
+                        maxX = maxOf(maxX, c.pos.x + boundRadius)
+                        maxY = maxOf(maxY, c.pos.y + boundRadius)
+                        maxZ = maxOf(maxZ, c.pos.z + boundRadius)
+                        if (item.hasPreviewMip) batchHasPreview = true
+                    }
+                    if (StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)) {
+                        System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
                         val ri = rm.getInstance(existing.entity)
-                        if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
+                        if (ri != 0) {
+                            val unionBox = Box(
+                                (minX + maxX) * 0.5f,
+                                (minY + maxY) * 0.5f,
+                                (minZ + maxZ) * 0.5f,
+                                ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
+                                ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
+                                ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
+                            )
+                            rm.setAxisAlignedBoundingBox(ri, unionBox)
+                        }
                     }
+                    existing.hasPreviewMip = batchHasPreview
+                    if (batchHasPreview) anyPreview = true
                     existing
                 } else {
                     if (existing != null) destroyBatch(existing)
+                    val memberIds = LongArray(count)
+                    val transforms = FloatArray(count * 16)
+                    var minX = Float.MAX_VALUE
+                    var minY = Float.MAX_VALUE
+                    var minZ = Float.MAX_VALUE
+                    var maxX = -Float.MAX_VALUE
+                    var maxY = -Float.MAX_VALUE
+                    var maxZ = -Float.MAX_VALUE
+                    var batchHasPreview = false
+                    val batchTextures = HashSet<UUID>()
+
+                    for (idx in 0 until count) {
+                        val item = items[idx]
+                        val c = item.candidate
+                        val o = c.obj
+                        memberIds[idx] = o.localId
+                        val sx = abs(o.scale.x)
+                        val sy = abs(o.scale.y)
+                        val sz = abs(o.scale.z)
+                        Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
+                        System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
+                        val hx = sx * localHalf.x
+                        val hy = sy * localHalf.y
+                        val hz = sz * localHalf.z
+                        val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
+                        minX = minOf(minX, c.pos.x - boundRadius)
+                        minY = minOf(minY, c.pos.y - boundRadius)
+                        minZ = minOf(minZ, c.pos.z - boundRadius)
+                        maxX = maxOf(maxX, c.pos.x + boundRadius)
+                        maxY = maxOf(maxY, c.pos.y + boundRadius)
+                        maxZ = maxOf(maxZ, c.pos.z + boundRadius)
+                        if (item.hasPreviewMip) batchHasPreview = true
+                        batchTextures.addAll(item.referencedTextures)
+                    }
+                    val unionBox = Box(
+                        (minX + maxX) * 0.5f,
+                        (minY + maxY) * 0.5f,
+                        (minZ + maxZ) * 0.5f,
+                        ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
+                        ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
+                        ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
+                    )
+                    if (batchHasPreview) anyPreview = true
                     buildBatch(
                         key = key,
                         faces = first.faces,
@@ -4201,13 +4334,12 @@ class WorldRenderer(
                 }
 
                 for (idx in 0 until count) {
-                    val id = memberIds[idx]
+                    val id = batch.memberIds[idx]
                     memberToBatch[id] = batch
                     memberToIndex[id] = idx
                     batch.meshLod?.let { memberMeshLod[id] = it }
                 }
                 instanceCount += count
-                if (batchHasPreview) anyPreview = true
             }
 
             val it = batches.entries.iterator()
@@ -4243,8 +4375,14 @@ class WorldRenderer(
 
         fun hasTexture(textureId: UUID): Boolean = batches.values.any { textureId in it.referencedTextures }
 
-        fun hasAnyTexture(uploaded: Set<UUID>): Boolean = batches.values.any { batch ->
-            batch.hasPreviewMip || batch.referencedTextures.any { it in uploaded }
+        fun hasAnyTexture(uploaded: Set<UUID>): Boolean {
+            if (uploaded.isEmpty()) return false
+            for (batch in batches.values) {
+                if (StaticInstancingPolicy.hasAnyReferencedTexture(batch.referencedTextures, uploaded)) {
+                    return true
+                }
+            }
+            return false
         }
 
         fun collectActiveFaces(out: MutableSet<GpuFace>) {
@@ -4500,7 +4638,7 @@ class WorldRenderer(
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
-            val rawNormalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaId)
+            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId)
             val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
 
@@ -4551,7 +4689,7 @@ class WorldRenderer(
 
             if (staticHidden || hudInvisible) {
                 val hiddenMi = if (hud) {
-                    materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting)
+                    materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false)
                 } else {
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }
@@ -6333,22 +6471,57 @@ class WorldRenderer(
         val AVATAR_UPPER_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.30f, 0.44f, 0.58f, 1f), 1f, 1f, 0f)
         val AVATAR_LOWER_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.22f, 0.26f, 0.34f, 1f), 1f, 1f, 0f)
         val AVATAR_EYES_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.92f, 0.93f, 0.95f, 1f), 1f, 1f, 0f)
-        val AVATAR_SKIN_PBR = ResolvedPbr(
-            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
-            metallic = 0.0f,
-            roughness = 0.78f,
-            emissive = floatArrayOf(0f, 0f, 0f),
-            alphaMode = AlphaMode.OPAQUE,
-            alphaCutoff = 0.5f,
-            doubleSided = false,
-            textures = emptyMap(),
-            transforms = emptyMap(),
-        )
+        val AVATAR_SKIN_PBR = LitMaterial.AVATAR_SKIN_PBR
         val LEGACY_PRIM_PBR = LitMaterial.LEGACY_PRIM_PBR
     }
 }
 
 internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+
+/**
+ * Resolve the effective [ResolvedPbr] passed to Filament's lit material builders for one face.
+ *
+ * Strict precedence:
+ * 1. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]).
+ * 2. Legacy Blinn-Phong `RenderMaterials` ([legacyMaterial]) converted to dielectric PBR (`metallic = 0.0f`).
+ * 3. Matte dielectric fallback: [WorldRenderer.AVATAR_SKIN_PBR] for BoM / GPU-skinned faces,
+ *    or [WorldRenderer.LEGACY_PRIM_PBR] for static non-PBR prims/meshes.
+ */
+internal fun resolveEffectiveFacePbr(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    isBom: Boolean = false,
+    isGpuSkinned: Boolean = false,
+    hud: Boolean = false,
+): ResolvedPbr {
+    if (pbr != null) return pbr
+    if (!hud && legacyMaterial != null) return legacyMaterial.toDielectricPbr()
+    return if (isBom || (!hud && isGpuSkinned)) LitMaterial.AVATAR_SKIN_PBR else LitMaterial.LEGACY_PRIM_PBR
+}
+
+/**
+ * Resolve the normal map texture UUID for one face with strict glTF PBR precedence over legacy
+ * `RenderMaterials` `NormMap`.
+ */
+internal fun resolveEffectiveNormalTextureId(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    mediaTextureId: UUID? = null,
+): UUID? = if (pbr != null) {
+    effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaTextureId)
+} else {
+    legacyMaterial?.normMap
+}
+
+/**
+ * True when a non-HUD, non-glTF-PBR face uses `PRIM_ALPHA_MODE_EMISSIVE`, routing diffuse texture
+ * alpha into `material.emissive` via `uEmissiveMask`.
+ */
+internal fun resolveDiffuseAlphaEmissiveMask(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+): Boolean = !hud && pbr == null && legacyMaterial?.isEmissiveMask == true
 
 internal fun resolveWorldMeshLod(
     distance: Float,

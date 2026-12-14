@@ -193,6 +193,9 @@ class PlanetRendererOptimizationTest {
         val source = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt")
         assertFalse("PlanetScreen must not spawn raw Thread { ... }", source.contains("Thread {"))
         assertFalse("PlanetScreen must not call Thread.sleep", source.contains("Thread.sleep"))
-        assertTrue("PlanetScreen must scope jump impulse to coroutineScope", source.contains("jumpPulseJob"))
+        assertTrue(
+            "PlanetScreen must scope HoldPad tap impulses to rememberCoroutineScope",
+            source.contains("rememberCoroutineScope()") && source.contains("tapPulseJob"),
+        )
     }
 }
