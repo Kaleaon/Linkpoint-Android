@@ -3953,6 +3953,7 @@ internal fun SubViewBarHost(
                     "recent" -> stringResource(R.string.inventory_tab_recent)
                     "worn" -> stringResource(R.string.inventory_tab_worn)
                     "inbox" -> stringResource(R.string.inventory_tab_inbox)
+                    "library" -> stringResource(R.string.inventory_tab_library)
                     else -> entry.label
                 }
 

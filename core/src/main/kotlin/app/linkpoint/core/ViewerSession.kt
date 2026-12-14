@@ -640,6 +640,9 @@ class ViewerSession(
     }
 
     private fun currentIndexedItemCount(snapshot: InventoryState): Int {
+        if (snapshot.libraryRootId != null) {
+            return snapshot.totalLoadedItemCount()
+        }
         val indexed = synchronized(inventoryLock) { itemParentIndex.size }
         return if (indexed > 0 || snapshot.items.isEmpty()) indexed else snapshot.totalLoadedItemCount()
     }
@@ -2373,17 +2376,33 @@ class ViewerSession(
             _typingPeers.value = emptySet()
             resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val libraryRootFolderId = result.libraryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val libraryOwnerUuid = result.libraryOwnerId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val initialFolders = LinkedHashMap<UUID, InventoryFolder>(
+                result.inventorySkeleton.size + result.librarySkeleton.size,
+            ).apply {
+                for (folder in result.inventorySkeleton) {
+                    put(folder.id, folder)
+                }
+                for (folder in result.librarySkeleton) {
+                    putIfAbsent(folder.id, folder)
+                }
+            }
             updateInventoryState { _, index ->
                 index.clear()
                 InventoryState(
                     rootId = rootFolderId,
-                    folders = result.inventorySkeleton.associateBy { it.id },
+                    folders = initialFolders,
+                    libraryRootId = libraryRootFolderId,
+                    libraryOwnerId = libraryOwnerUuid,
                 )
             }
             recordKnownInventoryIds(
                 buildList {
                     if (rootFolderId != null) add(rootFolderId)
+                    if (libraryRootFolderId != null) add(libraryRootFolderId)
                     result.inventorySkeleton.forEach { add(it.id) }
+                    result.librarySkeleton.forEach { add(it.id) }
                     result.activeGestures.forEach { (itemId, _) -> add(itemId) }
                 },
             )
@@ -7491,7 +7510,12 @@ class ViewerSession(
             circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
-        override suspend fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String): String? {
+        override suspend fun copyItem(
+            itemId: UUID,
+            targetFolderId: UUID,
+            newName: String,
+            oldAgentId: UUID?,
+        ): String? {
             val activeCircuit = circuit ?: return null
             val callbackId = nextInventoryCallbackId()
             val replyDeferred = CompletableDeferred<InventoryItem>()
@@ -7511,6 +7535,7 @@ class ViewerSession(
                         oldItemId = itemId,
                         newFolderId = targetFolderId,
                         newName = newName,
+                        oldAgentId = oldAgentId ?: agentId,
                         callbackId = callbackId,
                     ),
                 )
@@ -7700,6 +7725,11 @@ class ViewerSession(
         val state = _inventory.value
         val existing = state.folders[folderId]
             ?: throw IllegalArgumentException("Folder not found: $folderId")
+        if (state.isLibraryFolder(folderId)) {
+            val msg = "Library folder \"${existing.name}\" is read-only and cannot be modified."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
         if (state.isProtectedFolder(folderId)) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be renamed, moved, or deleted."
             _notices.tryEmit(ViewerNotice.Error(msg))
@@ -7711,6 +7741,20 @@ class ViewerSession(
             throw IllegalArgumentException(msg)
         }
         return existing
+    }
+
+    private fun requireNotLibraryFolder(folderId: UUID, message: String) {
+        if (_inventory.value.isLibraryFolder(folderId)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+    }
+
+    private fun requireNotLibraryItem(item: InventoryItem, message: String) {
+        if (_inventory.value.isLibraryItem(item)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
     }
 
     private fun requireNotCurrentOutfitFolder(folderId: UUID, message: String) {
@@ -7730,10 +7774,10 @@ class ViewerSession(
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the `Favorites` system folder (`typeDefault == 23`), if present in inventory. */
-    fun favoritesFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
+    fun favoritesFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES && !inv.isLibraryFolder(it.id) }?.id
 
     /** Resolve the `Landmarks` system folder (`typeDefault == 3`), if present in inventory. */
-    fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_LANDMARK }?.id
+    fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_LANDMARK && !inv.isLibraryFolder(it.id) }?.id
 
     /** Resolve the effective landmark asset UUID for [item], following `AT_LINK` targets when loaded. */
     fun resolveLandmarkAssetId(item: InventoryItem): UUID? = _inventory.value.resolveItem(item).assetId ?: item.assetId
@@ -7868,10 +7912,10 @@ class ViewerSession(
         val inv = _inventory.value
         if (assetType == 8) return inv.rootId ?: UUID(0, 0)
         if (assetType >= 0) {
-            inv.folders.values.firstOrNull { it.typeDefault == assetType }?.id?.let { return it }
+            inv.folders.values.firstOrNull { it.typeDefault == assetType && !inv.isLibraryFolder(it.id) }?.id?.let { return it }
         }
         if (assetType == 49) {
-            inv.folders.values.firstOrNull { it.typeDefault == 6 }?.id?.let { return it }
+            inv.folders.values.firstOrNull { it.typeDefault == 6 && !inv.isLibraryFolder(it.id) }?.id?.let { return it }
         }
         return inv.rootId ?: UUID(0, 0)
     }
@@ -7880,6 +7924,7 @@ class ViewerSession(
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
+        requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.")
         requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
         val fallbackId = UUID.randomUUID()
@@ -7900,6 +7945,7 @@ class ViewerSession(
 
     fun createInventoryFolder(parentId: UUID, name: String): UUID {
         requireConnected()
+        requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.")
         requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val pendingId = UUID.randomUUID()
         recordLocalInventoryIds(pendingId)
@@ -8054,6 +8100,7 @@ class ViewerSession(
         require(clean.isNotEmpty()) { "Item name cannot be blank" }
         val currentItem = _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == itemId }
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be renamed.")
         requireItemNotInCurrentOutfit(currentItem, "Items in Current Outfit cannot be renamed directly.")
         inventoryRepository().renameItem(
             itemId = itemId.toString(),
@@ -8099,6 +8146,7 @@ class ViewerSession(
         requireConnected()
         val currentItem = _inventory.value.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
         val allowed = currentItem.effectiveAllowedMask()
         val cleanName = update.name?.trim()?.take(63)?.takeIf { it.isNotEmpty() }
         val cleanDescription = update.description?.take(127)
@@ -8172,6 +8220,7 @@ class ViewerSession(
         val state = _inventory.value
         val item = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireNotLibraryItem(item, "Library items cannot be shared directly. Copy the item to your inventory first.")
         require(!item.isLink) { "Inventory links cannot be shared directly." }
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
@@ -8273,6 +8322,14 @@ class ViewerSession(
     ) {
         requireConnected()
         _inventory.value.findItem(itemId)?.let { source ->
+            requireNotLibraryItem(
+                source,
+                if (allowTrash) {
+                    "Library items are read-only and cannot be moved to Trash."
+                } else {
+                    "Library items are read-only and cannot be moved."
+                },
+            )
             requireItemNotInCurrentOutfit(
                 source,
                 if (allowTrash) {
@@ -8345,11 +8402,19 @@ class ViewerSession(
             throw IllegalArgumentException(msg)
         }
         requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+        val isLibrarySource = state.isLibraryItem(source)
+        val sourceOwnerId = if (isLibrarySource) {
+            state.libraryOwnerId
+                ?: source.ownerId.takeUnless { it == Messages.NULL_UUID }
+                ?: agentId
+        } else {
+            agentId
+        }
         val cleanName = newName.trim().take(63)
         val expectedName = cleanName.ifBlank { source.name }
         val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
         val returnedIdStr = inventoryRepository()
-            .copyItem(itemId.toString(), targetFolderId.toString(), cleanName)
+            .copyItem(itemId.toString(), targetFolderId.toString(), cleanName, oldAgentId = sourceOwnerId)
         val copiedId = returnedIdStr
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?.takeIf { it != Messages.NULL_UUID && it != itemId && it != targetFolderId }
@@ -8359,6 +8424,7 @@ class ViewerSession(
                 id = copiedId,
                 parentId = targetFolderId,
                 name = expectedName,
+                ownerId = if (isLibrarySource) agentId else source.ownerId,
             )
             updateInventoryState { st, index ->
                 val currentDest = st.items[targetFolderId].orEmpty()
@@ -8543,6 +8609,10 @@ class ViewerSession(
     suspend fun removeInventoryItemAsync(itemId: UUID) {
         requireConnected()
         _inventory.value.findItem(itemId)?.let { source ->
+            requireNotLibraryItem(
+                source,
+                "Library items are read-only and cannot be deleted.",
+            )
             requireItemNotInCurrentOutfit(
                 source,
                 "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
@@ -9023,6 +9093,11 @@ class ViewerSession(
         val state = _inventory.value
         val existing = state.folders[folderId]
             ?: throw IllegalArgumentException("Folder not found: $folderId")
+        if (state.isLibraryFolder(folderId)) {
+            val msg = "Library folder \"${existing.name}\" is read-only and cannot be emptied."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
         val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
         if (state.isProtectedFolder(folderId) && !isPurgeableSystemFolder) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be emptied."
@@ -9109,6 +9184,7 @@ class ViewerSession(
      */
     suspend fun saveNotecardText(item: InventoryItem, plainText: String): UUID? {
         requireConnected()
+        requireNotLibraryItem(item, "Library notecards are read-only. Copy the notecard to your inventory before editing.")
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
         val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
@@ -9172,6 +9248,7 @@ class ViewerSession(
         description: String = "",
     ): InventoryItem {
         requireConnected()
+        requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
         val cleanDesc = description.trim().take(127)
         val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
@@ -11764,6 +11841,7 @@ class ViewerSession(
     }
 
     private fun hasItemFetchCapability(): Boolean = !_capabilities.value["FetchInventory2"].isNullOrBlank() ||
+        !_capabilities.value["FetchLib2"].isNullOrBlank() ||
         !_capabilities.value["InventoryAPIv3"].isNullOrBlank()
 
     private fun needsLinkTargetFetch(item: InventoryItem, inv: InventoryState = _inventory.value): Boolean {
@@ -16300,8 +16378,11 @@ class ViewerSession(
                 null
             }
             ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
+        if (targetFolderId != null) {
+            requireNotLibraryFolder(targetFolderId, "Cannot upload assets into the Library.")
+        }
         val targetFolder = targetFolderId
-            ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
+            ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder && !_inventory.value.isLibraryFolder(it.id) }?.id
             ?: _inventory.value.rootId
             ?: Messages.NULL_UUID
         val cleanName = name.take(63)
@@ -17391,6 +17472,9 @@ class ViewerSession(
         isMono: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
+        _inventory.value.findItem(itemId)?.let { existing ->
+            requireNotLibraryItem(existing, "Library scripts are read-only. Copy the script to your inventory before editing.")
+        }
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
         val reqBody = Llsd.toXml(
@@ -19528,7 +19612,14 @@ class ViewerSession(
         val perms = im["permissions"].asLlsdMap()
         val sale = im["sale_info"].asLlsdMap()
         val creatorId = parseLlsdUuid(perms?.get("creator_id")) ?: Messages.NULL_UUID
-        val ownerId = parseLlsdUuid(perms?.get("owner_id")) ?: agentId
+        val fallbackOwnerId = if (requiredParentId != null && _inventory.value.isLibraryFolder(requiredParentId)) {
+            _inventory.value.libraryOwnerId ?: agentId
+        } else {
+            agentId
+        }
+        val ownerId = parseLlsdUuid(perms?.get("owner_id"))
+            ?: parseLlsdUuid(im["owner_id"])
+            ?: fallbackOwnerId
         val lastOwnerId = parseLlsdUuid(perms?.get("last_owner_id")) ?: Messages.NULL_UUID
         val groupId = parseLlsdUuid(perms?.get("group_id")) ?: Messages.NULL_UUID
         val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false
@@ -19649,41 +19740,73 @@ class ViewerSession(
         val remaining = LinkedHashSet<UUID>(missingIds)
         val fetched = ArrayList<InventoryItem>()
 
-        val fetchCap = _capabilities.value["FetchInventory2"]?.takeIf { it.isNotBlank() }
-        if (fetchCap != null) {
-            for (batch in missingIds.chunked(50)) {
-                val request = Llsd.toXml(
-                    mapOf(
-                        "agent_id" to agentId,
-                        "items" to batch.map { id ->
-                            mapOf("item_id" to id, "owner_id" to agentId)
-                        },
-                    ),
+        suspend fun postItemFetchBatch(capUrl: String, batch: List<UUID>, ownerId: UUID): List<InventoryItem> {
+            val request = Llsd.toXml(
+                mapOf(
+                    "agent_id" to agentId,
+                    "items" to batch.map { id ->
+                        mapOf("item_id" to id, "owner_id" to ownerId)
+                    },
+                ),
+            )
+            return try {
+                val r = http.post(
+                    capUrl,
+                    request.toByteArray(),
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    60_000,
                 )
-                val parsedBatch = try {
-                    val r = http.post(
-                        fetchCap,
-                        request.toByteArray(),
-                        "application/llsd+xml",
-                        mapOf("Accept" to "application/llsd+xml"),
-                        60_000,
-                    )
-                    if (!r.ok) {
-                        emptyList()
-                    } else {
-                        val response = Llsd.parseXml(r.body).asLlsdMap()
-                        response?.get("items").asLlsdList().orEmpty().mapNotNull { entry ->
-                            entry.asLlsdMap()?.let { parseLlsdInventoryItem(it, requiredParentId = null) }
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
+                if (!r.ok) {
                     emptyList()
+                } else {
+                    val response = Llsd.parseXml(r.body).asLlsdMap()
+                    response?.get("items").asLlsdList().orEmpty().mapNotNull { entry ->
+                        entry.asLlsdMap()?.let { parseLlsdInventoryItem(it, requiredParentId = null) }
+                    }
                 }
-                for (item in parsedBatch) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        val knownLibraryIds = missingIds.filter { id -> inv.findItem(id)?.let { inv.isLibraryItem(it) } == true }
+        val knownPersonalOrUnknownIds = missingIds.filterNot { it in knownLibraryIds }
+        val fetchCap = _capabilities.value["FetchInventory2"]?.takeIf { it.isNotBlank() }
+        val fetchLibCap = _capabilities.value["FetchLib2"]?.takeIf { it.isNotBlank() }
+        val libraryOwner = inv.libraryOwnerId
+
+        if (knownLibraryIds.isNotEmpty() && libraryOwner != null) {
+            val libCap = fetchLibCap ?: fetchCap
+            if (libCap != null) {
+                for (batch in knownLibraryIds.chunked(50)) {
+                    for (item in postItemFetchBatch(libCap, batch, libraryOwner)) {
+                        fetched += item
+                        remaining.remove(item.id)
+                    }
+                }
+            }
+        }
+
+        if (fetchCap != null && knownPersonalOrUnknownIds.isNotEmpty()) {
+            for (batch in knownPersonalOrUnknownIds.chunked(50)) {
+                for (item in postItemFetchBatch(fetchCap, batch, agentId)) {
                     fetched += item
                     remaining.remove(item.id)
+                }
+            }
+        }
+
+        if (remaining.isNotEmpty() && libraryOwner != null) {
+            val libCap = fetchLibCap ?: fetchCap
+            if (libCap != null) {
+                for (batch in remaining.toList().chunked(50)) {
+                    for (item in postItemFetchBatch(libCap, batch, libraryOwner)) {
+                        fetched += item
+                        remaining.remove(item.id)
+                    }
                 }
             }
         }
@@ -19845,35 +19968,64 @@ class ViewerSession(
         }
     }
 
+    private fun folderOwnerId(folderId: UUID, inv: InventoryState = _inventory.value): UUID = if (inv.isLibraryFolder(folderId)) {
+        inv.libraryOwnerId ?: agentId
+    } else {
+        agentId
+    }
+
+    private fun folderFetchCap(isLibrary: Boolean): String? = if (isLibrary) {
+        _capabilities.value["FetchLibDescendents2"]?.takeIf { it.isNotBlank() }
+            ?: _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
+    } else {
+        _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
+    }
+
     /**
      * Fetch the contents of one or more inventory folders through the region's
-     * `FetchInventoryDescendents2` capability, batching up to [INVENTORY_FETCH_BATCH_SIZE]
-     * deduplicated folders per POST request. If a simulator returns only a subset of requested
-     * folders in a batch response, omitted folders are automatically retried individually before
-     * throwing an error.
+     * `FetchInventoryDescendents2` (or `FetchLibDescendents2` for Library folders) capability,
+     * batching up to [INVENTORY_FETCH_BATCH_SIZE] deduplicated folders per POST request.
+     * If a simulator returns only a subset of requested folders in a batch response, omitted
+     * folders are automatically retried individually before throwing an error.
      */
     suspend fun fetchInventoryFolders(folderIds: Collection<UUID>) {
         val uniqueIds = folderIds.distinct()
         if (uniqueIds.isEmpty()) return
         requireConnected()
-        val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
-        if (cap == null) {
-            for (folderId in uniqueIds) {
-                fetchInventoryFolderViaUdp(folderId)
-            }
-            return
-        }
-        for (chunk in uniqueIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-            val batchResult = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = chunk.size == 1)
-            val missingIds = chunk.filter { it !in batchResult.loadedIds }
-            if (missingIds.isNotEmpty()) {
-                if (chunk.size == 1) {
-                    throw java.io.IOException("Inventory service did not return the requested folder.")
+        val inv = _inventory.value
+        val (libraryIds, personalIds) = uniqueIds.partition { inv.isLibraryFolder(it) }
+        val groups = listOf(false to personalIds, true to libraryIds)
+        for ((isLibrary, groupIds) in groups) {
+            if (groupIds.isEmpty()) continue
+            val cap = folderFetchCap(isLibrary)
+            if (cap == null) {
+                for (folderId in groupIds) {
+                    fetchInventoryFolderViaUdp(folderId)
                 }
-                for (missingId in missingIds) {
-                    val retryResult = fetchInventoryFolderBatch(cap, listOf(missingId), throwOnSingleBadFolder = true)
-                    if (missingId !in retryResult.loadedIds) {
+                continue
+            }
+            for (chunk in groupIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
+                val batchResult = fetchInventoryFolderBatch(
+                    cap = cap,
+                    requestedIds = chunk,
+                    throwOnSingleBadFolder = chunk.size == 1,
+                    isLibrary = isLibrary,
+                )
+                val missingIds = chunk.filter { it !in batchResult.loadedIds }
+                if (missingIds.isNotEmpty()) {
+                    if (chunk.size == 1) {
                         throw java.io.IOException("Inventory service did not return the requested folder.")
+                    }
+                    for (missingId in missingIds) {
+                        val retryResult = fetchInventoryFolderBatch(
+                            cap = cap,
+                            requestedIds = listOf(missingId),
+                            throwOnSingleBadFolder = true,
+                            isLibrary = isLibrary,
+                        )
+                        if (missingId !in retryResult.loadedIds) {
+                            throw java.io.IOException("Inventory service did not return the requested folder.")
+                        }
                     }
                 }
             }
@@ -19917,17 +20069,27 @@ class ViewerSession(
                     fetchInventoryFolders(toFetch)
                     loadedIds.addAll(toFetch)
                 } else {
-                    val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
-                    if (cap == null) {
-                        for (folderId in toFetch) {
-                            fetchInventoryFolderViaUdp(folderId)
-                            loadedIds += folderId
-                        }
-                    } else {
-                        for (chunk in toFetch.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-                            val chunkResult = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = false)
-                            loadedIds.addAll(chunkResult.loadedIds)
-                            badFolderIds.addAll(chunkResult.badFolderIds)
+                    val inv = _inventory.value
+                    val (libraryIds, personalIds) = toFetch.partition { inv.isLibraryFolder(it) }
+                    for ((isLibrary, groupIds) in listOf(false to personalIds, true to libraryIds)) {
+                        if (groupIds.isEmpty()) continue
+                        val cap = folderFetchCap(isLibrary)
+                        if (cap == null) {
+                            for (folderId in groupIds) {
+                                fetchInventoryFolderViaUdp(folderId)
+                                loadedIds += folderId
+                            }
+                        } else {
+                            for (chunk in groupIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
+                                val chunkResult = fetchInventoryFolderBatch(
+                                    cap = cap,
+                                    requestedIds = chunk,
+                                    throwOnSingleBadFolder = false,
+                                    isLibrary = isLibrary,
+                                )
+                                loadedIds.addAll(chunkResult.loadedIds)
+                                badFolderIds.addAll(chunkResult.badFolderIds)
+                            }
                         }
                     }
                 }
@@ -20002,11 +20164,13 @@ class ViewerSession(
         cap: String,
         requestedIds: List<UUID>,
         throwOnSingleBadFolder: Boolean = false,
+        isLibrary: Boolean = false,
     ): InventoryBatchFetchResult {
         val (batchResult, parsedBatch) = fetchAndParseInventoryFolderBatch(
             cap = cap,
             requestedIds = requestedIds,
             throwOnSingleBadFolder = throwOnSingleBadFolder,
+            isLibrary = isLibrary,
         )
         if (parsedBatch != null) {
             applyFetchedInventoryFolderBatches(listOf(parsedBatch))
@@ -20018,26 +20182,49 @@ class ViewerSession(
         cap: String,
         requestedIds: List<UUID>,
         throwOnSingleBadFolder: Boolean = false,
+        isLibrary: Boolean = false,
     ): Pair<InventoryBatchFetchResult, ParsedFolderBatch?> {
+        val inv = _inventory.value
         val folderRequests = requestedIds.map { folderId ->
             mapOf(
                 "folder_id" to folderId,
-                "owner_id" to agentId,
+                "owner_id" to folderOwnerId(folderId, inv),
                 "fetch_folders" to true,
                 "fetch_items" to true,
                 "sort_order" to 1,
             )
         }
         val request = Llsd.toXml(mapOf("folders" to folderRequests))
+        val fallbackPersonalCap = if (isLibrary) {
+            _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() && it != cap }
+        } else {
+            null
+        }
         val r = try {
             http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         } catch (_: java.io.IOException) {
+            if (fallbackPersonalCap != null) {
+                return fetchAndParseInventoryFolderBatch(
+                    cap = fallbackPersonalCap,
+                    requestedIds = requestedIds,
+                    throwOnSingleBadFolder = throwOnSingleBadFolder,
+                    isLibrary = false,
+                )
+            }
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
             return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
         }
         if (!r.ok) {
+            if (fallbackPersonalCap != null) {
+                return fetchAndParseInventoryFolderBatch(
+                    cap = fallbackPersonalCap,
+                    requestedIds = requestedIds,
+                    throwOnSingleBadFolder = throwOnSingleBadFolder,
+                    isLibrary = false,
+                )
+            }
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
@@ -20183,7 +20370,7 @@ class ViewerSession(
                         agentId = agentId,
                         sessionId = sessionId,
                         folderId = folderId,
-                        ownerId = agentId,
+                        ownerId = folderOwnerId(folderId),
                         sortOrder = 1,
                         fetchFolders = true,
                         fetchItems = true,
@@ -20601,7 +20788,8 @@ class ViewerSession(
             val queue = PriorityQueue<CrawlQueueEntry>(64, crawlQueueComparator)
             var observedSkeletonVersion = Long.MIN_VALUE
 
-            fun isEligibleForCrawl(snapshot: InventoryState, folderId: UUID): Boolean = folderId !in snapshot.loaded &&
+            fun isEligibleForCrawl(snapshot: InventoryState, folderId: UUID): Boolean = !snapshot.isLibraryFolder(folderId) &&
+                folderId !in snapshot.loaded &&
                 folderId !in badFolders &&
                 (attemptCounts[folderId] ?: 0) < MAX_INVENTORY_CRAWL_ATTEMPTS
 
@@ -20650,8 +20838,8 @@ class ViewerSession(
 
                     _inventoryCrawlProgress.value = InventoryCrawlProgress(
                         isCrawling = waveFolderIds.isNotEmpty(),
-                        loadedFolders = snapshot.loaded.size,
-                        totalFolders = snapshot.folders.size,
+                        loadedFolders = snapshot.loadedPersonalFolderCount(),
+                        totalFolders = snapshot.personalFolderCount(),
                         indexedItems = currentIndexedItemCount(snapshot),
                     )
                     if (waveFolderIds.isEmpty()) break
@@ -20776,8 +20964,8 @@ class ViewerSession(
                     }
                     _inventoryCrawlProgress.value = InventoryCrawlProgress(
                         isCrawling = true,
-                        loadedFolders = updated.loaded.size,
-                        totalFolders = updated.folders.size,
+                        loadedFolders = updated.loadedPersonalFolderCount(),
+                        totalFolders = updated.personalFolderCount(),
                         indexedItems = currentIndexedItemCount(updated),
                     )
                     if (batchDelayMs > 0L) delay(batchDelayMs)
@@ -20786,8 +20974,8 @@ class ViewerSession(
                 val finalSnap = _inventory.value
                 _inventoryCrawlProgress.value = InventoryCrawlProgress(
                     isCrawling = false,
-                    loadedFolders = finalSnap.loaded.size,
-                    totalFolders = finalSnap.folders.size,
+                    loadedFolders = finalSnap.loadedPersonalFolderCount(),
+                    totalFolders = finalSnap.personalFolderCount(),
                     indexedItems = currentIndexedItemCount(finalSnap),
                 )
             }
@@ -20801,8 +20989,8 @@ class ViewerSession(
         val snap = _inventory.value
         _inventoryCrawlProgress.value = InventoryCrawlProgress(
             isCrawling = false,
-            loadedFolders = snap.loaded.size,
-            totalFolders = snap.folders.size,
+            loadedFolders = snap.loadedPersonalFolderCount(),
+            totalFolders = snap.personalFolderCount(),
             indexedItems = currentIndexedItemCount(snap),
         )
     }

@@ -672,6 +672,8 @@ data class InventoryState(
     val items: Map<UUID, List<InventoryItem>> = emptyMap(),
     /** Folders whose contents have been fetched. */
     val loaded: Set<UUID> = emptySet(),
+    val libraryRootId: UUID? = null,
+    val libraryOwnerId: UUID? = null,
 ) {
     private val itemById: Map<UUID, InventoryItem> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy emptyMap()
@@ -704,8 +706,39 @@ data class InventoryState(
         grouped
     }
 
+    private val librarySubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val libRoot = libraryRootId ?: return@lazy emptySet()
+        val inLibrary = HashSet<UUID>()
+        inLibrary.add(libRoot)
+        val notInLibrary = HashSet<UUID>()
+        val path = ArrayList<UUID>()
+        for (folderId in folders.keys) {
+            if (folderId in inLibrary || folderId in notInLibrary) continue
+            path.clear()
+            var cur: UUID? = folderId
+            var foundLibrary = false
+            while (cur != null) {
+                if (cur in inLibrary) {
+                    foundLibrary = true
+                    break
+                }
+                if (cur in notInLibrary || cur in path) {
+                    break
+                }
+                path.add(cur)
+                cur = folders[cur]?.parentId
+            }
+            if (foundLibrary) {
+                inLibrary.addAll(path)
+            } else {
+                notInLibrary.addAll(path)
+            }
+        }
+        inLibrary
+    }
+
     private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.values.firstOrNull { it.typeDefault == 14 }?.id
+        folders.values.firstOrNull { it.typeDefault == 14 && !isLibraryFolder(it.id) }?.id
     }
 
     private val trashSubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -742,13 +775,16 @@ data class InventoryState(
     private val loadedItemCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy 0
         var total = 0
-        for (folderItems in items.values) {
+        for ((folderId, folderItems) in items) {
+            if (isLibraryFolder(folderId)) continue
             total += folderItems.size
         }
         if (total == 0) return@lazy 0
         val seen = HashSet<UUID>((total * 4) / 3 + 1)
-        for (folderItems in items.values) {
+        for ((folderId, folderItems) in items) {
+            if (isLibraryFolder(folderId)) continue
             for (item in folderItems) {
+                if (isLibraryItem(item)) continue
                 seen.add(item.id)
             }
         }
@@ -756,8 +792,21 @@ data class InventoryState(
     }
 
     private val unloadedFolderCountCached: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.keys.count { it !in loaded }
+        folders.keys.count { it !in loaded && !isLibraryFolder(it) }
     }
+
+    /** True when [folderId] is the grid Library root or lies inside its subtree. */
+    fun isLibraryFolder(folderId: UUID): Boolean = libraryRootId != null && folderId in librarySubtreeIds
+
+    /** True when [item] belongs to the read-only grid Library. */
+    fun isLibraryItem(item: InventoryItem): Boolean = isLibraryFolder(item.parentId) ||
+        (item.parentId !in folders && libraryOwnerId != null && item.ownerId == libraryOwnerId)
+
+    /** Count of personal (non-Library) folders in [folders]. */
+    fun personalFolderCount(): Int = folders.keys.count { !isLibraryFolder(it) }
+
+    /** Count of personal (non-Library) folders whose contents have been loaded. */
+    fun loadedPersonalFolderCount(): Int = loaded.count { !isLibraryFolder(it) }
 
     fun children(folder: UUID): List<InventoryFolder> = childrenByParent[folder].orEmpty()
 
@@ -894,17 +943,22 @@ data class InventoryState(
     fun trashFolderId(): UUID? = trashFolderIdCached
 
     /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
-    fun receivedItemsFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 50 }?.id
+    fun receivedItemsFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 50 && !isLibraryFolder(it.id) }?.id
 
     /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
-    fun currentOutfitFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 46 }?.id
+    fun currentOutfitFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 46 && !isLibraryFolder(it.id) }?.id
 
-    /** Deduplicated list of all currently loaded items across loaded folders. */
-    fun allLoadedItems(excludeTrash: Boolean = false): List<InventoryItem> {
+    /** Deduplicated list of all currently loaded items across loaded folders. Excludes Library items by default. */
+    fun allLoadedItems(
+        excludeTrash: Boolean = false,
+        excludeLibrary: Boolean = true,
+    ): List<InventoryItem> {
         val seen = HashSet<UUID>()
         val result = ArrayList<InventoryItem>()
-        for (folderItems in items.values) {
+        for ((folderId, folderItems) in items) {
+            if (excludeLibrary && isLibraryFolder(folderId)) continue
             for (item in folderItems) {
+                if (excludeLibrary && isLibraryItem(item)) continue
                 if (excludeTrash && isItemInTrash(item)) continue
                 if (seen.add(item.id)) {
                     result.add(item)
@@ -914,12 +968,28 @@ data class InventoryState(
         return result
     }
 
-    /** Total number of distinct loaded items across all loaded folders. */
+    /** Deduplicated list of all currently loaded Library items. */
+    fun allLoadedLibraryItems(): List<InventoryItem> {
+        if (libraryRootId == null) return emptyList()
+        val seen = HashSet<UUID>()
+        val result = ArrayList<InventoryItem>()
+        for ((folderId, folderItems) in items) {
+            if (!isLibraryFolder(folderId)) continue
+            for (item in folderItems) {
+                if (seen.add(item.id)) {
+                    result.add(item)
+                }
+            }
+        }
+        return result
+    }
+
+    /** Total number of distinct loaded personal items across loaded non-Library folders. */
     fun totalLoadedItemCount(): Int = loadedItemCount
 
-    /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
+    /** True when [folderId] is the root folder, a Library folder, or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
-        if (folderId == rootId) return true
+        if (folderId == rootId || isLibraryFolder(folderId)) return true
         val folder = folders[folderId] ?: return false
         return folder.isProtectedDefault
     }
@@ -991,6 +1061,9 @@ data class InventoryState(
     ): String? {
         val destination = folders[destinationFolderId]
             ?: return "Destination folder not found."
+        if (isLibraryFolder(destination.id)) {
+            return "Cannot place items or folders in the Library."
+        }
         if (isInCurrentOutfit(destination.id)) {
             return "Cannot place items or folders in Current Outfit."
         }
@@ -1090,7 +1163,7 @@ data class InventoryState(
         return prunedFolders to prunedItems
     }
 
-    /** Ordered ancestor folders from [rootId] down to [folderId] for clickable breadcrumb navigation. */
+    /** Ordered ancestor folders from [rootId] (or [libraryRootId]) down to [folderId] for clickable breadcrumb navigation. */
     fun folderBreadcrumbFolders(folderId: UUID): List<InventoryFolder> {
         val chain = ArrayList<InventoryFolder>()
         var cur: UUID? = folderId
@@ -1098,7 +1171,7 @@ data class InventoryState(
         while (cur != null && visited.add(cur)) {
             val f = folders[cur] ?: break
             chain.add(f)
-            if (cur == rootId) break
+            if (cur == rootId || cur == libraryRootId) break
             cur = f.parentId
         }
         return chain.asReversed()
@@ -1111,13 +1184,13 @@ data class InventoryState(
         return segments.joinToString(" / ") { it.name.ifBlank { "Folder" } }
     }
 
-    /** Navigation path from immediately below [rootId] down to [folderId], suitable for UI `path` state. */
+    /** Navigation path from immediately below [rootId] (or [libraryRootId]) down to [folderId], suitable for UI `path` state. */
     fun navigationPathTo(folderId: UUID): List<UUID> {
-        if (folderId == rootId) return emptyList()
+        if (folderId == rootId || folderId == libraryRootId) return emptyList()
         val chain = ArrayList<UUID>()
         var cur: UUID? = folderId
         val visited = HashSet<UUID>()
-        while (cur != null && cur != rootId && visited.add(cur)) {
+        while (cur != null && cur != rootId && cur != libraryRootId && visited.add(cur)) {
             val f = folders[cur] ?: break
             chain.add(f.id)
             cur = f.parentId
@@ -1126,8 +1199,8 @@ data class InventoryState(
     }
 
     /**
-     * Searches across all known folders (excluding [rootId] itself) matching [query] case-insensitively.
-     * Excludes Trash and its descendants unless [includeTrash] is true.
+     * Searches across all known personal folders (excluding [rootId] and Library folders) matching
+     * [query] case-insensitively. Excludes Trash and its descendants unless [includeTrash] is true.
      */
     fun searchFolders(
         query: String,
@@ -1139,7 +1212,21 @@ data class InventoryState(
         return folders.values
             .filter { folder ->
                 folder.id != rootId &&
+                    !isLibraryFolder(folder.id) &&
                     folder.id !in excludedTrash &&
+                    folder.name.contains(q, ignoreCase = true)
+            }.sortedWith(CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
+    }
+
+    /** Searches across known Library folders (excluding [libraryRootId] itself) matching [query] case-insensitively. */
+    fun searchLibraryFolders(query: String): List<InventoryFolder> {
+        val q = query.trim()
+        val libRoot = libraryRootId ?: return emptyList()
+        if (q.isEmpty()) return emptyList()
+        return folders.values
+            .filter { folder ->
+                folder.id != libRoot &&
+                    isLibraryFolder(folder.id) &&
                     folder.name.contains(q, ignoreCase = true)
             }.sortedWith(CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
     }
@@ -1176,9 +1263,11 @@ data class InventoryState(
         val q = query.trim()
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
-        for (folderItems in items.values) {
+        for ((folderId, folderItems) in items) {
+            if (isLibraryFolder(folderId)) continue
             for (item in folderItems) {
                 if (!seen.add(item.id)) continue
+                if (isLibraryItem(item)) continue
                 if (isItemInTrash(item)) continue
                 if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
                 if (assetTypes.isNotEmpty() && effectiveAssetType(item) !in assetTypes) continue
@@ -1211,8 +1300,10 @@ data class InventoryState(
         val excludedTrash = if (includeTrash || trashFolderIdCached == null) emptySet() else trashSubtreeIds
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
-        for (folderItems in items.values) {
+        for ((folderId, folderItems) in items) {
+            if (isLibraryFolder(folderId)) continue
             for (item in folderItems) {
+                if (isLibraryItem(item)) continue
                 if (item.parentId in excludedTrash) continue
                 if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
                 val resolved = resolveItem(item)

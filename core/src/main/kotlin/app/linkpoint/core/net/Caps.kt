@@ -35,6 +35,8 @@ object Caps {
         "GetMesh2",
         "FetchInventory2",
         "FetchInventoryDescendents2",
+        "FetchLib2",
+        "FetchLibDescendents2",
         "InventoryAPIv3",
         "ExtEnvironment",
         "ParcelVoiceInfoRequest",
@@ -74,6 +76,8 @@ object Caps {
         "GetMesh2",
         "FetchInventoryDescendents2",
         "FetchInventory2",
+        "FetchLibDescendents2",
+        "FetchLib2",
         "SimulatorFeatures",
     )
 

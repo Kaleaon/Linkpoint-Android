@@ -478,6 +478,7 @@ internal fun InventoryPropertiesSheet(
     onDismiss: () -> Unit,
     onSave: (InventoryItemPropertiesUpdate) -> Unit,
     onCopiedUuid: (String) -> Unit = {},
+    readOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val knownNames by host.session.knownNames.collectAsState()
@@ -511,7 +512,7 @@ internal fun InventoryPropertiesSheet(
     var salePriceText by remember(item.id, item.salePrice) { mutableStateOf(item.salePrice.toString()) }
     var showDiscardConfirm by remember(item.id) { mutableStateOf(false) }
 
-    val isDirty = InventoryPropertiesEditorLogic.isDirty(
+    val isDirty = !readOnly && InventoryPropertiesEditorLogic.isDirty(
         item = item,
         description = description,
         nextOwnerMask = nextOwnerMask,
@@ -798,34 +799,40 @@ internal fun InventoryPropertiesSheet(
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(
+                        stringResource(
+                            if (readOnly) R.string.social_info_close else R.string.action_cancel,
+                        ),
+                    )
                 }
-                ThemedButton(
-                    onClick = {
-                        val parsedPrice =
-                            if (saleType == InventorySaleType.NOT_FOR_SALE) {
-                                0
-                            } else {
-                                salePriceText.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                            }
-                        onSave(
-                            InventoryItemPropertiesUpdate(
-                                description = if (item.canOwnerModify) description else null,
-                                nextOwnerMask = nextOwnerMask,
-                                groupMask = groupMask,
-                                everyoneMask = everyoneMask,
-                                saleType = saleType,
-                                salePrice = parsedPrice,
-                            ),
-                        )
-                    },
-                    enabled = !saving,
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_properties_save"),
-                ) {
-                    Text(stringResource(R.string.inventory_properties_save))
+                if (!readOnly) {
+                    ThemedButton(
+                        onClick = {
+                            val parsedPrice =
+                                if (saleType == InventorySaleType.NOT_FOR_SALE) {
+                                    0
+                                } else {
+                                    salePriceText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                                }
+                            onSave(
+                                InventoryItemPropertiesUpdate(
+                                    description = if (item.canOwnerModify) description else null,
+                                    nextOwnerMask = nextOwnerMask,
+                                    groupMask = groupMask,
+                                    everyoneMask = everyoneMask,
+                                    saleType = saleType,
+                                    salePrice = parsedPrice,
+                                ),
+                            )
+                        },
+                        enabled = !saving,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_properties_save"),
+                    ) {
+                        Text(stringResource(R.string.inventory_properties_save))
+                    }
                 }
             }
         }

@@ -412,7 +412,7 @@ class SystemDialogAndCsubTest {
     @Test
     fun `aligned csub entries match real screen categories for inventory, mute list, parcel, and search`() {
         assertEquals(
-            listOf("all", "recent", "worn", "inbox"),
+            listOf("all", "recent", "worn", "inbox", "library"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_INVENTORY]?.map { it.id },
         )
         assertEquals(

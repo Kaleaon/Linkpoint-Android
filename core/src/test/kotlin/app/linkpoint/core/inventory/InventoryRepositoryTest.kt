@@ -134,7 +134,7 @@ class InventoryRepositoryTest {
             override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) {
                 sentPackets += "moveItem:$itemId:$targetFolderId:$newName"
             }
-            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String): String {
+            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String, oldAgentId: java.util.UUID?): String {
                 sentPackets += "copyItem:$itemId:$targetFolderId:$newName"
                 return "00000000-0000-4000-8000-000000000099"
             }
@@ -1091,7 +1091,7 @@ class InventoryRepositoryTest {
             override fun removeFolder(folderId: java.util.UUID) = Unit
             override fun purgeFolder(folderId: java.util.UUID) = Unit
             override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
-            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String): String? = senderResults.removeFirst()
+            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String, oldAgentId: java.util.UUID?): String? = senderResults.removeFirst()
             override fun removeItem(itemId: java.util.UUID) = Unit
         }
         val udpRepo = InventoryRepository(null, UdpInventoryDataSource(packetSender = sender))
@@ -1122,7 +1122,7 @@ class InventoryRepositoryTest {
             override fun removeFolder(folderId: java.util.UUID) = Unit
             override fun purgeFolder(folderId: java.util.UUID) = Unit
             override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
-            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String): String? = aisSenderResults.removeFirst()
+            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String, oldAgentId: java.util.UUID?): String? = aisSenderResults.removeFirst()
             override fun removeItem(itemId: java.util.UUID) = Unit
         }
         val aisRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = aisUdpSender))
