@@ -961,6 +961,7 @@ fun ThemedHudChip(
     contentDescription: String? = null,
     stateDescription: String? = null,
     accessibilityLabel: String? = null,
+    playInteractionSound: Boolean = true,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1032,6 +1033,7 @@ fun ThemedHudChip(
         else -> label
     }
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val hapticClick = {
         if (enabled) {
             performHaptic(
@@ -1041,6 +1043,15 @@ fun ThemedHudChip(
                     HapticEffect.CHIP_TAP
                 },
             )
+            if (playInteractionSound) {
+                performUiAudio(
+                    if (isStateful) {
+                        UiInteractionSound.SELECTION_TICK
+                    } else {
+                        UiInteractionSound.BUTTON_TAP
+                    },
+                )
+            }
             onClick()
         }
     }

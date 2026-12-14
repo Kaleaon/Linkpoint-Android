@@ -719,6 +719,59 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `background recovery retains microphone FGS while voiceActive remains true and demotes on explicit hang up`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_VOICE_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 35)
+        val initialType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        assertEquals(initialType, service.currentFgsType)
+
+        // Background region crossing / ICE retry keeps voiceActive = true -> microphone FGS stays active.
+        val keptHandled = ViewerService.syncMediaAndVoice(
+            context = service,
+            statusText = "Reconnecting…",
+            voiceActive = true,
+            voiceConnecting = true,
+            mediaActive = false,
+            nowPlaying = null,
+            foregroundEligible = false,
+        )
+        assertTrue(keptHandled)
+        assertEquals(initialType, service.currentFgsType)
+        assertEquals(
+            "Background recovery with voiceActive=true must not call startForeground or demote microphone",
+            listOf(initialType),
+            service.startedForegroundTypes,
+        )
+        assertEquals(1, service.inPlaceNotifications.size)
+
+        // Explicit background hang-up sets voiceActive = false -> demotes microphone FGS immediately.
+        val hangUpHandled = ViewerService.syncMediaAndVoice(
+            context = service,
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            foregroundEligible = false,
+        )
+        assertTrue(hangUpHandled)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        assertEquals(
+            listOf(initialType, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING),
+            service.startedForegroundTypes,
+        )
+    }
+
+    @Test
     fun `background hang up retains mediaPlayback when parcel media is still playing`() {
         val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
         val startIntent = FakeIntent(

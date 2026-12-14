@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -74,7 +76,9 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlin.math.roundToInt
 
 /**
@@ -377,6 +381,7 @@ fun SoundScreen(host: ViewerHost) {
                             label = stringResource(R.string.world_sound_stereo_test),
                             icon = Icons.Filled.GraphicEq,
                             enabled = cfg.effectiveSoundOn,
+                            playInteractionSound = false,
                             onClick = { host.soundController.playStereoPanTest() },
                             modifier = Modifier.testTag("sound_test_stereo"),
                         )
@@ -436,6 +441,20 @@ fun SoundScreen(host: ViewerHost) {
             }
 
             item(key = "local_ui_sounds") {
+                val activePack = LocalLinkpointLayout.current
+                val activeProfile = resolveUiAudioProfile(
+                    navChrome = activePack.navChrome,
+                    packThemeEnabled = cfg.uiPackAudioThemeEnabled,
+                )
+                val packThemeSummary = if (cfg.uiPackAudioThemeEnabled) {
+                    stringResource(
+                        R.string.sound_ui_pack_theme_summary,
+                        stringResource(activeProfile.labelRes),
+                        activePack.name,
+                    )
+                } else {
+                    stringResource(R.string.sound_ui_pack_theme_summary_neutral)
+                }
                 ThemedToolPanel(
                     title = "Local UI & Feedback Sounds",
                     subtitle = if (cfg.uiSoundsOn) "On (${(cfg.uiSoundsVolume * 100).roundToInt()}%)" else "Off",
@@ -455,19 +474,72 @@ fun SoundScreen(host: ViewerHost) {
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("sound_ui_slider"),
                     )
-                    Row(
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_interaction_cues_title),
+                        summary = stringResource(R.string.sound_ui_interaction_cues_summary),
+                        checked = cfg.uiInteractionSoundsOn,
+                        enabled = cfg.effectiveUiOn,
+                        onCheckedChange = { on -> host.setAudio { it.copy(uiInteractionSoundsOn = on) } },
+                        modifier = Modifier.testTag("sound_ui_interaction_switch"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_pack_theme_title),
+                        summary = packThemeSummary,
+                        checked = cfg.uiPackAudioThemeEnabled,
+                        enabled = cfg.effectiveUiInteractionOn,
+                        onCheckedChange = { on -> host.setAudio { it.copy(uiPackAudioThemeEnabled = on) } },
+                        modifier = Modifier.testTag("sound_ui_pack_theme_switch"),
+                    )
+                    Text(
+                        text = stringResource(R.string.sound_preview_cues_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.world_sound_im_chime),
                             onClick = { host.uiSounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_im"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.world_sound_teleport),
                             onClick = { host.uiSounds.play(UiSoundEffect.TELEPORT, userInitiated = true) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tp"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_preview_tab_drawer_cue),
+                            onClick = {
+                                host.uiSounds.playInteraction(
+                                    sound = UiInteractionSound.DRAWER_OPEN,
+                                    navChrome = activePack.navChrome,
+                                )
+                            },
+                            enabled = cfg.effectiveUiInteractionOn,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("sound_test_tab_drawer"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_preview_pack_switch_cue),
+                            onClick = {
+                                host.uiSounds.playInteraction(
+                                    sound = UiInteractionSound.LAYOUT_SWITCH,
+                                    navChrome = activePack.navChrome,
+                                )
+                            },
+                            enabled = cfg.effectiveUiInteractionOn,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("sound_test_pack_switch"),
                         )
                     }
                 }

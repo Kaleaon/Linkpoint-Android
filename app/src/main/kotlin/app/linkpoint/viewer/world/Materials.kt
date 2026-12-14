@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
+import android.os.Handler
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ResolvedPbr
@@ -18,6 +19,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** How the world is lit. Replaced by the region's environment when one is known. */
 class Lighting(
@@ -283,6 +286,131 @@ internal object TextureRebindLogic {
     }
 }
 
+/**
+ * Pure-Kotlin coordinator for background Filament `Material.compile(...)` shader variant warmups.
+ *
+ * Tracks scheduled and completed warmup counts thread-safely, targets only active scene variant
+ * bits (directional lighting, dynamic lighting, shadow receiver, fog, plus skinning for
+ * `prim_lit_skinned*` / `prim_unlit_skinned`), and guarantees that pending callbacks are removed
+ * and late-firing native callbacks become no-ops once cancelled or disposed.
+ */
+internal class MaterialVariantWarmupCoordinator {
+    private data class PendingEntry(
+        val runnable: Runnable,
+        val cancelAction: (Runnable) -> Unit,
+    )
+
+    private val lock = Any()
+    private val cancelled = AtomicBoolean(false)
+    private val scheduledCounter = AtomicInteger(0)
+    private val completedCounter = AtomicInteger(0)
+    private val pendingEntries = ArrayList<PendingEntry>()
+
+    val scheduledCount: Int get() = scheduledCounter.get()
+    val completedCount: Int get() = completedCounter.get()
+    val isCancelled: Boolean get() = cancelled.get()
+
+    /**
+     * Schedule a background variant compile for [name] with [variantMask].
+     *
+     * Returns `true` when [enqueueCompile] succeeded, or `false` if the coordinator is already
+     * cancelled or [enqueueCompile] threw (e.g., material already destroyed).
+     */
+    fun schedule(
+        name: String,
+        variantMask: Int,
+        cancelAction: (Runnable) -> Unit = {},
+        enqueueCompile: (variantMask: Int, callback: Runnable) -> Unit,
+        onCompleted: ((completed: Int, scheduled: Int) -> Unit)? = null,
+        onError: ((name: String, error: Throwable) -> Unit)? = null,
+    ): Boolean {
+        if (cancelled.get()) return false
+        val entryRef = arrayOfNulls<PendingEntry>(1)
+        val callback = Runnable {
+            val removed = synchronized(lock) {
+                val entry = entryRef[0]
+                if (entry != null) {
+                    pendingEntries.remove(entry)
+                } else {
+                    false
+                }
+            }
+            if (!removed || cancelled.get()) return@Runnable
+            val completed = completedCounter.incrementAndGet()
+            onCompleted?.invoke(completed, scheduledCounter.get())
+        }
+        val entry = PendingEntry(callback, cancelAction)
+        entryRef[0] = entry
+        synchronized(lock) {
+            if (cancelled.get()) return false
+            pendingEntries.add(entry)
+        }
+        val _ = scheduledCounter.incrementAndGet()
+        return try {
+            enqueueCompile(variantMask, callback)
+            true
+        } catch (e: IllegalStateException) {
+            val _ = scheduledCounter.decrementAndGet()
+            synchronized(lock) {
+                val _ = pendingEntries.remove(entry)
+            }
+            onError?.invoke(name, e)
+            false
+        }
+    }
+
+    /**
+     * Cancel all pending warmup callbacks and mark the coordinator disposed so any late native
+     * callback is ignored.
+     */
+    fun cancelAll() {
+        cancelled.set(true)
+        val snapshot = synchronized(lock) {
+            if (pendingEntries.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList(pendingEntries).also { pendingEntries.clear() }
+            }
+        }
+        for (entry in snapshot) {
+            entry.cancelAction(entry.runnable)
+        }
+    }
+
+    companion object {
+        /** Active non-skinned scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
+        val SCENE_VARIANT_MASK: Int =
+            Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
+                Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
+                Material.UserVariantFilterBit.SHADOW_RECEIVER or
+                Material.UserVariantFilterBit.FOG
+
+        /** Active GPU-skinned scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
+        val SKINNED_SCENE_VARIANT_MASK: Int =
+            SCENE_VARIANT_MASK or Material.UserVariantFilterBit.SKINNING
+
+        /** Core materials warmed immediately after `Materials` builds their `.filamat` payloads. */
+        val CORE_WARMUP_MATERIAL_NAMES: List<String> = listOf(
+            "prim_lit",
+            "prim_lit_mask",
+            "prim_lit_blend",
+            "terrain",
+            "sky",
+        )
+
+        /** Return the targeted Filament variant mask for [name], avoiding unused variants. */
+        fun variantMaskFor(name: String): Int = when (name) {
+            "prim_lit_skinned",
+            "prim_lit_skinned_mask",
+            "prim_lit_skinned_blend",
+            "prim_unlit_skinned",
+            -> SKINNED_SCENE_VARIANT_MASK
+
+            else -> SCENE_VARIANT_MASK
+        }
+    }
+}
+
 /** Loads the precompiled materials from assets (built from the .mat files in android-kotlin/materials with matc). */
 class Materials(
     private val engine: Engine,
@@ -292,6 +420,13 @@ class Materials(
     private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
 ) {
     private var destroyed: Boolean = false
+    private val warmupCoordinator = MaterialVariantWarmupCoordinator()
+
+    /** Number of background Filament shader variant warmups that have completed. */
+    val warmedVariantCount: Int get() = warmupCoordinator.completedCount
+
+    /** Number of background Filament shader variant warmups scheduled on this [Materials] instance. */
+    val scheduledWarmupCount: Int get() = warmupCoordinator.scheduledCount
 
     private fun load(name: String): Material {
         val preloaded = preloadedCorePayloads?.get(name)
@@ -416,6 +551,86 @@ class Materials(
             "weather_precip" -> weatherPrecip = mat
         }
         return true
+    }
+
+    /**
+     * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
+     * `primLitBlend`, `terrain`, and `sky`) in the background with [Material.CompilerPriorityQueue.HIGH]
+     * using the active scene variant mask so Vulkan PSOs are ready before the first draw call.
+     *
+     * Returns the number of materials scheduled for background variant compilation.
+     */
+    fun warmCoreVariants(
+        handler: Handler? = null,
+        onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
+    ): Int {
+        if (destroyed) return 0
+        val coreTargets = listOf(
+            "prim_lit" to primLit,
+            "prim_lit_mask" to primLitMask,
+            "prim_lit_blend" to primLitBlend,
+            "terrain" to terrain,
+            "sky" to sky,
+        )
+        var scheduled = 0
+        for ((name, material) in coreTargets) {
+            if (scheduleMaterialWarmup(name, material, handler, onVariantWarmed)) {
+                scheduled++
+            }
+        }
+        return scheduled
+    }
+
+    /**
+     * Pre-compile the targeted scene variant mask for an attached optional material (including
+     * `SKINNING` for `prim_lit_skinned*` and `prim_unlit_skinned`) right after [attachOptionalMaterial]
+     * succeeds.
+     */
+    fun warmOptionalVariant(
+        name: String,
+        handler: Handler? = null,
+        onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
+    ): Boolean {
+        if (destroyed) return false
+        val material = when (name) {
+            "beacon" -> beacon
+            "prim_lit_skinned" -> primLitSkinned
+            "prim_lit_skinned_mask" -> primLitSkinnedMask
+            "prim_lit_skinned_blend" -> primLitSkinnedBlend
+            "prim_unlit_skinned" -> primUnlitSkinned
+            "aurora_sky" -> auroraSky
+            "god_rays" -> godRays
+            "weather_precip" -> weatherPrecip
+            else -> null
+        } ?: return false
+        return scheduleMaterialWarmup(name, material, handler, onVariantWarmed)
+    }
+
+    /** Cancel any pending background variant warmup callbacks (safe to call repeatedly). */
+    fun cancelPendingWarmups() {
+        warmupCoordinator.cancelAll()
+    }
+
+    private fun scheduleMaterialWarmup(
+        name: String,
+        material: Material,
+        handler: Handler?,
+        onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
+    ): Boolean {
+        if (destroyed) return false
+        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name)
+        return warmupCoordinator.schedule(
+            name = name,
+            variantMask = variantMask,
+            cancelAction = { runnable -> handler?.removeCallbacks(runnable) },
+            enqueueCompile = { mask, callback ->
+                material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)
+            },
+            onCompleted = onVariantWarmed,
+            onError = { matName, err ->
+                android.util.Log.w("LinkpointMaterials", "Skipping shader variant warmup for $matName: material unavailable", err)
+            },
+        )
     }
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
@@ -592,6 +807,25 @@ class Materials(
     }
 
     /**
+     * Retire all cached material instances isolated for [isolationKey] (typically an animated
+     * prim's `localId`) into the deferred reclamation set so they are safely destroyed once
+     * detached from all Filament renderables. Never retires shared (`isolationKey == 0L`) entries.
+     */
+    fun retireIsolated(isolationKey: Long): Int {
+        if (isolationKey == 0L) return 0
+        var retired = 0
+        retired += instances.evictWhere { it.isolationKey == isolationKey }
+        retired += litInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litMaskedInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litBlendInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litSkinnedInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litSkinnedMaskedInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litSkinnedBlendInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += unlitSkinnedInstances.evictWhere { it.isolationKey == isolationKey }
+        return retired
+    }
+
+    /**
      * Evict cached [MaterialInstance] entries into the retired set so [reclaimUnusedRetired]
      * can safely destroy those no longer bound to any live world or HUD renderable.
      *
@@ -723,6 +957,34 @@ class Materials(
         }
     }
 
+    private var terrainInstance: MaterialInstance? = null
+
+    /**
+     * Register the shared lit terrain [MaterialInstance] so [reproject], [reamblit], [refog],
+     * and [onBeforeDestroyTexture] keep terrain projector, amblit, and underwater-fog uniforms
+     * synchronized with the rest of the lit world.
+     */
+    fun registerTerrainInstance(mi: MaterialInstance) {
+        terrainInstance = mi
+        mi.setParameter("uUseProjector", 0f)
+        mi.setParameter("uProjMap", white, sampler)
+        mi.setParameter("uAmblitGrey", 0f)
+        mi.setParameter("uAmblitLightDir", 0f, 0f, 1f)
+        mi.setParameter("uAmblitWeight", 0f)
+        mi.setParameter("uWaterFogColor", 0f, 0f, 0f)
+        mi.setParameter("uWaterFogDensity", 0f)
+        mi.setParameter("uWaterFogKS", 1f)
+        mi.setParameter("uWaterHeight", -1e6f)
+        applyCachedLitGlobals(mi, includeFog = true)
+    }
+
+    /** Unregister the terrain [MaterialInstance] prior to destroying it. */
+    fun unregisterTerrainInstance(mi: MaterialInstance) {
+        if (terrainInstance === mi) {
+            terrainInstance = null
+        }
+    }
+
     private inline fun forEachLitAndMaskedInstance(action: (MaterialInstance) -> Unit) {
         for (mi in litInstances.values) action(mi)
         for (mi in litMaskedInstances.values) action(mi)
@@ -730,12 +992,21 @@ class Materials(
         for (mi in retiredLitInstances) action(mi)
         for (mi in retiredLitMaskedInstances) action(mi)
         for (mi in retiredLitBlendInstances) action(mi)
+        terrainInstance?.let { mi ->
+            if (safeMaterialNativeObject(mi) != 0L) action(mi)
+        }
     }
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
-    fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
+    fun face(
+        app: FaceAppearance,
+        texture: Texture?,
+        blend: Boolean,
+        light: Lighting,
+        isolationKey: Long = 0L,
+    ): MaterialInstance {
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend)
+        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend, isolationKey)
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
@@ -803,6 +1074,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -824,6 +1096,7 @@ class Materials(
             khrMr = km,
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
@@ -857,6 +1130,7 @@ class Materials(
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
+        isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -879,6 +1153,7 @@ class Materials(
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             cutoff = cutoff,
+            isolationKey = isolationKey,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
@@ -906,6 +1181,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -927,6 +1203,7 @@ class Materials(
             khrMr = km,
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litBlendInstances.getOrPut(key) {
             primLitBlend.createInstance().also { mi ->
@@ -1060,6 +1337,9 @@ class Materials(
         for (mi in retiredLitMaskedInstances) applyFogParams(mi, l)
         for (mi in litBlendInstances.values) applyFogParams(mi, l)
         for (mi in retiredLitBlendInstances) applyFogParams(mi, l)
+        terrainInstance?.let { mi ->
+            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
+        }
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting) {
@@ -1295,9 +1575,14 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
         normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
         mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinned ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1305,6 +1590,10 @@ class Materials(
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
         val key = LitSkinnedMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1312,6 +1601,11 @@ class Materials(
             normalNative = safeTextureNativeObject(validNormal),
             mrNative = safeTextureNativeObject(validMr),
             emissiveNative = safeTextureNativeObject(validEmissive),
+            khrBase = k,
+            khrNormal = kn,
+            khrMr = km,
+            khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litSkinnedInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1321,6 +1615,10 @@ class Materials(
                 app = app,
                 texture = validTex,
                 resolved = resolved,
+                khr = k,
+                kn = kn,
+                km = km,
+                ke = ke,
                 normalTexture = validNormal,
                 mrTexture = validMr,
                 emissiveTexture = validEmissive,
@@ -1337,10 +1635,15 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
         normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
         mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinnedMask ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1348,6 +1651,10 @@ class Materials(
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
         val key = LitSkinnedMaterialKey.ofMasked(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1356,6 +1663,11 @@ class Materials(
             mrNative = safeTextureNativeObject(validMr),
             emissiveNative = safeTextureNativeObject(validEmissive),
             cutoff = cutoff,
+            khrBase = k,
+            khrNormal = kn,
+            khrMr = km,
+            khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litSkinnedMaskedInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1365,6 +1677,10 @@ class Materials(
                 app = app,
                 texture = validTex,
                 resolved = resolved,
+                khr = k,
+                kn = kn,
+                km = km,
+                ke = ke,
                 normalTexture = validNormal,
                 mrTexture = validMr,
                 emissiveTexture = validEmissive,
@@ -1382,9 +1698,14 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
         normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
         mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinnedBlend ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1392,6 +1713,10 @@ class Materials(
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
         val key = LitSkinnedMaterialKey.ofBlend(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1399,6 +1724,11 @@ class Materials(
             normalNative = safeTextureNativeObject(validNormal),
             mrNative = safeTextureNativeObject(validMr),
             emissiveNative = safeTextureNativeObject(validEmissive),
+            khrBase = k,
+            khrNormal = kn,
+            khrMr = km,
+            khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litSkinnedBlendInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1408,6 +1738,10 @@ class Materials(
                 app = app,
                 texture = validTex,
                 resolved = resolved,
+                khr = k,
+                kn = kn,
+                km = km,
+                ke = ke,
                 normalTexture = validNormal,
                 mrTexture = validMr,
                 emissiveTexture = validEmissive,
@@ -1422,6 +1756,10 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         resolved: ResolvedPbr,
+        khr: TextureTransform,
+        kn: TextureTransform,
+        km: TextureTransform,
+        ke: TextureTransform,
         normalTexture: Texture?,
         mrTexture: Texture?,
         emissiveTexture: Texture?,
@@ -1442,13 +1780,21 @@ class Materials(
         mi.setParameter("glowStrength", app.glow)
         mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
         mi.setParameter("uvRotation", app.rotation)
+        mi.setParameter("uKhrXform", khr.offsetU, khr.offsetV, khr.scaleU, khr.scaleV)
+        mi.setParameter("uKhrRotation", khr.rotation)
         mi.setParameter("useNormalMap", if (normalTexture != null) 1f else 0f)
+        mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
+        mi.setParameter("uKhrNormalRotation", kn.rotation)
         mi.setParameter("normalMap", normalTexture ?: white, sampler)
         trackTextureBinding(normalTexture, mi, cacheKind, key, "normalMap", "useNormalMap")
         mi.setParameter("useMrMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
+        mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("mrMap", mrTexture ?: white, sampler)
         trackTextureBinding(mrTexture, mi, cacheKind, key, "mrMap", "useMrMap")
         mi.setParameter("useEmissiveMap", if (emissiveTexture != null) 1f else 0f)
+        mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
+        mi.setParameter("uKhrEmissiveRotation", ke.rotation)
         mi.setParameter("emissiveMap", emissiveTexture ?: white, sampler)
         trackTextureBinding(emissiveTexture, mi, cacheKind, key, "emissiveMap", "useEmissiveMap")
         mi.setDoubleSided(resolved.doubleSided)
@@ -1463,10 +1809,11 @@ class Materials(
         texture: Texture?,
         light: Lighting,
         doubleSided: Boolean = false,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primUnlitSkinned ?: return null
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = UnlitSkinnedMaterialKey.of(app, safeTextureNativeObject(validTex), doubleSided)
+        val key = UnlitSkinnedMaterialKey.of(app, safeTextureNativeObject(validTex), doubleSided, isolationKey)
         return unlitSkinnedInstances.getOrPut(key) {
             mat.createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
@@ -1494,6 +1841,8 @@ class Materials(
 
     fun destroy() {
         destroyed = true
+        cancelPendingWarmups()
+        terrainInstance = null
         textureBindings.clear()
         currentProjectorTexture = null
         currentProjectorShadowTexture = null

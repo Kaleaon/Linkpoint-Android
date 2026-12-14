@@ -18,6 +18,8 @@ data class AudioSettings(
     val mediaVolume: Float = 0.75f,
     val uiSoundsOn: Boolean = true,
     val uiSoundsVolume: Float = 0.7f,
+    val uiInteractionSoundsOn: Boolean = true,
+    val uiPackAudioThemeEnabled: Boolean = true,
     val earsAtCamera: Boolean = true,
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
@@ -32,6 +34,10 @@ data class AudioSettings(
     val effectiveUiOn: Boolean get() = uiSoundsOn
     val effectiveUiVolume: Float get() = if (uiSoundsOn) uiSoundsVolume.coerceIn(0f, 1f) else 0f
 
+    val effectiveUiInteractionOn: Boolean get() = effectiveUiOn && uiInteractionSoundsOn
+    val effectiveUiInteractionVolume: Float
+        get() = if (effectiveUiInteractionOn) effectiveUiVolume else 0f
+
     companion object {
         fun load(p: Prefs) = AudioSettings(
             masterMuted = p.masterMuted,
@@ -44,6 +50,8 @@ data class AudioSettings(
             mediaVolume = p.mediaVolume,
             uiSoundsOn = p.uiSoundsOn,
             uiSoundsVolume = p.uiSoundsVolume,
+            uiInteractionSoundsOn = p.uiInteractionSoundsOn,
+            uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
             earsAtCamera = p.earsAtCamera,
         )
     }

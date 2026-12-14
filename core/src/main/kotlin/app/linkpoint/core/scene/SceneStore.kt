@@ -101,6 +101,7 @@ class SceneStore(
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
     private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
     private val soundIds = ConcurrentHashMap.newKeySet<Long>()
+    private val hoverTextIds = ConcurrentHashMap.newKeySet<Long>()
     private val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
     private val worldSpatialIndex = SpatialOctree()
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
@@ -172,6 +173,9 @@ class SceneStore(
 
     /** Live non-attachment Animesh objects ($O(\text{animesh})$). */
     fun animeshObjects(): List<SimObject> = collectBucket(animeshIds)
+
+    /** Live non-avatar objects with visible hover text ($O(\text{hoverText})$). */
+    fun hoverTextObjects(): List<SimObject> = collectBucket(hoverTextIds)
 
     /** Direct HUD attachment roots worn by [ownerLocalId] ($O(\text{worn HUDs})$). */
     fun wornHudCandidates(ownerLocalId: Long): List<SimObject> {
@@ -313,6 +317,7 @@ class SceneStore(
         particleIds.clear()
         animeshIds.clear()
         soundIds.clear()
+        hoverTextIds.clear()
         childrenByParent.clear()
         worldSpatialIndex.clear()
         dirtyMediaLocalIds.clear()
@@ -456,16 +461,22 @@ class SceneStore(
         version++
     }
 
-    /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active set changes. */
-    fun applyAvatarAnimation(avatarId: java.util.UUID, animations: List<java.util.UUID>) {
+    /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active animations or sources change. */
+    fun applyAvatarAnimation(
+        avatarId: java.util.UUID,
+        animations: List<java.util.UUID>,
+        animationSources: List<java.util.UUID> = emptyList(),
+    ) {
+        val cleanSources = animationSources.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }.distinct()
         var changed = false
         avatarStates.compute(avatarId) { _, prev ->
-            if (prev != null && prev.animations == animations) {
+            if (prev != null && prev.animations == animations && prev.animationSources == cleanSources) {
                 prev
             } else {
                 changed = true
                 (prev ?: AvatarAppearanceState(avatarId)).copy(
                     animations = animations.toList(),
+                    animationSources = cleanSources,
                     revision = (prev?.revision ?: 0L) + 1L,
                 )
             }
@@ -664,12 +675,16 @@ class SceneStore(
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
                     activeMovingIds.remove(c.localId)
+                    overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
                         onObjectRemoved(removed)
                         dirtyMediaLocalIds.remove(removed.localId)
                         dirtyWaterLocalIds.remove(removed.localId)
-                        removed.fullId?.let { killedFullIds.add(it) }
+                        removed.fullId?.let { fullId ->
+                            pendingMedia.remove(fullId)
+                            killedFullIds.add(fullId)
+                        }
                         if (removed.isAvatar && removed.fullId != null) {
                             if (avatarStates.remove(removed.fullId) != null) {
                                 appearanceChanged = true
@@ -959,6 +974,17 @@ class SceneStore(
         }
     }
 
+    internal fun trackedParentCountForTest(): Int = childrenByParent.size
+
+    internal fun pendingMediaCountForTest(): Int = pendingMedia.size
+
+    private fun removeChildLink(parentId: Long, childId: Long) {
+        childrenByParent.computeIfPresent(parentId) { _, children ->
+            children.remove(childId)
+            if (children.isEmpty()) null else children
+        }
+    }
+
     private fun onObjectReplaced(prev: SimObject?, next: SimObject) {
         if (prev != null) {
             prev.fullId?.let { oldUuid ->
@@ -968,7 +994,7 @@ class SceneStore(
                 if (next.attachItemId != oldAttachId) attachItemIdToLocalId.remove(oldAttachId, prev.localId)
             }
             if (prev.parentId != 0L && prev.parentId != next.parentId) {
-                childrenByParent[prev.parentId]?.remove(prev.localId)
+                removeChildLink(prev.parentId, prev.localId)
             }
         }
         next.fullId?.let { fullIdToLocalId[it] = next.localId }
@@ -980,6 +1006,7 @@ class SceneStore(
         if (next.light != null) lightIds += next.localId else lightIds.remove(next.localId)
         if (next.particles != null) particleIds += next.localId else particleIds.remove(next.localId)
         if (next.sound != null) soundIds += next.localId else soundIds.remove(next.localId)
+        if (!next.isAvatar && next.hasVisibleHoverText) hoverTextIds += next.localId else hoverTextIds.remove(next.localId)
         reindexSingleAndDescendants(next)
     }
 
@@ -991,11 +1018,12 @@ class SceneStore(
         particleIds.remove(removed.localId)
         animeshIds.remove(removed.localId)
         soundIds.remove(removed.localId)
+        hoverTextIds.remove(removed.localId)
         if (removed.parentId != 0L) {
-            childrenByParent[removed.parentId]?.remove(removed.localId)
+            removeChildLink(removed.parentId, removed.localId)
         }
         worldSpatialIndex.remove(removed.localId)
-        val initialChildren = childrenByParent[removed.localId]?.toList().orEmpty()
+        val initialChildren = childrenByParent.remove(removed.localId)?.toList().orEmpty()
         if (initialChildren.isEmpty()) return
         val visited = HashSet<Long>()
         var frontier = initialChildren

@@ -58,6 +58,10 @@
     <string name="world_build_studio_add_item_title">Add Inventory Item to Object</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
+    <string name="world_build_studio_no_copy_badge">No Copy (moves out of Inventory)</string>
+    <string name="world_build_studio_move_no_copy_title">Move no-copy item?</string>
+    <string name="world_build_studio_move_no_copy_body">\"%1$s\" is no-copy. Moving it into this object will remove it from your Inventory.</string>
+    <string name="world_build_studio_move_no_copy_confirm">Move to Object</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_set_sale">Set Sale</string>
@@ -209,6 +213,11 @@
     <string name="world_places_clear_history">Clear History</string>
     <string name="world_places_no_favorites_chip">Pin favorites in Places</string>
     <string name="world_map_teleport_to">Teleport to %1$s</string>
+    <string name="world_map_coord_x">X</string>
+    <string name="world_map_coord_y">Y</string>
+    <string name="world_map_coord_z">Z</string>
+    <string name="world_map_ground_default_hint">Ground default (%1$d m)</string>
+    <string name="world_map_same_region_altitude_hint">Current altitude (%1$d m)</string>
     <string name="world_map_back">Back</string>
     <string name="world_map_fwd">Fwd</string>
     <string name="world_map_teleport_home">Teleport Home</string>
@@ -235,6 +244,17 @@
     <string name="world_phototools_lightning_activity">Lightning Activity</string>
     <string name="world_phototools_cinematic_look_studio">Cinematic Look &amp; Studio</string>
     <string name="world_phototools_reset_look">Reset Look</string>
+    <string name="world_phototools_white_balance">White Balance</string>
+    <string name="world_phototools_temperature">Temperature</string>
+    <string name="world_phototools_tint">Tint</string>
+    <string name="world_phototools_three_way_color_grading">3-Way Color Grading</string>
+    <string name="world_phototools_shadows">Shadows</string>
+    <string name="world_phototools_midtones">Midtones</string>
+    <string name="world_phototools_highlights">Highlights</string>
+    <string name="world_phototools_saved_looks">Saved Looks</string>
+    <string name="world_phototools_look_name">Look Name</string>
+    <string name="world_phototools_save_look">Save Look</string>
+    <string name="world_phototools_delete_look">Delete Look</string>
     <string name="world_phototools_fov">Field of View (FOV)</string>
     <string name="world_phototools_camera_roll">Camera Roll</string>
     <string name="world_phototools_save_preset">Save Preset</string>
@@ -323,6 +343,13 @@
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>
+    <string name="world_chat_history_show_cd">Show recent local chat</string>
+    <string name="world_chat_history_hide_cd">Hide recent local chat</string>
+    <plurals name="world_chat_history_show_unread_cd">
+        <item quantity="one">Show recent local chat, %1$d unread message</item>
+        <item quantity="other">Show recent local chat, %1$d unread messages</item>
+    </plurals>
+    <string name="world_chat_toast_open_history_action">Open recent local chat</string>
     <string name="world_world_diagnostics_inspect">Inspect</string>
     <string name="world_world_minimap_tap_walk_hold_tp">Tap: Walk · Hold: TP</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
@@ -406,6 +433,9 @@
     <string name="world_cam_section_hover">Hover Height</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
+    <string name="world_quick_prefs_hover_text">Hover Text</string>
+    <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
     <string name="world_joystick_mode_turn">Turn</string>
     <string name="world_joystick_mode_strafe">Strafe</string>
     <string name="world_always_run_on_cd">Always Run enabled. Tap to walk</string>
@@ -479,4 +509,65 @@
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
+    <string name="world_tools_avatar_health">Avatar Health</string>
+    <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_avatar_health_close_cd">Close Avatar Health</string>
+    <plurals name="world_avatar_health_active_animations">
+        <item quantity="one">Active animation</item>
+        <item quantity="other">Active animations</item>
+    </plurals>
+    <plurals name="world_avatar_health_animating_objects">
+        <item quantity="one">Animating object</item>
+        <item quantity="other">Animating objects</item>
+    </plurals>
+    <plurals name="world_avatar_health_captured_controls">
+        <item quantity="one">Captured control</item>
+        <item quantity="other">Captured controls</item>
+    </plurals>
+    <string name="world_avatar_health_stop_anims_title">Stop Avatar Animations</string>
+    <string name="world_avatar_health_stop_anims_subtitle">Stop all currently playing animations on your avatar</string>
+    <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
+    <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
+    <string name="world_avatar_health_reset_skeleton_title">Reset Skeleton &amp; Undeform</string>
+    <string name="world_avatar_health_reset_skeleton_subtitle">Clear poser offsets and restore avatar joints to rest pose</string>
+    <string name="world_avatar_health_refresh_attachments_title">Refresh Attachments</string>
+    <string name="world_avatar_health_refresh_attachments_subtitle">Resync worn mesh and scripted attachments with the region</string>
+    <string name="world_avatar_health_force_appearance_title">Force Appearance Update</string>
+    <string name="world_avatar_health_force_appearance_subtitle">Rebake Bakes on Mesh layers and classic wearables</string>
+    <string name="world_avatar_health_full_reset_button">Full Avatar Reset</string>
+    <string name="world_avatar_health_skeleton_reset_status">Cleared poser offsets and restored avatar skeleton</string>
+    <string name="world_avatar_health_offline_hint">Offline — skeleton reset is local; connect to revoke scripts or rebake</string>
+    <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
+    <string name="outfits_avatar_health_open_button">Open</string>
+    <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
+    <string name="world_tools_quick_routines">Quick Routines</string>
+    <string name="quick_routines_section_title">Quick Routines</string>
+    <string name="quick_routines_mcp_card_summary">One-tap multi-step automation running locally without starting the MCP server.</string>
+    <plurals name="quick_routines_step_count">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <plurals name="quick_routines_step_count_running">
+        <item quantity="one">%1$d step · Running</item>
+        <item quantity="other">%1$d steps · Running</item>
+    </plurals>
+    <string name="quick_routines_running_banner">Running %1$s · Step %2$d of %3$d: %4$s</string>
+    <string name="quick_routines_stop_button">Stop</string>
+    <string name="quick_routines_dismiss_button">Dismiss</string>
+    <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
+    <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
+    <string name="quick_routines_kill_switch_notice">Quick Routines are paused while the Emergency Kill Switch is engaged.</string>
+    <string name="sound_ui_interaction_cues_title">UI interaction &amp; layout transition cues</string>
+    <string name="sound_ui_interaction_cues_summary">Subtle audio feedback for buttons, toggles, sliders, tabs, and tool drawers.</string>
+    <string name="sound_ui_pack_theme_title">Layout-pack acoustic themes</string>
+    <string name="sound_ui_pack_theme_summary">Match cue timbre to the active layout pack (%1$s · %2$s).</string>
+    <string name="sound_ui_pack_theme_summary_neutral">Using the neutral acoustic profile across all layout packs.</string>
+    <string name="sound_preview_cues_label">Preview cues</string>
+    <string name="sound_preview_tab_drawer_cue">Tab &amp; Drawer Cue</string>
+    <string name="sound_preview_pack_switch_cue">Pack Switch Cue</string>
+    <string name="sound_audio_profile_retro_console">Retro Console</string>
+    <string name="sound_audio_profile_tactical_scifi">Tactical Sci-Fi</string>
+    <string name="sound_audio_profile_glass_aqua">Glass &amp; Aqua</string>
+    <string name="sound_audio_profile_minimal_editorial">Minimal Editorial</string>
+    <string name="sound_audio_profile_neutral">Neutral</string>
 </resources>
