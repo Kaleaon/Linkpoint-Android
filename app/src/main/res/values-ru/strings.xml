@@ -20,6 +20,11 @@
     <string name="voice_status_listen_only">Только прослушивание</string>
     <string name="service_action_return">Вернуться</string>
     <string name="service_action_disconnect">Отключиться</string>
+    <string name="media_notification_channel">Аудио участка</string>
+    <string name="media_action_play">Воспроизвести</string>
+    <string name="media_action_pause">Пауза</string>
+    <string name="media_action_stop">Остановить</string>
+    <string name="media_default_title">Аудио участка</string>
     <string name="loading_state_default">Загрузка…</string>
     <string name="loading_folder_contents">Загрузка содержимого папки</string>
     <plurals name="inventory_folder_item_count">
@@ -737,4 +742,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
+    <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
 </resources>
