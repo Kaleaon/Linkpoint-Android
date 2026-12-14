@@ -1032,16 +1032,25 @@ class ViewerSession(
             val fullId = obj.fullId ?: continue
             val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: continue
             if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) continue
-            if (mediaFetchJobs[fullId]?.isActive == true) {
-                scene.requeueDirtyMedia(obj.localId)
-                continue
-            }
             if (monotonicClock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) {
                 scene.requeueDirtyMedia(obj.localId)
                 continue
             }
+            var insertedJob: Job? = null
+            mediaFetchJobs.compute(fullId) { _, existing ->
+                if (existing != null && !existing.isCompleted) {
+                    existing
+                } else {
+                    scope.launch(start = CoroutineStart.LAZY) { fetchObjectMedia(cap, obj) }.also { insertedJob = it }
+                }
+            }
+            val job = insertedJob
+            if (job == null) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
             launched++
-            mediaFetchJobs[fullId] = scope.launch { fetchObjectMedia(cap, obj) }
+            val _ = job.start()
         }
     }
 
@@ -1049,6 +1058,7 @@ class ViewerSession(
     private suspend fun fetchObjectMedia(capUrl: String, obj: SimObject) {
         val versionRaw = obj.mediaVersion ?: return
         val fullId = obj.fullId ?: return
+        val currentJob = currentCoroutineContext()[Job]
         try {
             val r = http.post(
                 capUrl,
@@ -1061,9 +1071,16 @@ class ViewerSession(
             val root = Llsd.parseXml(r.body).asLlsdMap() ?: return
             val (entries, version) = ObjectMedia.parseResponse(root)
             val fetched = version ?: ObjectMedia.parseMediaVersion(versionRaw) ?: return
-            val last = lastFetchedMediaVersion[fullId]
-            if (!ObjectMedia.isNewerVersion(fetched, last)) return
-            lastFetchedMediaVersion[fullId] = fetched
+            var accepted = false
+            lastFetchedMediaVersion.compute(fullId) { _, last ->
+                if (ObjectMedia.isNewerVersion(fetched, last)) {
+                    accepted = true
+                    fetched
+                } else {
+                    last
+                }
+            }
+            if (!accepted) return
             scene.applyObjectMedia(fullId, entries, versionRaw)
             startObjectMedia(fullId, entries)
         } catch (e: CancellationException) {
@@ -1071,7 +1088,9 @@ class ViewerSession(
         } catch (_: Exception) {
             mediaFetchCooldownUntil[fullId] = monotonicClock() + MEDIA_FETCH_COOLDOWN_MS
         } finally {
-            mediaFetchJobs.remove(fullId)
+            if (currentJob != null) {
+                mediaFetchJobs.remove(fullId, currentJob)
+            }
         }
     }
 
@@ -1380,13 +1399,13 @@ class ViewerSession(
     fun isSpatialVoiceModerator(): Boolean = voiceModerationContext()?.let(app.linkpoint.core.voice.VoiceModeration::isNearbyChatModerator) == true
 
     /** Last ObjectMedia version fetched per object (full id); the viewer applies a response only when its version is strictly newer. */
-    private val lastFetchedMediaVersion = HashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
+    private val lastFetchedMediaVersion = ConcurrentHashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
 
     /** In-flight ObjectMedia fetches, by full id, so one object is never fetched twice at once. */
-    private val mediaFetchJobs = HashMap<UUID, Job>()
+    private val mediaFetchJobs = ConcurrentHashMap<UUID, Job>()
 
     /** Failed-fetch cooldown per object, so a dead cap does not retry on every object batch. */
-    private val mediaFetchCooldownUntil = HashMap<UUID, Long>()
+    private val mediaFetchCooldownUntil = ConcurrentHashMap<UUID, Long>()
 
     /**
      * Killer Frost water prims (studio-plan/water-prims-format.md): parsed
@@ -1399,7 +1418,7 @@ class ViewerSession(
     val waterPrims: StateFlow<Map<UUID, WaterPrimSettings>> = _waterPrims
 
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
-    private val mediaImpls = HashMap<Pair<UUID, Int>, MediaImplState>()
+    private val mediaImpls = ConcurrentHashMap<Pair<UUID, Int>, MediaImplState>()
 
     /** Decoded media frames waiting for the render thread to upload (bounded, drop-oldest like soundEvents). */
     private val mediaFrameQueue = ConcurrentLinkedQueue<MediaFrameEvent>()
@@ -1418,15 +1437,20 @@ class ViewerSession(
      * invalid, or the impl is not loading or playing.
      */
     fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean {
-        val key = objectId to faceIndex
-        val impl = mediaImpls[key] ?: return false
         if (!frame.isValid) return false
-        if (impl.state != ObjectMediaPlayback.MediaPlaybackState.LOADING &&
-            impl.state != ObjectMediaPlayback.MediaPlaybackState.PLAYING
-        ) {
-            return false
+        val key = objectId to faceIndex
+        var accepted = false
+        mediaImpls.computeIfPresent(key) { _, impl ->
+            if (impl.state == ObjectMediaPlayback.MediaPlaybackState.LOADING ||
+                impl.state == ObjectMediaPlayback.MediaPlaybackState.PLAYING
+            ) {
+                accepted = true
+                ObjectMediaPlayback.onFrameArrived(impl)
+            } else {
+                impl
+            }
         }
-        mediaImpls[key] = ObjectMediaPlayback.onFrameArrived(impl)
+        if (!accepted) return false
         while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED) mediaFrameQueue.poll()
         mediaFrameQueue.offer(MediaFrameEvent(objectId, faceIndex, frame))
         return true
@@ -1442,7 +1466,7 @@ class ViewerSession(
     /** The world reports a media texture (re)created, so the impl stops asking for one. */
     fun markMediaTextureCreated(objectId: UUID, faceIndex: Int) {
         val key = objectId to faceIndex
-        mediaImpls[key]?.let { mediaImpls[key] = ObjectMediaPlayback.onTextureCreated(it) }
+        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.onTextureCreated(impl) }
     }
 
     /** Play / pause / stop / seek on one media face (the LLViewerMediaImpl controls, design §6). */
@@ -1451,11 +1475,11 @@ class ViewerSession(
     fun stopObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop)
     fun seekObjectMedia(objectId: UUID, faceIndex: Int, time: Float) {
         val key = objectId to faceIndex
-        mediaImpls[key]?.let { mediaImpls[key] = ObjectMediaPlayback.seek(it, time) }
+        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
     }
     private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
         val key = objectId to faceIndex
-        mediaImpls[key]?.let { mediaImpls[key] = f(it) }
+        mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
     }
 
     /**
@@ -1467,9 +1491,8 @@ class ViewerSession(
      */
     fun navigateObjectMedia(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) {
         val key = objectId to faceIndex
-        val impl = mediaImpls[key] ?: return
         val plugin = ObjectMediaPlayback.resolvePlugin(url, contentType)
-        mediaImpls[key] = ObjectMediaPlayback.navigateTo(impl, url, plugin)
+        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.navigateTo(impl, url, plugin) }
     }
 
     /**
@@ -1485,17 +1508,24 @@ class ViewerSession(
      */
     fun onMediaLocationChanged(objectId: UUID, faceIndex: Int, newUrl: String, isOwner: Boolean, isGroupMember: Boolean): MediaNavigateResult {
         val key = objectId to faceIndex
-        val impl = mediaImpls[key] ?: return MediaNavigateResult.Failed
         val entry = scene.findByFullId(objectId)?.mediaEntries?.getOrNull(faceIndex) ?: return MediaNavigateResult.Failed
-        if (!ObjectMediaPlayback.isNavigationAllowed(entry, newUrl, isOwner, isGroupMember)) {
-            val (next, back) = ObjectMediaPlayback.bounceBack(impl)
-            mediaImpls[key] = next
-            return if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
+        val allowed = ObjectMediaPlayback.isNavigationAllowed(entry, newUrl, isOwner, isGroupMember)
+        var result: MediaNavigateResult = MediaNavigateResult.Failed
+        mediaImpls.computeIfPresent(key) { _, impl ->
+            if (!allowed) {
+                val (next, back) = ObjectMediaPlayback.bounceBack(impl)
+                result = if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
+                next
+            } else {
+                result = MediaNavigateResult.Allowed
+                impl.copy(currentUrl = newUrl)
+            }
         }
-        mediaImpls[key] = impl.copy(currentUrl = newUrl)
-        val cap = _capabilities.value["ObjectMediaNavigate"]
-        if (cap != null) scope.launch { postMediaNavigate(cap, objectId, faceIndex, newUrl) }
-        return MediaNavigateResult.Allowed
+        if (result == MediaNavigateResult.Allowed) {
+            val cap = _capabilities.value["ObjectMediaNavigate"]
+            if (cap != null) scope.launch { postMediaNavigate(cap, objectId, faceIndex, newUrl) }
+        }
+        return result
     }
 
     /** The outcome of a plugin-reported navigation (design §6, Phase 5). */
@@ -1521,9 +1551,16 @@ class ViewerSession(
             val obj = scene.findByFullId(objectId) ?: return
             val versionRaw = obj.mediaVersion ?: return
             val fetched = version ?: ObjectMedia.parseMediaVersion(versionRaw) ?: return
-            val last = lastFetchedMediaVersion[objectId]
-            if (!ObjectMedia.isNewerVersion(fetched, last)) return
-            lastFetchedMediaVersion[objectId] = fetched
+            var accepted = false
+            lastFetchedMediaVersion.compute(objectId) { _, last ->
+                if (ObjectMedia.isNewerVersion(fetched, last)) {
+                    accepted = true
+                    fetched
+                } else {
+                    last
+                }
+            }
+            if (!accepted) return
             scene.applyObjectMedia(objectId, entries, versionRaw)
             startObjectMedia(objectId, entries)
         } catch (e: CancellationException) {
@@ -1540,6 +1577,8 @@ class ViewerSession(
      */
     private fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
         val obj = scene.findByFullId(fullId) ?: return
+        val autoPlay = parcelMediaAutoPlayEnabled()
+        val tentative = tentativeAutoPlay()
         entries.forEachIndexed { faceIndex, entry ->
             val key = fullId to faceIndex
             if (entry == null) {
@@ -1547,10 +1586,10 @@ class ViewerSession(
                 return@forEachIndexed
             }
             val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
-            val previous = mediaImpls[key]
-            val base = previous ?: ObjectMediaPlayback.newImpl(fullId, faceIndex, mediaTextureId, entry)
-            val next = ObjectMediaPlayback.onEntryArrived(base, entry, wasLoaded = previous != null, updateFromSelf = false, parcelMediaAutoPlayEnabled(), tentativeAutoPlay())
-            if (next == null) mediaImpls.remove(key) else mediaImpls[key] = next
+            mediaImpls.compute(key) { _, previous ->
+                val base = previous ?: ObjectMediaPlayback.newImpl(fullId, faceIndex, mediaTextureId, entry)
+                ObjectMediaPlayback.onEntryArrived(base, entry, wasLoaded = previous != null, updateFromSelf = false, autoPlay, tentative)
+            }
         }
         pruneMediaImpls()
     }
@@ -1853,7 +1892,7 @@ class ViewerSession(
      * us to open a circuit to each (UseCircuitCode) so that a region crossing or teleport can hand our agent over;
      * without them OpenSim answers a crossing with "agent update failed".
      */
-    private class Child(val circuit: Circuit, val job: Job, val openedAt: Long, val circuitCode: Int, @Volatile var handshake: Received?) {
+    private class Child(val circuit: Circuit, @Volatile var job: Job? = null, val openedAt: Long, val circuitCode: Int, @Volatile var handshake: Received?) {
         /** True once the neighbour has sent us anything: its side of the child agent exists. */
         @Volatile var heard = false
     }
@@ -2134,7 +2173,7 @@ class ViewerSession(
     @Volatile private var teleportAskedAt = 0L
     private val teleportInFlight get() = teleportAskedAt != 0L && monotonicClock() - teleportAskedAt < 60_000
 
-    private fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
+    internal fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
         if (_state.value == ConnectionState.DISCONNECTED) return
         endpointPolicy.resolveAndValidate(ip)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
@@ -2148,8 +2187,11 @@ class ViewerSession(
         val root = circuit?.remote
         if (children.containsKey(key) || (root != null && root.address.hostAddress == ip && root.port == port)) return
         val c = createCircuit(scope, ip, port)
-        lateinit var child: Child
-        c.start()
+        val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null)
+        if (children.putIfAbsent(key, child) != null) {
+            c.close()
+            return
+        }
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             c.messages.collect { rx ->
                 child.heard = true
@@ -2161,8 +2203,13 @@ class ViewerSession(
                 }
             }
         }
-        child = Child(c, job, monotonicClock(), circuitCode, null)
-        children[key] = child
+        child.job = job
+        if (children[key] !== child) {
+            job.cancel()
+            c.close()
+            return
+        }
+        c.start()
         c.send(Messages.useCircuitCode(circuitCode, sessionId, agentId))
     }
 
@@ -2199,14 +2246,14 @@ class ViewerSession(
         pendingChildren.clear()
         for (k in children.keys.toList()) {
             children.remove(k)?.let {
-                it.job.cancel()
+                it.job?.cancel()
                 it.circuit.close()
             }
         }
     }
 
     /** Open a circuit to a simulator and complete the handshake. Used at login, teleport and region crossing. */
-    private suspend fun enterSimulator(
+    internal suspend fun enterSimulator(
         ip: String,
         port: Int,
         seedCapability: String,
@@ -2338,6 +2385,15 @@ class ViewerSession(
                 mutableListOf()
             }
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
+        } catch (e: CancellationException) {
+            circuitJobs.forEach { it.cancel() }
+            circuitJobs.clear()
+            fresh.close()
+            previous?.close()
+            if (circuit === fresh) {
+                circuit = null
+            }
+            throw e
         }
         previous?.close()
         teleportAskedAt = 0
