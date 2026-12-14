@@ -694,4 +694,7 @@
     <string name="teleport_maturity_raise_and_retry">提高分级并重试</string>
     <string name="teleport_maturity_raising">正在更新分级…</string>
     <string name="teleport_maturity_settings">分级设置</string>
+    <string name="offline_grid_cached_grids_title">已缓存的网格</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
+    <string name="offline_grid_cached_grids_cleared_notice">已清除 %1$s 的缓存。</string>
 </resources>
