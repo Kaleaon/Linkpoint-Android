@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
+import android.app.NotificationManager
 import android.content.Context
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceGlanceWidget
 
 /**
@@ -10,9 +12,10 @@ import app.linkpoint.viewer.widgets.PresenceGlanceWidget
  */
 object LocaleRefreshCoordinator {
     /**
-     * Re-registers notification channels for [BackgroundNotificationManager], [ViewerService],
-     * [LocalGridService], and [McpBridgeService], refreshes any active foreground notifications,
-     * pushes an update to [PresenceGlanceWidget], and requests a refresh for Quick Settings tiles.
+     * Re-registers notification channels for [BackgroundNotificationManager],
+     * [VoiceCallNotifications], [ViewerService], [LocalGridService], and [McpBridgeService],
+     * refreshes any active foreground notifications, pushes an update to [PresenceGlanceWidget],
+     * requests a refresh for Quick Settings tiles, and re-publishes dynamic launcher shortcuts.
      */
     fun refresh(context: Context) {
         val appContext = context.applicationContext ?: context
@@ -24,6 +27,12 @@ object LocaleRefreshCoordinator {
                     manager.ensureChannelsRegistered()
                 } else {
                     AndroidBackgroundNotificationPoster(appContext).ensureChannelsRegistered()
+                }
+            },
+            refreshVoiceCallNotifications = {
+                val nm = appContext.getSystemService(NotificationManager::class.java)
+                if (nm != null) {
+                    VoiceCallNotifications.ensureChannels(appContext, nm)
                 }
             },
             refreshViewerService = {
@@ -44,22 +53,36 @@ object LocaleRefreshCoordinator {
             refreshQuickSettingsTiles = {
                 requestQuickSettingsTilesRefresh(appContext)
             },
+            refreshLauncherShortcuts = {
+                val host = app?.let { runCatching { it.host }.getOrNull() }
+                if (host != null) {
+                    LauncherShortcutPublisher.publish(
+                        context = appContext,
+                        savedAccounts = host.savedAccounts.value,
+                        favoriteLandmarks = host.session.favoriteLandmarks.value,
+                    )
+                }
+            },
         )
     }
 
     internal fun refreshInternal(
         refreshBackgroundNotifications: () -> Unit,
+        refreshVoiceCallNotifications: () -> Unit = {},
         refreshViewerService: () -> Unit,
         refreshLocalGridService: () -> Unit,
         refreshMcpBridgeService: () -> Unit,
         refreshPresenceWidget: () -> Unit,
         refreshQuickSettingsTiles: () -> Unit,
+        refreshLauncherShortcuts: () -> Unit = {},
     ) {
         val _ = runCatching { refreshBackgroundNotifications() }
+        val _ = runCatching { refreshVoiceCallNotifications() }
         val _ = runCatching { refreshViewerService() }
         val _ = runCatching { refreshLocalGridService() }
         val _ = runCatching { refreshMcpBridgeService() }
         val _ = runCatching { refreshPresenceWidget() }
         val _ = runCatching { refreshQuickSettingsTiles() }
+        val _ = runCatching { refreshLauncherShortcuts() }
     }
 }

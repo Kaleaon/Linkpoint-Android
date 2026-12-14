@@ -94,7 +94,10 @@ internal fun Texture.uploadImage(
     setImage(engine, level, xOffset, yOffset, width, height, pixelBufferDescriptor(buffer, format, type))
 }
 
-/** Upload a 3D slice or cubemap face ([zOffset] = face index, [depth] = 1) into mip [level]. */
+/**
+ * Upload a 3D slice or cubemap face range ([zOffset] = starting face index, [depth] = face count,
+ * e.g. `zOffset = 0`, `depth = 6` for all 6 faces packed contiguously) into mip [level].
+ */
 internal fun Texture.uploadImage(
     engine: Engine,
     level: Int,
