@@ -374,6 +374,7 @@ sealed class Incoming {
         val sunAngVelocity: FloatArray,
     ) : Incoming()
     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
+    data class MapItems(val flags: Long, val itemType: Int, val items: List<MapItemInfo>) : Incoming()
     data class KickUser(val reason: String) : Incoming()
     data object LogoutReply : Incoming()
 
@@ -563,6 +564,63 @@ sealed class Incoming {
 }
 
 data class MapBlockInfo(val x: Int, val y: Int, val name: String, val access: Int, val regionFlags: Long, val waterHeight: Int, val agents: Int, val mapImageId: UUID)
+
+/** Standard Second Life / OpenSimulator `MapItemRequest` / `MapItemReply` item types (`LLMapItemType`). */
+object MapItemType {
+    const val TELEHUB = 1
+    const val PG_EVENT = 2
+    const val MATURE_EVENT = 3
+    const val POPULAR = 4
+    const val INFOHUB = 5
+    const val LAND_FOR_SALE_OLD = 6
+    const val AGENT_LOCATIONS = 7
+    const val LAND_FOR_SALE = 8
+    const val CLASSIFIED = 9
+    const val ADULT_LAND_FOR_SALE = 10
+    const val ADULT_EVENT = 11
+
+    val DEFAULT_SIM_INFO_TYPES: List<Int> = listOf(
+        AGENT_LOCATIONS,
+        TELEHUB,
+        INFOHUB,
+        PG_EVENT,
+        MATURE_EVENT,
+        ADULT_EVENT,
+        POPULAR,
+        CLASSIFIED,
+    )
+
+    fun label(itemType: Int): String = when (itemType) {
+        TELEHUB -> "Telehub"
+        PG_EVENT -> "General Event"
+        MATURE_EVENT -> "Moderate Event"
+        ADULT_EVENT -> "Adult Event"
+        POPULAR -> "Popular Place"
+        INFOHUB -> "Infohub"
+        LAND_FOR_SALE_OLD, LAND_FOR_SALE -> "Land for Sale"
+        ADULT_LAND_FOR_SALE -> "Adult Land for Sale"
+        AGENT_LOCATIONS -> "Residents"
+        CLASSIFIED -> "Classified"
+        else -> "Map Item"
+    }
+}
+
+/** One item returned by `MapItemReply` (Low 411). [globalX] and [globalY] are world coordinates in meters. */
+data class MapItemInfo(
+    val itemType: Int,
+    val globalX: Long,
+    val globalY: Long,
+    val id: UUID,
+    val extra: Int,
+    val extra2: Int,
+    val name: String,
+) {
+    val gridX: Int get() = (globalX / 256L).toInt().coerceAtLeast(0)
+    val gridY: Int get() = (globalY / 256L).toInt().coerceAtLeast(0)
+    val localX: Float get() = (globalX % 256L).toFloat().coerceIn(0f, 255f)
+    val localY: Float get() = (globalY % 256L).toFloat().coerceIn(0f, 255f)
+    val regionHandle: Long get() = ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+}
 
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
@@ -1886,6 +1944,27 @@ object Messages {
             .u16(maxX.coerceIn(0, 65535))
             .u16(minY.coerceIn(0, 65535))
             .u16(maxY.coerceIn(0, 65535))
+            .toByteArray(),
+        true,
+    )
+
+    /** Request world-map items (agents, telehubs, infohubs, events, classifieds) for a region (`MapItemRequest`, Low 410). */
+    fun mapItemRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        itemType: Int,
+        regionHandle: Long,
+        flags: Long = 0L,
+        estateId: Long = 0L,
+        godlike: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.MapItemRequest,
+        agentData(agentId, sessionId)
+            .u32(flags)
+            .u32(estateId)
+            .bool(godlike)
+            .u32(itemType.toLong() and 0xFFFFFFFFL)
+            .u64(regionHandle)
             .toByteArray(),
         true,
     )
@@ -3763,6 +3842,28 @@ object Messages {
                 Incoming.MapBlocks(
                     List(n) {
                         MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), r.uuid())
+                    },
+                )
+            }
+
+            Msg.MapItemReply -> {
+                r.uuid() // AgentID
+                val flags = r.u32()
+                val itemType = r.u32().toInt()
+                val n = r.u8()
+                Incoming.MapItems(
+                    flags = flags,
+                    itemType = itemType,
+                    items = List(n) {
+                        MapItemInfo(
+                            itemType = itemType,
+                            globalX = r.u32(),
+                            globalY = r.u32(),
+                            id = r.uuid(),
+                            extra = r.s32(),
+                            extra2 = r.s32(),
+                            name = r.str1(),
+                        )
                     },
                 )
             }

@@ -44,10 +44,17 @@ class WaterFogMaterialTest {
 
     private val blend get() = mat("prim_blend.mat")
     private val masked get() = mat("prim_lit_mask.mat")
+    private val litBlend get() = mat("prim_lit_blend.mat")
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
 
-    // The NoClip core (waterFogF.glsl:40-73) — the same five lines in both
+    private val foggedMaterials get() = listOf(
+        "prim_blend.mat" to blend,
+        "prim_lit_mask.mat" to masked,
+        "prim_lit_blend.mat" to litBlend,
+    )
+
+    // The NoClip core (waterFogF.glsl:40-73) — the same five lines in all
     // fogged materials; a changed constant moves a pinned value.
     private val noClipLines = listOf(
         "float t1 = -kd * pow(0.98, ks * e0);",
@@ -57,8 +64,8 @@ class WaterFogMaterialTest {
         "float D = pow(0.98, l * kd);",
     )
 
-    @Test fun fogParametersDeclaredInBothFoggedMaterials() {
-        for ((name, src) in listOf("prim_blend.mat" to blend, "prim_lit_mask.mat" to masked)) {
+    @Test fun fogParametersDeclaredInAllFoggedMaterials() {
+        for ((name, src) in foggedMaterials) {
             assertTrue("$name: fog colour", src.contains("{ type : float3, name : uWaterFogColor }"))
             assertTrue("$name: density", src.contains("{ type : float,  name : uWaterFogDensity }"))
             assertTrue("$name: KS", src.contains("{ type : float,  name : uWaterFogKS }"))
@@ -68,15 +75,16 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun noClipCoreIdenticalInBothFoggedMaterials() {
-        for (line in noClipLines) {
-            assertTrue("prim_blend.mat: $line", blend.contains(line))
-            assertTrue("prim_lit_mask.mat: $line", masked.contains(line))
+    @Test fun noClipCoreIdenticalInAllFoggedMaterials() {
+        for ((name, src) in foggedMaterials) {
+            for (line in noClipLines) {
+                assertTrue("$name: $line", src.contains(line))
+            }
         }
     }
 
-    @Test fun planeGateAndEyeTermsInBothFoggedMaterials() {
-        for ((name, src) in listOf("prim_blend.mat" to blend, "prim_lit_mask.mat" to masked)) {
+    @Test fun planeGateAndEyeTermsInAllFoggedMaterials() {
+        for ((name, src) in foggedMaterials) {
             assertTrue("$name: plane gate", src.contains("fragPos.z > materialParams.uWaterHeight"))
             assertTrue("$name: es", src.contains("float es = -view.z;"))
             assertTrue("$name: e0", src.contains("float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);"))
@@ -129,11 +137,37 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun maskedFogIsAPostLightingHookOnTheLinearColour() {
-        // The lit colour is linear pre-tone-mapping, so the viewer formula
-        // applies verbatim — multiply by D, add the linear fog colour × L.
-        assertTrue(masked.contains("void postLighting(inout vec4 color, vec2 uv) {"))
-        assertTrue(masked.contains("color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+    @Test fun maskedAndLitBlendFogLiveInsideMaterialWithCorrectPostLightingBlending() {
+        // Filament strips any custom `void postLighting(...)` fragment function;
+        // underwater fog must execute inside `material(inout MaterialInputs)`.
+        assertFalse("prim_lit_mask.mat must not define uninvoked postLighting()", masked.contains("void postLighting("))
+        assertFalse("prim_lit_blend.mat must not define uninvoked postLighting()", litBlend.contains("void postLighting("))
+
+        // Masked lit: postLightingBlending : transparent blends
+        // `post.rgb + lit.rgb * (1 - post.a)` = `(lit + postAdd) * D + fogAdd`.
+        assertTrue("prim_lit_mask.mat: postLightingBlending : transparent", masked.contains("postLightingBlending : transparent,"))
+        assertTrue("prim_lit_mask.mat: above-water postLightingColor", masked.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
+        assertTrue(
+            "prim_lit_mask.mat: underwater postLightingColor blends (lit + postAdd) * D + fogAdd",
+            masked.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
+                masked.contains("clamp(1.0 - D, 0.0, 1.0)"),
+        )
+
+        // Blended lit: postLightingBlending : add preserves translucent alpha;
+        // scale pre-lighting baseColor/emissive/reflectance by D and add fog in-scatter.
+        assertTrue("prim_lit_blend.mat: postLightingBlending : add", litBlend.contains("postLightingBlending : add,"))
+        assertTrue("prim_lit_blend.mat: scales baseColor.rgb by D", litBlend.contains("material.baseColor.rgb *= D;"))
+        assertTrue("prim_lit_blend.mat: scales emissive.rgb by D", litBlend.contains("material.emissive.rgb *= D;"))
+        assertTrue("prim_lit_blend.mat: scales reflectance by sqrt(D)", litBlend.contains("material.reflectance = 0.5 * sqrt(D);"))
+        assertTrue(
+            "prim_lit_blend.mat: premultiplied underwater fog in-scatter",
+            litBlend.contains("waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;"),
+        )
+        assertTrue(
+            "prim_lit_blend.mat: adds postAdd + waterFogAdd with alpha 0.0",
+            litBlend.contains("material.postLightingColor = vec4(postAdd + waterFogAdd, 0.0);"),
+        )
+        assertFalse("prim_lit_blend.mat: must not double-attenuate postAdd by D", litBlend.contains("postAdd * D"))
     }
 
     @Test fun opaqueMaterialsCarryNoFogTerm() {
