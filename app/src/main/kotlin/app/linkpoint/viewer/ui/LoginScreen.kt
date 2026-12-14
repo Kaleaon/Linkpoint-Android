@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -95,6 +96,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -459,7 +461,11 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
-                Text(overlayTitle, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = overlayTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.linkpointHeading(),
+                )
             }
             HorizontalDivider(color = cs.outlineVariant)
             when (startupOverlay) {
@@ -863,6 +869,7 @@ fun LoginScreen(host: ViewerHost) {
                         text = brandHeader,
                         style = MaterialTheme.typography.headlineMedium,
                         color = cs.primary,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
@@ -909,6 +916,7 @@ fun LoginScreen(host: ViewerHost) {
                             text = stringResource(R.string.login_auto_reconnecting_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         app.linkpoint.viewer.ui.components.LinkpointLoadingState(
                             modifier = Modifier.fillMaxWidth(),
@@ -2090,7 +2098,7 @@ private fun AddCustomGridDialog(
     var probing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = { if (!probing) onDismiss() },
         shape = LocalLinkpointLook.current.panelShape,
         title = { Text(stringResource(R.string.shell_login_add_custom_grid_2)) },
