@@ -4,6 +4,8 @@ import android.content.Context
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -54,7 +56,6 @@ import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.PCode
-import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
@@ -76,6 +77,7 @@ import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
@@ -88,6 +90,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.ViewportTapDetector
@@ -102,21 +105,19 @@ import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
-import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
+import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
-import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -181,7 +182,15 @@ class GlesWorldRenderer(
     )
 
     private var lastRegionHandle = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
+    private val trimDispatcher = RenderThreadTrimDispatcher(
+        pendingTrim = pendingTrim,
+        mainHandler = mainHandler,
+        isStarted = { started },
+        isDestroyed = { destroyed },
+        onDrainStopped = { drainPendingTrimWhenStopped() },
+    )
     private val drawn = HashMap<Long, GlesDrawnObject>()
     private val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
@@ -203,7 +212,7 @@ class GlesWorldRenderer(
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     private val pickingSupport = SharedWorldPickingSupport(session.scene, meshes, sculpts, sharedPool) { lodFactor }
-    private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
+    private val particleStepCoordinator = SharedParticleStepCoordinator()
     private val waterPrimMeshes = ArrayList<Pair<GlesMeshBuffer, FloatArray>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val activeLights = ArrayList<GlesLightUniform>()
@@ -388,41 +397,25 @@ class GlesWorldRenderer(
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
 
-    private val _projectedWorldLabels = MutableStateFlow<List<ProjectedWorldLabel>>(emptyList())
-    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = _projectedWorldLabels.asStateFlow()
-    private var lastProjectedLabelsNanos = 0L
+    private val projectedLabels = SharedProjectedWorldLabelCoordinator()
+    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
 
-    @Volatile override var showHoverTextLabels: Boolean = true
+    override var showHoverTextLabels: Boolean
+        get() = projectedLabels.showHoverTextLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.showHoverTextLabels = value
         }
 
-    @Volatile override var showAvatarNameplateLabels: Boolean = true
+    override var showAvatarNameplateLabels: Boolean
+        get() = projectedLabels.showAvatarNameplateLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.showAvatarNameplateLabels = value
         }
 
-    @Volatile override var allowAvatarNameplateLabels: Boolean = true
+    override var allowAvatarNameplateLabels: Boolean
+        get() = projectedLabels.allowAvatarNameplateLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.allowAvatarNameplateLabels = value
         }
 
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
@@ -478,7 +471,8 @@ class GlesWorldRenderer(
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
     @Volatile private var destroyed = false
-    private var started = false
+
+    @Volatile private var started = false
     private var glInitialized = false
     private var viewportWidth = 1
     private var viewportHeight = 1
@@ -772,12 +766,10 @@ class GlesWorldRenderer(
         started = false
         lastFrameNanos = 0L
         lastRenderedFrameNanos = 0L
-        lastProjectedLabelsNanos = 0L
-        if (_projectedWorldLabels.value.isNotEmpty()) {
-            _projectedWorldLabels.value = emptyList()
-        }
+        projectedLabels.reset()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
+        trimDispatcher.onStopped()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -1175,63 +1167,22 @@ class GlesWorldRenderer(
 
         stepDynamicGeometry(dt, nowNanos)
         stepParticles(dt)
-        updateProjectedWorldLabels(pose, selfAv?.localId, nowNanos)
-    }
-
-    private fun pruneProjectedLabelsImmediate() {
-        val current = _projectedWorldLabels.value
-        if (current.isEmpty()) return
-        val allowHover = showHoverTextLabels
-        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
-        val filtered = when {
-            !allowHover && !allowAvatars -> emptyList()
-            !allowHover -> current.filter { it.kind != ProjectedWorldLabelKind.HOVER_TEXT }
-            !allowAvatars -> current.filter { it.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE }
-            else -> current
-        }
-        if (filtered.size != current.size) {
-            _projectedWorldLabels.value = filtered
-        }
-    }
-
-    private fun updateProjectedWorldLabels(pose: CameraPose, selfLocalId: Long?, nowNanos: Long) {
-        val allowHover = showHoverTextLabels
-        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
-        if (destroyed || cubemapPoseOverride != null || (!allowHover && !allowAvatars) || viewportWidth <= 0 || viewportHeight <= 0) {
-            if (_projectedWorldLabels.value.isNotEmpty()) {
-                _projectedWorldLabels.value = emptyList()
-            }
-            return
-        }
-        if (lastProjectedLabelsNanos != 0L &&
-            nowNanos - lastProjectedLabelsNanos < WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
-        ) {
-            return
-        }
-        lastProjectedLabelsNanos = nowNanos
-        val isStereo = stereoPreviewEnabled && viewportWidth >= 2
-        val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
-        val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        val next = WorldLabelProjector.projectLabels(
+        projectedLabels.update(
             session = session,
-            pose = activePose,
+            pose = pose,
             fovDegrees = fovDegrees,
             nearPlane = CAMERA_NEAR,
             farPlane = drawDistanceMeters,
-            selfLocalId = selfLocalId,
-            width = viewportWidth,
-            height = viewportHeight,
-            showHoverText = allowHover,
-            showAvatarNameplates = showAvatarNameplateLabels,
-            allowAvatarNames = allowAvatarNameplateLabels,
+            selfLocalId = selfAv?.localId,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
             nowNanos = nowNanos,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
-            viewportOffsetX = 0,
-            viewportWidth = vpWidth,
         )
-        if (WorldLabelProjector.labelsChanged(_projectedWorldLabels.value, next)) {
-            _projectedWorldLabels.value = next
-        }
     }
 
     /**
@@ -2354,82 +2305,59 @@ class GlesWorldRenderer(
     }
 
     private val particleBatches = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
-    private var particleStepCounter = 0L
 
     private fun stepParticles(dt: Float) {
-        particleBatches.clear()
         val budget = currentBudget
-        if (!renderDebugFilter.showParticles || budget.maxParticles <= 0) {
-            stats = stats.copy(particles = 0)
-            return
-        }
-        particleStepCounter++
-        val divisor = budget.particleStepDivisor.coerceAtLeast(1)
-        val seen = HashSet<Long>()
-        val maxDistSq = drawDistanceMeters * drawDistanceMeters
-        var totalParticles = 0
-        val blacklist = assetBlacklist
-        val derenderedIds = blacklist.objectAndAvatarIds
-        val blacklistedTexIds = blacklist.textureIds
-        val selfUuid = session.selfId
-        for (o in session.scene.particleObjects()) {
-            val ps = o.particles ?: continue
-            if (AvatarTextureSlots.isInvisibleTexture(ps.textureId)) continue
-            if (blacklistedTexIds.isNotEmpty() && ps.textureId in blacklistedTexIds) continue
-            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
-            val wt = session.scene.worldTransform(o) ?: continue
-            val dx = wt.first.x - camPos[0]
-            val dy = wt.first.y - camPos[1]
-            val dz = wt.first.z - camPos[2]
-            val d2 = dx * dx + dy * dy + dz * dz
-            if (d2 > maxDistSq) continue
-            seen += o.localId
-            val hash = ps.hashCode()
-            val pair = emitters[o.localId]
-            val emitter =
-                if (pair != null &&
-                    pair.first == hash
+        val effectiveFilter =
+            resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
+        val result = particleStepCoordinator.step(
+            dt = dt,
+            scene = session.scene,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            drawDistanceMeters = drawDistanceMeters,
+            filter = effectiveFilter,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+            maxParticles = budget.maxParticles,
+            particleStepDivisor = budget.particleStepDivisor,
+            frustumCuller = frustumCuller,
+            assetBlacklist = assetBlacklist,
+            ownLocalId = ownLocalId,
+            selfUuid = session.selfId,
+            isJellyDolled = avatarTracker::isJellyDolled,
+            attachmentWorldTransform = { ownerAvatar, avPos, avRot, attachRoot, o ->
+                avatarTracker.attachmentWorldTransform(
+                    ownerAvatar,
+                    avPos,
+                    avRot,
+                    attachRoot,
+                    o,
+                    session.scene,
+                    isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                )?.let { it.first to it.second }
+            },
+            outGroups = particleBatches,
+            onSpritesEmitted = { textureId, d2 ->
+                if (textureId != FaceAppearance.NULL_ID &&
+                    textureId != FaceAppearance.BLANK_ID &&
+                    textures?.peekResident(textureId) == null
                 ) {
-                    pair.second
-                } else {
-                    ParticleEmitter(ps).also { emitters[o.localId] = hash to it }
+                    textures?.enqueuePriority(
+                        textureId,
+                        PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        d2,
+                        targetMaxDimension = 256,
+                        highPriority = false,
+                    )
                 }
-            if (divisor <= 1 || d2 <= 256f || (particleStepCounter + o.localId) % divisor == 0L) {
-                val effectiveDt = if (divisor > 1 && d2 > 256f) dt * divisor else dt
-                emitter.step(effectiveDt, wt.first, wt.second)
-            }
-            if (totalParticles >= budget.maxParticles) continue
-            val sprites = emitter.sprites()
-            if (sprites.isEmpty()) continue
-            val remaining = budget.maxParticles - totalParticles
-            val batch =
-                particleBatches.getOrPut(
-                    ps.textureId to ps.emissive,
-                ) { ArrayList(minOf(sprites.size, remaining)) }
-            if (sprites.size <= remaining) {
-                batch.addAll(sprites)
-                totalParticles += sprites.size
-            } else {
-                for (i in 0 until remaining) batch.add(sprites[i])
-                totalParticles += remaining
-            }
-            if (ps.textureId != FaceAppearance.NULL_ID &&
-                ps.textureId != FaceAppearance.BLANK_ID &&
-                textures?.peekResident(ps.textureId) == null
-            ) {
-                textures?.enqueuePriority(
-                    ps.textureId,
-                    PriorityTextureLoadQueue.TIER_WORLD_NEAR,
-                    d2,
-                    targetMaxDimension = 256,
-                    highPriority = false,
-                )
-            }
+            },
+        )
+        if (particleBatches.isNotEmpty()) {
+            sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
+            textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
         }
-        sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
-        textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
-        emitters.keys.retainAll(seen)
-        stats = stats.copy(particles = totalParticles)
+        stats = stats.copy(particles = result.totalSprites)
     }
 
     private fun renderFrame() {
@@ -3530,12 +3458,39 @@ class GlesWorldRenderer(
     }
 
     override fun trimMemory(aggressive: Boolean) {
-        if (destroyed) return
-        pendingTrim.request(aggressive)
+        trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
     }
 
-    private fun drainPendingTrim() {
-        val aggressive = pendingTrim.consume() ?: return
+    override fun trimMemory(tier: MemoryTrimTier) {
+        trimDispatcher.requestTrim(tier)
+    }
+
+    private fun drainPendingTrimWhenStopped() {
+        if (destroyed || !pendingTrim.isPending) return
+        if (!glInitialized) {
+            val _ = pendingTrim.consumeTier()
+            return
+        }
+        when (glContext.makeCurrentOffscreenStatus()) {
+            GlesEglStatus.OK -> {
+                drainPendingTrim(fromStoppedHandler = true)
+                GLES20.glFlush()
+            }
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                val _ = pendingTrim.consumeTier()
+                handleContextLost()
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+        }
+    }
+
+    private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val tier = pendingTrim.consumeTier() ?: return
+        val aggressive = tier.isAggressive
+        textures?.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive, activeBuffers)
         meshCache.trim(aggressive, activeBuffers)
@@ -3586,6 +3541,7 @@ class GlesWorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        trimDispatcher.cancel()
         stop()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null
@@ -3622,6 +3578,7 @@ class GlesWorldRenderer(
             shaders?.destroy()
             shaders = null
         }
+        particleStepCoordinator.clear()
         avatarTracker.clear()
         GlesGeometryBuilder.releaseScratchBuffers()
         glContext.destroy()
