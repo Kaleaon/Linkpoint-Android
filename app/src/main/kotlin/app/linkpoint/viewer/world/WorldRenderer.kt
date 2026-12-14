@@ -110,6 +110,10 @@ data class WorldStats(
     val frameTimeMs: Float = 0f,
     /** Human-readable active 3D backend badge (e.g., `Filament (Vulkan)`, `Filament (OpenGL ES)`, `GLES 3.0`, `GLES 2.0`). */
     val engineLabel: String = FilamentBackendApi.OPENGL_ES.engineLabel,
+    /** Background Filament shader variant warmups completed via `Material.compile`. */
+    val shaderVariantsWarmed: Int = 0,
+    /** Background Filament shader variant warmups scheduled via `Material.compile`. */
+    val shaderVariantsScheduled: Int = 0,
 )
 
 /**
@@ -485,6 +489,14 @@ class WorldRenderer(
     private var appliedColorGrading: ColorGrading? = null
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
+
+    // Afterlight-study interior light state (render thread only):
+    // dominant-colour bounce tint smoother + eye-adaptation machine,
+    // advanced on the ~1/s environment cadence in syncEnvironment.
+    private val bounceLight = BounceLight()
+    private val adaptiveExposure = AdaptiveExposure()
+    private var adaptiveExposureEv: Float = 0f
+    private var lastInteriorSyncNanos: Long = 0L
     private var lastWeatherShelterCheckNs: Long = 0L
     private var cachedWeatherSheltered: Boolean = false
     private var appliedLightningBoost: Float = 0f
@@ -564,6 +576,55 @@ class WorldRenderer(
             }
         }
         return true
+    }
+
+    /**
+     * Trigger background Filament shader variant warmup for an attached optional material.
+     * Safe to invoke after [destroy] (no-op returning `false`).
+     */
+    internal fun warmOptionalMaterialVariant(name: String): Boolean {
+        if (destroyed) return false
+        val scheduled = materials.warmOptionalVariant(
+            name = name,
+            handler = mainHandler,
+            onVariantWarmed = ::onShaderVariantWarmed,
+        )
+        if (scheduled) {
+            syncShaderWarmupStats()
+        }
+        return scheduled
+    }
+
+    /** Cancel any pending background shader variant warmup callbacks on cancellation or disposal. */
+    internal fun cancelPendingMaterialWarmups() {
+        materials.cancelPendingWarmups()
+    }
+
+    private fun warmCoreMaterialVariants() {
+        if (destroyed) return
+        val scheduled = materials.warmCoreVariants(
+            handler = mainHandler,
+            onVariantWarmed = ::onShaderVariantWarmed,
+        )
+        if (scheduled > 0) {
+            syncShaderWarmupStats()
+        }
+    }
+
+    private fun onShaderVariantWarmed(completed: Int, scheduled: Int) {
+        if (destroyed) return
+        stats = stats.copy(
+            shaderVariantsWarmed = completed,
+            shaderVariantsScheduled = scheduled,
+        )
+    }
+
+    private fun syncShaderWarmupStats() {
+        if (destroyed) return
+        stats = stats.copy(
+            shaderVariantsWarmed = materials.warmedVariantCount,
+            shaderVariantsScheduled = materials.scheduledWarmupCount,
+        )
     }
 
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
@@ -846,6 +907,19 @@ class WorldRenderer(
             }
         }
 
+    /**
+     * Interior bounce-light level (Afterlight study; core/scene/InteriorLight.kt).
+     * Preset-driven: 0 through Mid, 1 Mid-High/High, 2 High-Ultra/Ultra.
+     * Applied to Lighting.ambient on the ~1/s environment cadence.
+     */
+    @Volatile override var bounceLightLevel: Int = BOUNCE_LIGHT_DEFAULT
+
+    /**
+     * Adaptive exposure + filmic tonemap (Afterlight study). Preset-driven
+     * from Mid-High; feeds ColorGrading exposure in [syncGlow].
+     */
+    @Volatile override var adaptiveExposureEnabled: Boolean = ADAPTIVE_EXPOSURE_DEFAULT
+
     /** Aurora-Viewer shader, god-ray, aurora sky, fog, bloom, and progressive streaming config. */
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
 
@@ -870,6 +944,12 @@ class WorldRenderer(
                 avatarRenderer.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
             }
         }
+
+    override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
+        avatarPoseState = AvatarPoseState.INACTIVE
+        avatarRenderer.resetAvatarSkeleton(ownAvatarId)
+        forceSync = true
+    }
 
     @Volatile override var latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
         private set
@@ -1198,6 +1278,7 @@ class WorldRenderer(
         syncVSyncAndDisplayInfo()
         syncGlow()
         syncQualityPostOptions()
+        warmCoreMaterialVariants()
     }
 
     private fun syncDynamicResolution() {
@@ -4912,6 +4993,35 @@ class WorldRenderer(
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
         bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
+        // Interior bounce tint + adaptive exposure (Afterlight study,
+        // core/scene/InteriorLight.kt): advance both state machines on
+        // this ~1/s cadence. Bounce runs AFTER the IBL update above so
+        // the tint lifts only the analytic ambient the materials read,
+        // never the IndirectLight intensity. Exposure feeds syncGlow
+        // below; its EV is quantized in core so ColorGrading rebuilds
+        // only when the quantized value moves.
+        val interiorDt = if (lastInteriorSyncNanos == 0L) {
+            1f
+        } else {
+            ((now - lastInteriorSyncNanos) / 1e9).toFloat()
+        }
+        lastInteriorSyncNanos = now
+        lighting.ambient = bounceLight.update(
+            level = bounceLightLevel,
+            ambient = lighting.ambient,
+            lightColor = lighting.lightColor,
+            skyColor = lighting.sky,
+            dtSeconds = interiorDt,
+        )
+        adaptiveExposureEv = if (adaptiveExposureEnabled) {
+            adaptiveExposure.update(
+                exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+                interiorDt,
+            )
+        } else {
+            adaptiveExposure.reset()
+            0f
+        }
         materials.relight(lighting)
         materials.refog(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the
@@ -5082,7 +5192,22 @@ class WorldRenderer(
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
         )
-        val grade = CinematicLook.resolve(cinematicLook)
+        val baseGrade = CinematicLook.resolve(cinematicLook)
+        // Adaptive exposure rides the user's grade: EV offset on top,
+        // filmic curve only when the user left the tone mapper neutral.
+        val grade = if (adaptiveExposureEnabled) {
+            baseGrade.copy(
+                active = true,
+                exposureEv = (baseGrade.exposureEv + adaptiveExposureEv).coerceIn(-2.5f, 2.5f),
+                toneMapper = if (baseGrade.toneMapper == ToneMapperCurve.NEUTRAL) {
+                    ToneMapperCurve.FILMIC
+                } else {
+                    baseGrade.toneMapper
+                },
+            )
+        } else {
+            baseGrade
+        }
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
         val thermalThrottling = powerState.thermalThrottling
@@ -5799,6 +5924,8 @@ class WorldRenderer(
             godRaysActive = environmentRenderer.isGodRaysActive,
             godRaysStrength = environmentRenderer.activeGodRaysStrength,
             refractionPassActive = refractionPassActiveNow,
+            shaderVariantsWarmed = materials.warmedVariantCount,
+            shaderVariantsScheduled = materials.scheduledWarmupCount,
         )
         return SharedSceneDiagnostics.buildSnapshot(
             session = session,
@@ -5837,6 +5964,7 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        cancelPendingMaterialWarmups()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         viewportPicker.shutdown()

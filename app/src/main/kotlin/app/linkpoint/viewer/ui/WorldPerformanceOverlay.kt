@@ -29,9 +29,9 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.world.WorldStats
-import java.util.Locale
 
 /**
  * Expanded live Performance Monitor Overlay displayed on [WorldScreen] when activated from
@@ -58,7 +58,7 @@ internal fun WorldPerformanceMonitorOverlay(
         else -> cs.error
     }
     val frameTimeText = if (stats.frameTimeMs > 0f && stats.fps > 0) {
-        String.format(Locale.US, "%.1f ms", stats.frameTimeMs)
+        LocaleFormatters.formatMilliseconds(stats.frameTimeMs)
     } else {
         "—"
     }

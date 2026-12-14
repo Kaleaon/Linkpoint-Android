@@ -76,6 +76,7 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -83,14 +84,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
-
-private val paymentNoticeTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
 /** Target of an in-viewer L$ transfer opened via [ViewerHost.openPaymentModal]. */
 sealed class PaymentTarget {
@@ -1180,10 +1175,9 @@ internal fun PaymentNoticeRow(
     infoColor: androidx.compose.ui.graphics.Color,
 ) {
     val cs = MaterialTheme.colorScheme
-    val timeText = remember(notice.timestampMs) {
-        Instant.ofEpochMilli(notice.timestampMs)
-            .atZone(ZoneId.systemDefault())
-            .format(paymentNoticeTimeFmt)
+    val currentLocale = Locale.getDefault()
+    val timeText = remember(notice.timestampMs, currentLocale) {
+        LocaleFormatters.formatLocalizedTime(notice.timestampMs, locale = currentLocale)
     }
     val statusColor = when (notice.status) {
         PaymentStatus.CONFIRMED, PaymentStatus.RECEIVED -> okColor

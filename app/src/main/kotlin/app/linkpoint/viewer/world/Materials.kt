@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
+import android.os.Handler
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ResolvedPbr
@@ -18,6 +19,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** How the world is lit. Replaced by the region's environment when one is known. */
 class Lighting(
@@ -368,6 +371,131 @@ internal object TextureBindingIndexLogic {
     }
 }
 
+/**
+ * Pure-Kotlin coordinator for background Filament `Material.compile(...)` shader variant warmups.
+ *
+ * Tracks scheduled and completed warmup counts thread-safely, targets only active scene variant
+ * bits (directional lighting, dynamic lighting, shadow receiver, fog, plus skinning for
+ * `prim_lit_skinned*` / `prim_unlit_skinned`), and guarantees that pending callbacks are removed
+ * and late-firing native callbacks become no-ops once cancelled or disposed.
+ */
+internal class MaterialVariantWarmupCoordinator {
+    private data class PendingEntry(
+        val runnable: Runnable,
+        val cancelAction: (Runnable) -> Unit,
+    )
+
+    private val lock = Any()
+    private val cancelled = AtomicBoolean(false)
+    private val scheduledCounter = AtomicInteger(0)
+    private val completedCounter = AtomicInteger(0)
+    private val pendingEntries = ArrayList<PendingEntry>()
+
+    val scheduledCount: Int get() = scheduledCounter.get()
+    val completedCount: Int get() = completedCounter.get()
+    val isCancelled: Boolean get() = cancelled.get()
+
+    /**
+     * Schedule a background variant compile for [name] with [variantMask].
+     *
+     * Returns `true` when [enqueueCompile] succeeded, or `false` if the coordinator is already
+     * cancelled or [enqueueCompile] threw (e.g., material already destroyed).
+     */
+    fun schedule(
+        name: String,
+        variantMask: Int,
+        cancelAction: (Runnable) -> Unit = {},
+        enqueueCompile: (variantMask: Int, callback: Runnable) -> Unit,
+        onCompleted: ((completed: Int, scheduled: Int) -> Unit)? = null,
+        onError: ((name: String, error: Throwable) -> Unit)? = null,
+    ): Boolean {
+        if (cancelled.get()) return false
+        val entryRef = arrayOfNulls<PendingEntry>(1)
+        val callback = Runnable {
+            val removed = synchronized(lock) {
+                val entry = entryRef[0]
+                if (entry != null) {
+                    pendingEntries.remove(entry)
+                } else {
+                    false
+                }
+            }
+            if (!removed || cancelled.get()) return@Runnable
+            val completed = completedCounter.incrementAndGet()
+            onCompleted?.invoke(completed, scheduledCounter.get())
+        }
+        val entry = PendingEntry(callback, cancelAction)
+        entryRef[0] = entry
+        synchronized(lock) {
+            if (cancelled.get()) return false
+            pendingEntries.add(entry)
+        }
+        val _ = scheduledCounter.incrementAndGet()
+        return try {
+            enqueueCompile(variantMask, callback)
+            true
+        } catch (e: IllegalStateException) {
+            val _ = scheduledCounter.decrementAndGet()
+            synchronized(lock) {
+                val _ = pendingEntries.remove(entry)
+            }
+            onError?.invoke(name, e)
+            false
+        }
+    }
+
+    /**
+     * Cancel all pending warmup callbacks and mark the coordinator disposed so any late native
+     * callback is ignored.
+     */
+    fun cancelAll() {
+        cancelled.set(true)
+        val snapshot = synchronized(lock) {
+            if (pendingEntries.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList(pendingEntries).also { pendingEntries.clear() }
+            }
+        }
+        for (entry in snapshot) {
+            entry.cancelAction(entry.runnable)
+        }
+    }
+
+    companion object {
+        /** Active non-skinned scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
+        val SCENE_VARIANT_MASK: Int =
+            Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
+                Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
+                Material.UserVariantFilterBit.SHADOW_RECEIVER or
+                Material.UserVariantFilterBit.FOG
+
+        /** Active GPU-skinned scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
+        val SKINNED_SCENE_VARIANT_MASK: Int =
+            SCENE_VARIANT_MASK or Material.UserVariantFilterBit.SKINNING
+
+        /** Core materials warmed immediately after `Materials` builds their `.filamat` payloads. */
+        val CORE_WARMUP_MATERIAL_NAMES: List<String> = listOf(
+            "prim_lit",
+            "prim_lit_mask",
+            "prim_lit_blend",
+            "terrain",
+            "sky",
+        )
+
+        /** Return the targeted Filament variant mask for [name], avoiding unused variants. */
+        fun variantMaskFor(name: String): Int = when (name) {
+            "prim_lit_skinned",
+            "prim_lit_skinned_mask",
+            "prim_lit_skinned_blend",
+            "prim_unlit_skinned",
+            -> SKINNED_SCENE_VARIANT_MASK
+
+            else -> SCENE_VARIANT_MASK
+        }
+    }
+}
+
 /** Loads the precompiled materials from assets (built from the .mat files in android-kotlin/materials with matc). */
 class Materials(
     private val engine: Engine,
@@ -377,6 +505,13 @@ class Materials(
     private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
 ) {
     private var destroyed: Boolean = false
+    private val warmupCoordinator = MaterialVariantWarmupCoordinator()
+
+    /** Number of background Filament shader variant warmups that have completed. */
+    val warmedVariantCount: Int get() = warmupCoordinator.completedCount
+
+    /** Number of background Filament shader variant warmups scheduled on this [Materials] instance. */
+    val scheduledWarmupCount: Int get() = warmupCoordinator.scheduledCount
 
     private fun load(name: String): Material {
         val preloaded = preloadedCorePayloads?.get(name)
@@ -501,6 +636,86 @@ class Materials(
             "weather_precip" -> weatherPrecip = mat
         }
         return true
+    }
+
+    /**
+     * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
+     * `primLitBlend`, `terrain`, and `sky`) in the background with [Material.CompilerPriorityQueue.HIGH]
+     * using the active scene variant mask so Vulkan PSOs are ready before the first draw call.
+     *
+     * Returns the number of materials scheduled for background variant compilation.
+     */
+    fun warmCoreVariants(
+        handler: Handler? = null,
+        onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
+    ): Int {
+        if (destroyed) return 0
+        val coreTargets = listOf(
+            "prim_lit" to primLit,
+            "prim_lit_mask" to primLitMask,
+            "prim_lit_blend" to primLitBlend,
+            "terrain" to terrain,
+            "sky" to sky,
+        )
+        var scheduled = 0
+        for ((name, material) in coreTargets) {
+            if (scheduleMaterialWarmup(name, material, handler, onVariantWarmed)) {
+                scheduled++
+            }
+        }
+        return scheduled
+    }
+
+    /**
+     * Pre-compile the targeted scene variant mask for an attached optional material (including
+     * `SKINNING` for `prim_lit_skinned*` and `prim_unlit_skinned`) right after [attachOptionalMaterial]
+     * succeeds.
+     */
+    fun warmOptionalVariant(
+        name: String,
+        handler: Handler? = null,
+        onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
+    ): Boolean {
+        if (destroyed) return false
+        val material = when (name) {
+            "beacon" -> beacon
+            "prim_lit_skinned" -> primLitSkinned
+            "prim_lit_skinned_mask" -> primLitSkinnedMask
+            "prim_lit_skinned_blend" -> primLitSkinnedBlend
+            "prim_unlit_skinned" -> primUnlitSkinned
+            "aurora_sky" -> auroraSky
+            "god_rays" -> godRays
+            "weather_precip" -> weatherPrecip
+            else -> null
+        } ?: return false
+        return scheduleMaterialWarmup(name, material, handler, onVariantWarmed)
+    }
+
+    /** Cancel any pending background variant warmup callbacks (safe to call repeatedly). */
+    fun cancelPendingWarmups() {
+        warmupCoordinator.cancelAll()
+    }
+
+    private fun scheduleMaterialWarmup(
+        name: String,
+        material: Material,
+        handler: Handler?,
+        onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
+    ): Boolean {
+        if (destroyed) return false
+        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name)
+        return warmupCoordinator.schedule(
+            name = name,
+            variantMask = variantMask,
+            cancelAction = { runnable -> handler?.removeCallbacks(runnable) },
+            enqueueCompile = { mask, callback ->
+                material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)
+            },
+            onCompleted = onVariantWarmed,
+            onError = { matName, err ->
+                android.util.Log.w("LinkpointMaterials", "Skipping shader variant warmup for $matName: material unavailable", err)
+            },
+        )
     }
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
@@ -1727,6 +1942,7 @@ class Materials(
 
     fun destroy() {
         destroyed = true
+        cancelPendingWarmups()
         terrainInstance = null
         TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
         currentProjectorTexture = null

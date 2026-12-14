@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
@@ -186,9 +187,12 @@ object AssetUploadLogic {
     const val UNKNOWN_PLACEHOLDER = "—"
 
     /** Format a Linden Dollar amount, rendering unknown/unquoted amounts as `—` (never synthetic L$10). */
-    fun formatLindenOrPlaceholder(amount: Int?): String {
+    fun formatLindenOrPlaceholder(
+        amount: Int?,
+        locale: Locale = Locale.getDefault(),
+    ): String {
         if (amount == null) return UNKNOWN_PLACEHOLDER
-        return String.format(Locale.US, "L$ %,d", amount)
+        return LocaleFormatters.formatLinden(amount, locale = locale)
     }
 
     /** Compute remaining L$ balance after a quoted upload, or null when either value is unknown. */
@@ -221,7 +225,7 @@ object AssetUploadLogic {
 
     /** True when the file is a Collada `.dae` source (by extension or XML `<COLLADA` tag). */
     fun isColladaSource(fileName: String, bytes: ByteArray): Boolean {
-        val lower = fileName.lowercase(Locale.US)
+        val lower = fileName.lowercase(Locale.ROOT)
         if (lower.endsWith(".dae")) return true
         if (bytes.size < 16) return false
         val head = bytes.copyOfRange(0, minOf(bytes.size, 512)).toString(Charsets.UTF_8)
@@ -230,7 +234,7 @@ object AssetUploadLogic {
 
     /** Auto-detect the best [UploadAssetKind] from file name and leading magic bytes. */
     fun detectKind(fileName: String, bytes: ByteArray, fallback: UploadAssetKind): UploadAssetKind {
-        val lower = fileName.lowercase(Locale.US)
+        val lower = fileName.lowercase(Locale.ROOT)
         if (isColladaSource(fileName, bytes)) return UploadAssetKind.MESH
         if (lower.endsWith(".glb")) return UploadAssetKind.MESH
         if (bytes.size >= 4 &&
@@ -366,17 +370,23 @@ object AssetUploadLogic {
         hasAlpha: Boolean = false,
         wasResizedForPot: Boolean = false,
     ): AssetInspection.Image {
-        val lower = fileName.lowercase(Locale.US)
+        val lower = fileName.lowercase(Locale.ROOT)
         val isRawJ2c = bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0x4F.toByte()
         val format = when {
             bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() -> "PNG"
+
             bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "JPEG"
+
             bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
                 String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "WebP"
+
             isRawJ2c -> "JPEG 2000 (.j2c)"
+
             lower.endsWith(".tga") -> "TGA"
+
             lower.endsWith(".j2k") || lower.endsWith(".j2c") || lower.endsWith(".jp2") -> "JPEG 2000"
-            else -> fileName.substringAfterLast('.', "IMAGE").uppercase(Locale.US)
+
+            else -> fileName.substringAfterLast('.', "IMAGE").uppercase(Locale.ROOT)
         }
         val isPot = widthPx > 0 && heightPx > 0 && isPowerOfTwo(widthPx) && isPowerOfTwo(heightPx)
         val finalJ2c = encodedJ2cBytes ?: if (isRawJ2c) bytes else null
@@ -427,16 +437,19 @@ object AssetUploadLogic {
         fileName: String,
         transcoded: TranscodedAudioResult? = null,
     ): AssetInspection.Sound {
-        if (WavPcmParser.isOggContainer(bytes) || fileName.lowercase(Locale.US).endsWith(".ogg")) {
+        if (WavPcmParser.isOggContainer(bytes) || fileName.lowercase(Locale.ROOT).endsWith(".ogg")) {
             return try {
                 val info = OggInfo.parse(bytes)
                 val warning = when {
                     info.sampleRate != 44_100 ->
                         "Sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis (.ogg) audio."
+
                     info.totalSamples <= 0L ->
                         "Ogg Vorbis clip has zero duration."
+
                     info.durationSeconds > 30.05f ->
-                        String.format(Locale.US, "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds)
+                        LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds)
+
                     else -> null
                 }
                 AssetInspection.Sound(
@@ -497,8 +510,10 @@ object AssetUploadLogic {
             val duration = if (byteRate > 0 && dataBytes > 0) dataBytes.toFloat() / byteRate.toFloat() else null
             val warning = when {
                 audioFormat != -1 && audioFormat != 1 -> "WAV audio format $audioFormat is not uncompressed PCM (format 1)."
+
                 duration != null && duration > 30.05f ->
-                    String.format(Locale.US, "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", duration)
+                    LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", duration)
+
                 else -> null
             }
             return AssetInspection.Sound(
@@ -515,7 +530,7 @@ object AssetUploadLogic {
             )
         }
         return AssetInspection.Sound(
-            formatLabel = fileName.substringAfterLast('.', "AUDIO").uppercase(Locale.US),
+            formatLabel = fileName.substringAfterLast('.', "AUDIO").uppercase(Locale.ROOT),
             channels = null,
             sampleRateHz = null,
             bitsPerSample = null,
@@ -537,7 +552,7 @@ object AssetUploadLogic {
         fileName: String,
         bvhOptions: BvhEncodeOptions = BvhEncodeOptions(),
     ): AssetInspection.Animation {
-        val lower = fileName.lowercase(Locale.US)
+        val lower = fileName.lowercase(Locale.ROOT)
         val headText = bytes.copyOfRange(0, minOf(bytes.size, 4096)).toString(Charsets.UTF_8)
         val isBvh = lower.endsWith(".bvh") || headText.trimStart().startsWith("HIERARCHY")
         if (isBvh) {
@@ -626,7 +641,8 @@ object AssetUploadLogic {
     fun inspectText(bytes: ByteArray, fileName: String): AssetInspection.Text {
         val text = bytes.toString(Charsets.UTF_8)
         val lines = text.lines()
-        val isLsl = fileName.lowercase(Locale.US).endsWith(".lsl") || text.contains("default") && text.contains("state_entry")
+        val isLsl = fileName.lowercase(Locale.ROOT).endsWith(".lsl") ||
+            (text.contains("default") && text.contains("state_entry"))
         return AssetInspection.Text(
             isLslScript = isLsl,
             lineCount = lines.size,
@@ -659,19 +675,24 @@ object AssetUploadLogic {
                 }
                 stageOk && mesh.llMeshBytes.isNotEmpty()
             }
+
             UploadAssetKind.IMAGE -> {
                 val img = inspection as? AssetInspection.Image ?: return false
                 img.encodedJ2cBytes?.isNotEmpty() == true
             }
+
             UploadAssetKind.ANIMATION -> {
                 val anim = inspection as? AssetInspection.Animation ?: return false
                 anim.encodedAnimBytes?.isNotEmpty() == true
             }
+
             UploadAssetKind.SOUND -> {
                 val snd = inspection as? AssetInspection.Sound ?: return false
                 snd.encodedVorbisBytes?.isNotEmpty() == true && snd.warning == null
             }
+
             UploadAssetKind.MATERIAL -> inspection is AssetInspection.Material && rawBytes?.isNotEmpty() == true
+
             UploadAssetKind.TEXT -> inspection is AssetInspection.Text && rawBytes?.isNotEmpty() == true
         }
     }
@@ -699,11 +720,10 @@ object AssetUploadLogic {
         return true
     }
 
-    fun formatByteSize(bytes: Int): String = when {
-        bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024f)
-        else -> String.format(Locale.US, "%.2f MB", bytes / (1024f * 1024f))
-    }
+    fun formatByteSize(
+        bytes: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String = LocaleFormatters.formatByteSize(bytes, locale = locale)
 
     /**
      * Resolve the fee to display for an asset upload:
@@ -714,8 +734,11 @@ object AssetUploadLogic {
      */
     fun quoteFeeForDisplay(kind: UploadAssetKind, quoteState: UploadQuoteState): Int? = when (quoteState) {
         is UploadQuoteState.Quoted -> quoteState.quote.uploadPrice
+
         is UploadQuoteState.Confirming -> quoteState.quote.uploadPrice
+
         is UploadQuoteState.Uploading -> quoteState.quote.uploadPrice
+
         UploadQuoteState.Idle,
         UploadQuoteState.Quoting,
         is UploadQuoteState.Expired,
@@ -724,13 +747,12 @@ object AssetUploadLogic {
     }
 
     /** Transition after receiving a simulator upload fee quote result. */
-    fun transitionAfterQuoteResult(result: Result<AssetUploadQuote>): UploadQuoteState =
-        result.fold(
-            onSuccess = { UploadQuoteState.Confirming(it) },
-            onFailure = { err ->
-                UploadQuoteState.Failed(err.message ?: "Could not fetch upload fee quote.")
-            },
-        )
+    fun transitionAfterQuoteResult(result: Result<AssetUploadQuote>): UploadQuoteState = result.fold(
+        onSuccess = { UploadQuoteState.Confirming(it) },
+        onFailure = { err ->
+            UploadQuoteState.Failed(err.message ?: "Could not fetch upload fee quote.")
+        },
+    )
 
     /** Transition when the user cancels or dismisses the payment confirmation modal. */
     fun transitionAfterCancel(current: UploadQuoteState): UploadQuoteState = when (current) {
@@ -757,13 +779,15 @@ object AssetUploadLogic {
     fun validateUploadFeeBalance(
         quotedFeeLinden: Int,
         currentBalance: Int?,
-    ): PaymentValidationResult =
-        LindenPaymentModalDefaults.evaluateAssetUploadFee(quotedFeeLinden, currentBalance)
+    ): PaymentValidationResult = LindenPaymentModalDefaults.evaluateAssetUploadFee(quotedFeeLinden, currentBalance)
 
     private fun isPowerOfTwo(v: Int): Boolean = v > 0 && (v and (v - 1)) == 0
 
-    fun formatDuration(sec: Float?): String {
+    fun formatDuration(
+        sec: Float?,
+        locale: Locale = Locale.getDefault(),
+    ): String {
         if (sec == null || !sec.isFinite() || abs(sec) > 86400f) return UNKNOWN_PLACEHOLDER
-        return String.format(Locale.US, "%.2fs", sec)
+        return LocaleFormatters.formatDurationSeconds(sec, decimals = 2, locale = locale)
     }
 }
