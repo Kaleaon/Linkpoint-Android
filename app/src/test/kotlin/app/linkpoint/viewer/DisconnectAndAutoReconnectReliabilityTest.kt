@@ -316,4 +316,161 @@ class DisconnectAndAutoReconnectReliabilityTest {
             loginFn.contains("startOrUpdateViewerService("),
         )
     }
+
+    @Test
+    fun awaitReconnectAttemptAbortsOnPermanentFailureCodesAndRetriesAlreadyLoggedIn() = runBlocking {
+        val permanentCodes = listOf(
+            "bad_credentials",
+            "terms",
+            "update_required",
+            "critical_message",
+            "account_disabled",
+            "mfa_required",
+            "mfa_failed",
+        )
+        for (code in permanentCodes) {
+            val abortedCodes = ArrayList<String?>()
+            val timeoutCleanups = AtomicInteger(0)
+            val result = awaitReconnectAttempt(
+                isUserWantingConnected = { true },
+                connectionState = { ConnectionState.DISCONNECTED },
+                loginUiState = { LoginUi.Failed(message = "Failed: $code", code = code) },
+                onNeedsMfa = {},
+                onPermanentFailure = { failedCode -> abortedCodes += failedCode },
+                onTimeoutCleanup = { timeoutCleanups.incrementAndGet() },
+                timeoutMs = 200L,
+                pollIntervalMs = 10L,
+            )
+            assertEquals(
+                "Expected ABORT on first '$code' failure",
+                ReconnectAttemptResult.ABORT,
+                result,
+            )
+            assertEquals("Expected onPermanentFailure to run once for '$code'", listOf<String?>(code), abortedCodes)
+            assertEquals("Timeout cleanup must not run on immediate permanent failure", 0, timeoutCleanups.get())
+        }
+
+        val retryableCodes = listOf("already_logged_in", "login_failed", "transport_error")
+        for (code in retryableCodes) {
+            val aborted = AtomicInteger(0)
+            val result = awaitReconnectAttempt(
+                isUserWantingConnected = { true },
+                connectionState = { ConnectionState.DISCONNECTED },
+                loginUiState = { LoginUi.Failed(message = "Retryable: $code", code = code) },
+                onNeedsMfa = {},
+                onPermanentFailure = { aborted.incrementAndGet() },
+                onTimeoutCleanup = {},
+                timeoutMs = 200L,
+                pollIntervalMs = 10L,
+            )
+            assertEquals(
+                "Expected RETRY for '$code'",
+                ReconnectAttemptResult.RETRY,
+                result,
+            )
+            assertEquals("onPermanentFailure must not run for retryable '$code'", 0, aborted.get())
+        }
+    }
+
+    @Test
+    fun backgroundCriticalMessageNeverSetsCriticalMessageSeenOrSendsCriticalReadTrue() {
+        // Background auto-reconnect never records critical_message as seen and never sends criticalRead = true.
+        assertFalse(
+            shouldRecordCriticalMessageSeen(isAutoReconnect = true, failureCode = "critical_message"),
+        )
+        assertFalse(
+            resolveCriticalReadFlag(
+                isAutoReconnect = true,
+                criticalMessageSeenGridKey = Grid.AGNI.key,
+                gridKey = Grid.AGNI.key,
+            ),
+        )
+        assertFalse(
+            resolveCriticalReadFlag(
+                isAutoReconnect = true,
+                criticalMessageSeenGridKey = null,
+                gridKey = Grid.AGNI.key,
+            ),
+        )
+
+        // Interactive login records critical_message when shown to the user and only then sends criticalRead = true.
+        assertTrue(
+            shouldRecordCriticalMessageSeen(isAutoReconnect = false, failureCode = "critical_message"),
+        )
+        assertFalse(
+            shouldRecordCriticalMessageSeen(isAutoReconnect = false, failureCode = "bad_credentials"),
+        )
+        assertFalse(
+            resolveCriticalReadFlag(
+                isAutoReconnect = false,
+                criticalMessageSeenGridKey = null,
+                gridKey = Grid.AGNI.key,
+            ),
+        )
+        assertTrue(
+            resolveCriticalReadFlag(
+                isAutoReconnect = false,
+                criticalMessageSeenGridKey = Grid.AGNI.key,
+                gridKey = Grid.AGNI.key,
+            ),
+        )
+        assertFalse(
+            resolveCriticalReadFlag(
+                isAutoReconnect = false,
+                criticalMessageSeenGridKey = Grid.AGNI.key,
+                gridKey = Grid.ADITI.key,
+            ),
+        )
+
+        // Verify ViewerHost.kt wires isAutoReconnect = true from scheduleAutoReconnect() into login()
+        // and guards both criticalMessageSeenGridKey and criticalRead through these helpers.
+        val hostSrc = resolveHostFile().readText()
+        val reconnectFn = hostSrc
+            .substringAfter("private fun scheduleAutoReconnect()")
+            .substringBefore("fun handleNotificationDeepLink(")
+        assertTrue(reconnectFn.contains("isAutoReconnect = true,"))
+        assertTrue(reconnectFn.contains("onPermanentFailure = {"))
+        assertTrue(reconnectFn.contains("clearSessionNotifications()"))
+        assertTrue(reconnectFn.contains("session.clearReconnectSnapshot()"))
+
+        val loginFn = hostSrc
+            .substringAfter("fun login(")
+            .substringBefore("fun cancelLogin()")
+        assertTrue(loginFn.contains("isAutoReconnect: Boolean = false"))
+        assertTrue(loginFn.contains("resolveCriticalReadFlag("))
+        assertTrue(loginFn.contains("shouldRecordCriticalMessageSeen("))
+    }
+
+    @Test
+    fun viewerHostGuardsNotificationResetOnWillAutoReconnectAndClearsOnTerminalPaths() {
+        val hostSrc = resolveHostFile().readText()
+
+        val disconnectedBranch = hostSrc
+            .substringAfter("if (st == ConnectionState.DISCONNECTED) {")
+            .substringBefore("wasConnected = false")
+        assertTrue(
+            "DISCONNECTED handler must guard clearSessionNotifications() with !willAutoReconnect",
+            disconnectedBranch.contains("if (!willAutoReconnect)") &&
+                disconnectedBranch.contains("clearSessionNotifications()"),
+        )
+        assertFalse(
+            "DISCONNECTED handler must not unconditionally call notificationPresentation.reset()",
+            disconnectedBranch.contains("notificationPresentation.reset()"),
+        )
+        assertFalse(
+            "DISCONNECTED handler must not unconditionally call backgroundNotifications.cancelAllBackgroundNotifications()",
+            disconnectedBranch.contains("backgroundNotifications.cancelAllBackgroundNotifications()"),
+        )
+
+        val kickBlock = hostSrc
+            .substringAfter("is ViewerNotice.Disconnected -> {")
+            .substringBefore("is ViewerNotice.Teleport -> {")
+        assertTrue(kickBlock.contains("clearSessionNotifications()"))
+        assertTrue(kickBlock.contains("session.clearReconnectSnapshot()"))
+
+        val clearTransientFn = hostSrc
+            .substringAfter("private fun clearSessionTransientState(")
+            .substringBefore("fun logout()")
+        assertTrue(clearTransientFn.contains("clearSessionNotifications()"))
+    }
 }
