@@ -962,13 +962,15 @@ class RegionSwitchTest {
                         dest.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
                     }
                     assertEquals(0L, destFlags)
-                    val _ = dest.awaitState(what = "SetAlwaysRun(false) on dest") { alwaysRunFlags(dest).takeIf { it == listOf(false) } }
+                    // Fresh destination simulator defaults to walking; do not emit redundant SetAlwaysRun(false).
+                    delay(80)
+                    assertEquals(emptyList<Boolean>(), alwaysRunFlags(dest))
 
                     // A new transient sprint in the destination region must still emit SetAlwaysRun(true).
                     s.setMovement(forward = 1, strafe = 0, fast = true)
-                    val _ = dest.awaitState(what = "SetAlwaysRun(true) on dest") { alwaysRunFlags(dest).takeIf { it == listOf(false, true) } }
+                    val _ = dest.awaitState(what = "SetAlwaysRun(true) on dest") { alwaysRunFlags(dest).takeIf { it == listOf(true) } }
 
-                    // Phase 2: Persistent alwaysRun stays enabled across TeleportFinish without emitting SetAlwaysRun(false).
+                    // Phase 2: Persistent alwaysRun stays enabled across TeleportFinish and emits SetAlwaysRun(true) to destination.
                     s.setAlwaysRun(true)
                     s.setMovement(forward = 1, strafe = 0, fast = true)
                     origin.agentUpdates.clear()
@@ -983,8 +985,10 @@ class RegionSwitchTest {
                         origin.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
                     }
                     assertEquals(0L, returnFlags)
-                    delay(80)
-                    assertEquals(emptyList<Boolean>(), alwaysRunFlags(origin))
+                    val returnAlwaysRun = origin.awaitState(what = "SetAlwaysRun(true) on return") {
+                        alwaysRunFlags(origin).takeIf { it == listOf(true) }
+                    }
+                    assertEquals(listOf(true), returnAlwaysRun)
                 } finally {
                     s.logout()
                     scope.cancel()
@@ -1045,10 +1049,76 @@ class RegionSwitchTest {
                         east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == AgentControl.FLY }
                     }
                     assertEquals(AgentControl.FLY, eastFlags)
-                    val eastAlwaysRun = east.awaitState(what = "SetAlwaysRun(false) on east") {
-                        alwaysRunFlags(east).takeIf { it == listOf(false) }
+                    // Fresh destination simulator defaults to walking; do not emit redundant SetAlwaysRun(false).
+                    delay(80)
+                    assertEquals(emptyList<Boolean>(), alwaysRunFlags(east))
+
+                    // Phase 2: Persistent Always Run stays enabled across CrossedRegion and emits SetAlwaysRun(true).
+                    s.setAlwaysRun(true)
+                    val _ = east.awaitState(what = "SetAlwaysRun(true) on east") { alwaysRunFlags(east).takeIf { it == listOf(true) } }
+                    west.agentUpdates.clear()
+                    west.packets.clear()
+                    caps.queue("east").add(simEvent("CrossedRegion", "RegionData", west, caps.seed("west")))
+                    val _ = s.region.awaitStateValue(what = "West region on return") { it?.takeIf { r -> r.name == "West" } }
+
+                    assertTrue("CrossedRegion must preserve persistent alwaysRun", s.alwaysRun.value)
+                    val westAlwaysRun = west.awaitState(what = "SetAlwaysRun(true) on west return") {
+                        alwaysRunFlags(west).takeIf { it == listOf(true) }
                     }
-                    assertEquals(listOf(false), eastAlwaysRun)
+                    assertEquals(listOf(true), westAlwaysRun)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun enterSimulatorTimeoutRollbackPreservesOriginAlwaysRunDeduplication() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
+                unresponsive.silent = true
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    // Enable persistent Always Run on origin so origin's lastSentAlwaysRun is true.
+                    s.setAlwaysRun(true)
+                    val _ = origin.awaitState(what = "initial SetAlwaysRun(true) on origin") {
+                        alwaysRunFlags(origin).takeIf { it == listOf(true) }
+                    }
+                    origin.packets.clear()
+
+                    // Attempt a simulator handoff that times out and rolls back to origin.
+                    val failed = runCatching {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = unresponsive.socket.localPort,
+                            seedCapability = caps.seed("unresponsive"),
+                            timeoutMs = 150L,
+                        )
+                    }
+                    assertTrue("Timed-out enterSimulator must fail with IOException", failed.exceptionOrNull() is java.io.IOException)
+                    assertTrue("Persistent alwaysRun must remain enabled after rollback", s.alwaysRun.value)
+
+                    // Re-asserting Always Run after rollback must NOT emit a redundant SetAlwaysRun(true) to origin.
+                    s.setAlwaysRun(true)
+                    delay(80)
+                    assertEquals(emptyList<Boolean>(), alwaysRunFlags(origin))
+
+                    // Disabling Always Run after rollback MUST emit SetAlwaysRun(false) to the restored origin circuit.
+                    s.setAlwaysRun(false)
+                    val originDisabled = origin.awaitState(what = "SetAlwaysRun(false) on restored origin") {
+                        alwaysRunFlags(origin).takeIf { it == listOf(false) }
+                    }
+                    assertEquals(listOf(false), originDisabled)
                 } finally {
                     s.logout()
                     scope.cancel()
