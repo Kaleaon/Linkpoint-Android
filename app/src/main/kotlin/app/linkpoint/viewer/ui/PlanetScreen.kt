@@ -25,14 +25,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.WorldSession
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
+import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.PlanetRenderer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,6 +54,13 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     val inputRef = remember { AtomicReference(MoveInput.NONE) }
     var fly by remember { mutableStateOf(false) }
     var readout by remember { mutableStateOf("") }
+    var rendererErrorDetail by remember {
+        mutableStateOf(
+            FilamentRuntimeState.initError?.let { err ->
+                err.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: err::class.java.simpleName
+            },
+        )
+    }
 
     fun update(transform: (MoveInput) -> MoveInput) {
         inputRef.updateAndGet(transform)
@@ -69,17 +80,45 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        AndroidView(
-            factory = { ctx ->
-                SurfaceView(ctx).also { sv ->
-                    val renderer = PlanetRenderer(ctx, session) { inputRef.get() }
-                    sv.holder.addCallback(renderer)
-                    sv.tag = renderer
-                }
-            },
-            onRelease = { sv -> (sv.tag as? PlanetRenderer)?.destroy() },
-            modifier = Modifier.fillMaxSize().testTag("planet_surface"),
-        )
+        val initErrorDetail = rendererErrorDetail
+        if (initErrorDetail != null) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp)
+                    .testTag("planet_renderer_unavailable"),
+            ) {
+                Text(
+                    text = stringResource(R.string.render_fallback_filament_init_failed, initErrorDetail),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    SurfaceView(ctx).also { sv ->
+                        try {
+                            val renderer = PlanetRenderer(ctx, session) { inputRef.get() }
+                            sv.holder.addCallback(renderer)
+                            sv.tag = renderer
+                        } catch (t: Throwable) {
+                            val _ = host.bugReporter.captureException(
+                                throwable = t,
+                                severity = BugReportSeverity.RENDERER_ERROR,
+                                title = "PlanetRenderer init failed",
+                            )
+                            rendererErrorDetail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
+                                ?: t::class.java.simpleName
+                        }
+                    }
+                },
+                onRelease = { sv -> (sv.tag as? PlanetRenderer)?.destroy() },
+                modifier = Modifier.fillMaxSize().testTag("planet_surface"),
+            )
+        }
 
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(12.dp),
