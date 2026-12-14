@@ -1288,4 +1288,184 @@ class SessionRobustnessTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun slowDestinationHandshakeExceedingPingTimeoutCompletesWithoutPrematureDisconnect(): Unit = runBlocking {
+        FakeSim("OriginSlowSim", 1000, 1000).use { origin ->
+            FakeSim("SlowDestSim", 1001, 1000).use { destination ->
+                val sc = scope()
+                val monitor = BasicNetworkMonitor(initialOnline = true)
+                val recovery = ErrorRecoveryManager(monitor, sc)
+                val s =
+                    ViewerSession(
+                        http = noHttp,
+                        scope = sc,
+                        handshakeTimeoutMs = 5_000L,
+                        silenceTimeoutMs = 4_000L,
+                        watchdogIntervalMs = 60L,
+                        pingIntervalMs = 80L,
+                        pingTimeoutMs = 80L,
+                        maxMissedPings = 2,
+                        movementRetryIntervalMs = 150L,
+                        networkMonitor = monitor,
+                        errorRecoveryManager = recovery,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                val notices = s.notices.recordIn(sc)
+                try {
+                    s.connect(login(origin.socket.localPort, origin.agent))
+                    val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "OriginSlowSim" }
+
+                    // Hold destination silent long enough for Circuit.checkPing to fire pingTimeout
+                    // (2*80ms silence + 2*80ms = ~320ms) while well within handshakeTimeoutMs (5000ms).
+                    destination.silent = true
+                    s.onEvent(
+                        app.linkpoint.core.net.SimEvent(
+                            message = "CrossedRegion",
+                            body =
+                            mapOf(
+                                "RegionData" to
+                                    listOf(
+                                        mapOf(
+                                            "SimIP" to loopback,
+                                            "SimPort" to destination.socket.localPort,
+                                            "SeedCapability" to "",
+                                        ),
+                                    ),
+                            ),
+                        ),
+                    )
+
+                    destination.awaitCondition(timeoutMs = 5_000, what = "destination ping checks") {
+                        it.pingChecksSeen.size >= 2
+                    }
+                    // Allow one more pingTimeoutMs + watchdog tick so Circuit.isTimedOut flips true.
+                    delay(250)
+                    assertEquals(
+                        "Watchdog must not transition to RECONNECTING during active handshake",
+                        ConnectionState.CONNECTED,
+                        s.state.value,
+                    )
+                    assertTrue(
+                        "No PING_TIMEOUT telemetry should fire during active handshake",
+                        recovery.telemetryLogs.value.none { it.code == "PING_TIMEOUT" },
+                    )
+
+                    // Now let destination answer the next retried CompleteAgentMovement.
+                    destination.silent = false
+                    val _ = s.region.awaitState(timeoutMs = 5_000, what = "SlowDestSim region") {
+                        it?.name == "SlowDestSim"
+                    }
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                    assertEquals(destination.socket.localPort, s.currentCircuit?.remote?.port)
+                    assertTrue(
+                        "Slow destination handshake must not emit Disconnected",
+                        notices.value.none { it is ViewerNotice.Disconnected },
+                    )
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun failedTeleportRollbackRestoresSourceCircuitCodeAndConsumedSeedCapability(): Unit = runBlocking {
+        FakeSim("OriginRollbackStateSim").use { origin ->
+            val silent = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+            val sc = scope()
+            val seedFetches = java.util.concurrent.atomic.AtomicInteger(0)
+            val seedRequested = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val http =
+                FakeHttp { url, _ ->
+                    if (url.endsWith("/origin/seed")) {
+                        val n = seedFetches.incrementAndGet()
+                        seedRequested.complete(Unit)
+                        if (n == 1) {
+                            // Empty capability map marks seedCapabilityConsumed = true while leaving
+                            // capabilities empty so rebindActiveTransport exercises the seed guard.
+                            HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+            val s =
+                ViewerSession(
+                    http = http,
+                    scope = sc,
+                    handshakeTimeoutMs = 400L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                // Connect with source circuitCode = 99 and a single-use seed capability.
+                s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/origin/seed"))
+                val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "OriginRollbackStateSim" }
+                kotlinx.coroutines.withTimeout(5_000) { seedRequested.await() }
+                // Wait briefly for Caps.fetchWithFeatures to finish setting seedCapabilityConsumed.
+                delay(100)
+                assertEquals(1, seedFetches.get())
+                val originalCircuit = s.currentCircuit!!
+
+                // Trigger a teleport to a silent destination with a different circuit code (777).
+                s.onEvent(
+                    app.linkpoint.core.net.SimEvent(
+                        message = "TeleportFinish",
+                        body =
+                        mapOf(
+                            "Info" to
+                                listOf(
+                                    mapOf(
+                                        "SimIP" to loopback,
+                                        "SimPort" to silent.localPort,
+                                        "SeedCapability" to "http://caps.test/dest/seed",
+                                        "CircuitCode" to 777,
+                                    ),
+                                ),
+                        ),
+                    ),
+                )
+
+                val err =
+                    notices.awaitStateValue(timeoutMs = 5_000, what = "teleport timeout error") {
+                        it.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                    }
+                assertTrue(err.text, err.text.contains("handshake"))
+                assertSame("Original circuit must be restored on rollback", originalCircuit, s.currentCircuit)
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                // Rebind on the restored source circuit: UseCircuitCode must carry 99 (not 777)
+                // and the already-consumed origin seed capability must NOT be re-POSTed.
+                val packetsBefore = origin.packets.size
+                assertTrue(s.rebindActiveTransport())
+                val rebindUseCircuitBody =
+                    origin.awaitState(timeoutMs = 5_000, what = "rebind UseCircuitCode") {
+                        origin.packets
+                            .drop(packetsBefore)
+                            .firstOrNull { it.first == Msg.UseCircuitCode }
+                            ?.second
+                    }
+                val decodedCircuitCode = WireReader(rebindUseCircuitBody).u32().toInt()
+                assertEquals(
+                    "Restored circuit must rebind with source circuitCode (99), not failed destination code (777)",
+                    99,
+                    decodedCircuitCode,
+                )
+                delay(150)
+                assertEquals(
+                    "Restored session must keep seedCapabilityConsumed=true and not re-POST origin seed",
+                    1,
+                    seedFetches.get(),
+                )
+            } finally {
+                s.logout()
+                silent.close()
+                sc.cancel()
+            }
+        }
+    }
 }

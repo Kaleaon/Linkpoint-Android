@@ -665,6 +665,18 @@ class ViewerSession(
     private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
+    private val attachmentRlvaGate by lazy {
+        AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = wornAttachmentTracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { _inventory.value },
+            attachedItemIdsProvider = { attachedItemIds },
+            objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
+            expandAttachmentItemIds = ::expandAttachmentItemIds,
+        )
+    }
 
     private data class PendingWorldAttach(
         val localId: Long,
@@ -3031,6 +3043,8 @@ class ViewerSession(
         movementDone = done
         circuitJobs = mutableListOf()
         val previousLastSentAlwaysRun = lastSentAlwaysRun
+        val previousCircuitCode = currentCircuitCode
+        val previousSeedCapabilityConsumed = seedCapabilityConsumed
         circuit = fresh
         currentCircuitCode = code
         lastRebindStartedAt = 0L
@@ -3063,7 +3077,7 @@ class ViewerSession(
         }
         circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             fresh.pingTimeout.collect { missed ->
-                if (_state.value == ConnectionState.CONNECTED && circuit === fresh) {
+                if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
                     errorRecoveryManager?.logTelemetry(
                         "session",
                         "PING_TIMEOUT",
@@ -3098,7 +3112,12 @@ class ViewerSession(
             circuitJobs.forEach { it.cancel() }
             if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
-            restorePreviousCircuit(previous, previousLastSentAlwaysRun)
+            restorePreviousCircuit(
+                previous = previous,
+                previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                previousCircuitCode = previousCircuitCode,
+                previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+            )
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
@@ -3111,7 +3130,12 @@ class ViewerSession(
                     _state.value != ConnectionState.DISCONNECTED &&
                     _state.value != ConnectionState.LOGGING_OUT
                 if (shouldRestorePrevious) {
-                    restorePreviousCircuit(previous, previousLastSentAlwaysRun)
+                    restorePreviousCircuit(
+                        previous = previous,
+                        previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                        previousCircuitCode = previousCircuitCode,
+                        previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+                    )
                 } else {
                     previous?.close()
                     if (circuit === fresh) circuit = null
@@ -3147,10 +3171,13 @@ class ViewerSession(
      * [heightmap], or [chat]. Re-sends `UseCircuitCode`, `AgentUpdate`, and `StartPingCheck`
      * across active circuits and restarts supervised region capabilities.
      */
-    suspend fun rebindActiveTransport(): Boolean = switchLock.withLock {
-        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock false
-        val root = circuit ?: return@withLock false
-        if (!root.rebind()) return@withLock false
+    suspend fun rebindActiveTransport(): Boolean = rebindActiveTransportCircuit() != null
+
+    private suspend fun rebindActiveTransportCircuit(expectedCircuit: Circuit? = null): Circuit? = switchLock.withLock {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock null
+        val root = circuit ?: return@withLock null
+        if (expectedCircuit != null && root !== expectedCircuit) return@withLock null
+        if (!root.rebind()) return@withLock null
         lastRebindStartedAt = monotonicClock()
         val shouldSendResume = synchronized(pauseLock) {
             if (_inForeground.value) {
@@ -3212,12 +3239,19 @@ class ViewerSession(
                 startCaps(seed, preserveEnvironment = true)
             }
         }
-        true
+        root
     }
 
-    private fun restorePreviousCircuit(previous: Circuit?, previousLastSentAlwaysRun: Boolean) {
+    private fun restorePreviousCircuit(
+        previous: Circuit?,
+        previousLastSentAlwaysRun: Boolean,
+        previousCircuitCode: Int,
+        previousSeedCapabilityConsumed: Boolean,
+    ) {
         circuit = previous
         lastSentAlwaysRun = previousLastSentAlwaysRun
+        currentCircuitCode = previousCircuitCode
+        seedCapabilityConsumed = previousSeedCapabilityConsumed
         circuitJobs = if (previous != null) {
             mutableListOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -3283,8 +3317,8 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
             return TransportRecoveryCycleResult.DISCONNECTED
         }
-        val c = circuit ?: return TransportRecoveryCycleResult.DISCONNECTED
-        if (targetCircuit != null && c !== targetCircuit) {
+        val initialCircuit = circuit ?: return TransportRecoveryCycleResult.DISCONNECTED
+        if (targetCircuit != null && initialCircuit !== targetCircuit) {
             return TransportRecoveryCycleResult.RECOVERED
         }
 
@@ -3330,14 +3364,29 @@ class ViewerSession(
                         "Reconnecting to region simulator (attempt $attempt/2)",
                         mapOf("attempt" to attempt),
                     )
-                    val rebound = rebindActiveTransport()
-                    if (rebound) {
+                    val probed = rebindActiveTransportCircuit(expectedCircuit = targetCircuit)
+                    if (probed == null) {
+                        val live = circuit
+                        if (live == null || _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                            return TransportRecoveryCycleResult.DISCONNECTED
+                        }
+                        if (targetCircuit != null && live !== targetCircuit && !live.isClosed) {
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                recovery.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
+                    } else {
                         val deadline = monotonicClock() + reconnectProbeMs
                         while (
                             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                             monotonicClock() < deadline &&
                             _state.value == ConnectionState.RECONNECTING &&
-                            c.lastReceivedOnCurrentSocketAt == 0L
+                            circuit === probed &&
+                            probed.lastReceivedOnCurrentSocketAt == 0L
                         ) {
                             delay(50)
                         }
@@ -3345,17 +3394,35 @@ class ViewerSession(
                     if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
                         return TransportRecoveryCycleResult.INTERRUPTED
                     }
-                    if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-                        _state.value = ConnectionState.CONNECTED
-                        recovery.clearActiveError()
-                        syncAgentPauseOnConnected()
-                        syncSimulatorAlwaysRun()
-                        val _ = recovery.logTelemetry(
-                            "session",
-                            "CIRCUIT_TIMEOUT_SUCCESS",
-                            "Reconnected to region simulator",
-                        )
-                        return TransportRecoveryCycleResult.RECOVERED
+                    if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                        return TransportRecoveryCycleResult.DISCONNECTED
+                    }
+                    if (probed != null) {
+                        val live = circuit
+                        if (live !== probed) {
+                            if (live == null || live.isClosed) {
+                                return TransportRecoveryCycleResult.DISCONNECTED
+                            }
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                recovery.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
+                        if (probed.lastReceivedOnCurrentSocketAt != 0L) {
+                            _state.value = ConnectionState.CONNECTED
+                            recovery.clearActiveError()
+                            syncAgentPauseOnConnected()
+                            syncSimulatorAlwaysRun()
+                            val _ = recovery.logTelemetry(
+                                "session",
+                                "CIRCUIT_TIMEOUT_SUCCESS",
+                                "Reconnected to region simulator",
+                            )
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
                     }
                     if (_state.value == ConnectionState.CONNECTED) {
                         return TransportRecoveryCycleResult.RECOVERED
@@ -3364,6 +3431,19 @@ class ViewerSession(
                 }
             }
             if (_state.value == ConnectionState.CONNECTED) {
+                return TransportRecoveryCycleResult.RECOVERED
+            }
+            val liveAfterAttempts = circuit
+            if (targetCircuit != null && liveAfterAttempts !== targetCircuit) {
+                if (liveAfterAttempts == null || liveAfterAttempts.isClosed) {
+                    return TransportRecoveryCycleResult.DISCONNECTED
+                }
+                if (_state.value == ConnectionState.RECONNECTING) {
+                    _state.value = ConnectionState.CONNECTED
+                    recovery.clearActiveError()
+                    syncAgentPauseOnConnected()
+                    syncSimulatorAlwaysRun()
+                }
                 return TransportRecoveryCycleResult.RECOVERED
             }
             if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -3380,22 +3460,28 @@ class ViewerSession(
 
         // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
         // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
-        if (!rebindActiveTransport()) {
-            return TransportRecoveryCycleResult.DISCONNECTED
-        }
+        val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
         val deadline = monotonicClock() + reconnectProbeMs
         while (
             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
             monotonicClock() < deadline &&
             (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING) &&
-            c.lastReceivedOnCurrentSocketAt == 0L
+            circuit === probed &&
+            probed.lastReceivedOnCurrentSocketAt == 0L
         ) {
             delay(50)
         }
         if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
             return TransportRecoveryCycleResult.INTERRUPTED
         }
-        if (c.lastReceivedOnCurrentSocketAt != 0L) {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val liveAfterFirstProbe = circuit
+        if (liveAfterFirstProbe !== probed) {
+            if (liveAfterFirstProbe == null || liveAfterFirstProbe.isClosed) {
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
             if (_state.value == ConnectionState.RECONNECTING) {
                 _state.value = ConnectionState.CONNECTED
                 errorRecoveryManager?.clearActiveError()
@@ -3404,22 +3490,28 @@ class ViewerSession(
             }
             return TransportRecoveryCycleResult.RECOVERED
         }
-        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
-            return TransportRecoveryCycleResult.DISCONNECTED
+        if (probed.lastReceivedOnCurrentSocketAt != 0L) {
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
+            return TransportRecoveryCycleResult.RECOVERED
         }
 
         // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
         // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
         _state.value = ConnectionState.RECONNECTING
-        val rebound = rebindActiveTransport()
-        if (rebound) {
+        val retryProbed = rebindActiveTransportCircuit()
+        if (retryProbed != null) {
             val retryDeadline = monotonicClock() + reconnectProbeMs
             while (
                 !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                 monotonicClock() < retryDeadline &&
-                c.lastReceivedOnCurrentSocketAt == 0L &&
-                _state.value != ConnectionState.DISCONNECTED &&
-                _state.value != ConnectionState.LOGGING_OUT
+                _state.value == ConnectionState.RECONNECTING &&
+                circuit === retryProbed &&
+                retryProbed.lastReceivedOnCurrentSocketAt == 0L
             ) {
                 delay(50)
             }
@@ -3427,11 +3519,32 @@ class ViewerSession(
         if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
             return TransportRecoveryCycleResult.INTERRUPTED
         }
-        if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-            _state.value = ConnectionState.CONNECTED
-            errorRecoveryManager?.clearActiveError()
-            syncAgentPauseOnConnected()
-            syncSimulatorAlwaysRun()
+        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        if (retryProbed == null) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val liveAfterRetry = circuit
+        if (liveAfterRetry !== retryProbed) {
+            if (liveAfterRetry == null || liveAfterRetry.isClosed) {
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
+            return TransportRecoveryCycleResult.RECOVERED
+        }
+        if (retryProbed.lastReceivedOnCurrentSocketAt != 0L || _state.value == ConnectionState.CONNECTED) {
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -5088,9 +5201,10 @@ class ViewerSession(
                             }
                         }
                     }
-                    _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
+                    val nextWearables = updated.mapValues { (_, list) -> list.toList() }
                     val triggerLegacySync = synchronized(wearablesSyncLock) {
                         wearablesSyncedFromServer = true
+                        _wornWearables.value = nextWearables
                         if (circuit != null && _state.value == ConnectionState.CONNECTED) {
                             initialWearablesSyncPending = false
                             true
@@ -9548,7 +9662,7 @@ class ViewerSession(
                 }
 
                 inv.effectiveAssetType(item) == 6 || inv.effectiveAssetType(item) == 49 -> {
-                    if (!rlva.canAddOutfit()) continue
+                    if (!attachmentRlvaGate.canAttachSharedItem(folderPath, replaceExisting = eff.replaceExisting).isAllowed) continue
                     val targetId = inv.linkTargetId(item)
                     c.send(
                         Messages.rezSingleAttachmentFromInv(
@@ -9604,6 +9718,7 @@ class ViewerSession(
             if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
         }
         var wearablesChanged = false
+        var rlvaReleased = false
         val detachedTargetIds = LinkedHashSet<UUID>()
 
         for ((folderPath, rawItem) in entries) {
@@ -9632,14 +9747,20 @@ class ViewerSession(
             }
             val effType = inv.effectiveAssetType(item)
             if (effType == 6 || effType == 49) {
+                if (!attachmentRlvaGate.canDetachSharedItem(folderPath, rawItem.id, targetId).isAllowed) {
+                    continue
+                }
                 c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
-                attachedItemIds.remove(targetId)
-                attachedItemIds.remove(rawItem.id)
-                attachedItemIds.remove(item.id)
+                val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
+                attachedItemIds.removeAll(idsToClear)
+                for (id in idsToClear) {
+                    wornAttachmentTracker.removeFallback(id)
+                    pendingOptimisticCofAdds.remove(id)
+                }
                 syncWornAttachmentIds()
-                detachedTargetIds += targetId
-                detachedTargetIds += rawItem.id
-                detachedTargetIds += item.id
+                attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
+                rlvaReleased = true
+                detachedTargetIds += idsToClear
             } else {
                 val slot = resolveWearableType(item)
                 if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfit(slot.name.lowercase())) {
@@ -9648,6 +9769,10 @@ class ViewerSession(
                     detachedTargetIds += item.id
                 }
             }
+        }
+        if (rlvaReleased && rlva.enabled) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
         }
         if (wearablesChanged) {
             val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
@@ -12190,7 +12315,6 @@ class ViewerSession(
         val removedTargetIds = LinkedHashSet<UUID>()
         var removedCount = 0
         var skippedRlvaCount = 0
-        val canModifyOutfit = rlva.canModifyOutfit()
 
         for ((slot, layers) in current.entries.sortedBy { it.key.code }) {
             if (layers.isEmpty()) continue
@@ -12198,7 +12322,7 @@ class ViewerSession(
                 updated[slot] = layers
                 continue
             }
-            if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+            if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                 updated[slot] = layers
                 skippedRlvaCount += layers.size
                 continue
@@ -12220,7 +12344,7 @@ class ViewerSession(
                 if (targetId in removedTargetIds || item.id in removedTargetIds) continue
                 val slot = resolveWearableSlot(item, inv) ?: continue
                 if (slot.isBodyPart) continue
-                if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+                if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                     skippedRlvaCount++
                     continue
                 }
@@ -12290,12 +12414,6 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
         }
-        val rlvAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
-        if (!rlvAllowed) {
-            val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
-        }
         val loadedBefore = invBefore.loaded
         val needOutfit = folderId !in loadedBefore
         val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
@@ -12306,8 +12424,9 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // Preserve best-effort COF sync: if the outfit folder already loaded, continue;
-                    // otherwise retry only the outfit folder so a COF error does not block wearing.
+                    // Preserve best-effort COF sync: retry the outfit folder and COF separately
+                    // when the batched fetch fails so a transient combined failure does not leave
+                    // COF unloaded before stale-link reconciliation.
                     if (folderId !in _inventory.value.loaded) {
                         try {
                             fetchInventoryFolder(folderId)
@@ -12317,6 +12436,11 @@ class ViewerSession(
                             val msg = e.message ?: "Could not load outfit folder"
                             _notices.tryEmit(ViewerNotice.Error(msg))
                             return OutfitActionResult.Failed(msg)
+                        }
+                    }
+                    if (cofId !in _inventory.value.loaded) {
+                        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                            val _ = cofCoordinator.ensureCofLoaded(cofId)
                         }
                     }
                 }
@@ -12354,12 +12478,18 @@ class ViewerSession(
         val attachmentItems = resolvedContents.attachmentItems
         val gestureItems = resolvedContents.gestureItems
         if (resolvedContents.rawItemCount == 0) {
+            val clothingAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
+            if (!clothingAllowed) {
+                val msg = "Outfit changes are restricted by RLVa"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.BlockedByRlva(msg)
+            }
             return OutfitActionResult.Failed("Outfit folder is empty")
         }
         if (wearableItems.isEmpty() && attachmentItems.isEmpty() && gestureItems.isEmpty()) {
             return OutfitActionResult.Failed("Outfit folder contains no wearable items")
         }
-        if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
+        if ((replace || wearableItems.isNotEmpty()) && !wearablesSyncedFromServer) {
             if (wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
             }
@@ -12473,7 +12603,12 @@ class ViewerSession(
             }
         }
 
-        val attachmentsBlockedByRlva = attachmentItems.isNotEmpty() && !rlva.canAddOutfit()
+        val attachDecision = if (attachmentItems.isNotEmpty()) {
+            attachmentRlvaGate.canAttach(attachmentPt = 0, add = true)
+        } else {
+            AttachmentRlvaGate.Decision.Allowed
+        }
+        val attachmentsBlockedByRlva = attachDecision is AttachmentRlvaGate.Decision.Blocked
         val validatedAttachmentItems = if (attachmentsBlockedByRlva) {
             rlvaBlockedCount += attachmentItems.size
             emptyList()
@@ -12549,47 +12684,23 @@ class ViewerSession(
                 validatedAttachmentItems.map { inv.linkTargetId(it) } +
                 validatedGestureItems.map { inv.linkTargetId(it) }
             ).toSet()
-        val staleLinkIds = mutableListOf<UUID>()
+        val detachedAttachmentTargetIds = HashSet<UUID>()
         if (replace) {
             val attachmentsToDetach = LinkedHashSet<UUID>()
-            val cofAttachmentLinkIdsByTarget = LinkedHashMap<UUID, MutableList<UUID>>()
             val gesturesToDeactivate = LinkedHashSet<UUID>()
             if (cofId != null) {
                 val existingCof = inv.items[cofId].orEmpty()
                 for (cofEntry in existingCof) {
                     val cofTargetId = inv.linkTargetId(cofEntry)
                     val cofEffType = inv.effectiveAssetType(cofEntry)
-                    val cofIsBodyPart = isBodyPartItem(cofEntry, inv)
-                    val cofSlot = resolveWearableSlot(cofEntry, inv)
-                    when {
-                        cofEntry.assetType == AT_LINK_FOLDER -> staleLinkIds += cofEntry.id
-
-                        cofIsBodyPart -> Unit
-
-                        // Never remove mandatory base body parts without explicit replacement.
-                        cofTargetId in incomingTargetIds -> Unit
-
-                        // Keep active link IDs intact when carried over.
-                        cofSlot != null || cofEffType == 5 -> {
-                            val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
-                                cofTargetId in lockedWearableTargetIds
-                            if (!slotLocked) {
-                                staleLinkIds += cofEntry.id
-                            }
-                        }
-
-                        cofEffType == 6 || cofEffType == 49 -> {
-                            if (cofTargetId != Messages.NULL_UUID) {
-                                attachmentsToDetach += cofTargetId
-                                cofAttachmentLinkIdsByTarget.getOrPut(cofTargetId) { mutableListOf() }.add(cofEntry.id)
-                            }
-                        }
-
-                        cofEffType == AT_GESTURE -> {
-                            if (cofTargetId != Messages.NULL_UUID) {
-                                gesturesToDeactivate += cofTargetId
-                            }
-                            staleLinkIds += cofEntry.id
+                    if (cofEntry.assetType != AT_LINK_FOLDER &&
+                        !isBodyPartItem(cofEntry, inv) &&
+                        cofTargetId !in incomingTargetIds &&
+                        cofTargetId != Messages.NULL_UUID
+                    ) {
+                        when (cofEffType) {
+                            6, 49 -> attachmentsToDetach += cofTargetId
+                            AT_GESTURE -> gesturesToDeactivate += cofTargetId
                         }
                     }
                 }
@@ -12620,7 +12731,7 @@ class ViewerSession(
                     syncCof = false,
                 )
                 if (detachResult.isSuccess) {
-                    cofAttachmentLinkIdsByTarget[detachTargetId]?.let { staleLinkIds.addAll(it) }
+                    detachedAttachmentTargetIds += detachTargetId
                 }
             }
             if (gesturesToDeactivate.isNotEmpty()) {
@@ -12674,8 +12785,51 @@ class ViewerSession(
 
         val folder = _inventory.value.folders[folderId]
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            if (cofId != null && staleLinkIds.isNotEmpty()) {
-                val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+            if (replace && cofId != null) {
+                if (cofCoordinator.ensureCofLoaded(cofId)) {
+                    val freshInv = _inventory.value
+                    val staleLinkIds = buildList {
+                        for (cofEntry in freshInv.items[cofId].orEmpty()) {
+                            val cofTargetId = freshInv.linkTargetId(cofEntry)
+                            val cofEffType = freshInv.effectiveAssetType(cofEntry)
+                            val cofIsBodyPart = isBodyPartItem(cofEntry, freshInv)
+                            val cofSlot = resolveWearableSlot(cofEntry, freshInv)
+                            val isUnresolvedAmbiguousWearable = freshInv.isUnresolvedAmbiguousWearableLink(cofEntry)
+                            when {
+                                cofEntry.assetType == AT_LINK_FOLDER -> add(cofEntry.id)
+
+                                // Never remove mandatory base body parts without explicit replacement.
+                                cofIsBodyPart -> Unit
+
+                                // Keep active link IDs intact when carried over.
+                                cofTargetId in incomingTargetIds -> Unit
+
+                                // Protect unresolved zero-flag wearable links unless server wearables
+                                // are synced and live worn state confirms the entry is not a body part.
+                                isUnresolvedAmbiguousWearable && (!wearablesSyncedFromServer || cofIsBodyPart) -> Unit
+
+                                cofSlot != null || cofEffType == 5 -> {
+                                    val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
+                                        cofTargetId in lockedWearableTargetIds
+                                    if (!slotLocked) {
+                                        add(cofEntry.id)
+                                    }
+                                }
+
+                                cofEffType == 6 || cofEffType == 49 -> {
+                                    if (cofTargetId != Messages.NULL_UUID && cofTargetId in detachedAttachmentTargetIds) {
+                                        add(cofEntry.id)
+                                    }
+                                }
+
+                                cofEffType == AT_GESTURE -> add(cofEntry.id)
+                            }
+                        }
+                    }
+                    if (staleLinkIds.isNotEmpty()) {
+                        val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+                    }
+                }
             }
             val _ = cofCoordinator.syncAddItems(
                 itemsToLink = appliedWearableItems + appliedAttachmentItems + appliedGestureItems,
@@ -14433,19 +14587,17 @@ class ViewerSession(
             )
         }
         val basePt = attachmentPt and 0x7F
-        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
-        val allowed = if (add) {
-            rlva.canAddOutfit()
-        } else {
-            rlva.canModifyOutfit() && isDetachAllowedByRlva(ptName, basePt.takeIf { it > 0 })
-        }
-        if (!allowed) {
-            val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
+        val targetId = inv.linkTargetId(resolved)
+        val attachDecision = attachmentRlvaGate.canAttach(
+            attachmentPt = basePt,
+            add = add,
+            excludeItemIds = setOf(targetId, item.id),
+        )
+        if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(attachDecision.reason)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
-        val targetId = inv.linkTargetId(resolved)
         val replacedIds = if (!add && basePt > 0) {
             findDisplacedAttachmentItemIds(basePt, excludeIds = setOf(targetId, item.id))
         } else {
@@ -14539,19 +14691,14 @@ class ViewerSession(
             ?.assetId
             ?: inv.findItem(itemId)?.let { inv.linkTargetId(it) }
             ?: itemId
-        val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(itemId)
-        val effectivePointName = attachmentPointName.trim().ifEmpty {
-            resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
-        }
-        val normalizedPoint = WornAttachmentTracker.normalizePointName(effectivePointName)
-        if (!isDetachAllowedByRlva(effectivePointName, resolvedPointId)) {
-            val detail = if (normalizedPoint.isNotEmpty()) {
-                "Detaching from $normalizedPoint is restricted by RLVa"
-            } else {
-                "Detaching is restricted by RLVa"
-            }
-            _notices.tryEmit(ViewerNotice.Error(detail))
-            return OutfitActionResult.BlockedByRlva(detail)
+        val detachDecision = attachmentRlvaGate.canDetachInventoryItem(
+            itemId = itemId,
+            targetId = targetId,
+            rawPointName = attachmentPointName,
+        )
+        if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         val idsToClear = expandAttachmentItemIds(setOf(itemId, targetId))
@@ -14562,22 +14709,7 @@ class ViewerSession(
             pendingOptimisticCofAdds.remove(id)
             if (syncCof) recordOptimisticCofRemoval(id)
         }
-        rlva.releaseObject(targetId)
-        if (itemId != targetId) rlva.releaseObject(itemId)
-        val selfObj = scene.findByFullId(agentId)
-        if (selfObj != null) {
-            val inv = _inventory.value
-            val itemName = inv.findItem(targetId)?.name?.takeIf { it.isNotBlank() }
-                ?: inv.findItem(itemId)?.name?.takeIf { it.isNotBlank() }
-            val attachedObjs = scene.bodyAttachmentsOf(selfObj.localId) + scene.wornHudCandidates(selfObj.localId)
-            for (obj in attachedObjs) {
-                val fullId = obj.fullId ?: continue
-                val nameMatches = itemName != null && _objectProperties.value[fullId]?.name?.equals(itemName, ignoreCase = true) == true
-                if (fullId == targetId || fullId == itemId || nameMatches) {
-                    rlva.releaseObject(fullId)
-                }
-            }
-        }
+        attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
         if (rlva.enabled) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
@@ -14610,10 +14742,10 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        if (!rlva.canDetach()) {
-            val msg = "Detaching is restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
+        val globalDetachDecision = attachmentRlvaGate.canDetachAllGlobal()
+        if (globalDetachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(globalDetachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(globalDetachDecision.reason)
         }
 
         val inv = _inventory.value
@@ -14638,8 +14770,7 @@ class ViewerSession(
                     hud.fullId?.let { skippedHudItemIds.add(it) }
                     continue
                 }
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", hud.attachmentPoint)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachSceneObject(hud.localId).isAllowed) {
                     skippedRlvaCount++
                     hud.attachItemId?.let { lockedItemIds.add(it) }
                     hud.fullId?.let { lockedItemIds.add(it) }
@@ -14650,21 +14781,19 @@ class ViewerSession(
                     hud.attachItemId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
                     hud.fullId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(hud, hud))
                 }
             }
 
             val bodyAttachments = scene.bodyAttachmentsOf(selfObj.localId)
             for (obj in bodyAttachments) {
                 if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", obj.attachmentPoint)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
                     skippedRlvaCount++
                     obj.attachItemId?.let { lockedItemIds.add(it) }
                     obj.fullId?.let { lockedItemIds.add(it) }
@@ -14675,13 +14804,12 @@ class ViewerSession(
                     obj.attachItemId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
                     obj.fullId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, obj))
                 }
             }
         }
@@ -14713,8 +14841,7 @@ class ViewerSession(
                 if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
                     continue
                 }
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", resolvedPointId)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
                     skippedRlvaCount++
                     continue
                 }
@@ -14722,8 +14849,7 @@ class ViewerSession(
                     fallbackItemIdsToDetach.add(targetId)
                     detachedTargetIds.add(item.id)
                     detachedTargetIds.add(targetId)
-                    rlvaReleaseIds.add(targetId)
-                    rlvaReleaseIds.add(item.id)
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForItem(item.id, targetId, includeNameFallback = true))
                 }
             }
         }
@@ -14791,17 +14917,16 @@ class ViewerSession(
     ): Boolean {
         requireConnected()
         val basePt = attachmentPt and 0x7F
-        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
-        val allowed = if (add) {
-            rlva.canAddOutfit()
-        } else {
-            rlva.canModifyOutfit() && isDetachAllowedByRlva(ptName, basePt.takeIf { it > 0 })
-        }
-        if (!allowed) {
-            _notices.tryEmit(ViewerNotice.Error("Attaching objects is restricted by RLVa"))
+        val worldObj = scene.get(localId)
+        val attachDecision = attachmentRlvaGate.canAttach(
+            attachmentPt = basePt,
+            add = add,
+            excludeItemIds = setOfNotNull(worldObj?.attachItemId, worldObj?.fullId),
+        )
+        if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
             return false
         }
-        val worldObj = scene.get(localId)
         val replacedIds = if (!add && basePt > 0) {
             findDisplacedAttachmentItemIds(basePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
         } else {
@@ -14881,24 +15006,14 @@ class ViewerSession(
         val obj = scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val targetLocalId = root?.localId ?: localId
-        val resolvedPointId = root?.attachmentPoint?.takeIf { it > 0 } ?: obj?.attachmentPoint?.takeIf { it > 0 }
-        val effectivePointName = attachmentPointName.trim().ifEmpty {
-            resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
-        }
-        if (!isDetachAllowedByRlva(effectivePointName, resolvedPointId)) {
-            val normalizedPoint = WornAttachmentTracker.normalizePointName(effectivePointName)
-            val detail = if (normalizedPoint.isNotEmpty()) {
-                "Detaching from $normalizedPoint is restricted by RLVa"
-            } else {
-                "Detaching is restricted by RLVa"
-            }
-            _notices.tryEmit(ViewerNotice.Error(detail))
-            return OutfitActionResult.BlockedByRlva(detail)
+        val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
+        if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
         val attachItemId = root?.attachItemId ?: obj?.attachItemId
-        root?.fullId?.let { rlva.releaseObject(it) }
-        obj?.fullId?.takeIf { it != root?.fullId }?.let { rlva.releaseObject(it) }
+        attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
         if (attachItemId != null) {
             val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
             attachedItemIds.removeAll(idsToClear)
@@ -14922,15 +15037,6 @@ class ViewerSession(
         }
         system("Detaching scene object #$targetLocalId…")
         return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
-    }
-
-    private fun isDetachAllowedByRlva(
-        rawOrCanonicalPointName: String = "",
-        pointId: Int? = null,
-    ): Boolean {
-        if (!rlva.canDetach()) return false
-        val candidates = WornAttachmentTracker.rlvaCandidateNames(rawOrCanonicalPointName, pointId)
-        return candidates.all { rlva.canDetach(it) }
     }
 
     private fun expandAttachmentItemIds(itemIds: Set<UUID>): Set<UUID> {
@@ -15166,10 +15272,6 @@ class ViewerSession(
      */
     fun wearFolderOutfitItems(folderId: UUID): Int {
         requireConnected()
-        if (!rlva.canAddOutfit()) {
-            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-            return 0
-        }
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()
         val unresolvedLinks = rawItems.filter { needsLinkTargetFetch(it, inv) }
@@ -15209,6 +15311,8 @@ class ViewerSession(
         var unresolvedWearables = 0
         var unsyncedWearablesSkipped = false
         var limitNotified = false
+        var rlvaBlocked = false
+        val attachmentsAllowed = attachmentRlvaGate.canAttach(attachmentPt = 0, add = true).isAllowed
         val wearablesSynced = wearablesSyncedFromServer
         for (rawItem in rawItems) {
             val item = resolveLinkedItem(rawItem, inv)
@@ -15238,6 +15342,7 @@ class ViewerSession(
                     if (!slot.allowsMultipleLayers) {
                         val replacedInSlot = existingList.map { it.itemId }.filter { it != item.id }
                         if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                            rlvaBlocked = true
                             continue
                         }
                         val alreadyInSlot = existingList.any { it.itemId == item.id }
@@ -15255,6 +15360,7 @@ class ViewerSession(
                         appliedWearables += item
                     } else {
                         if (!rlva.canAddOutfit(layerName)) {
+                            rlvaBlocked = true
                             continue
                         }
                         val alreadyInSlot = existingList.any { it.itemId == item.id }
@@ -15277,7 +15383,13 @@ class ViewerSession(
                     }
                 }
 
-                item.assetType == 6 || item.assetType == 49 -> attachments += item
+                item.assetType == 6 || item.assetType == 49 -> {
+                    if (attachmentsAllowed) {
+                        attachments += item
+                    } else {
+                        rlvaBlocked = true
+                    }
+                }
 
                 rawItem.assetType == AT_LINK && rawItem.invType == 18 -> unresolvedWearables++
             }
@@ -15329,6 +15441,9 @@ class ViewerSession(
             syncWornAttachmentIds()
         }
         val count = appliedWearables.size + attachments.size
+        if (count == 0 && rlvaBlocked) {
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+        }
         if (count > 0) {
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = appliedWearables.isNotEmpty()) {
                 val _ = cofCoordinator.syncAddItems(
@@ -23504,9 +23619,10 @@ class ViewerSession(
                 circuitTimeoutSignal.receive()
             }
             val c = circuit ?: continue
+            val handshakeInProgress = movementDone?.isCompleted == false
             val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
             val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
-            if (_state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
+            if (!handshakeInProgress && _state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
                 recoverFromUnresponsiveCircuit(c)
                 if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
                     return
