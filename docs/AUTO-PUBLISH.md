@@ -24,17 +24,19 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 
 - **No direct pushes, force pushes, or deletion** on `refs/heads/main`, enforced for all contributors including repository administrators (`bypass_actors: []`).
 - **Pull requests required** before merging to `main`.
-- **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) so PRs must include the latest `main` commit before merging.
-- **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group` so GitHub Merge Queue can also be enabled on `refs/heads/main`):
+- **GitHub Merge Queue (`merge_queue` rule)** enabled declaratively with `grouping_strategy: "ALLGREEN"`, `merge_method: "SQUASH"`, `check_response_timeout_minutes: 60`, `max_entries_to_build: 5`, `max_entries_to_merge: 5`, `min_entries_to_merge: 1`, and `min_entries_to_merge_wait_minutes: 2` so ready pull requests merge cleanly without manual back-merge commits.
+- **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) paired with path-aware `merge_group` change detection in `.github/workflows/reusable-verify.yml` and `.github/workflows/opensim-live.yml`.
+- **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group`):
   - `verify / Verify Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — always runs and passes when `preflight` succeeds and every enabled downstream job succeeds while every disabled downstream job is `skipped`)
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
+- **Automatic head-branch deletion** (`delete_branch_on_merge: true`) configured on the repository by `tools/ci/apply_main_ruleset.sh` so GitHub deletes merged pull request branches automatically without extra workflow tokens.
 
-Repository administrators can apply or verify the ruleset idempotently with GitHub CLI:
+Repository administrators can apply or verify both the ruleset (including `merge_queue`) and `delete_branch_on_merge: true` idempotently with GitHub CLI:
 
 ```sh
 ./tools/ci/apply_main_ruleset.sh --dry-run          # validate payload locally (offline)
-./tools/ci/apply_main_ruleset.sh                    # create or update ruleset on GitHub (admin)
-./tools/ci/apply_main_ruleset.sh --verify           # confirm active ruleset and empty bypass_actors (admin)
+./tools/ci/apply_main_ruleset.sh                    # create or update ruleset and enable delete_branch_on_merge (admin)
+./tools/ci/apply_main_ruleset.sh --verify           # confirm active ruleset, empty bypass_actors, merge_queue, and delete_branch_on_merge (admin)
 ./tools/ci/apply_main_ruleset.sh --verify-effective # verify effective rules on main (read-only GITHUB_TOKEN)
 ```
 
@@ -43,14 +45,15 @@ Repository administrators can apply or verify the ruleset idempotently with GitH
 `.github/workflows/ruleset-drift-check.yml` runs on a daily `schedule`, on `push` to `main`, and on manual `workflow_dispatch` with `permissions: contents: read` (no repository admin tokens or GitHub App keys are stored in CI secrets). It runs `./tools/ci/apply_main_ruleset.sh --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/main` and fails with remediation instructions if `deletion`, `non_fast_forward`, `pull_request`, or `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`) diverge from `.github/rulesets/main-protection.json`.
 
 - **`--verify-effective` (read-only, used in CI):** Queries `/repos/<owner>/<repo>/rules/branches/main` with `contents: read` (`GITHUB_TOKEN`). It detects missing or weakened branch rules automatically, but `/rules/branches/main` does not expose `bypass_actors`.
-- **`--verify` (admin-only, manual):** Queries `/repos/<owner>/<repo>/rulesets/<id>` using an administrator's `gh` credentials and additionally verifies `enforcement: "active"`, `target: "branch"`, and `bypass_actors: []`.
+- **`--verify` (admin-only, manual):** Queries `/repos/<owner>/<repo>/rulesets/<id>` using an administrator's `gh` credentials and additionally verifies `enforcement: "active"`, `target: "branch"`, `bypass_actors: []`, `merge_queue`, and `delete_branch_on_merge: true`.
 
 `tools/ci/check_repo_guardrails.sh` remains completely offline so pull requests from forks and local developer runs never depend on GitHub API access, and `.github/workflows/publish.yml` does not call live ruleset APIs so transient GitHub API outages cannot block release builds.
 
-To also enforce **GitHub Merge Queue** in the `refs/heads/main` ruleset (preventing concurrent PR merges from clobbering each other), add a `merge_queue` rule (`grouping_strategy: "ALLGREEN"`, `merge_method: "SQUASH"`, `check_response_timeout_minutes: 60`) to the ruleset and verify active rules with:
+To prune historical already-merged `origin/stitch/*` branches left over from before `delete_branch_on_merge` was enabled (while protecting `main` and `stitch/pr-assets`):
 
 ```sh
-gh api repos/Kaleaon/Linkpoint-Android/rulesets --jq '.[] | {id, name, enforcement, rules: [.rules[].type]}'
+./tools/ci/prune_merged_branches.sh --dry-run   # preview merged remote branches to delete
+./tools/ci/prune_merged_branches.sh             # delete already-merged stitch/* branches
 ```
 
 ## Risk-tiered Dependabot updates (`.github/dependabot.yml`)
