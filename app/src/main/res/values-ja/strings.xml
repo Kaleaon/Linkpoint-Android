@@ -654,12 +654,9 @@
     <string name="more_cache_label">キャッシュとストレージ</string>
     <string name="more_cache_subtitle">テクスチャ、メッシュ、サウンド、ダウンロードキャッシュを管理</string>
     <string name="more_notices_label">通知</string>
-    <string name="more_notices_subtitle">IM、グループ通知、システムアラート</string>
+    <string name="more_notices_subtitle">オファー、リンク、グループ通知、システムアラート</string>
     <string name="more_profile_label">マイプロフィール</string>
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
-    <string name="notices_empty_im">未読のIMやテレポート招待はありません。</string>
-    <string name="notices_empty_system">システム通知やグループ通知はまだありません。</string>
-    <string name="notices_mark_all_read">すべて既読にする</string>
     <string name="profile_open_editor">プロフィール編集画面を開く</string>
     <string name="profile_picks_empty">この住人のピックはまだ読み込まれていません。</string>
 </resources>

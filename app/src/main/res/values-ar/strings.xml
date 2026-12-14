@@ -734,12 +734,9 @@
     <string name="more_cache_label">الذاكرة المؤقتة والتخزين</string>
     <string name="more_cache_subtitle">إدارة ذاكرات الأنسجة والمجسمات والصوت والتنزيلات</string>
     <string name="more_notices_label">الإشعارات</string>
-    <string name="more_notices_subtitle">الرسائل الفورية وإشعارات المجموعات وتنبيهات النظام</string>
+    <string name="more_notices_subtitle">العروض والروابط وإشعارات المجموعات وتنبيهات النظام</string>
     <string name="more_profile_label">ملفي الشخصي</string>
     <string name="more_profile_subtitle">السيرة الذاتية والمفضلات والمجموعات وتفاصيل المقيم</string>
-    <string name="notices_empty_im">لا توجد رسائل فورية أو دعوات غير مقروءة.</string>
-    <string name="notices_empty_system">لا توجد إشعارات نظام أو مجموعات بعد.</string>
-    <string name="notices_mark_all_read">تحديد الكل كمقروء</string>
     <string name="profile_open_editor">فتح محرر الملف الشخصي الكامل</string>
     <string name="profile_picks_empty">لم يتم تحميل أي مفضلات لهذا المقيم بعد.</string>
 </resources>

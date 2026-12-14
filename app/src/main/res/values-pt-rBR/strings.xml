@@ -686,12 +686,9 @@
     <string name="more_cache_label">Cache e armazenamento</string>
     <string name="more_cache_subtitle">Gerencie caches de texturas, malhas, sons e downloads</string>
     <string name="more_notices_label">Avisos</string>
-    <string name="more_notices_subtitle">MIs, avisos de grupo e alertas do sistema</string>
+    <string name="more_notices_subtitle">Ofertas, links, avisos de grupo e alertas do sistema</string>
     <string name="more_profile_label">Meu perfil</string>
     <string name="more_profile_subtitle">Biografia, destaques, grupos e detalhes do residente</string>
-    <string name="notices_empty_im">Nenhum aviso de MI ou convite não lido.</string>
-    <string name="notices_empty_system">Nenhum aviso do sistema ou de grupo ainda.</string>
-    <string name="notices_mark_all_read">Marcar tudo como lido</string>
     <string name="profile_open_editor">Abrir editor de perfil completo</string>
     <string name="profile_picks_empty">Nenhum destaque carregado para este residente ainda.</string>
 </resources>
