@@ -12,7 +12,7 @@
     <string name="tab_objects">Objects</string>
     <string name="tab_parcel">Parcel</string>
     <string name="tab_transactions">Transactions</string>
-    <string name="tab_transactions_rail">L$</string>
+    <string name="tab_transactions_rail" translatable="false">L$</string>
     <string name="tab_mute_list">Mute List</string>
     <string name="tab_mute_list_rail">Muted</string>
     <string name="tab_more">More</string>
@@ -193,7 +193,7 @@
     <string name="report_abuse_cancel">Cancel</string>
     <string name="report_abuse_close">Close</string>
     <string name="report_abuse_confirmation_note">Abuse reports are only submitted when you tap Submit Report.</string>
-    <string name="more_empty_subtitle"></string>
+    <string name="more_empty_subtitle" translatable="false"></string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
     <string name="shell_bug_report_included_diagnostics">Included diagnostics: %1$s</string>
@@ -317,7 +317,7 @@
     <string name="shell_login_add_custom_grid_2">Add Custom Grid</string>
     <string name="shell_login_enter_an_opensim_login_uri">Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable.</string>
     <string name="shell_login_login_uri">Login URI</string>
-    <string name="shell_login_http_grid_example_org_8002">http://grid.example.org:8002/</string>
+    <string name="shell_login_http_grid_example_org_8002" translatable="false">http://grid.example.org:8002/</string>
     <string name="shell_login_grid_label_optional">Grid label (optional)</string>
     <string name="shell_login_checking_grid_info">Checking grid info…</string>
     <string name="shell_login_add_grid">Add Grid</string>
