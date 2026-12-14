@@ -295,8 +295,10 @@
     <string name="social_voice_incoming_call_title">Eingehender Sprachanruf</string>
     <string name="social_voice_incoming_group_call_title">Ankommender Gruppen-Voice Call</string>
     <string name="social_voice_incoming_call_from">von %1$s</string>
+    <string name="social_voice_incoming_ringing_status">Klingelt mit Geräteklingelton</string>
     <string name="social_voice_call_accept">Annehmen</string>
     <string name="social_voice_call_decline">Rückgang</string>
+    <string name="social_voice_call_silence">Stummschalten</string>
     <string name="social_info_detach">Ablösung</string>
     <string name="social_info_add_layer">Schicht hinzufügen</string>
     <string name="social_info_copy_to_folder">Kopieren Sie in Ordner…</string>

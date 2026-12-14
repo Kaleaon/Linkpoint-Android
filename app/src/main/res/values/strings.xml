@@ -5,8 +5,6 @@
     <string name="voice_incoming_channel">Incoming Voice Calls</string>
     <string name="voice_active_channel">Active Voice Calls</string>
     <string name="voice_missed_channel">Missed Voice Calls</string>
-    <string name="voice_action_accept">Accept</string>
-    <string name="voice_action_reject">Reject</string>
     <string name="voice_action_call_back">Call Back</string>
     <string name="voice_action_mute">Mute</string>
     <string name="voice_action_unmute">Unmute</string>

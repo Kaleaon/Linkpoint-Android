@@ -288,8 +288,10 @@
     <string name="social_voice_incoming_call_title">来电了</string>
     <string name="social_voice_incoming_group_call_title">即将到来的群体语音呼叫</string>
     <string name="social_voice_incoming_call_from">从 %1$s</string>
+    <string name="social_voice_incoming_ringing_status">正在通过设备铃声响铃</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>
+    <string name="social_voice_call_silence">静音</string>
     <string name="social_info_detach">调试</string>
     <string name="social_info_add_layer">添加图层</string>
     <string name="social_info_copy_to_folder">复制到文件夹…</string>

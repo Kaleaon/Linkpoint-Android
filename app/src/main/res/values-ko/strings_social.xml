@@ -288,8 +288,10 @@
     <string name="social_voice_incoming_call_title">다가오는 목소리 통화</string>
     <string name="social_voice_incoming_group_call_title">Incoming Group 음성 통화</string>
     <string name="social_voice_incoming_call_from">%1$s에서</string>
+    <string name="social_voice_incoming_ringing_status">기기 벨소리로 울리는 중</string>
     <string name="social_voice_call_accept">수락</string>
     <string name="social_voice_call_decline">팟캐스트</string>
+    <string name="social_voice_call_silence">무음</string>
     <string name="social_info_detach">팟캐스트</string>
     <string name="social_info_add_layer">층을 추가</string>
     <string name="social_info_copy_to_folder">Folder에 복사 …</string>
