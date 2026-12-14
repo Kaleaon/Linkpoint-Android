@@ -203,6 +203,35 @@ object AvatarTextureSlots {
         SKIRT_BAKED to listOf(SKIRT),
     )
 
+    /** Metadata describing one of the 11 official Bakes on Mesh composite channels. */
+    data class BomChannelSpec(
+        val bakedSlot: Int,
+        val label: String,
+        val shortLabel: String,
+        val sentinelUuid: UUID,
+    )
+
+    /** All 11 official Second Life / OpenSim Bakes on Mesh channels in canonical display order. */
+    val BOM_CHANNELS: List<BomChannelSpec> = listOf(
+        BomChannelSpec(HEAD_BAKED, "Head", "Head", BOM_HEAD),
+        BomChannelSpec(UPPER_BAKED, "Upper Body", "Upper", BOM_UPPER),
+        BomChannelSpec(LOWER_BAKED, "Lower Body", "Lower", BOM_LOWER),
+        BomChannelSpec(EYES_BAKED, "Eyes", "Eyes", BOM_EYES),
+        BomChannelSpec(SKIRT_BAKED, "Skirt", "Skirt", BOM_SKIRT),
+        BomChannelSpec(HAIR_BAKED, "Hair", "Hair", BOM_HAIR),
+        BomChannelSpec(LEFTARM_BAKED, "Left Arm", "L. Arm", BOM_LEFTARM),
+        BomChannelSpec(LEFTLEG_BAKED, "Left Leg", "L. Leg", BOM_LEFTLEG),
+        BomChannelSpec(AUX1_BAKED, "Aux 1", "Aux 1", BOM_AUX1),
+        BomChannelSpec(AUX2_BAKED, "Aux 2", "Aux 2", BOM_AUX2),
+        BomChannelSpec(AUX3_BAKED, "Aux 3", "Aux 3", BOM_AUX3),
+    )
+
+    /** Return the set of `*_BAKED` `ETextureIndex` slots affected by [wearableType]. */
+    fun affectedBakedSlots(wearableType: WearableType): Set<Int> =
+        WEARABLE_SLOTS_BY_TYPE[wearableType]
+            .orEmpty()
+            .mapNotNullTo(LinkedHashSet()) { bakedIndexToSlot(it.bakedIndex) }
+
     fun isUnsetTexture(id: UUID): Boolean = id == FaceAppearance.NULL_ID || id == IMG_DEFAULT_AVATAR
 
     /** True for built-in fully transparent textures (`IMG_INVISIBLE` and `IMG_TRANSPARENT`). */

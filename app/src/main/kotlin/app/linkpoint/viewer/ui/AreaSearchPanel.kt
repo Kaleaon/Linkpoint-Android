@@ -32,10 +32,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,7 +70,67 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlin.math.floor
+
+internal const val AREA_SEARCH_DEBOUNCE_MS = 150L
+internal val DEFAULT_AREA_SEARCH_REFERENCE_POS = Vec3(128f, 128f, 30f)
+
+private fun normalizeZero(value: Float): Float = if (value == 0f) 0f else value
+
+/** Quantizes a world position to a 1.0 m grid so sub-meter movement does not trigger recomposition or re-search. */
+internal fun quantizePosition1m(pos: Vec3?): Vec3? = pos?.let {
+    Vec3(
+        x = normalizeZero(floor(it.x)),
+        y = normalizeZero(floor(it.y)),
+        z = normalizeZero(floor(it.z)),
+    )
+}
+
+/** Emits 1.0 m quantized world positions, suppressing sub-meter jitter via [distinctUntilChanged]. */
+internal fun Flow<Vec3?>.quantizedPosition1m(
+    defaultPosition: Vec3 = DEFAULT_AREA_SEARCH_REFERENCE_POS,
+): Flow<Vec3> = map { pos -> quantizePosition1m(pos) ?: defaultPosition }.distinctUntilChanged()
+
+/** Collects [agentPositionFlow] quantized to a 1.0 m grid without recomposing on sub-meter updates. */
+@Composable
+internal fun rememberQuantizedAgentPosition(
+    agentPositionFlow: StateFlow<Vec3?>,
+    defaultPosition: Vec3 = DEFAULT_AREA_SEARCH_REFERENCE_POS,
+): State<Vec3> {
+    val initial = remember(agentPositionFlow, defaultPosition) {
+        quantizePosition1m(agentPositionFlow.value) ?: defaultPosition
+    }
+    val quantizedFlow = remember(agentPositionFlow, defaultPosition) {
+        agentPositionFlow.quantizedPosition1m(defaultPosition)
+    }
+    return quantizedFlow.collectAsState(initial = initial)
+}
+
+/**
+ * Debounces updates to [value] by [delayMillis] while publishing the initial value immediately
+ * so first composition is not delayed.
+ */
+@Composable
+internal fun <T> rememberDebouncedValue(
+    value: T,
+    delayMillis: Long = AREA_SEARCH_DEBOUNCE_MS,
+): State<T> {
+    val debounced = remember { mutableStateOf(value) }
+    LaunchedEffect(value, delayMillis) {
+        if (debounced.value != value) {
+            delay(delayMillis)
+            debounced.value = value
+        }
+    }
+    return debounced
+}
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -112,41 +174,50 @@ fun AreaSearchPanel(
     val listState = rememberLazyListState()
     var tick by remember { mutableIntStateOf(0) }
 
-    // Refresh results once per second while open so moving objects/avatars update distances.
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000)
-            tick++
+    // Refresh results once per second while open in search mode so moving objects/avatars update distances.
+    LaunchedEffect(showInlineInspect) {
+        if (!showInlineInspect) {
+            while (true) {
+                delay(1000)
+                tick++
+            }
         }
     }
 
     val refPos = remember(tick) {
-        session.agentPosition.value ?: Vec3(128f, 128f, 30f)
+        session.agentPosition.value ?: DEFAULT_AREA_SEARCH_REFERENCE_POS
     }
+    val debouncedQueryText by rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
 
-    val results = remember(
-        queryText,
-        includeObjects,
-        includeAvatars,
-        onlyScripted,
-        onlyHoverText,
-        onlyLights,
-        tick,
-        knownNames,
+    val results by produceState<List<AreaSearchItem>>(
+        initialValue = emptyList(),
+        keys = arrayOf(
+            debouncedQueryText,
+            includeObjects,
+            includeAvatars,
+            onlyScripted,
+            onlyHoverText,
+            onlyLights,
+            tick,
+            debouncedKnownNames,
+        ),
     ) {
-        AreaSearchEngine.search(
-            scene = session.scene,
-            referencePos = refPos,
-            query = AreaSearchQuery(
-                text = queryText,
-                includeObjects = includeObjects,
-                includeAvatars = includeAvatars,
-                onlyScripted = onlyScripted,
-                onlyWithHoverText = onlyHoverText,
-                onlyLights = onlyLights,
-            ),
-            nameLookup = { session.knownName(it) },
-        )
+        value = withContext(Dispatchers.Default) {
+            AreaSearchEngine.search(
+                scene = session.scene,
+                referencePos = refPos,
+                query = AreaSearchQuery(
+                    text = debouncedQueryText,
+                    includeObjects = includeObjects,
+                    includeAvatars = includeAvatars,
+                    onlyScripted = onlyScripted,
+                    onlyWithHoverText = onlyHoverText,
+                    onlyLights = onlyLights,
+                ),
+                nameLookup = { session.knownName(it) },
+            )
+        }
     }
 
     val isOrderFrozen = freezeOrder || listHasFocus || listState.isScrollInProgress
@@ -505,7 +576,9 @@ private fun AreaSearchResultRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth().testTag("area_search_row_${item.localId}"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("area_search_row_${item.localId}"),
         shape = MaterialTheme.shapes.small,
         color = if (isBeaconActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),

@@ -113,6 +113,13 @@
             android:foregroundServiceType="dataSync"
             android:stopWithTask="true" />
 
+        <activity
+            android:name=".VoiceCallAcceptActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".voice.VoiceCallActionReceiver"
             android:exported="false" />

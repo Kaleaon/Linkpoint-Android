@@ -153,6 +153,7 @@ interface WorldRenderEngine {
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
+    var frameRateCap: FrameRateCap
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean
@@ -206,6 +207,12 @@ interface WorldRenderEngine {
     fun nudgeCameraPitch(deltaRadians: Float)
     fun activateFocusedHudPrim(): Boolean
     fun resetHudLayout()
+    fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) = Unit
     fun restoreHudLayout(
         displayedHudId: Long?,
         scaleFactor: Float,
