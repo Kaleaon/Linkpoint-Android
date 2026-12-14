@@ -24,9 +24,9 @@ internal fun effectiveVramBudgetMb(requestedMb: Int, maxHeapBytes: Long): Int {
  * Backend-agnostic lookup key for tessellated/decoded geometry shared across Filament and OpenGL ES.
  */
 sealed interface SharedGeometryKey {
-    data class Prim(val params: PrimParams, val mirrorMask: Int) : SharedGeometryKey
+    data class Prim(val params: PrimParams, val mirrorMask: Int, val detail: Int = 24) : SharedGeometryKey
     data class Mesh(val assetId: UUID, val lod: String, val mirrorMask: Int) : SharedGeometryKey
-    data class Sculpt(val assetId: UUID, val type: Int, val mirrorMask: Int) : SharedGeometryKey
+    data class Sculpt(val assetId: UUID, val type: Int, val mirrorMask: Int, val gridSize: Int = 32) : SharedGeometryKey
     data class RiggedMesh(
         val assetId: UUID,
         val lod: String,

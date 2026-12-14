@@ -775,4 +775,42 @@ class SharedRenderResourcePoolTest {
         assertNull(pool.peekTexture(id128))
         pool.shutdown()
     }
+
+    @Test
+    fun sharedGeometryKeysIsolatePrimDetailAndSculptGridSizeWithoutCollisions() {
+        val pool = SharedRenderResourcePool(maxGeometryPoolBytes = 4L * 1024L * 1024L)
+        val params = PrimParams(profileCurve = 0)
+        val primDefault = SharedGeometryKey.Prim(params, mirrorMask = 0)
+        val prim24 = SharedGeometryKey.Prim(params, mirrorMask = 0, detail = 24)
+        val prim16 = SharedGeometryKey.Prim(params, mirrorMask = 0, detail = 16)
+        val prim6 = SharedGeometryKey.Prim(params, mirrorMask = 0, detail = 6)
+
+        assertEquals(primDefault, prim24)
+        assertTrue(prim24 != prim16)
+        assertTrue(prim16 != prim6)
+
+        val faces24 = PrimVolume.build(params, detail = 24).faces
+        val faces6 = PrimVolume.build(params, detail = 6).faces
+        pool.putGeometry(prim24, faces24)
+        pool.putGeometry(prim6, faces6)
+
+        assertEquals(faces24.sumOf { it.indices.size }, pool.getGeometry(primDefault)!!.faces.sumOf { it.indices.size })
+        assertEquals(faces6.sumOf { it.indices.size }, pool.getGeometry(prim6)!!.faces.sumOf { it.indices.size })
+        assertNull(pool.getGeometry(prim16))
+
+        val sculptId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+        val sculptDefault = SharedGeometryKey.Sculpt(sculptId, type = 1, mirrorMask = 0)
+        val sculpt32 = SharedGeometryKey.Sculpt(sculptId, type = 1, mirrorMask = 0, gridSize = 32)
+        val sculpt8 = SharedGeometryKey.Sculpt(sculptId, type = 1, mirrorMask = 0, gridSize = 8)
+        assertEquals(sculptDefault, sculpt32)
+        assertTrue(sculpt32 != sculpt8)
+
+        val faceA = listOf(sampleTriangleFace(faceIndex = 0))
+        val faceB = listOf(sampleTriangleFace(faceIndex = 1))
+        pool.putGeometry(sculpt32, faceA)
+        pool.putGeometry(sculpt8, faceB)
+        assertEquals(0, pool.getGeometry(sculptDefault)!!.faces.single().faceIndex)
+        assertEquals(1, pool.getGeometry(sculpt8)!!.faces.single().faceIndex)
+        pool.shutdown()
+    }
 }
