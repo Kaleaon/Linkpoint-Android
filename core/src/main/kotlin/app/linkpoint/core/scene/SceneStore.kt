@@ -669,12 +669,16 @@ class SceneStore(
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
                     activeMovingIds.remove(c.localId)
+                    overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
                         onObjectRemoved(removed)
                         dirtyMediaLocalIds.remove(removed.localId)
                         dirtyWaterLocalIds.remove(removed.localId)
-                        removed.fullId?.let { killedFullIds.add(it) }
+                        removed.fullId?.let { fullId ->
+                            pendingMedia.remove(fullId)
+                            killedFullIds.add(fullId)
+                        }
                         if (removed.isAvatar && removed.fullId != null) {
                             if (avatarStates.remove(removed.fullId) != null) {
                                 appearanceChanged = true
@@ -964,6 +968,17 @@ class SceneStore(
         }
     }
 
+    internal fun trackedParentCountForTest(): Int = childrenByParent.size
+
+    internal fun pendingMediaCountForTest(): Int = pendingMedia.size
+
+    private fun removeChildLink(parentId: Long, childId: Long) {
+        childrenByParent.computeIfPresent(parentId) { _, children ->
+            children.remove(childId)
+            if (children.isEmpty()) null else children
+        }
+    }
+
     private fun onObjectReplaced(prev: SimObject?, next: SimObject) {
         if (prev != null) {
             prev.fullId?.let { oldUuid ->
@@ -973,7 +988,7 @@ class SceneStore(
                 if (next.attachItemId != oldAttachId) attachItemIdToLocalId.remove(oldAttachId, prev.localId)
             }
             if (prev.parentId != 0L && prev.parentId != next.parentId) {
-                childrenByParent[prev.parentId]?.remove(prev.localId)
+                removeChildLink(prev.parentId, prev.localId)
             }
         }
         next.fullId?.let { fullIdToLocalId[it] = next.localId }
@@ -999,10 +1014,10 @@ class SceneStore(
         soundIds.remove(removed.localId)
         hoverTextIds.remove(removed.localId)
         if (removed.parentId != 0L) {
-            childrenByParent[removed.parentId]?.remove(removed.localId)
+            removeChildLink(removed.parentId, removed.localId)
         }
         worldSpatialIndex.remove(removed.localId)
-        val initialChildren = childrenByParent[removed.localId]?.toList().orEmpty()
+        val initialChildren = childrenByParent.remove(removed.localId)?.toList().orEmpty()
         if (initialChildren.isEmpty()) return
         val visited = HashSet<Long>()
         var frontier = initialChildren

@@ -249,7 +249,54 @@ class AdaptiveVSyncControllerTest {
             thermalHeadroom = 0.5f,
         )
         assertEquals(ThermalHeadroomTier.THROTTLED, moderateWithCoolHeadroom.thermalTier)
+        assertEquals(ThermalPressure.THROTTLING, moderateWithCoolHeadroom.thermalPressure)
         assertTrue(moderateWithCoolHeadroom.isThermalProtectionActive)
         assertEquals(30f, controller.resolve(VSyncMode.ADAPTIVE, 60f, moderateWithCoolHeadroom).targetFps, 0.1f)
+    }
+
+    @Test
+    fun `ThermalPressure maps headroom and status while Strict and Low-Latency keep vsyncInterval 1 under load`() {
+        val controller = AdaptiveVSyncController(stepDownBehindFrames = 3, stepUpHealthyFrames = 4)
+
+        assertEquals(ThermalPressure.NONE, DevicePowerState(thermalHeadroom = 0.50f).thermalPressure)
+        assertEquals(ThermalPressure.NONE, DevicePowerState(thermalHeadroom = Float.NaN).thermalPressure)
+        assertEquals(ThermalPressure.ELEVATED, DevicePowerState(thermalHeadroom = 0.75f).thermalPressure)
+        assertEquals(ThermalPressure.ELEVATED, DevicePowerState(thermalHeadroom = 0.85f).thermalPressure)
+        assertEquals(ThermalPressure.THROTTLING, DevicePowerState(thermalHeadroom = 0.95f).thermalPressure)
+        assertEquals(ThermalPressure.THROTTLING, DevicePowerState(thermalThrottling = true).thermalPressure)
+
+        // Drive GPU overload hysteresis active (as WorldRenderer does across all VSync modes).
+        repeat(2) { assertFalse(controller.recordFrameHealth(gpuFallenBehind = true)) }
+        assertTrue(controller.recordFrameHealth(gpuFallenBehind = true))
+        assertTrue(controller.isSteppedDownForLoad)
+
+        // STRICT and LOW_LATENCY must keep vsyncInterval == 1 even under GPU overload or thermal pressure.
+        for (power in listOf(
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.50f),
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.82f),
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.95f),
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalThrottling = true),
+        )) {
+            val strict = controller.resolve(VSyncMode.STRICT, 120f, power)
+            assertEquals(1, strict.vsyncInterval)
+            assertEquals(120f, strict.targetFps, 0.1f)
+            assertFalse(strict.steppedDownForLoad)
+
+            val lowLat = controller.resolve(VSyncMode.LOW_LATENCY, 120f, power)
+            assertEquals(1, lowLat.vsyncInterval)
+            assertEquals(120f, lowLat.targetFps, 0.1f)
+            assertFalse(lowLat.steppedDownForLoad)
+        }
+
+        // ADAPTIVE stays off 30 FPS eco during ELEVATED (stepping only for load) and enters 30 FPS eco on THROTTLING.
+        val elevatedPower = DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.82f)
+        val adaptiveElevated = controller.resolve(VSyncMode.ADAPTIVE, 120f, elevatedPower)
+        assertEquals(2, adaptiveElevated.vsyncInterval)
+        assertEquals(60f, adaptiveElevated.targetFps, 0.1f)
+
+        val throttlingPower = DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.95f)
+        val adaptiveThrottling = controller.resolve(VSyncMode.ADAPTIVE, 120f, throttlingPower)
+        assertEquals(4, adaptiveThrottling.vsyncInterval)
+        assertEquals(30f, adaptiveThrottling.targetFps, 0.1f)
     }
 }
