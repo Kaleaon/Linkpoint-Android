@@ -83,6 +83,7 @@ class AppearanceBakingPipelineTest {
         private val onAssetUploadDetailed: ((BakingFakeSim, RecordedAssetUploadRequest) -> Unit)? = null,
         private val onTransferRequest: ((BakingFakeSim, UUID, UUID, Int) -> Unit)? = null,
         private val onRequestImage: ((BakingFakeSim, UUID, Int, Float, Long, Int) -> Unit)? = null,
+        private val onCompleteAgentMovement: ((BakingFakeSim) -> Unit)? = null,
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
@@ -146,6 +147,7 @@ class AppearanceBakingPipelineTest {
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
+                        onCompleteAgentMovement?.invoke(this)
                         send(
                             Outgoing(
                                 Msg.AgentMovementComplete,
@@ -2706,6 +2708,56 @@ class AppearanceBakingPipelineTest {
                 assertEquals(20, upperBakedImg!!.data[0].toInt() and 0xFF)
                 assertEquals(220, upperBakedImg.data[1].toInt() and 0xFF)
                 assertEquals(40, upperBakedImg.data[2].toInt() and 0xFF)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun earlyAgentWearablesUpdateDuringConnectStillTriggersInitialLegacyAppearanceSync() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        // Send AgentWearablesUpdate before AgentMovementComplete so ViewerSession deterministically
+        // receives it while still in ConnectionState.CONNECTING.
+        BakingFakeSim(
+            onCompleteAgentMovement = { sim ->
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter().uuid(sim.agent).uuid(sim.sessionId).u32(1L).u8(0).toByteArray(),
+                        true,
+                    ),
+                )
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 15L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance after early AgentWearablesUpdate") {
+                    sim.appearancePackets.isNotEmpty()
+                }
+                assertTrue("Expected initial AgentSetAppearance to be sent after connect", sim.appearancePackets.isNotEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
