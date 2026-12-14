@@ -1792,6 +1792,9 @@ class ViewerHost(
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
 
+    /** Semantic Large Type typography scale across all layout packs. */
+    val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
 
@@ -4334,6 +4337,11 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
+    fun setLargeTypeEnabled(enabled: Boolean) {
+        prefs.largeTypeEnabled = enabled
+        largeTypeEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
         val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -5606,6 +5614,7 @@ class ViewerHost(
         val _ = layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
         crtEffectsEnabled.value = prefs.crtEffectsEnabled
         glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        largeTypeEnabled.value = prefs.largeTypeEnabled
         reduceMotionEnabled.value = prefs.reduceMotionEnabled
         showFavoritesBar.value = prefs.showFavoritesBar
         miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)

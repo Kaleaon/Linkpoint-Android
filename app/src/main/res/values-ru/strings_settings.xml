@@ -287,6 +287,10 @@
     <string name="settings_reduce_motion">Уменьшить анимацию</string>
     <string name="settings_reduce_motion_enabled_summary">Вкл. — декоративные анимации и экраны восстановления сразу показывают статичный кадр</string>
     <string name="settings_reduce_motion_disabled_summary">Следует системной настройке Android; включите, чтобы отключить лишнюю анимацию в Linkpoint</string>
+    <string name="settings_large_type_title">Крупный шрифт</string>
+    <string name="settings_large_type_summary_on">Вкл. — увеличивает основной текст до 18sp и мелкие подписи до 14sp во всех темах оформления</string>
+    <string name="settings_large_type_summary_off">Обычный масштаб текста — включите для основного текста 18sp и мелких подписей 14sp во всех темах оформления</string>
+    <string name="settings_large_type_badge_on">КРУПНЫЙ ШРИФТ: ВКЛ.</string>
     <string name="settings_lovense_panel_title">Тактильная отдача Lovense (Standard API)</string>
     <string name="settings_lovense_subtitle_disabled">Отключено (по желанию)</string>
     <string name="settings_lovense_subtitle_paused">Пауза · Активен аварийный стоп</string>

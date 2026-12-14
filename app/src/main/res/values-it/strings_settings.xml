@@ -285,6 +285,10 @@
     <string name="settings_reduce_motion">Riduci animazioni</string>
     <string name="settings_reduce_motion_enabled_summary">Attivo — le animazioni decorative e di ripristino passano subito a fotogrammi statici</string>
     <string name="settings_reduce_motion_disabled_summary">Segue l\'impostazione Rimuovi animazioni di Android; attiva per disabilitare le animazioni non essenziali in Linkpoint</string>
+    <string name="settings_large_type_title">Testo grande</string>
+    <string name="settings_large_type_summary_on">Attivo — imposta il testo principale a 18sp e porta le etichette piccole a 14sp in tutti i pacchetti di layout</string>
+    <string name="settings_large_type_summary_off">Scala testo predefinita — attiva per testo principale più grande a 18sp ed etichette piccole a 14sp in tutti i pacchetti di layout</string>
+    <string name="settings_large_type_badge_on">TESTO GRANDE: ATTIVO</string>
     <string name="settings_lovense_panel_title">Aptica Lovense (API standard)</string>
     <string name="settings_lovense_subtitle_disabled">Disabilitato (facoltativo)</string>
     <string name="settings_lovense_subtitle_paused">In pausa · Arresto di emergenza attivo</string>
