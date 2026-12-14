@@ -11619,26 +11619,34 @@ class ViewerSession(
 
     /**
      * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
-     * (negative moves toward skin/base, positive moves toward outer/top).
+     * (negative moves toward skin/base, positive moves toward outer/top), returning a typed [OutfitActionResult].
      */
-    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean {
-        if (delta == 0) return false
+    fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
-            return false
+            return OutfitActionResult.NotConnected
+        }
+        if (delta == 0) {
+            return OutfitActionResult.Failed("Layer order is unchanged.")
         }
         val current = _wornWearables.value
         val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
             val idx = layers.indexOfFirst { it.itemId == itemId }
             if (idx >= 0) Triple(slot, layers, idx) else null
-        } ?: return false
+        } ?: return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
         val (slot, layers, index) = matched
-        if (!slot.allowsMultipleLayers || layers.size < 2) return false
+        if (!slot.allowsMultipleLayers || layers.size < 2) {
+            return OutfitActionResult.Failed("${slot.label} cannot be reordered without multiple worn layers.")
+        }
         val targetIndex = (index + delta).coerceIn(0, layers.lastIndex)
-        if (targetIndex == index) return false
+        if (targetIndex == index) {
+            val edge = if (delta > 0) "top" else "bottom"
+            return OutfitActionResult.Failed("Layer is already at the $edge of ${slot.label}.")
+        }
         if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
-            _notices.tryEmit(ViewerNotice.Error("Reordering ${slot.label} layers is restricted by RLVa"))
-            return false
+            val detail = "Reordering ${slot.label} layers is restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(detail))
+            return OutfitActionResult.BlockedByRlva(detail)
         }
         val reordered = layers.toMutableList()
         val moved = reordered.removeAt(index)
@@ -11648,8 +11656,14 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {}
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Updated layer order for ${slot.label}")
     }
+
+    /**
+     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
+     * (negative moves toward skin/base, positive moves toward outer/top).
+     */
+    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean = moveWearableLayerResult(itemId, delta).isSuccess
 
     /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
