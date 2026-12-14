@@ -5,6 +5,7 @@ import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -177,6 +178,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         fun inject(m: Outgoing) = send(m)
 
+        @Synchronized
         private fun send(m: Outgoing, zero: Boolean = false) {
             val c = client ?: return
             val s = ++seq
@@ -434,6 +436,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                sim.events.clear()
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -443,6 +446,14 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     ),
                 )
                 val _ = session.wornWearables.awaitState(what = "SHAPE worn") { it.containsKey(WearableType.SHAPE) }
+                // Wait for the legacy appearance sync triggered by AgentWearablesUpdate to complete so
+                // its UDP:APPEARANCE packet cannot race into step 1 after sim.events.clear().
+                val _ = session.appearanceSyncState.awaitState(what = "initial appearance sync after SHAPE") {
+                    it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
+                }
+                sim.activitySignal.awaitCondition(what = "initial UDP:APPEARANCE after SHAPE") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
 
                 // 1) wearItem on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
                 markFolderUnloaded(session, cofId)
@@ -474,6 +485,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue("takeOffWearable must run syncAppearanceToGrid after COF delete: ${sim.events}", takeOffDelIdx in 0 until takeOffAppearIdx)
 
                 // 3) takeOffWearableItem on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
+                sim.events.clear()
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -486,6 +498,12 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     session.wornWearables.awaitState(what = "PANTS worn") {
                         it[WearableType.PANTS]?.firstOrNull()?.itemId == pantsItem.id
                     }
+                val _ = session.appearanceSyncState.awaitState(what = "initial appearance sync after PANTS") {
+                    it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
+                }
+                sim.activitySignal.awaitCondition(what = "initial UDP:APPEARANCE after PANTS") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.takeOffWearableItem(pantsItem.id))
