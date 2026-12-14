@@ -621,13 +621,19 @@
     <string name="world_sound_unmute_world_audio">Activar audio del mundo</string>
     <string name="world_sound_mute_world_audio">Silenciar audio del mundo</string>
     <string name="world_sound_world_master_volume">Volumen maestro del mundo</string>
-    <string name="world_sound_world_master_note">Silencia el sonido 3D, la música de la parcela y los medios de la parcela. Los tonos de la interfaz siguen siendo independientes.</string>
+    <string name="world_sound_world_master_note">Silencia el sonido 3D, la música y los medios de la parcela. Los tonos de la interfaz siguen independientes.</string>
     <string name="world_sound_stereo_test">Prueba estéreo I→D</string>
     <string name="world_world_chat_bar_dictate_start">Dictar chat local</string>
     <string name="world_world_chat_bar_dictate_stop">Detener dictado por voz</string>
     <string name="world_world_chat_bar_dictate_state_listening">Escuchando</string>
     <string name="world_world_chat_bar_dictate_state_idle">Inactivo</string>
-    <string name="world_world_chat_bar_dictate_listening">Escuchando chat local…</string>
+    <string name="world_world_chat_bar_dictate_listening">Escuchando para el chat local…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Escuchando… Voz espacial silenciada temporalmente</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Se requiere permiso de micrófono para el dictado por voz.</string>
+    <string name="world_quick_prefs_camera_motion_section">Movimiento de cámara</string>
+    <string name="world_quick_prefs_gyro_look_title">Vista con giroscopio</string>
+    <string name="world_quick_prefs_gyro_look_summary">Inclina el teléfono para mirar alrededor en modo portátil</string>
+    <string name="world_quick_prefs_gyro_unavailable">Sensor de rotación no disponible en este dispositivo</string>
+    <string name="world_quick_prefs_gyro_paused_stereo">En pausa mientras el seguimiento de cabeza VR estéreo está activo</string>
+    <string name="world_gyro_recenter_chip">Recentrar giroscopio</string>
 </resources>

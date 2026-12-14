@@ -997,13 +997,13 @@ class InventoryMutationsSessionTest {
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val observedVersions = CopyOnWriteArrayList<Int>()
-                val versionSignal = TestSignal()
+                val observedSignal = app.linkpoint.core.TestSignal()
                 val collectJob = scope.launch {
                     session.inventory.collect { st ->
                         st.folders[serverFolderId]?.version?.let { ver ->
                             if (observedVersions.lastOrNull() != ver) {
                                 observedVersions += ver
-                                versionSignal.signal()
+                                observedSignal.signal()
                             }
                         }
                     }
@@ -1018,9 +1018,7 @@ class InventoryMutationsSessionTest {
                     )
                     assertEquals(2, chunkIndex)
                     // Wait for the asynchronous StateFlow collector to receive the final merged version 9.
-                    val _ = versionSignal.awaitValue(what = "observed version 9") {
-                        observedVersions.lastOrNull()?.takeIf { it == 9 }
-                    }
+                    observedSignal.awaitCondition(what = "observed version 9") { observedVersions.lastOrNull() == 9 }
                     // Confirm no redundant version oscillations occurred while reaching merged version 9.
                     assertTrue(
                         "Observed versions should end at merged version 9 without redundant state churn: $observedVersions",

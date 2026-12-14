@@ -440,15 +440,15 @@
     <string name="chat_conference_tap_to_open">اضغط لفتح المؤتمر</string>
     <string name="social_conference_select">مؤتمر</string>
     <string name="social_conference_cancel">إلغاء</string>
-    <string name="social_conference_selected_hint">اختر ساكنين أو أكثر</string>
+    <string name="social_conference_selected_hint">اختر مقيمين اثنين أو أكثر</string>
     <string name="social_conference_start">بدء المؤتمر</string>
     <string name="social_conference_start_count">بدء المؤتمر (%1$d)</string>
     <plurals name="chat_conference_participant_count">
         <item quantity="zero">%1$d مشارك</item>
-        <item quantity="one">مشارك واحد (%1$d)</item>
-        <item quantity="two">مشاركان (%1$d)</item>
+        <item quantity="one">%1$d مشارك</item>
+        <item quantity="two">%1$d مشاركان</item>
         <item quantity="few">%1$d مشاركين</item>
-        <item quantity="many">%1$d مشاركًا</item>
+        <item quantity="many">%1$d مشاركاً</item>
         <item quantity="other">%1$d مشارك</item>
     </plurals>
 </resources>

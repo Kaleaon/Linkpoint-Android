@@ -785,9 +785,7 @@ class ShapeSaveAndBakeStatusTest {
             }
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
-                val _ = session.capabilities.awaitStateValue(what = "UpdateAvatarAppearance capability") {
-                    it["UpdateAvatarAppearance"]
-                }
+                val _ = session.capabilities.awaitStateValue(what = "UpdateAvatarAppearance cap") { it["UpdateAvatarAppearance"] }
                 syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(bodyPartsId)
                 assertTrue(session.wearItem(session.inventory.value.findItem(shapeItemId)!!))
