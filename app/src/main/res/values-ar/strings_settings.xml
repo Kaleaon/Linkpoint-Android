@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">وفر صور الرسوم البيانية العرفية (مثل النوادي، والبيع، والتصوير) للتبديل في صنبور واحد.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">ابدلوا بين محرك Filament PBR و Linkpoint Lumiya-inpired OpenGL ES 3.0</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">إعادة تعيين الرسوميات إلى الموصى به (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">إعادة تعيين جودة الرسومات إلى الإعداد الموصى به %1$s</string>
+    <string name="settings_graphics_settings_detected_tier">فئة الجهاز المكتشفة: %1$s · الموصى به: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">ذاكرة محدودة</string>
+    <string name="settings_graphics_tier_budget">اقتصادي</string>
+    <string name="settings_graphics_tier_mid_range">متوسط</string>
+    <string name="settings_graphics_tier_high_end">عالٍ</string>
     <string name="settings_graphics_settings_save_graphics_preset">انقذوا مسرحية الرسم البياني</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">تم تخزين ازدراء الدراجة الحالي، والدم، والظل، والزلاج، والسماء، والسماء، والتصوير الإشعاعي، والتوقيت الجنوبي، كبداية قابلة لإعادة الاستخدام.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">الاسم السابق (مثل نادي النوادي، الصورة)</string>

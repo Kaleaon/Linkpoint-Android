@@ -437,6 +437,45 @@ class PerGridCacheIsolationTest {
     }
 
     @Test
+    fun switchingFromCustomGridToAgniBeforeClearGridDeletesCustomDirectoryRecursively() {
+        val baseDir = File(tempRoot, "delete-custom-grid")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val customKey = GridCacheKey.fromIdentity("custom-opensim", "http://custom-delete.example:8002/")
+        val agniPayload = ByteArray(2048) { 0x33 }
+        val customPayload = ByteArray(4096) { 0x44 }
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+        manager.textures.putImmediate("agni-tex", agniPayload)
+
+        assertTrue(manager.switchGrid(customKey))
+        manager.textures.putImmediate("custom-tex", customPayload)
+        manager.sounds.putImmediate("custom-snd", customPayload)
+        val customDir = File(File(baseDir, AssetCacheManager.GRIDS_DIR_NAME), customKey)
+        assertTrue("Custom grid directory must exist while active", customDir.isDirectory)
+
+        // Calling clearGrid while custom grid is still active empties buckets but leaves the directory.
+        manager.clearGrid(customKey)
+        assertTrue("Active grid directory remains on disk when cleared while active", customDir.isDirectory)
+        manager.textures.putImmediate("custom-tex", customPayload)
+
+        // Switching to Agni first allows clearGrid(customKey) to take the inactive branch and remove the directory.
+        assertTrue(manager.switchGrid(agniKey))
+        manager.clearGrid(customKey)
+        assertFalse("Removed custom grid directory must be recursively deleted once inactive", customDir.exists())
+
+        val overview = manager.overview()
+        assertEquals(agniKey, overview.activeGridKey)
+        assertEquals(1, overview.cachedGridCount)
+        assertEquals(agniPayload.size.toLong(), overview.totalBytesUsed)
+        assertEquals(agniPayload.size.toLong(), overview.allGridsBytesUsed)
+        assertArrayEquals("Agni cached data must remain intact", agniPayload, manager.textures.get("agni-tex"))
+    }
+
+    @Test
     fun multiGridQuotaAutoPurgeTrimsInactiveGridsFirstDownToLowWater() {
         val baseDir = File(tempRoot, "multi-grid-quota")
         val agniKey = GridCacheKey.fromGrid(Grid.AGNI)

@@ -694,4 +694,10 @@
     <string name="planet_fly_state_off">Gehend</string>
     <string name="planet_hold_state_held">Gehalten</string>
     <string name="planet_hold_state_released">Losgelassen</string>
+
+    <string name="world_places_tab_destinations">Reiseziele</string>
+    <string name="world_places_destinations_hint">Tippe auf einen SLurl-Link zum Teleportieren</string>
+    <string name="world_places_destinations_open_fullscreen">Vollbild öffnen</string>
+    <string name="world_places_destinations_reload">Neu laden</string>
+    <string name="world_places_destinations_reload_cd">Reiseführer neu laden</string>
 </resources>

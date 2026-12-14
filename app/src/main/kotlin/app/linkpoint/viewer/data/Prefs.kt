@@ -56,6 +56,11 @@ class Prefs(
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
         set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
 
+    /** Whether legacy Prefs locale selection has been migrated to Android 13+ platform LocaleManager. */
+    var appLocaleMigratedToPlatform: Boolean
+        get() = sp.getBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, false)
+        set(v) = sp.edit { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled)
@@ -375,8 +380,10 @@ class Prefs(
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
+        const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
@@ -690,6 +697,41 @@ class Prefs(
     var predictiveTexturePreloading: Boolean
         get() = sp.getBoolean("predictive_texture_preloading", deviceTierDefaults.predictiveTexturePreloading)
         set(v) = sp.edit { putBoolean("predictive_texture_preloading", v) }
+
+    /** One-time flag recording whether startup hardware-tier graphics defaults have been bootstrapped. */
+    var graphicsAutoTierApplied: Boolean
+        get() = sp.getBoolean("graphics_auto_tier_applied_v1", false)
+        set(v) = sp.edit { putBoolean("graphics_auto_tier_applied_v1", v) }
+
+    /** Returns true when the user has already persisted any graphics quality preference key. */
+    fun hasAnyPersistedGraphicsKeys(): Boolean = GRAPHICS_PERSISTED_KEYS.any { sp.contains(it) }
+
+    /** Persist all fields of [snapshot] into SharedPreferences in a single batched edit. */
+    fun applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQualitySnapshot) {
+        val s = snapshot.clamped()
+        sp.edit {
+            putFloat("draw_distance_meters", s.drawDistanceMeters)
+            putInt("max_drawn_objects", s.maxDrawnObjects)
+            putFloat("mesh_lod_factor", s.lodFactor)
+            putBoolean("dynamic_resolution_enabled", s.dynamicResolutionEnabled)
+            putInt("shadow_detail", s.shadowDetail)
+            putFloat("shadow_resolution_scale", s.shadowResolutionScale)
+            putBoolean("glow_on", s.glowOn)
+            putInt("bounce_light_level", s.bounceLightLevel)
+            putBoolean("adaptive_exposure", s.adaptiveExposure)
+            putBoolean("dynamic_sky_ibl", s.dynamicSkyIbl)
+            putBoolean("gpu_skinning_enabled", s.gpuSkinningEnabled)
+            putInt("vram_budget_mb", s.vramBudgetMb)
+            putInt("max_avatar_complexity", s.maxAvatarComplexity)
+            putString("anti_aliasing_mode", s.antiAliasingMode.key)
+            putString("ssao_quality", s.ssaoQuality.key)
+            putBoolean("ssr_enabled", s.ssrEnabled)
+            putBoolean("keep_world_scene_in_background", s.keepWorldSceneInBackground)
+            putBoolean("predictive_texture_preloading", s.predictiveTexturePreloading)
+            putBoolean("aurora_god_rays_enabled", s.auroraGodRaysEnabled)
+            putBoolean("aurora_sky_enabled", s.auroraSkyEnabled)
+        }
+    }
 
     /** User-saved named Second Life–style graphics presets (JSON). */
     fun loadSavedGraphicsPresets(): List<app.linkpoint.viewer.world.SavedGraphicsPreset> = app.linkpoint.viewer.world.SavedGraphicsPresetCodec.decode(sp.getString("saved_graphics_presets_v1", null))
@@ -1715,5 +1757,53 @@ internal fun migrateLegacyNotificationPrefs(
     }
     updates[Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED] = true
     writeAll(updates)
+    return true
+}
+
+private val GRAPHICS_PERSISTED_KEYS: List<String> = listOf(
+    "draw_distance_meters",
+    "max_drawn_objects",
+    "mesh_lod_factor",
+    "dynamic_resolution_enabled",
+    "shadow_detail",
+    "shadow_resolution_scale",
+    "glow_on",
+    "bounce_light_level",
+    "adaptive_exposure",
+    "dynamic_sky_ibl",
+    "gpu_skinning_enabled",
+    "vram_budget_mb",
+    "max_avatar_complexity",
+    "anti_aliasing_mode",
+    "ssao_quality",
+    "ssr_enabled",
+    "keep_world_scene_in_background",
+    "predictive_texture_preloading",
+    "aurora_god_rays_enabled",
+    "aurora_sky_enabled",
+    "saved_graphics_presets_v1",
+)
+
+/**
+ * One-time first-launch graphics preset bootstrap.
+ *
+ * Applies [recommendedPreset] to [prefs] only on a clean install (when
+ * `graphics_auto_tier_applied_v1` is false and no graphics preference keys have
+ * been persisted yet). Existing users upgrading with saved graphics settings
+ * keep their custom configuration untouched.
+ *
+ * @return `true` when [recommendedPreset] was applied, `false` when skipped.
+ */
+internal fun bootstrapFirstLaunchGraphicsPreset(
+    prefs: Prefs,
+    recommendedPreset: app.linkpoint.viewer.world.GraphicsPreset,
+): Boolean {
+    if (prefs.graphicsAutoTierApplied) return false
+    if (prefs.hasAnyPersistedGraphicsKeys()) {
+        prefs.graphicsAutoTierApplied = true
+        return false
+    }
+    prefs.applyGraphicsSnapshot(recommendedPreset.toSnapshot())
+    prefs.graphicsAutoTierApplied = true
     return true
 }

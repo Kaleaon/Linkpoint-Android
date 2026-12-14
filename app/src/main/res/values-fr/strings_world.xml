@@ -705,4 +705,10 @@
     <string name="planet_fly_state_off">À pied</string>
     <string name="planet_hold_state_held">Maintenu</string>
     <string name="planet_hold_state_released">Relâché</string>
+
+    <string name="world_places_tab_destinations">Destinations</string>
+    <string name="world_places_destinations_hint">Touchez un lien SLurl pour vous téléporter</string>
+    <string name="world_places_destinations_open_fullscreen">Ouvrir en plein écran</string>
+    <string name="world_places_destinations_reload">Recharger</string>
+    <string name="world_places_destinations_reload_cd">Recharger le guide des destinations</string>
 </resources>

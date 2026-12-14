@@ -597,10 +597,17 @@ class GlesWorldRenderer(
     )
 
     override fun setVramBudgetMb(mb: Int) {
-        val bytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
+        val (totalMemBytes, isLowRam) = app.linkpoint.viewer.world.DeviceCapabilityProbe.probeMemory(context)
+        val bytes = effectiveVramBudgetMb(
+            requestedMb = mb,
+            maxHeapBytes = Runtime.getRuntime().maxMemory(),
+            totalMemBytes = totalMemBytes,
+            isLowRamDevice = isLowRam,
+        ).toLong() * 1024L * 1024L
         pendingVramBudgetBytes = bytes
         textures?.budgetBytes = bytes
-        sharedPool.updateVramBudgetMb(mb)
+        sharedPool.configureDeviceMemory(totalMemBytes, isLowRam)
+        sharedPool.updateVramBudgetMb(mb, totalMemBytes, isLowRam)
     }
 
     override fun setAvatarComplexitySettings(

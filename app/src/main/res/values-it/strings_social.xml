@@ -477,6 +477,13 @@
     <string name="social_alt_switch_biometric_subtitle">Verifica la tua identità per accedere come %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Sblocco biometrico annullato. Cambio account interrotto.</string>
     <string name="social_alt_switch_biometric_failed">Sblocco biometrico non riuscito: %1$s</string>
+    <string name="chat_queued_will_send_on_reconnect">In coda · invio alla riconnessione</string>
+    <string name="chat_queued_sending">Invio in corso…</string>
+    <string name="chat_queued_failed">Invio non riuscito</string>
+    <string name="chat_queued_cancel">Annulla</string>
+    <string name="chat_queue_full_error">Posta in uscita piena. Attendi la riconnessione o annulla un messaggio in coda.</string>
+    <string name="notif_direct_reply_queued_status">In coda · invio alla riconnessione</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_channel_keyword_alerts_name">Avvisi parole chiave</string>
     <string name="notif_channel_keyword_alerts_desc">Avvisi ad alta priorità quando le parole chiave personalizzate compaiono nei canali chat monitorati in background</string>
 </resources>

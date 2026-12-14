@@ -93,6 +93,9 @@ class OutfitsSearchSaveAndQuickStripTest {
         calls: CopyOnWriteArrayList<RecordedCall>,
         folderItems: Map<UUID, List<InventoryItem>> = emptyMap(),
         failCreateLink: Boolean = false,
+        createLinkStatus: Int? = null,
+        idLessCreateLinkResponse: Boolean = false,
+        invalidSecondLinkUuid: Boolean = false,
     ): Http = object : Http {
         override suspend fun get(
             url: String,
@@ -162,28 +165,42 @@ class OutfitsSearchSaveAndQuickStripTest {
                 }
 
                 method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
-                    if (failCreateLink) {
-                        HttpResponse(403, "Forbidden".toByteArray())
-                    } else {
-                        val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
-                        val links = (req?.get("links") as? List<*>).orEmpty()
-                        val createdLinks = links.map { entry ->
-                            val m = entry as? Map<*, *>
-                            mapOf(
-                                "item_id" to UUID.randomUUID(),
-                                "linked_id" to (m?.get("linked_id") ?: UUID.randomUUID()),
-                                "name" to (m?.get("name") ?: ""),
+                    when {
+                        createLinkStatus != null -> HttpResponse(createLinkStatus, "Error $createLinkStatus".toByteArray())
+
+                        failCreateLink -> HttpResponse(403, "Forbidden".toByteArray())
+
+                        idLessCreateLinkResponse -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("_categories_state" to mapOf(activeOutfitId.toString() to 3))).toByteArray(),
+                        )
+
+                        else -> {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                            val links = (req?.get("links") as? List<*>).orEmpty()
+                            val createdLinks = links.mapIndexed { index, entry ->
+                                val m = entry as? Map<*, *>
+                                val itemId: Any = if (invalidSecondLinkUuid && index == 1) {
+                                    "not-a-valid-uuid"
+                                } else {
+                                    UUID.randomUUID()
+                                }
+                                mapOf(
+                                    "item_id" to itemId,
+                                    "linked_id" to (m?.get("linked_id") ?: UUID.randomUUID()),
+                                    "name" to (m?.get("name") ?: ""),
+                                )
+                            }
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        "_embedded" to mapOf("links" to createdLinks),
+                                        "_categories_state" to mapOf(activeOutfitId.toString() to 3),
+                                    ),
+                                ).toByteArray(),
                             )
                         }
-                        HttpResponse(
-                            200,
-                            Llsd.toXml(
-                                mapOf(
-                                    "_embedded" to mapOf("links" to createdLinks),
-                                    "_categories_state" to mapOf(activeOutfitId.toString() to 3),
-                                ),
-                            ).toByteArray(),
-                        )
                     }
                 }
 
@@ -362,6 +379,167 @@ class OutfitsSearchSaveAndQuickStripTest {
                     "Must NOT delete existing links via UDP when creating missing links fails",
                     sim.packets.none { it.first == Msg.RemoveInventoryItem },
                 )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceCompletesOnUdpOnlyGridWithUnconfirmedLinkIds(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            sim.suppressLinkInventoryReply = true
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val shapeTarget = UUID.randomUUID()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+
+                val existingShapeLink = testItem(parentId = activeOutfitId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofShapeLink = testItem(parentId = cofId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim).copy(seedCapability = ""))
+                session.applyFetchedInventoryBatchForTest(
+                    folderUpdates = emptyList(),
+                    newItems = mapOf(
+                        cofId to listOf(cofShapeLink, cofNewJacketLink, cofFolderLink),
+                        activeOutfitId to listOf(existingShapeLink, existingOldShirtLink),
+                    ),
+                )
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Success on UDP-only grid, got $res", res is OutfitActionResult.Success)
+                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+                assertFalse("Target outfit folder must be marked unloaded after update", activeOutfitId in session.inventory.value.loaded)
+                sim.awaitCondition(what = "UDP LinkInventoryItem and RemoveInventoryItem") { f ->
+                    f.packets.any { it.first == Msg.LinkInventoryItem } &&
+                        f.packets.any { it.first == Msg.RemoveInventoryItem }
+                }
+                assertEquals(1, sim.packets.count { it.first == Msg.LinkInventoryItem })
+                assertEquals(1, sim.packets.count { it.first == Msg.RemoveInventoryItem })
+                assertTrue("No HTTP AIS calls should occur on UDP-only grid", calls.isEmpty())
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceCompletesOnIdLess2xxAisResponse(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val shapeTarget = UUID.randomUUID()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+
+                val existingShapeLink = testItem(parentId = activeOutfitId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofShapeLink = testItem(parentId = cofId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to listOf(cofShapeLink, cofNewJacketLink, cofFolderLink),
+                        activeOutfitId to listOf(existingShapeLink, existingOldShirtLink),
+                    ),
+                    idLessCreateLinkResponse = true,
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Success on ID-less 2xx AIS response, got $res", res is OutfitActionResult.Success)
+                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+                assertFalse("Target outfit folder must be marked unloaded after update", activeOutfitId in session.inventory.value.loaded)
+                val deletes = calls.filter { it.method == "DELETE" }
+                assertEquals(1, deletes.size)
+                assertTrue(deletes.single().url.contains(existingOldShirtLink.id.toString()))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceAbortsBeforeDeletesOnAis400AndPartialInvalidLinkUuids(): Unit = runBlocking {
+        // 1) HTTP 400 on AIS link creation -> Failed, zero deletes.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to listOf(cofNewJacketLink, cofFolderLink),
+                        activeOutfitId to listOf(existingOldShirtLink),
+                    ),
+                    createLinkStatus = 400,
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Failed on AIS 400, got $res", res is OutfitActionResult.Failed)
+                assertTrue("Must send zero HTTP DELETE requests on AIS 400", calls.none { it.method == "DELETE" })
+                assertTrue("Must send zero UDP RemoveInventoryItem packets on AIS 400", sim.packets.none { it.first == Msg.RemoveInventoryItem })
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        // 2) Partial invalid link UUIDs in AIS 200 response -> Failed, zero deletes.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+                val newBootsTarget = UUID.randomUUID()
+
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofNewBootsLink = testItem(parentId = cofId, name = "New Boots", assetType = 24, assetId = newBootsTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to listOf(cofNewJacketLink, cofNewBootsLink, cofFolderLink),
+                        activeOutfitId to listOf(existingOldShirtLink),
+                    ),
+                    invalidSecondLinkUuid = true,
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Failed on partial invalid link UUIDs, got $res", res is OutfitActionResult.Failed)
+                assertFalse("Target outfit folder should be invalidated after partial link creation", activeOutfitId in session.inventory.value.loaded)
+                assertTrue("Must send zero HTTP DELETE requests on partial invalid link UUIDs", calls.none { it.method == "DELETE" })
+                assertTrue("Must send zero UDP RemoveInventoryItem packets on partial invalid link UUIDs", sim.packets.none { it.first == Msg.RemoveInventoryItem })
             } finally {
                 scope.cancel()
             }

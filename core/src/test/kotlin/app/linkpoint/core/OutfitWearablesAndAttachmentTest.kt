@@ -2844,6 +2844,626 @@ class OutfitWearablesAndAttachmentTest {
         }
     }
 
+    @Test
+    fun wearOutfitFolderResultLoadsNestedSubfoldersLinksAndSyncsGesturesToCof(): Unit = runBlocking {
+        val nestedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+        val clothesSubId = UUID.fromString("00000000-0000-4000-8000-000000000602")
+        val gesturesSubId = UUID.fromString("00000000-0000-4000-8000-000000000603")
+        val sharedAccFolderId = UUID.fromString("00000000-0000-4000-8000-000000000604")
+
+        val jacketId = UUID.fromString("10000000-0000-4000-8000-000000000601")
+        val jacketAssetId = UUID.fromString("20000000-0000-4000-8000-000000000601")
+        val braceletId = UUID.fromString("10000000-0000-4000-8000-000000000602")
+        val braceletAssetId = UUID.fromString("20000000-0000-4000-8000-000000000602")
+        val waveGestureId = UUID.fromString("10000000-0000-4000-8000-000000000603")
+        val waveGestureAssetId = UUID.fromString("20000000-0000-4000-8000-000000000603")
+        val sharedLinkId = UUID.fromString("30000000-0000-4000-8000-000000000604")
+        val cycleLinkId = UUID.fromString("30000000-0000-4000-8000-000000000605")
+
+        val gestureAssetPayload = "2\n0\n0\n/wave\nWaves hello!\n1\n2\nHello everyone!\n0\n".toByteArray(Charsets.UTF_8)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "http://sim.test/inv",
+                            "ViewerAsset" to "http://sim.test/asset",
+                        ),
+                    ).toByteArray(),
+                )
+
+                url == "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
+                    val folderResponses = requestedFolders.map { fid ->
+                        val (cats, items) = when (fid) {
+                            nestedOutfitId -> listOf(
+                                mapOf("folder_id" to clothesSubId, "parent_id" to nestedOutfitId, "name" to "Clothes", "type_default" to -1, "version" to 1),
+                                mapOf("folder_id" to gesturesSubId, "parent_id" to nestedOutfitId, "name" to "Gestures", "type_default" to -1, "version" to 1),
+                            ) to listOf(
+                                mapOf(
+                                    "item_id" to sharedLinkId,
+                                    "parent_id" to nestedOutfitId,
+                                    "name" to "Shared Accessories Link",
+                                    "type" to 25,
+                                    "inv_type" to 8,
+                                    "flags" to 0,
+                                    "asset_id" to sharedAccFolderId,
+                                ),
+                            )
+
+                            clothesSubId -> emptyList<Map<String, Any>>() to listOf(
+                                mapOf(
+                                    "item_id" to jacketId,
+                                    "parent_id" to clothesSubId,
+                                    "name" to "Leather Jacket",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.JACKET.code,
+                                    "asset_id" to jacketAssetId,
+                                ),
+                            )
+
+                            gesturesSubId -> emptyList<Map<String, Any>>() to listOf(
+                                mapOf(
+                                    "item_id" to waveGestureId,
+                                    "parent_id" to gesturesSubId,
+                                    "name" to "Outfit Wave",
+                                    "type" to 21,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to waveGestureAssetId,
+                                ),
+                            )
+
+                            sharedAccFolderId -> emptyList<Map<String, Any>>() to listOf(
+                                mapOf(
+                                    "item_id" to braceletId,
+                                    "parent_id" to sharedAccFolderId,
+                                    "name" to "Silver Bracelet",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "asset_id" to braceletAssetId,
+                                ),
+                                mapOf(
+                                    "item_id" to cycleLinkId,
+                                    "parent_id" to sharedAccFolderId,
+                                    "name" to "Back To Outfit Cycle",
+                                    "type" to 25,
+                                    "inv_type" to 8,
+                                    "flags" to 0,
+                                    "asset_id" to nestedOutfitId,
+                                ),
+                            )
+
+                            else -> emptyList<Map<String, Any>>() to emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "owner_id" to UUID(0, 1),
+                            "version" to 1,
+                            "descendents" to cats.size + items.size,
+                            "categories" to cats,
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray())
+                }
+
+                url.startsWith("http://sim.test/asset") && "gesture_id=$waveGestureAssetId" in url ->
+                    HttpResponse(200, gestureAssetPayload)
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val folders = skeletonFolders() +
+                    InventoryFolder(nestedOutfitId, myOutfitsId, "Marketplace Box", -1, 1) +
+                    InventoryFolder(sharedAccFolderId, rootId, "Shared Accessories", -1, 1)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                syncInitialWearables(sim)
+
+                val result = session.wearOutfitFolderResult(nestedOutfitId, replace = true)
+                assertTrue("Nested outfit wear must succeed, got $result", result is OutfitActionResult.Success)
+                assertEquals(3, (result as OutfitActionResult.Success).itemCount)
+
+                // Wearable and attachment equipped
+                assertTrue(session.wornWearables.value[WearableType.JACKET]?.any { it.itemId == jacketId } == true)
+                assertTrue(braceletId in session.wornAttachmentIds.value)
+
+                // Batched ActivateGestures packet sent with waveGestureId -> waveGestureAssetId
+                val activatePayload = sim.awaitPacket(Msg.ActivateGestures)
+                val ar = WireReader(activatePayload)
+                ar.uuid() // agentId
+                ar.uuid() // sessionId
+                ar.u32() // flags
+                val count = ar.u8()
+                assertEquals(1, count)
+                assertEquals(waveGestureId, ar.uuid())
+                assertEquals(waveGestureAssetId, ar.uuid())
+
+                // Active gesture recorded and asset loaded asynchronously
+                val loadedGesture = session.activeGestures.awaitStateValue(what = "loaded wave gesture") { list ->
+                    list.firstOrNull { it.itemId == waveGestureId && it.loaded }
+                }
+                assertEquals("/wave", loadedGesture.trigger)
+
+                // COF received an AT_LINK (assetType=24, invType=20) targeting waveGestureId
+                val gestureCofLink = sim.awaitState(what = "COF gesture link packet") { f ->
+                    f.packets
+                        .filter { it.first == Msg.LinkInventoryItem }
+                        .mapNotNull { (_, payload) ->
+                            val r = WireReader(payload)
+                            r.uuid() // agentId
+                            r.uuid() // sessionId
+                            r.u32() // callbackId
+                            val folder = r.uuid()
+                            r.uuid() // transactionId
+                            val target = r.uuid()
+                            val aType = r.s8()
+                            val invType = r.s8()
+                            if (folder == cofId && target == waveGestureId) Triple(target, aType, invType) else null
+                        }
+                        .firstOrNull()
+                }
+                assertEquals(ViewerSession.AT_LINK, gestureCofLink.second)
+                assertEquals(20, gestureCofLink.third)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderResultReplaceDeactivatesStaleCofGesturesPreservingCarriedOverAndNonCof(): Unit = runBlocking {
+        val nextOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000611")
+        val staleGestureId = UUID.fromString("10000000-0000-4000-8000-000000000611")
+        val staleGestureAssetId = UUID.fromString("20000000-0000-4000-8000-000000000611")
+        val carriedGestureId = UUID.fromString("10000000-0000-4000-8000-000000000612")
+        val carriedGestureAssetId = UUID.fromString("20000000-0000-4000-8000-000000000612")
+        val newGestureId = UUID.fromString("10000000-0000-4000-8000-000000000613")
+        val newGestureAssetId = UUID.fromString("20000000-0000-4000-8000-000000000613")
+        val personalGestureId = UUID.fromString("10000000-0000-4000-8000-000000000614")
+        val personalGestureAssetId = UUID.fromString("20000000-0000-4000-8000-000000000614")
+
+        val cofStaleGestureLinkId = UUID.fromString("30000000-0000-4000-8000-000000000611")
+        val cofCarriedGestureLinkId = UUID.fromString("30000000-0000-4000-8000-000000000612")
+        val outfitCarriedLinkId = UUID.fromString("30000000-0000-4000-8000-000000000613")
+        val outfitNewLinkId = UUID.fromString("30000000-0000-4000-8000-000000000614")
+        val gesturesLibraryId = UUID.fromString("00000000-0000-4000-8000-000000000615")
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
+                    val folderResponses = requestedFolders.map { fid ->
+                        val items = when (fid) {
+                            cofId -> listOf(
+                                mapOf(
+                                    "item_id" to cofStaleGestureLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Old Outfit Dance",
+                                    "type" to 24,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to staleGestureId,
+                                ),
+                                mapOf(
+                                    "item_id" to cofCarriedGestureLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Carried Bow",
+                                    "type" to 24,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to carriedGestureId,
+                                ),
+                            )
+
+                            gesturesLibraryId -> listOf(
+                                mapOf(
+                                    "item_id" to staleGestureId,
+                                    "parent_id" to gesturesLibraryId,
+                                    "name" to "Old Outfit Dance",
+                                    "type" to 21,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to staleGestureAssetId,
+                                ),
+                                mapOf(
+                                    "item_id" to carriedGestureId,
+                                    "parent_id" to gesturesLibraryId,
+                                    "name" to "Carried Bow",
+                                    "type" to 21,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to carriedGestureAssetId,
+                                ),
+                                mapOf(
+                                    "item_id" to newGestureId,
+                                    "parent_id" to gesturesLibraryId,
+                                    "name" to "New Cheer",
+                                    "type" to 21,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to newGestureAssetId,
+                                ),
+                                mapOf(
+                                    "item_id" to personalGestureId,
+                                    "parent_id" to gesturesLibraryId,
+                                    "name" to "Personal Laugh",
+                                    "type" to 21,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to personalGestureAssetId,
+                                ),
+                            )
+
+                            nextOutfitId -> listOf(
+                                mapOf(
+                                    "item_id" to outfitCarriedLinkId,
+                                    "parent_id" to nextOutfitId,
+                                    "name" to "Carried Bow",
+                                    "type" to 24,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to carriedGestureId,
+                                ),
+                                mapOf(
+                                    "item_id" to outfitNewLinkId,
+                                    "parent_id" to nextOutfitId,
+                                    "name" to "New Cheer",
+                                    "type" to 24,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to newGestureId,
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "owner_id" to UUID(0, 1),
+                            "version" to 1,
+                            "descendents" to items.size,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val folders = skeletonFolders() +
+                    InventoryFolder(nextOutfitId, myOutfitsId, "Gesture Outfit", -1, 1) +
+                    InventoryFolder(gesturesLibraryId, rootId, "Gestures", 21, 1)
+                session.connect(
+                    buildLogin(sim).copy(
+                        inventorySkeleton = folders,
+                        activeGestures = listOf(
+                            staleGestureId to staleGestureAssetId,
+                            carriedGestureId to carriedGestureAssetId,
+                            personalGestureId to personalGestureAssetId,
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                syncInitialWearables(sim)
+                session.fetchInventoryFolder(gesturesLibraryId)
+
+                val result = session.wearOutfitFolderResult(nextOutfitId, replace = true)
+                assertTrue("Gesture-only outfit replacement must succeed, got $result", result is OutfitActionResult.Success)
+
+                // Stale COF gesture deactivated via DeactivateGestures; carried-over & personal untouched
+                val deactivatePayload = sim.awaitPacket(Msg.DeactivateGestures)
+                val dr = WireReader(deactivatePayload)
+                dr.uuid() // agentId
+                dr.uuid() // sessionId
+                dr.u32() // flags
+                val deactivatedCount = dr.u8()
+                assertEquals(1, deactivatedCount)
+                assertEquals(staleGestureId, dr.uuid())
+
+                // Active gestures state updated properly
+                val activeIds = session.activeGestures.value.map { it.itemId }.toSet()
+                assertFalse("Stale COF gesture must be removed", staleGestureId in activeIds)
+                assertTrue("Carried-over COF gesture must stay active", carriedGestureId in activeIds)
+                assertTrue("Personal non-COF gesture must stay active", personalGestureId in activeIds)
+                assertTrue("New outfit gesture must be active", newGestureId in activeIds)
+
+                // Stale COF link deleted
+                val deletedLinkId = sim.awaitState(what = "RemoveInventoryItem for stale COF gesture link") { f ->
+                    f.packets
+                        .filter { it.first == Msg.RemoveInventoryItem }
+                        .flatMap { decodeRemoveInventoryItem(it.second) }
+                        .firstOrNull { it == cofStaleGestureLinkId }
+                }
+                assertEquals(cofStaleGestureLinkId, deletedLinkId)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderResultRejectsNonWearableAndBrokenGestureSubfoldersWithoutStripping(): Unit = runBlocking {
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val nonWearableOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000621")
+        val nonWearableSubId = UUID.fromString("00000000-0000-4000-8000-000000000622")
+        val brokenGestureOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000623")
+        val existingShirtId = UUID.fromString("10000000-0000-4000-8000-000000000621")
+        val existingShirtAssetId = UUID.fromString("20000000-0000-4000-8000-000000000621")
+        val existingGestureId = UUID.fromString("10000000-0000-4000-8000-000000000622")
+        val existingGestureAssetId = UUID.fromString("20000000-0000-4000-8000-000000000622")
+        val trashedGestureId = UUID.fromString("10000000-0000-4000-8000-000000000623")
+        val missingGestureTargetId = UUID.fromString("10000000-0000-4000-8000-000000000624")
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
+                    val folderResponses = requestedFolders.map { fid ->
+                        val (cats, items) = when (fid) {
+                            nonWearableOutfitId -> listOf(
+                                mapOf("folder_id" to nonWearableSubId, "parent_id" to nonWearableOutfitId, "name" to "Docs", "type_default" to -1, "version" to 1),
+                            ) to emptyList()
+
+                            nonWearableSubId -> emptyList<Map<String, Any>>() to listOf(
+                                mapOf(
+                                    "item_id" to UUID.randomUUID(),
+                                    "parent_id" to nonWearableSubId,
+                                    "name" to "Readme Notecard",
+                                    "type" to 7,
+                                    "inv_type" to 7,
+                                    "flags" to 0,
+                                    "asset_id" to UUID.randomUUID(),
+                                ),
+                            )
+
+                            brokenGestureOutfitId -> emptyList<Map<String, Any>>() to listOf(
+                                mapOf(
+                                    "item_id" to UUID.randomUUID(),
+                                    "parent_id" to brokenGestureOutfitId,
+                                    "name" to "Missing Gesture Link",
+                                    "type" to 24,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to missingGestureTargetId,
+                                ),
+                                mapOf(
+                                    "item_id" to UUID.randomUUID(),
+                                    "parent_id" to brokenGestureOutfitId,
+                                    "name" to "Trashed Gesture Link",
+                                    "type" to 24,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to trashedGestureId,
+                                ),
+                            )
+
+                            trashId -> emptyList<Map<String, Any>>() to listOf(
+                                mapOf(
+                                    "item_id" to trashedGestureId,
+                                    "parent_id" to trashId,
+                                    "name" to "Trashed Gesture",
+                                    "type" to 21,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to UUID.randomUUID(),
+                                ),
+                            )
+
+                            cofId -> emptyList<Map<String, Any>>() to listOf(
+                                mapOf(
+                                    "item_id" to UUID.randomUUID(),
+                                    "parent_id" to cofId,
+                                    "name" to "Existing Shirt",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "asset_id" to existingShirtId,
+                                ),
+                                mapOf(
+                                    "item_id" to UUID.randomUUID(),
+                                    "parent_id" to cofId,
+                                    "name" to "Existing Gesture",
+                                    "type" to 24,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "asset_id" to existingGestureId,
+                                ),
+                            )
+
+                            else -> emptyList<Map<String, Any>>() to emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "owner_id" to UUID(0, 1),
+                            "version" to 1,
+                            "descendents" to cats.size + items.size,
+                            "categories" to cats,
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val folders = skeletonFolders() +
+                    InventoryFolder(trashId, rootId, "Trash", 14, 1) +
+                    InventoryFolder(nonWearableOutfitId, myOutfitsId, "Notecards Only", -1, 1) +
+                    InventoryFolder(brokenGestureOutfitId, myOutfitsId, "Broken Gestures", -1, 1)
+                session.connect(
+                    buildLogin(sim).copy(
+                        inventorySkeleton = folders,
+                        activeGestures = listOf(existingGestureId to existingGestureAssetId),
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
+                val wearablesPacket = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(existingShirtId)
+                    .uuid(existingShirtAssetId)
+                    .u8(WearableType.SHIRT.code)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket.toByteArray(), true))
+                val _ = session.wornWearables.awaitStateValue(what = "initial worn shirt") { it[WearableType.SHIRT]?.firstOrNull() }
+                session.fetchInventoryFolder(trashId)
+
+                val nonWearableResult = session.wearOutfitFolderResult(nonWearableOutfitId, replace = true)
+                assertTrue("Non-wearable subfolder outfit must fail, got $nonWearableResult", nonWearableResult is OutfitActionResult.Failed)
+
+                val brokenResult = session.wearOutfitFolderResult(brokenGestureOutfitId, replace = true)
+                assertTrue("Broken/trashed gesture-only outfit must fail, got $brokenResult", brokenResult is OutfitActionResult.Failed)
+
+                // Existing shirt and gesture must remain untouched and no DeactivateGestures sent
+                assertTrue(session.wornWearables.value[WearableType.SHIRT]?.any { it.itemId == existingShirtId } == true)
+                assertTrue(session.activeGestures.value.any { it.itemId == existingGestureId })
+                assertTrue(sim.packets.none { it.first == Msg.DeactivateGestures })
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun batchedGestureHelpersChunkUdpPacketsAt255Entries(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+
+                val gestures = (1..260).map { idx ->
+                    InventoryItem(
+                        id = UUID(0x1000L, idx.toLong()),
+                        parentId = rootId,
+                        name = "Gesture $idx",
+                        assetType = ViewerSession.AT_GESTURE,
+                        invType = 20,
+                        description = "",
+                        assetId = UUID(0x2000L, idx.toLong()),
+                    )
+                }
+
+                val activated = session.activateGesturesBatch(gestures)
+                assertEquals(260, activated.size)
+                assertEquals(260, session.activeGestures.value.size)
+
+                val activateCounts = sim.awaitState(what = "2 chunked ActivateGestures packets") { f ->
+                    val packets = f.packets.filter { it.first == Msg.ActivateGestures }
+                    if (packets.size >= 2) {
+                        packets.map { (_, payload) ->
+                            val r = WireReader(payload)
+                            r.uuid()
+                            r.uuid()
+                            r.u32()
+                            r.u8()
+                        }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(listOf(255, 5), activateCounts)
+
+                session.deactivateGesturesBatch(gestures.map { it.id })
+                assertTrue(session.activeGestures.value.isEmpty())
+
+                val deactivateCounts = sim.awaitState(what = "2 chunked DeactivateGestures packets") { f ->
+                    val packets = f.packets.filter { it.first == Msg.DeactivateGestures }
+                    if (packets.size >= 2) {
+                        packets.map { (_, payload) ->
+                            val r = WireReader(payload)
+                            r.uuid()
+                            r.uuid()
+                            r.u32()
+                            r.u8()
+                        }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(listOf(255, 5), deactivateCounts)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     private fun assertArrayEquals(message: String, expected: IntArray, actual: IntArray) {
         assertTrue("$message: expected=${expected.contentToString()} actual=${actual.contentToString()}", expected.contentEquals(actual))
     }
