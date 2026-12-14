@@ -13,9 +13,11 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import app.linkpoint.viewer.tiles.mapAwayTileState
 import app.linkpoint.viewer.tiles.mapVoiceMuteTileState
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.mapWidgetPresentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,17 +163,74 @@ class LocalizedContextAndStringsTest {
                 invoked += "background"
                 error("simulated failure")
             },
+            refreshVoiceCallNotifications = { invoked += "voice" },
             refreshViewerService = { invoked += "viewer" },
             refreshLocalGridService = { invoked += "local_grid" },
             refreshMcpBridgeService = { invoked += "mcp" },
             refreshPresenceWidget = { invoked += "widget" },
             refreshQuickSettingsTiles = { invoked += "tiles" },
+            refreshLauncherShortcuts = { invoked += "shortcuts" },
         )
 
         assertEquals(
-            listOf("background", "viewer", "local_grid", "mcp", "widget", "tiles"),
+            listOf("background", "voice", "viewer", "local_grid", "mcp", "widget", "tiles", "shortcuts"),
             invoked,
         )
+    }
+
+    @Test
+    fun voiceCallNotificationsFormatLocalizedStringsForIncomingAndMissedCalls() {
+        val p2pCall = IncomingVoiceCall(
+            callId = "call-1",
+            sessionId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            isGroupCall = false,
+        )
+        val incomingP2p = VoiceCallNotifications.formatIncomingCallNotificationText(
+            call = p2pCall,
+            incomingCallTitle = "مكالمة صوتية واردة",
+            incomingGroupCallTitle = "مكالمة مجموعة واردة",
+        )
+        assertEquals("Alice Resident", incomingP2p.title)
+        assertEquals("مكالمة صوتية واردة", incomingP2p.subtitle)
+
+        val groupCall = IncomingVoiceCall(
+            callId = "call-2",
+            sessionId = UUID.randomUUID(),
+            callerName = "Bob",
+            sessionName = "Builders Guild",
+            isGroupCall = true,
+        )
+        val incomingGroup = VoiceCallNotifications.formatIncomingCallNotificationText(
+            call = groupCall,
+            incomingCallTitle = "着信音声通話",
+            incomingGroupCallTitle = "グループ通話の着信",
+        )
+        assertEquals("Builders Guild", incomingGroup.title)
+        assertEquals("グループ通話の着信 · Bob", incomingGroup.subtitle)
+
+        val unknownCaller = IncomingVoiceCall(
+            callId = "call-3",
+            sessionId = UUID.randomUUID(),
+            callerName = "—",
+            sessionName = "",
+            isGroupCall = false,
+        )
+        val missedUnknown = VoiceCallNotifications.formatMissedCallNotificationText(
+            call = unknownCaller,
+            missedCallTitle = "Llamada perdida",
+            missedGroupCallTitle = "Llamada de grupo perdida",
+        )
+        assertEquals("Llamada perdida", missedUnknown.title)
+        assertEquals("Llamada perdida", missedUnknown.subtitle)
+
+        val missedGroup = VoiceCallNotifications.formatMissedCallNotificationText(
+            call = groupCall,
+            missedCallTitle = "Llamada perdida",
+            missedGroupCallTitle = "Llamada de grupo perdida",
+        )
+        assertEquals("Llamada de grupo perdida", missedGroup.title)
+        assertEquals("Builders Guild · Bob", missedGroup.subtitle)
     }
 
     @Test
@@ -390,30 +449,63 @@ class LocalizedContextAndStringsTest {
             assertTrue("Missing preserved channel ID $expectedId", allSources.contains(expectedId))
         }
 
-        // Verify MainActivity does not migrate to AppCompatActivity and appcompat is not added.
+        // Verify MainActivity and BubbleChatActivity do not migrate to AppCompatActivity and appcompat is not added.
         val mainActivitySrc = File(mainSrc, "MainActivity.kt").readText()
         assertTrue(
             mainActivitySrc.contains("ComponentActivity") || mainActivitySrc.contains("FragmentActivity"),
         )
         assertFalse(mainActivitySrc.contains("AppCompatActivity"))
+        val bubbleActivitySrc = File(mainSrc, "BubbleChatActivity.kt").readText()
+        assertTrue(bubbleActivitySrc.contains("ComponentActivity"))
+        assertFalse(bubbleActivitySrc.contains("AppCompatActivity"))
+        assertTrue(bubbleActivitySrc.contains("override fun attachBaseContext"))
+        assertTrue(bubbleActivitySrc.contains("host.appLanguageTag.drop(1)"))
+        assertTrue(bubbleActivitySrc.contains("LocalLayoutDirection provides resolvedLayoutDirection"))
         val appBuildGradle = File(repoRoot, "app/build.gradle.kts").readText()
         assertFalse(appBuildGradle.contains("appcompat"))
 
-        // Verify every target Android surface uses LocalizedContextProvider.
+        // Verify every target Android surface uses LocalizedContextProvider or AppLocaleController.wrapContext.
         listOf(
+            "BubbleChatActivity.kt",
+            "LauncherShortcutPublisher.kt",
             "LocalGridService.kt",
             "McpBridgeService.kt",
             "ViewerService.kt",
             "SessionServiceSupport.kt",
             "BackgroundNotificationManager.kt",
+            "voice/VoiceCallNotifications.kt",
             "widgets/PresenceGlanceWidget.kt",
             "tiles/LinkpointQuickSettingsTiles.kt",
             "notifications/ChatDirectReplyReceiver.kt",
         ).forEach { relPath ->
             val src = File(mainSrc, relPath).readText()
             assertTrue(
-                "Expected $relPath to resolve localized resources via LocalizedContextProvider",
-                src.contains("LocalizedContextProvider"),
+                "Expected $relPath to resolve localized resources via LocalizedContextProvider or AppLocaleController.wrapContext",
+                src.contains("LocalizedContextProvider") || src.contains("AppLocaleController.wrapContext"),
+            )
+        }
+
+        // Verify all 9 supported locale resource files define dynamic shortcut long labels.
+        val resDir = File(repoRoot, "app/src/main/res")
+        listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-zh-rCN",
+        ).forEach { folder ->
+            val xml = File(resDir, "$folder/strings.xml").readText()
+            assertTrue(
+                "Missing shortcut_switch_account_long in $folder/strings.xml",
+                xml.contains("""name="shortcut_switch_account_long""""),
+            )
+            assertTrue(
+                "Missing shortcut_teleport_landmark_long in $folder/strings.xml",
+                xml.contains("""name="shortcut_teleport_landmark_long""""),
             )
         }
 
@@ -425,11 +517,14 @@ class LocalizedContextAndStringsTest {
         val declaredPlurals = Regex("""<plurals\s+name="([^"]+)"""").findAll(allXml).map { it.groupValues[1] }.toSet()
 
         val targetFiles = listOf(
+            "BubbleChatActivity.kt",
+            "LauncherShortcutPublisher.kt",
             "LocalGridService.kt",
             "McpBridgeService.kt",
             "ViewerService.kt",
             "SessionServiceSupport.kt",
             "BackgroundNotificationManager.kt",
+            "voice/VoiceCallNotifications.kt",
             "widgets/PresenceGlanceWidget.kt",
             "tiles/LinkpointQuickSettingsTiles.kt",
             "notifications/ChatDirectReplyReceiver.kt",
