@@ -524,7 +524,6 @@
     <string name="sound_ui_pack_theme_title">Akustik-Themen für Layout-Packs</string>
     <string name="sound_ui_pack_theme_summary">Klangfarbe der Signale an das aktive Layout-Pack anpassen (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Neutrales Akustikprofil für alle Layout-Packs aktiv.</string>
-    <string name="sound_preview_cues_label">Signale vorhören</string>
     <string name="sound_preview_tab_drawer_cue">Tab- &amp; Leisten-Signal</string>
     <string name="sound_preview_pack_switch_cue">Pack-Wechsel-Signal</string>
     <string name="sound_audio_profile_retro_console">Retro-Konsole</string>
@@ -593,4 +592,17 @@
     <string name="world_sound_spatial_status_active">Aktiv · Kopfhörer mit Kopfverfolgung verbunden (5.1 OS-Spatializer).</string>
     <string name="world_sound_spatial_status_system_disabled">Raumklang ist in den Android-Systemeinstellungen deaktiviert (Stereo-Fallback aktiv).</string>
     <string name="world_sound_spatial_status_no_head_tracker">Warte auf Kopfhörer mit Kopfverfolgung (Stereo-Fallback aktiv).</string>
+    <string name="world_confirm_return_object_title">Objekt an Eigentümer zurückgeben?</string>
+    <string name="world_confirm_return_object_message">Gibt \"%1$s\" aus der Region in den Fundbüro-Ordner des Eigentümers zurück. Diese Aktion wird auf dem Simulator ausgeführt.</string>
+    <string name="world_confirm_return_action">Zurückgeben</string>
+    <string name="world_confirm_derender_perm_title">Dauerhaft ausblenden?</string>
+    <string name="world_confirm_derender_perm_message">Blendet \"%1$s\" dauerhaft aus deiner 3D-Ansicht aus und fügt es deiner lokalen Asset-Sperrliste hinzu, bis du es entfernst.</string>
+    <string name="world_confirm_derender_perm_action">Ausblenden (Dauerh.)</string>
+    <string name="world_quick_prefs_audio_section">Audio &amp; Signaltöne</string>
+    <string name="world_quick_prefs_audio_master_mute">Alle stumm</string>
+    <string name="world_quick_prefs_audio_chat">Chat</string>
+    <string name="world_quick_prefs_audio_im_groups">IM &amp; Gruppen</string>
+    <string name="world_quick_prefs_audio_offers">Angebote</string>
+    <string name="world_quick_prefs_audio_world">Welt</string>
+    <string name="world_quick_prefs_audio_camera">Kamera</string>
 </resources>

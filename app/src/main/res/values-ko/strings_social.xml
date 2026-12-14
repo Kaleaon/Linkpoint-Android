@@ -54,10 +54,6 @@
     <string name="social_info_wear_replace">착용 (장소)</string>
     <string name="social_info_wear_replace_desc">default point에 기존 첨부 파일을 대체하십시오.</string>
     <string name="social_info_deactivate_gesture">Gesture를 비활성화</string>
-    <string name="social_info_item_properties">제품 특성</string>
-    <string name="social_info_item_properties_supporting">허가, 제작자 및 복사 UUID보기</string>
-    <string name="social_info_item_uuid">품목 UUID</string>
-    <string name="social_info_asset_uuid">자산 UUID</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy 내용)</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 상자, 복사 내용을 폴더에 복사 한 다음 정리</string>
     <string name="social_info_take_off">기타 제품</string>
@@ -314,7 +310,6 @@
     <string name="social_info_landmark_no_destination_asset">이 랜드 마크는 대상 자산 ID가 없습니다.</string>
     <string name="social_info_landmark_confirm_teleport">이 랜드 마크로 텔레포트를 시작하십시오.</string>
     <string name="social_info_currently_worn_on_layer">%1$s 레이어에 착용 된 현재</string>
-    <string name="social_info_attach_to_slot">슬롯에 연결</string>
     <string name="social_info_updates_wearable_layer_outfit">업데이트 %1$s 착용 층 및 현재 아웃핏</string>
     <string name="social_info_wear_on_top_of_layers">기존 %1$s 레이어의 상단에 착용</string>
     <string name="social_info_remove_from_layer">%1$s에서 제거</string>
@@ -323,9 +318,6 @@
     <string name="social_info_has_attachment_suffix">\" · 첨부 파일이 있습니다\"</string>
     <string name="social_info_group_notices_count">그룹 공지 (%1$d)</string>
     <string name="social_info_leave_group">%1$s를 남겨두십시오?</string>
-    <string name="social_info_offer_position">%1$d의 1</string>
-    <string name="social_info_from_sender_label">부터: %1$s</string>
-    <string name="social_info_invited_by">%1$s에 의해 초대</string>
     <string name="social_people_pay_linden">급여 L$</string>
     <string name="social_info_add_to_outfit">추가하기 Outfit</string>
     <string name="social_info_add_to_outfit_desc">현재 복장을 제거하지 않고 착용할 수 있는 부착물 추가</string>
@@ -341,17 +333,6 @@
     <plurals name="social_info_inventory_loaded_only">
         <item quantity="other">로드 된 폴더 만 · %1$d 폴더는 아직 로드되지 않았습니다.</item>
     </plurals>
-    <string name="social_info_give_to_resident">거주지</string>
-    <string name="social_info_give_to_resident_subtitle">인근 거주자 또는 친구에게 제공</string>
-    <string name="social_info_give_to_resident_nocopy_subtitle">No-copy · 전송할 때 재고를 남겨</string>
-    <string name="social_info_give_dialog_title">\"%1$s\"를</string>
-    <string name="social_info_give_nocopy_warning">이 항목은 사본이 없습니다. 영구적으로 재고에서 제거 할 것입니다.</string>
-    <string name="social_info_give_search_label">인근 거주자, 친구, 또는 디렉토리 찾기</string>
-    <string name="social_info_give_no_suggestions">인근 주민이나 친구가로드되지 않습니다. 이름이나 UUID를 아래에서 검색하십시오.</string>
-    <string name="social_info_give_no_matches">아직 일치하는 주민 없음.</string>
-    <string name="social_info_give_uuid_label">또는 거주 UUID를 입력</string>
-    <string name="social_info_give_confirm_send">자주 묻는 질문</string>
-    <string name="social_info_give_confirm_nocopy">제안 &amp; 제거</string>
     <string name="social_radar_freeze_order">Freeze 순서</string>
     <string name="system_dialog_queue_counter">%1$d의 1</string>
     <string name="system_dialog_close">협찬</string>

@@ -111,10 +111,6 @@
         <item quantity="other">%1$d comptes sauvegardés prêts</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">Gestion des comptes sauvegardés &amp; commutation instantanée</string>
-    <string name="shell_root_unblock_object">Débloquer l\'objet</string>
-    <string name="shell_root_block_object">Objet de blocage</string>
-    <string name="shell_root_unblock_owner">Débloquer le propriétaire</string>
-    <string name="shell_root_block_owner">Propriétaire du bloc</string>
     <string name="shell_classic_start_menu">Démarrer le menu</string>
     <string name="shell_classic_start">Démarrer</string>
     <string name="more_section_avatar_creation">Avatar &amp; Création</string>
@@ -384,7 +380,6 @@
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_contents">SOMMAIRE</string>
-    <string name="shell_root_1_of">1 de %1$s</string>
     <string name="shell_root_by">par %1$s</string>
     <string name="shell_root_ignore">Ignorer</string>
     <string name="shell_teleport_history_dropd_recent_teleports">Téléportations récentes</string>

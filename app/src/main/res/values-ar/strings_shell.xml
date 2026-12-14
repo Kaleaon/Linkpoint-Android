@@ -123,10 +123,6 @@
         <item quantity="other">%1$d حساب محفوظ جاهز</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">إدارة الحسابات المحتفظ بها</string>
-    <string name="shell_root_unblock_object">الجسم غير المغلق</string>
-    <string name="shell_root_block_object">الجسم المغلق</string>
-    <string name="shell_root_unblock_owner">مالك غير مقفل</string>
-    <string name="shell_root_block_owner">مالك المبنى</string>
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
     <string name="shell_classic_start">ابدأ</string>
     <string name="more_section_avatar_creation">Avatar \' Creation</string>
@@ -402,7 +398,6 @@
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_linkpoint">LINKPOINT ; %1$s</string>
     <string name="shell_root_contents">المحتويات</string>
-    <string name="shell_root_1_of">1 من طراز %1$s</string>
     <string name="shell_root_by">%1$s</string>
     <string name="shell_root_ignore">Ignore</string>
     <string name="shell_teleport_history_dropd_recent_teleports">أحدث التقارير عن بعد</string>

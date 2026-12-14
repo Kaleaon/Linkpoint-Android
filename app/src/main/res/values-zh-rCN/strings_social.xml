@@ -54,10 +54,6 @@
     <string name="social_info_wear_replace">穿 (替换)</string>
     <string name="social_info_wear_replace_desc">替换默认点上的现有附件</string>
     <string name="social_info_deactivate_gesture">解除手势</string>
-    <string name="social_info_item_properties">项目属性</string>
-    <string name="social_info_item_properties_supporting">查看权限、 创建者和复制 UUID</string>
-    <string name="social_info_item_uuid">项目UUID</string>
-    <string name="social_info_asset_uuid">资产 UUID</string>
     <string name="social_info_unpack_box_rez_copy_contents">解包框( Rez 复制内容)</string>
     <string name="social_info_rezzes_box_copies_contents_into">刷新框, 将内容复制到文件夹中, 然后清理</string>
     <string name="social_info_take_off">脱去</string>
@@ -314,7 +310,6 @@
     <string name="social_info_landmark_no_destination_asset">这个地标没有目的地资产ID.</string>
     <string name="social_info_landmark_confirm_teleport">确认开始传送到这个地标</string>
     <string name="social_info_currently_worn_on_layer">目前穿在 %1$s 层</string>
-    <string name="social_info_attach_to_slot">附加到槽中</string>
     <string name="social_info_updates_wearable_layer_outfit">更新 %1$s 可穿戴层和当前外接</string>
     <string name="social_info_wear_on_top_of_layers">在现有 %1$s 层上穿戴</string>
     <string name="social_info_remove_from_layer">从 %1$s 删除</string>
@@ -323,9 +318,6 @@
     <string name="social_info_has_attachment_suffix">\" • 有附件 \"</string>
     <string name="social_info_group_notices_count">集体通知(%1$d)</string>
     <string name="social_info_leave_group">离开%1$s?</string>
-    <string name="social_info_offer_position">%1$d型电力机车1辆</string>
-    <string name="social_info_from_sender_label">发讯人: %1$s</string>
-    <string name="social_info_invited_by">受%1$s邀请</string>
     <string name="social_people_pay_linden">给 L$ 付款</string>
     <string name="social_info_add_to_outfit">添加到 Outfit</string>
     <string name="social_info_add_to_outfit_desc">添加可穿戴和附件而不去掉当前装束</string>
@@ -341,17 +333,6 @@
     <plurals name="social_info_inventory_loaded_only">
         <item quantity="other">只装入了文件夹 ^ %1$d 文件夹尚未装入</item>
     </plurals>
-    <string name="social_info_give_to_resident">赠予居民</string>
-    <string name="social_info_give_to_resident_subtitle">给附近的居民或朋友发个建议</string>
-    <string name="social_info_give_to_resident_nocopy_subtitle">· 发送时离开库存</string>
-    <string name="social_info_give_dialog_title">给\"%1$s\"</string>
-    <string name="social_info_give_nocopy_warning">此项为无副本。 发送后将永久删除它 。</string>
-    <string name="social_info_give_search_label">找到附近的居民、朋友或目录</string>
-    <string name="social_info_give_no_suggestions">附近没有居民或朋友被装入,请按姓名搜索或输入下面的UUID.</string>
-    <string name="social_info_give_no_matches">还没有匹配的居民。</string>
-    <string name="social_info_give_uuid_label">或进入居民UUID</string>
-    <string name="social_info_give_confirm_send">发送报价</string>
-    <string name="social_info_give_confirm_nocopy">给出删除( R)</string>
     <string name="social_radar_freeze_order">冻结命令</string>
     <string name="system_dialog_queue_counter">1个%1$d</string>
     <string name="system_dialog_close">关闭</string>

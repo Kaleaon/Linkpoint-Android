@@ -519,7 +519,6 @@
     <string name="sound_ui_pack_theme_title">布局包音效主题</string>
     <string name="sound_ui_pack_theme_summary">使提示音色与当前布局包匹配 (%1$s · %2$s)。</string>
     <string name="sound_ui_pack_theme_summary_neutral">在所有布局包中使用中性音效配置。</string>
-    <string name="sound_preview_cues_label">试听提示音</string>
     <string name="sound_preview_tab_drawer_cue">标签页与抽屉提示音</string>
     <string name="sound_preview_pack_switch_cue">布局包切换提示音</string>
     <string name="sound_audio_profile_retro_console">复古主机</string>
@@ -582,4 +581,17 @@
     <string name="world_sound_spatial_status_active">已启用 · 已连接头部追踪耳机（5.1 系统空间化器）。</string>
     <string name="world_sound_spatial_status_system_disabled">Android 系统设置中已关闭空间音频（当前使用立体声回退）。</string>
     <string name="world_sound_spatial_status_no_head_tracker">正在等待头部追踪耳机（当前使用立体声回退）。</string>
+    <string name="world_confirm_return_object_title">将物体退还给所有者？</string>
+    <string name="world_confirm_return_object_message">将“%1$s”从当前区域退还至所有者的失物招领文件夹。此操作将在模拟器上执行。</string>
+    <string name="world_confirm_return_action">退还</string>
+    <string name="world_confirm_derender_perm_title">永久取消渲染？</string>
+    <string name="world_confirm_derender_perm_message">从您的 3D 视图中永久隐藏“%1$s”，并将其加入本地资产黑名单，直到您将其移除。</string>
+    <string name="world_confirm_derender_perm_action">取消渲染（永久）</string>
+    <string name="world_quick_prefs_audio_section">音频与提示音</string>
+    <string name="world_quick_prefs_audio_master_mute">全部静音</string>
+    <string name="world_quick_prefs_audio_chat">聊天</string>
+    <string name="world_quick_prefs_audio_im_groups">IM 与群组</string>
+    <string name="world_quick_prefs_audio_offers">赠送</string>
+    <string name="world_quick_prefs_audio_world">世界</string>
+    <string name="world_quick_prefs_audio_camera">相机</string>
 </resources>

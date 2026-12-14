@@ -510,4 +510,15 @@
         <item quantity="one">%1$d Einstellungskategorie auf Standardwerte zurückgesetzt</item>
         <item quantity="other">%1$d Einstellungskategorien auf Standardwerte zurückgesetzt</item>
     </plurals>
+    <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
+    <string name="inventory_share_tab_search">Suche / UUID</string>
+    <string name="inventory_share_empty_search">Gib mindestens 2 Zeichen für die Verzeichnissuche ein oder trage unten eine Bewohner-UUID ein.</string>
+    <string name="inventory_share_empty_search_no_matches">Keine Bewohner für deine Suche gefunden.</string>
+    <string name="inventory_share_uuid_label">Bewohner-UUID (optional)</string>
+    <string name="inventory_share_uuid_action">Per UUID teilen</string>
+    <string name="inventory_properties_identifiers">Kennungen</string>
+    <string name="inventory_properties_creator_uuid">Ersteller-UUID</string>
+    <string name="inventory_properties_item_uuid">Objekt-UUID</string>
+    <string name="inventory_properties_asset_uuid">Asset-UUID</string>
+    <string name="inventory_properties_copy_uuid">Kopieren</string>
 </resources>

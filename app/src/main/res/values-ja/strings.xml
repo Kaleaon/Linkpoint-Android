@@ -497,4 +497,15 @@
     <plurals name="settings_backup_reset_success_undo">
         <item quantity="other">%1$d件の設定カテゴリを規定値にリセットしました</item>
     </plurals>
+    <string name="inventory_share_directory_placeholder">名前またはUUIDでディレクトリを検索…</string>
+    <string name="inventory_share_tab_search">検索 / UUID</string>
+    <string name="inventory_share_empty_search">ディレクトリを検索するには2文字以上入力するか、下に住人のUUIDを入力してください。</string>
+    <string name="inventory_share_empty_search_no_matches">検索に一致する住人がいません。</string>
+    <string name="inventory_share_uuid_label">住人UUID（任意）</string>
+    <string name="inventory_share_uuid_action">UUIDで共有</string>
+    <string name="inventory_properties_identifiers">識別子</string>
+    <string name="inventory_properties_creator_uuid">制作者UUID</string>
+    <string name="inventory_properties_item_uuid">アイテムUUID</string>
+    <string name="inventory_properties_asset_uuid">アセットUUID</string>
+    <string name="inventory_properties_copy_uuid">コピー</string>
 </resources>

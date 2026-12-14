@@ -544,7 +544,6 @@
     <string name="sound_ui_pack_theme_title">سمات صوتية لحزمة التخطيط</string>
     <string name="sound_ui_pack_theme_summary">مطابقة نبرة الإشارات مع حزمة التخطيط النشطة (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">استخدام الملف الصوتي المحايد في جميع حزم التخطيط.</string>
-    <string name="sound_preview_cues_label">معاينة الإشارات</string>
     <string name="sound_preview_tab_drawer_cue">إشارة التبويب والدرج</string>
     <string name="sound_preview_pack_switch_cue">إشارة تبديل الحزمة</string>
     <string name="sound_audio_profile_retro_console">جهاز كلاسيكي</string>
@@ -637,4 +636,17 @@
     <string name="world_sound_spatial_status_active">نشط · سماعات تتبع الرأس متصلة (مكاني 5.1 من النظام).</string>
     <string name="world_sound_spatial_status_system_disabled">الصوت المكاني متوقف في إعدادات نظام Android (الوضع الاستريو الاحتياطي نشط).</string>
     <string name="world_sound_spatial_status_no_head_tracker">بانتظار سماعات تدعم تتبع الرأس (الوضع الاستريو الاحتياطي نشط).</string>
+    <string name="world_confirm_return_object_title">إعادة الكائن إلى المالك؟</string>
+    <string name="world_confirm_return_object_message">يُعيد \"%1$s\" من المنطقة إلى مجلد المفقودات الخاص بمالكه. يُنفَّذ هذا الإجراء على المحاكي.</string>
+    <string name="world_confirm_return_action">إعادة</string>
+    <string name="world_confirm_derender_perm_title">إخفاء نهائي من العرض؟</string>
+    <string name="world_confirm_derender_perm_message">يُخفي \"%1$s\" نهائيًا من العرض ثلاثي الأبعاد ويضيفه إلى قائمة الحظر المحلية للأصول حتى تزيله.</string>
+    <string name="world_confirm_derender_perm_action">إخفاء (دائم)</string>
+    <string name="world_quick_prefs_audio_section">الصوت والنغمات</string>
+    <string name="world_quick_prefs_audio_master_mute">كتم الكل</string>
+    <string name="world_quick_prefs_audio_chat">الدردشة</string>
+    <string name="world_quick_prefs_audio_im_groups">الرسائل والمجموعات</string>
+    <string name="world_quick_prefs_audio_offers">العروض</string>
+    <string name="world_quick_prefs_audio_world">العالم</string>
+    <string name="world_quick_prefs_audio_camera">الكاميرا</string>
 </resources>

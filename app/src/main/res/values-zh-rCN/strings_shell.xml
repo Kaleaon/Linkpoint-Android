@@ -103,10 +103,6 @@
         <item quantity="other">%1$d 保存的账户已准备就绪</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">管理已保存的账户并立即切换</string>
-    <string name="shell_root_unblock_object">解锁对象</string>
-    <string name="shell_root_block_object">块状对象</string>
-    <string name="shell_root_unblock_owner">解锁所有者</string>
-    <string name="shell_root_block_owner">块所有者</string>
     <string name="shell_classic_start_menu">开始菜单</string>
     <string name="shell_classic_start">开始</string>
     <string name="more_section_avatar_creation">神通创建( C)</string>
@@ -372,7 +368,6 @@
     <string name="shell_root_47_ok">47 - </string>
     <string name="shell_root_linkpoint">- %1$s号</string>
     <string name="shell_root_contents">目 录</string>
-    <string name="shell_root_1_of">%1$s型电力机车1辆</string>
     <string name="shell_root_by">%1$s号</string>
     <string name="shell_root_ignore">忽略</string>
     <string name="shell_teleport_history_dropd_recent_teleports">最近传送口</string>

@@ -562,4 +562,15 @@
         <item quantity="many">تمت إعادة تعيين %1$d فئة إعدادات إلى الافتراضي</item>
         <item quantity="other">تمت إعادة تعيين %1$d فئة إعدادات إلى الافتراضي</item>
     </plurals>
+    <string name="inventory_share_directory_placeholder">ابحث في الدليل بالاسم أو UUID…</string>
+    <string name="inventory_share_tab_search">بحث / UUID</string>
+    <string name="inventory_share_empty_search">اكتب حرفين على الأقل للبحث في الدليل أو أدخل UUID للمقيم أدناه.</string>
+    <string name="inventory_share_empty_search_no_matches">لا يوجد مقيمون يطابقون بحثك.</string>
+    <string name="inventory_share_uuid_label">معرّف UUID للمقيم (اختياري)</string>
+    <string name="inventory_share_uuid_action">مشاركة عبر UUID</string>
+    <string name="inventory_properties_identifiers">المعرّفات</string>
+    <string name="inventory_properties_creator_uuid">UUID للمنشئ</string>
+    <string name="inventory_properties_item_uuid">UUID للعنصر</string>
+    <string name="inventory_properties_asset_uuid">UUID للأصل</string>
+    <string name="inventory_properties_copy_uuid">نسخ</string>
 </resources>

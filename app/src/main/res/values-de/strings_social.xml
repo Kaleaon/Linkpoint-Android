@@ -56,10 +56,6 @@
     <string name="social_info_wear_replace">Abnutzung (ersetzen)</string>
     <string name="social_info_wear_replace_desc">Bestehende Anlage am Standardpunkt ersetzen</string>
     <string name="social_info_deactivate_gesture">Deaktivieren Sie Gesten</string>
-    <string name="social_info_item_properties">Artikeleigenschaften</string>
-    <string name="social_info_item_properties_supporting">Anzeigenberechtigungen, Ersteller und Kopieren von UUID</string>
-    <string name="social_info_item_uuid">Artikel UUID</string>
-    <string name="social_info_asset_uuid">Asset UUID</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy Content)</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes-Box, kopiert Inhalte in einen Ordner, bereinigt dann</string>
     <string name="social_info_take_off">Startabfahrt</string>
@@ -321,7 +317,6 @@
     <string name="social_info_landmark_no_destination_asset">Diese Landmarke hat keine Ziel-Asset-ID.</string>
     <string name="social_info_landmark_confirm_teleport">Bestätigen Sie, mit der Teleportation zu diesem Wahrzeichen zu beginnen.</string>
     <string name="social_info_currently_worn_on_layer">Derzeit auf %1$s-Layer getragen</string>
-    <string name="social_info_attach_to_slot">Anbringung an den Schlitz</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s Wearable Layer &amp; Aktuelles Outfit</string>
     <string name="social_info_wear_on_top_of_layers">Tragen Sie auf bestehenden %1$s-Schichten</string>
     <string name="social_info_remove_from_layer">Entfernen von %1$s</string>
@@ -330,9 +325,6 @@
     <string name="social_info_has_attachment_suffix">\" · Hat Attachment\"</string>
     <string name="social_info_group_notices_count">Gruppenmitteilungen (%1$d)</string>
     <string name="social_info_leave_group">Verlassen Sie %1$s?</string>
-    <string name="social_info_offer_position">1 von %1$d</string>
-    <string name="social_info_from_sender_label">Aus: %1$s</string>
-    <string name="social_info_invited_by">Eingeladen von %1$s</string>
     <string name="social_people_pay_linden">Pay L$</string>
     <string name="social_info_add_to_outfit">Hinzufügen zu Outfit</string>
     <string name="social_info_add_to_outfit_desc">Fügt Wearables und Anhänge hinzu, ohne das aktuelle Outfit zu entfernen</string>
@@ -349,17 +341,6 @@
         <item quantity="one">Nur geladene Ordner · %1$d Ordner noch nicht geladen</item>
         <item quantity="other">Nur geladene Ordner · %1$d Ordner noch nicht geladen</item>
     </plurals>
-    <string name="social_info_give_to_resident">Geben Sie an Resident</string>
-    <string name="social_info_give_to_resident_subtitle">Senden Sie ein Angebot an einen nahe gelegenen Bewohner oder Freund</string>
-    <string name="social_info_give_to_resident_nocopy_subtitle">Keine Kopie · Hinterlässt Ihr Inventar, wenn Sie gesendet werden</string>
-    <string name="social_info_give_dialog_title">Geben Sie \"%1$s\" an</string>
-    <string name="social_info_give_nocopy_warning">Dieser Artikel ist keine Kopie. Wenn Sie ihn senden, wird er dauerhaft aus Ihrem Inventar entfernt.</string>
-    <string name="social_info_give_search_label">Finden Sie in der Nähe Resident, Freund oder Verzeichnis</string>
-    <string name="social_info_give_no_suggestions">Keine Anwohner oder Freunde in der Nähe geladen. Suchen Sie nach Namen oder geben Sie ein UUID unten ein.</string>
-    <string name="social_info_give_no_matches">Noch keine passenden Bewohner.</string>
-    <string name="social_info_give_uuid_label">Oder geben Sie Resident UUID</string>
-    <string name="social_info_give_confirm_send">Sendeangebot</string>
-    <string name="social_info_give_confirm_nocopy">Geben &amp; Entfernen</string>
     <string name="social_radar_freeze_order">Einfrieren-Order</string>
     <string name="system_dialog_queue_counter">1 %1$d</string>
     <string name="system_dialog_close">SCHLUSS</string>

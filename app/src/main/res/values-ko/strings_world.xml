@@ -519,7 +519,6 @@
     <string name="sound_ui_pack_theme_title">레이아웃 팩 음향 테마</string>
     <string name="sound_ui_pack_theme_summary">활성 레이아웃 팩에 음색을 맞춥니다 (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">모든 레이아웃 팩에서 중립 음향 프로필을 사용 중입니다.</string>
-    <string name="sound_preview_cues_label">효과음 미리 듣기</string>
     <string name="sound_preview_tab_drawer_cue">탭 및 서랍 효과음</string>
     <string name="sound_preview_pack_switch_cue">팩 전환 효과음</string>
     <string name="sound_audio_profile_retro_console">레트로 콘솔</string>
@@ -582,4 +581,17 @@
     <string name="world_sound_spatial_status_active">활성 · 머리 추적 이어버드 연결됨(5.1 OS Spatializer).</string>
     <string name="world_sound_spatial_status_system_disabled">Android 시스템 설정에서 공간 오디오가 꺼져 있습니다(스테레오 폴백 활성).</string>
     <string name="world_sound_spatial_status_no_head_tracker">머리 추적 이어버드 대기 중(스테레오 폴백 활성).</string>
+    <string name="world_confirm_return_object_title">오브젝트를 소유자에게 반환할까요?</string>
+    <string name="world_confirm_return_object_message">지역에서 \"%1$s\"을(를) 소유자의 분실물 폴더로 반환합니다. 이 작업은 시뮬레이터에서 실행됩니다.</string>
+    <string name="world_confirm_return_action">반환</string>
+    <string name="world_confirm_derender_perm_title">영구적으로 렌더링 해제할까요?</string>
+    <string name="world_confirm_derender_perm_message">3D 보기에서 \"%1$s\"을(를) 영구적으로 숨기고, 제거할 때까지 로컬 에셋 차단 목록에 추가합니다.</string>
+    <string name="world_confirm_derender_perm_action">렌더링 해제 (영구)</string>
+    <string name="world_quick_prefs_audio_section">오디오 및 차임</string>
+    <string name="world_quick_prefs_audio_master_mute">모두 음소거</string>
+    <string name="world_quick_prefs_audio_chat">채팅</string>
+    <string name="world_quick_prefs_audio_im_groups">IM 및 그룹</string>
+    <string name="world_quick_prefs_audio_offers">제안</string>
+    <string name="world_quick_prefs_audio_world">월드</string>
+    <string name="world_quick_prefs_audio_camera">카메라</string>
 </resources>

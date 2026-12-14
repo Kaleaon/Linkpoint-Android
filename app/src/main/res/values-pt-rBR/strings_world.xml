@@ -529,7 +529,6 @@
     <string name="sound_ui_pack_theme_title">Temas acústicos do pacote de layout</string>
     <string name="sound_ui_pack_theme_summary">Adapta o timbre dos sinais ao pacote de layout ativo (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Usando o perfil acústico neutro em todos os pacotes de layout.</string>
-    <string name="sound_preview_cues_label">Prévia dos sinais</string>
     <string name="sound_preview_tab_drawer_cue">Sinal de aba e gaveta</string>
     <string name="sound_preview_pack_switch_cue">Sinal de troca de pacote</string>
     <string name="sound_audio_profile_retro_console">Console retrô</string>
@@ -604,4 +603,17 @@
     <string name="world_sound_spatial_status_active">Ativo · Fones com rastreamento de cabeça conectados (Spatializer 5.1 do sistema).</string>
     <string name="world_sound_spatial_status_system_disabled">O áudio espacial está desativado nas configurações do sistema Android (fallback estéreo ativo).</string>
     <string name="world_sound_spatial_status_no_head_tracker">Aguardando fones com rastreamento de cabeça (fallback estéreo ativo).</string>
+    <string name="world_confirm_return_object_title">Devolver objeto ao proprietário?</string>
+    <string name="world_confirm_return_object_message">Devolve \"%1$s\" da região para a pasta Achados e perdidos do proprietário. Esta ação é executada no simulador.</string>
+    <string name="world_confirm_return_action">Devolver</string>
+    <string name="world_confirm_derender_perm_title">Desrenderizar permanentemente?</string>
+    <string name="world_confirm_derender_perm_message">Oculta \"%1$s\" permanentemente da sua visualização 3D e o adiciona à sua lista negra local de recursos até que você o remova.</string>
+    <string name="world_confirm_derender_perm_action">Desrenderizar (Perm.)</string>
+    <string name="world_quick_prefs_audio_section">Áudio e sinais</string>
+    <string name="world_quick_prefs_audio_master_mute">Silenciar tudo</string>
+    <string name="world_quick_prefs_audio_chat">Chat</string>
+    <string name="world_quick_prefs_audio_im_groups">MI e grupos</string>
+    <string name="world_quick_prefs_audio_offers">Ofertas</string>
+    <string name="world_quick_prefs_audio_world">Mundo</string>
+    <string name="world_quick_prefs_audio_camera">Câmera</string>
 </resources>

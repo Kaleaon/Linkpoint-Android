@@ -111,10 +111,6 @@
         <item quantity="other">%1$d contas salvas prontas</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">Gerencie contas salvas e troca instantânea.</string>
-    <string name="shell_root_unblock_object">Desbloquear objeto</string>
-    <string name="shell_root_block_object">Bloquear objeto</string>
-    <string name="shell_root_unblock_owner">Destranque o proprietário.</string>
-    <string name="shell_root_block_owner">Dono do bloco.</string>
     <string name="shell_classic_start_menu">Menu de início</string>
     <string name="shell_classic_start">Comecem.</string>
     <string name="more_section_avatar_creation">Avatar &amp; Criação</string>
@@ -384,7 +380,6 @@
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_contents">ÍNDICE</string>
-    <string name="shell_root_1_of">1 de %1$s</string>
     <string name="shell_root_by">Por %1$s</string>
     <string name="shell_root_ignore">Ignore</string>
     <string name="shell_teleport_history_dropd_recent_teleports">Teletransportes Recentes</string>

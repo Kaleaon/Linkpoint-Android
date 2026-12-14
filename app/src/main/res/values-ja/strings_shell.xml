@@ -103,10 +103,6 @@
         <item quantity="other">%1$d 保存アカウント 準備完了</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">保存されたアカウントとインスタント切り替えの管理</string>
-    <string name="shell_root_unblock_object">オブジェクトのブロック解除</string>
-    <string name="shell_root_block_object">ブロックオブジェクト</string>
-    <string name="shell_root_unblock_owner">所有者のブロック解除</string>
-    <string name="shell_root_block_owner">ブロックオーナー</string>
     <string name="shell_classic_start_menu">スタートメニュー</string>
     <string name="shell_classic_start">スタート</string>
     <string name="more_section_avatar_creation">アバター&amp;クリエイション</string>
@@ -372,7 +368,6 @@
     <string name="shell_root_47_ok">47-OK(47-OK)</string>
     <string name="shell_root_linkpoint">LINKPOINT・%1$s</string>
     <string name="shell_root_contents">コンテンツ</string>
-    <string name="shell_root_1_of">1 の %1$s</string>
     <string name="shell_root_by">によって %1$s</string>
     <string name="shell_root_ignore">イグノーレ</string>
     <string name="shell_teleport_history_dropd_recent_teleports">最近のレポート</string>

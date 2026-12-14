@@ -658,7 +658,7 @@ class UiLocalizationCoverageTest {
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
 
         val localeUsRegex = Regex("""\bLocale\.US\b""")
-        val bugReportDiagnosticRange = 2035..2075
+        val bugReportDiagnosticRange = 2035..2071
         val violations = mutableListOf<String>()
 
         for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
@@ -676,7 +676,7 @@ class UiLocalizationCoverageTest {
         }
 
         assertTrue(
-            "Found hardcoded Locale.US in viewer/ui outside allowlisted BugReportUi.kt:2035-2069 diagnostic block. " +
+            "Found hardcoded Locale.US in viewer/ui outside allowlisted BugReportUi.kt:2035-2071 diagnostic block. " +
                 "Use LocaleFormatters for user-facing text or Locale.ROOT for ASCII protocol/extension normalization. " +
                 "Violations: $violations",
             violations.isEmpty(),

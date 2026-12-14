@@ -523,4 +523,15 @@
         <item quantity="many">%1$d catégories de paramètres réinitialisées par défaut</item>
         <item quantity="other">%1$d catégories de paramètres réinitialisées par défaut</item>
     </plurals>
+    <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>
+    <string name="inventory_share_tab_search">Recherche / UUID</string>
+    <string name="inventory_share_empty_search">Saisissez au moins 2 caractères pour rechercher dans l\'annuaire ou entrez un UUID de résident ci-dessous.</string>
+    <string name="inventory_share_empty_search_no_matches">Aucun résident ne correspond à votre recherche.</string>
+    <string name="inventory_share_uuid_label">UUID du résident (facultatif)</string>
+    <string name="inventory_share_uuid_action">Partager par UUID</string>
+    <string name="inventory_properties_identifiers">Identifiants</string>
+    <string name="inventory_properties_creator_uuid">UUID du créateur</string>
+    <string name="inventory_properties_item_uuid">UUID de l\'objet</string>
+    <string name="inventory_properties_asset_uuid">UUID de la ressource</string>
+    <string name="inventory_properties_copy_uuid">Copier</string>
 </resources>

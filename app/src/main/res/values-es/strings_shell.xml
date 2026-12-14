@@ -111,10 +111,6 @@
         <item quantity="other">%1$d cuentas guardadas listas</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">Gestionar cuentas guardadas \" conmutación instantánea</string>
-    <string name="shell_root_unblock_object">Desbloquear el objeto</string>
-    <string name="shell_root_block_object">Objeto bloque</string>
-    <string name="shell_root_unblock_owner">Desbloquear propietario</string>
-    <string name="shell_root_block_owner">Propietario del bloque</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
     <string name="shell_classic_start">Comienzo</string>
     <string name="more_section_avatar_creation">Avatar &amp;amp; Creation</string>
@@ -384,7 +380,6 @@
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_contents">SUMARIO</string>
-    <string name="shell_root_1_of">1 de %1$s</string>
     <string name="shell_root_by">por %1$s</string>
     <string name="shell_root_ignore">Ignoro</string>
     <string name="shell_teleport_history_dropd_recent_teleports">Telepuertos recientes</string>

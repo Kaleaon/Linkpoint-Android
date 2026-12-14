@@ -107,10 +107,6 @@
         <item quantity="other">%1$d gespeicherte Konten bereit</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">Verwalten Sie gespeicherte Konten und sofortiges Umschalten</string>
-    <string name="shell_root_unblock_object">Entsperren Objekt</string>
-    <string name="shell_root_block_object">Blockobjekt</string>
-    <string name="shell_root_unblock_owner">Entsperren des Eigentümers</string>
-    <string name="shell_root_block_owner">Blockbesitzer</string>
     <string name="shell_classic_start_menu">Startmenü</string>
     <string name="shell_classic_start">Beginn</string>
     <string name="more_section_avatar_creation">Avatar &amp; Creation</string>
@@ -378,7 +374,6 @@
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_contents">INHALT</string>
-    <string name="shell_root_1_of">1 von %1$s</string>
     <string name="shell_root_by">von %1$s</string>
     <string name="shell_root_ignore">Ignorieren</string>
     <string name="shell_teleport_history_dropd_recent_teleports">Aktuelle Teleports</string>
