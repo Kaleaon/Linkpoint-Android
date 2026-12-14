@@ -2177,6 +2177,8 @@ class ViewerSession(
             requestMuteListFromServer()
             if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            } else if (wearablesSyncedFromServer) {
+                appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
             jobs += scope.launch { agentUpdateLoop() }
             jobs += scope.launch { watchdog() }
@@ -4225,7 +4227,7 @@ class ViewerSession(
                 seedCurrentRegionMapBlock()
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
-                if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
                 completeTeleportSession(_region.value?.name)
