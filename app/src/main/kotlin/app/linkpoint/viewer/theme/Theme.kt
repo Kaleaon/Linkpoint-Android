@@ -72,6 +72,18 @@ val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
 
 private fun PaletteDef.color(k: String) = Color(c.getValue(k))
 
+private fun resolveRawPrimary(
+    palette: PaletteDef,
+    forceVoid: Boolean,
+    rawInk: Color,
+): Color {
+    val palettePri = palette.color("pri")
+    if (!forceVoid || !palette.light) return palettePri
+    val chroma = maxOf(palettePri.red, palettePri.green, palettePri.blue) -
+        minOf(palettePri.red, palettePri.green, palettePri.blue)
+    return if (chroma < 0.02f) rawInk else palettePri
+}
+
 /**
  * Pure, unit-testable Material 3 [ColorScheme] builder for any [PaletteDef] × [LayoutPack] pair.
  *
@@ -112,7 +124,11 @@ fun buildLinkpointColorScheme(
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, ColorContrast.WCAG_AA_TEXT)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, ColorContrast.WCAG_AA_TEXT)
 
-    val pri = ColorContrast.ensureMinContrastAgainstAll(palette.color("pri"), panelSurfaces, ColorContrast.WCAG_AA_TEXT)
+    val pri = ColorContrast.ensureMinContrastAgainstAll(
+        resolveRawPrimary(palette, forceVoid, rawInk),
+        panelSurfaces,
+        ColorContrast.WCAG_AA_TEXT,
+    )
     val onPri = ColorContrast.bestOnColor(pri, palette.color("onpri"), ink, ColorContrast.WCAG_AA_TEXT)
 
     val rawPriC = if (forceVoid && palette.light) ColorContrast.blend(pri, rawBg, 0.72f) else palette.color("priC")
@@ -317,7 +333,11 @@ fun buildLinkpointExtraColors(
     }
 
     val panelChromeFloor = 3.15
-    val pri = ColorContrast.ensureMinContrastAgainstAll(palette.color("pri"), panelSurfaces, ColorContrast.WCAG_AA_TEXT)
+    val pri = ColorContrast.ensureMinContrastAgainstAll(
+        resolveRawPrimary(palette, forceVoid, rawInk),
+        panelSurfaces,
+        ColorContrast.WCAG_AA_TEXT,
+    )
     val rawOutv = if (forceVoid) {
         ColorContrast.blend(pri, surf2, 0.55f)
     } else {
