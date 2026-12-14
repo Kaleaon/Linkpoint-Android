@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -84,7 +86,8 @@ class PlanetScreenAndMyWorldTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
             ) {
-                LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+                val paletteKey by app.host.palette.collectAsState()
+                LinkpointTheme(palette = Palettes.byKey(paletteKey)) {
                     Box(Modifier.size(width = 360.dp, height = 740.dp)) {
                         PlanetScreen(host = app.host, session = session, isInPip = false)
                     }
@@ -137,7 +140,8 @@ class PlanetScreenAndMyWorldTest {
         val session = requireNotNull(app.host.worldSession.value)
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            val paletteKey by app.host.palette.collectAsState()
+            LinkpointTheme(palette = Palettes.byKey(paletteKey)) {
                 PlanetScreen(host = app.host, session = session, isInPip = false)
             }
         }
@@ -179,7 +183,8 @@ class PlanetScreenAndMyWorldTest {
         val session = requireNotNull(app.host.worldSession.value)
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            val paletteKey by app.host.palette.collectAsState()
+            LinkpointTheme(palette = Palettes.byKey(paletteKey)) {
                 PlanetScreen(host = app.host, session = session, isInPip = true)
             }
         }
@@ -199,7 +204,8 @@ class PlanetScreenAndMyWorldTest {
         app.host.prefs.gridKey = Grid.MY_WORLD.key
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            val paletteKey by app.host.palette.collectAsState()
+            LinkpointTheme(palette = Palettes.byKey(paletteKey)) {
                 Box(Modifier.size(width = 360.dp, height = 740.dp)) {
                     LoginScreen(app.host)
                 }
@@ -220,7 +226,8 @@ class PlanetScreenAndMyWorldTest {
         app.host.prefs.gridKey = Grid.MY_WORLD.key
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            val paletteKey by app.host.palette.collectAsState()
+            LinkpointTheme(palette = Palettes.byKey(paletteKey)) {
                 Box(Modifier.size(width = 1000.dp, height = 740.dp)) {
                     LoginScreen(app.host)
                 }

@@ -45,6 +45,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/check_main_merge_commit.sh"
     "tools/ci/audit_open_prs.py"
     "tools/ci/summarize_verification_diff.py"
 )
@@ -103,7 +104,7 @@ fi
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
 # Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
-EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_DIST_SHA256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
 EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
 WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"

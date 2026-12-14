@@ -1645,36 +1645,24 @@ fun MapScreen(host: ViewerHost) {
                     }
 
                     if (showSlurlQrSheet) {
-                        val pos = host.session.agentPosition.value
                         val qrRegion = parsedDestination?.region ?: sel?.regionName ?: (r.name?.takeIf { it.isNotBlank() } ?: "Region")
                         val qrX = parsedDestination?.x ?: resolvedX.toInt()
                         val qrY = parsedDestination?.y ?: resolvedY.toInt()
-                        val qrZ = parsedDestination?.z ?: (pos?.z?.toInt() ?: resolvedZ.toInt())
                         val qrGridHost = parsedDestination?.gridHost
-                        val canonicalSlurl = PairingPayloadCodec.encodeSlurl(
-                            regionName = qrRegion,
-                            x = qrX,
-                            y = qrY,
-                            z = qrZ,
-                            gridHost = qrGridHost,
-                        )
-                        QrPairingSheet(
-                            title = stringResource(R.string.qr_sheet_title_slurl),
-                            qrPayload = canonicalSlurl,
-                            summaryRows = listOfNotNull(
-                                QrSummaryRow(stringResource(R.string.qr_summary_destination), "$qrRegion ($qrX, $qrY, $qrZ)"),
-                                canonicalSlurl?.let { QrSummaryRow(stringResource(R.string.qr_summary_slurl), it) },
-                            ),
-                            isSensitive = false,
-                            copyActionLabel = stringResource(R.string.qr_copy_slurl),
-                            onCopyClick = {
-                                canonicalSlurl?.let { slurl ->
-                                    scope.launch {
-                                        clipboard.setClipEntry(
-                                            ClipData.newPlainText("SLurl", slurl).toClipEntry(),
-                                        )
-                                        snack.showSnackbar("Copied SLurl: $slurl")
-                                    }
+                        MapSlurlQrSheet(
+                            agentPositionFlow = host.session.agentPosition,
+                            qrRegion = qrRegion,
+                            qrX = qrX,
+                            qrY = qrY,
+                            parsedZ = parsedDestination?.z,
+                            fallbackZ = resolvedZ.toInt(),
+                            qrGridHost = qrGridHost,
+                            onCopySlurl = { slurl ->
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                                    )
+                                    snack.showSnackbar("Copied SLurl: $slurl")
                                 }
                             },
                             onDismiss = { showSlurlQrSheet = false },
@@ -3244,6 +3232,45 @@ private fun WorldMapSimInfoSection(
         onCopySlurl = { onCopySlurl(simInfoSnapshot) },
         onRefreshInfo = { onRefreshInfo(simInfoSnapshot) },
         onSelectMapItem = { item -> onSelectMapItem(simInfoSnapshot, item) },
+    )
+}
+
+@Composable
+private fun MapSlurlQrSheet(
+    agentPositionFlow: StateFlow<Vec3?>,
+    qrRegion: String,
+    qrX: Int,
+    qrY: Int,
+    parsedZ: Int?,
+    fallbackZ: Int,
+    qrGridHost: String?,
+    onCopySlurl: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onScanQrClick: () -> Unit,
+) {
+    val agentPos by agentPositionFlow.collectAsState()
+    val qrZ = parsedZ ?: (agentPos?.z?.toInt() ?: fallbackZ)
+    val canonicalSlurl = PairingPayloadCodec.encodeSlurl(
+        regionName = qrRegion,
+        x = qrX,
+        y = qrY,
+        z = qrZ,
+        gridHost = qrGridHost,
+    )
+    QrPairingSheet(
+        title = stringResource(R.string.qr_sheet_title_slurl),
+        qrPayload = canonicalSlurl,
+        summaryRows = listOfNotNull(
+            QrSummaryRow(stringResource(R.string.qr_summary_destination), "$qrRegion ($qrX, $qrY, $qrZ)"),
+            canonicalSlurl?.let { QrSummaryRow(stringResource(R.string.qr_summary_slurl), it) },
+        ),
+        isSensitive = false,
+        copyActionLabel = stringResource(R.string.qr_copy_slurl),
+        onCopyClick = {
+            canonicalSlurl?.let(onCopySlurl)
+        },
+        onDismiss = onDismiss,
+        onScanQrClick = onScanQrClick,
     )
 }
 
