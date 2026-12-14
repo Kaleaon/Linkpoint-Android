@@ -61,7 +61,7 @@ class KickUserDisconnectOrderingTest {
 
                 val eventOrder = CopyOnWriteArrayList<String>()
                 val eventOrderSignal = TestSignal()
-                val noticeJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                val noticeJob = sc.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                     session.notices.collect { notice ->
                         if (notice is ViewerNotice.Disconnected && notice.kicked) {
                             eventOrder += "KICK_NOTICE:${notice.reason}"
@@ -69,7 +69,7 @@ class KickUserDisconnectOrderingTest {
                         }
                     }
                 }
-                val stateJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                val stateJob = sc.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                     session.state.collect { state ->
                         if (state == ConnectionState.DISCONNECTED) {
                             eventOrder += "STATE_DISCONNECTED"

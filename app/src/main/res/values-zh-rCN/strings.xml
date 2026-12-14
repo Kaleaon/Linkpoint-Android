@@ -29,7 +29,6 @@
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_tab_inbox">收件箱</string>
-    <string name="inventory_tab_inbox_count">收件箱(%1$d)</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 指数化项目</item>

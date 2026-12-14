@@ -487,7 +487,6 @@
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_preview_section">Signale testen</string>
-    <string name="sound_ui_preview_stereo">Stereo-Test L→R</string>
     <string name="sound_ui_preview_chat">Lokaler Chat</string>
     <string name="sound_ui_preview_im">IM-Ton</string>
     <string name="sound_ui_preview_offer">Angebot</string>
@@ -495,7 +494,10 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_preview_shutter">Auslöser</string>
     <string name="settings_outfits_appearance_layers_header">Ebenen</string>
-    <string name="settings_outfits_appearance_layers_active_count">%1$d aktiv</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d aktiv</item>
+        <item quantity="other">%1$d aktiv</item>
+    </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">In den Android-Einstellungen blockiert</string>
     <string name="settings_notifications_blocked_title">Android-Benachrichtigungen sind deaktiviert</string>
     <string name="settings_notifications_blocked_body">Hintergrund-IMs, Welt-Warnungen und eingehende Sprachanrufe können erst angezeigt werden, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>

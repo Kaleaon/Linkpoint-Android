@@ -623,8 +623,6 @@
     <string name="world_sound_world_master_volume">Volume principal du monde</string>
     <string name="world_sound_world_master_note">Coupe le son 3D, la musique et les médias de la parcelle. Les sons de l\'interface restent indépendants.</string>
     <string name="world_sound_stereo_test">Test stéréo G→D</string>
-    <string name="world_sound_im_chime">Son de MI</string>
-    <string name="world_sound_teleport">Téléportation</string>
     <string name="world_world_chat_bar_dictate_start">Dicter le chat local</string>
     <string name="world_world_chat_bar_dictate_stop">Arrêter la dictée vocale</string>
     <string name="world_world_chat_bar_dictate_state_listening">Écoute en cours</string>

@@ -601,8 +601,6 @@
     <string name="world_sound_world_master_volume">월드 마스터 볼륨</string>
     <string name="world_sound_world_master_note">3D 사운드, 구획 음악 및 구획 미디어를 음소거합니다. UI 알림음은 별도로 유지됩니다.</string>
     <string name="world_sound_stereo_test">스테레오 L→R 테스트</string>
-    <string name="world_sound_im_chime">IM 알림음</string>
-    <string name="world_sound_teleport">텔레포트</string>
     <string name="world_world_chat_bar_dictate_start">로컬 채팅 음성 입력</string>
     <string name="world_world_chat_bar_dictate_stop">음성 입력 중지</string>
     <string name="world_world_chat_bar_dictate_state_listening">듣는 중</string>
