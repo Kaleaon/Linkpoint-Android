@@ -837,6 +837,11 @@ class ViewerHost(
         maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
     )
 
+    private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on `trimMemory` so active [MapScreen] instances clear their tile bitmap cache. */
+    internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
+
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
         setSessionEditingDirty = session::setAppearanceEditingDirty,
@@ -6704,6 +6709,8 @@ class ViewerHost(
         sharedRenderPool.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
+        _mapTileCacheTrimSignal.value += 1L
+        session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         if (aggressive) {
             meshes.trimMemory()
