@@ -5,8 +5,6 @@
     <string name="voice_incoming_channel">Appels téléphoniques entrants</string>
     <string name="voice_active_channel">Appels vocaux actifs</string>
     <string name="voice_missed_channel">Appels vocaux manqués</string>
-    <string name="voice_action_accept">Accepter</string>
-    <string name="voice_action_decline">Refuser</string>
     <string name="voice_action_call_back">Rappeler</string>
     <string name="voice_action_mute">Couper le micro</string>
     <string name="voice_action_unmute">Réactiver le micro</string>
@@ -726,4 +724,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Copier les infos système</string>
+    <string name="diagnostics_system_info_copied">Infos système copiées dans le presse-papiers.</string>
 </resources>

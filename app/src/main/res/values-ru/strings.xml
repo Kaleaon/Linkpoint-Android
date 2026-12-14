@@ -5,8 +5,6 @@
     <string name="voice_incoming_channel">Входящие голосовые вызовы</string>
     <string name="voice_active_channel">Активные голосовые вызовы</string>
     <string name="voice_missed_channel">Пропущенные голосовые вызовы</string>
-    <string name="voice_action_accept">Принять</string>
-    <string name="voice_action_decline">Отклонить</string>
     <string name="voice_action_call_back">Перезвонить</string>
     <string name="voice_action_mute">Выкл. микрофон</string>
     <string name="voice_action_unmute">Вкл. микрофон</string>
@@ -737,4 +735,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
+    <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
 </resources>

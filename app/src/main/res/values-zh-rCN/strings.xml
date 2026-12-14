@@ -5,8 +5,6 @@
     <string name="voice_incoming_channel">传来的声音呼叫</string>
     <string name="voice_active_channel">活动语音呼叫</string>
     <string name="voice_missed_channel">未接语音通话</string>
-    <string name="voice_action_accept">接听</string>
-    <string name="voice_action_decline">拒绝</string>
     <string name="voice_action_call_back">回拨</string>
     <string name="voice_action_mute">静音</string>
     <string name="voice_action_unmute">取消静音</string>
@@ -694,4 +692,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">复制系统信息</string>
+    <string name="diagnostics_system_info_copied">已将系统信息复制到剪贴板。</string>
 </resources>

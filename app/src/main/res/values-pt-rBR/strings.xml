@@ -5,8 +5,6 @@
     <string name="voice_incoming_channel">Chamadas de voz chegando</string>
     <string name="voice_active_channel">Chamadas de Voz Ativa</string>
     <string name="voice_missed_channel">Chamadas de voz perdidas</string>
-    <string name="voice_action_accept">Aceitar</string>
-    <string name="voice_action_decline">Recusar</string>
     <string name="voice_action_call_back">Retornar chamada</string>
     <string name="voice_action_mute">Silenciar</string>
     <string name="voice_action_unmute">Ativar som</string>
@@ -726,4 +724,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Copiar informações do sistema</string>
+    <string name="diagnostics_system_info_copied">Informações do sistema copiadas para a área de transferência.</string>
 </resources>

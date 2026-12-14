@@ -4,8 +4,6 @@
     <string name="service_title">Linkpoint は接続されます</string>
     <string name="voice_incoming_channel">ボイスコールの着信</string>
     <string name="voice_active_channel">アクティブボイスコール</string>
-    <string name="voice_action_accept">応答</string>
-    <string name="voice_action_decline">拒否</string>
     <string name="voice_action_mute">ミュート</string>
     <string name="voice_action_unmute">ミュート解除</string>
     <string name="voice_action_hang_up">通話終了</string>
@@ -694,4 +692,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">システム情報をコピー</string>
+    <string name="diagnostics_system_info_copied">システム情報をクリップボードにコピーしました。</string>
 </resources>
