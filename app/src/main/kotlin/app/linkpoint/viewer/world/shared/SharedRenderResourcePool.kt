@@ -468,6 +468,25 @@ class SharedRenderResourcePool(
         return removedIds.size
     }
 
+    /**
+     * Purge pooled decoded texture entries that no longer match the active resolution cap:
+     * - When lowered (`newMaxDimension < previousMaxDimension`), evicts entries larger than [newMaxDimension].
+     * - When raised (`newMaxDimension > previousMaxDimension`), evicts entries decoded below [newMaxDimension]
+     *   so close surfaces can upgrade cleanly from cached J2K bytes.
+     */
+    fun onMaxTextureDimensionChanged(previousMaxDimension: Int, newMaxDimension: Int): Int {
+        if (previousMaxDimension == newMaxDimension) return 0
+        return if (newMaxDimension < previousMaxDimension) {
+            purgeTexturesWhere { data ->
+                maxOf(data.width, data.height) > newMaxDimension || data.targetMaxDimension > newMaxDimension
+            }
+        } else {
+            purgeTexturesWhere { data ->
+                data.targetMaxDimension < newMaxDimension
+            }
+        }
+    }
+
     /** Request an asynchronous texture stream into the shared pool at [priorityTier]. */
     fun requestTextureAsync(
         fetcher: TextureFetcher,

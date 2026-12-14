@@ -23,6 +23,7 @@ import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -141,8 +142,11 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
+import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
@@ -871,6 +875,7 @@ class ViewerHost(
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
+        maxDimension = prefs.maxTextureDimension,
         diskCache = caches.textures,
         maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
         maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
@@ -930,7 +935,11 @@ class ViewerHost(
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
-    val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
+    val voiceEngine = AndroidWebRtcVoiceEngine(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+    )
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(
@@ -984,6 +993,7 @@ class ViewerHost(
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
         channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -996,6 +1006,7 @@ class ViewerHost(
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
                 mutedIds = session.mutedIds.value,
+                cooldownBucket = cooldownBucket,
             )
         ) {
             val played = if (channel != null) {
@@ -1004,7 +1015,7 @@ class ViewerHost(
                 uiSounds.play(effect)
             }
             if (played) {
-                uiSoundPolicy.recordPlayed(effect.category)
+                uiSoundPolicy.recordPlayed(cooldownBucket)
             }
         }
     }
@@ -1020,12 +1031,13 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
                 channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
@@ -1172,6 +1184,22 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
+    val chatTranslationTargetLanguage = MutableStateFlow(prefs.chatTranslationTargetLanguage)
+    val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
+    val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
+    val chatTranslationWifiOnly = MutableStateFlow(prefs.chatTranslationWifiOnly)
+    val chatTranslationController = ChatTranslationController(
+        engine = MlKitChatTranslationEngine(),
+        scope = scope,
+        targetLanguageProvider = { chatTranslationTargetLanguage.value },
+        wifiOnlyProvider = { chatTranslationWifiOnly.value },
+        isMeteredNetworkProvider = {
+            runCatching {
+                val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+                cm?.isActiveNetworkMetered ?: false
+            }.getOrDefault(false)
+        },
+    )
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
@@ -1285,6 +1313,9 @@ class ViewerHost(
 
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
+
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    val maxTextureDimension = MutableStateFlow(prefs.maxTextureDimension)
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
@@ -1460,6 +1491,7 @@ class ViewerHost(
     )
 
     private val _notificationPermissionVersion = MutableStateFlow(0)
+    private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
     /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
     val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
@@ -1584,10 +1616,13 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             notificationTonePreview.stop()
         }
         if (inForeground) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
@@ -2013,9 +2048,12 @@ class ViewerHost(
 
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
         }
+        systemAudioPolicyGate.startObserving()
+        systemAudioPolicyGate.warmUpAsync()
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -2734,7 +2772,8 @@ class ViewerHost(
             kotlinx.coroutines.flow.combine(
                 parcelAudio.mediaNotificationState,
                 audioSettings,
-            ) { mediaState, audio ->
+                parcelAudioLocaleRefresh,
+            ) { mediaState, audio, _ ->
                 mediaState to audio.masterMuted
             }.collect { (mediaState, masterMuted) ->
                 withContext(Dispatchers.Main) {
@@ -3347,6 +3386,7 @@ class ViewerHost(
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = false)
             caches.switchGrid(targetKey)
+            backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
@@ -4451,6 +4491,11 @@ class ViewerHost(
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
     }
 
+    fun refreshParcelAudioLocale() {
+        parcelAudio.refreshLocale()
+        parcelAudioLocaleRefresh.value += 1
+    }
+
     fun setDynamicSkyIbl(on: Boolean) {
         prefs.dynamicSkyIbl = on
         dynamicSkyIbl.value = on
@@ -4612,6 +4657,15 @@ class ViewerHost(
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
         applyRenderMemoryBudget(prefs.vramBudgetMb)
+    }
+
+    fun setMaxTextureDimension(dimension: Int) {
+        prefs.maxTextureDimension = dimension
+        val clamped = prefs.maxTextureDimension
+        maxTextureDimension.value = clamped
+        val prev = textures.maxDimension
+        textures.updateMaxDimension(clamped)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5477,6 +5531,7 @@ class ViewerHost(
         dynamicSkyIbl = dynamicSkyIbl.value,
         gpuSkinningEnabled = gpuSkinningEnabled.value,
         vramBudgetMb = vramBudgetMb.value,
+        maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
@@ -5501,6 +5556,7 @@ class ViewerHost(
         setDynamicSkyIbl(s.dynamicSkyIbl)
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
         setVramBudgetMb(s.vramBudgetMb)
+        setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
@@ -5759,6 +5815,10 @@ class ViewerHost(
         ssrEnabled.value = prefs.ssrEnabled
         vramBudgetMb.value = prefs.vramBudgetMb
         applyRenderMemoryBudget(prefs.vramBudgetMb)
+        maxTextureDimension.value = prefs.maxTextureDimension
+        val prevTexDim = textures.maxDimension
+        textures.updateMaxDimension(prefs.maxTextureDimension)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, textures.maxDimension)
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
@@ -5819,6 +5879,10 @@ class ViewerHost(
         // Social & AO
         contacts.value = prefs.loadContacts()
         chatLogsEnabled.value = prefs.chatLogsEnabled
+        chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
+        chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
+        chatTranslationAutoThreadIds.value = prefs.chatTranslationAutoThreadIds
+        chatTranslationWifiOnly.value = prefs.chatTranslationWifiOnly
         notifyPrivateIm.value = prefs.notifyPrivateIm
         notifyGroupChat.value = prefs.notifyGroupChat
         notifyLocalChat.value = prefs.notifyLocalChat
@@ -6390,6 +6454,41 @@ class ViewerHost(
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled
         chatLogsEnabled.value = enabled
+    }
+
+    // ---- On-Device ML Kit Chat Translation -----------------------------------------------------
+
+    fun setChatTranslationTargetLanguage(languageCode: String) {
+        val normalized = SupportedTranslationLanguages.normalizeCode(languageCode) ?: "en"
+        prefs.chatTranslationTargetLanguage = normalized
+        chatTranslationTargetLanguage.value = normalized
+    }
+
+    fun setChatTranslationLocalAuto(enabled: Boolean) {
+        prefs.chatTranslationLocalAuto = enabled
+        chatTranslationLocalAuto.value = enabled
+    }
+
+    fun setChatTranslationThreadAuto(
+        threadId: String,
+        enabled: Boolean,
+    ) {
+        val updated = if (enabled) {
+            chatTranslationAutoThreadIds.value + threadId
+        } else {
+            chatTranslationAutoThreadIds.value - threadId
+        }
+        prefs.chatTranslationAutoThreadIds = updated
+        chatTranslationAutoThreadIds.value = updated
+    }
+
+    fun toggleChatTranslationThreadAuto(threadId: String) {
+        setChatTranslationThreadAuto(threadId, threadId !in chatTranslationAutoThreadIds.value)
+    }
+
+    fun setChatTranslationWifiOnly(wifiOnly: Boolean) {
+        prefs.chatTranslationWifiOnly = wifiOnly
+        chatTranslationWifiOnly.value = wifiOnly
     }
 
     suspend fun loadChatLogs(): List<ChatLogRecord> = withContext(Dispatchers.IO) {
