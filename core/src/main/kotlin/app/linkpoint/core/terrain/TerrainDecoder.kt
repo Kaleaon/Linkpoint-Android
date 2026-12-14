@@ -23,17 +23,36 @@ object TerrainDecoder {
         val h = (PI.toFloat() * 0.5f / 16f)
         for (u in 0 until 16) for (n in 0 until 16) t[u * 16 + n] = cos((2f * n + 1f) * u * h)
     }
+
     /** Zig-zag order: copyMatrix[row * 16 + col] is the index in the coded stream. */
     val copyMatrix = IntArray(256).also { m ->
-        var diag = false; var right = true; var i = 0; var j = 0; var count = 0
+        var diag = false
+        var right = true
+        var i = 0
+        var j = 0
+        var count = 0
         while (i < 16 && j < 16) {
             m[j * 16 + i] = count++
             if (!diag) {
-                if (right) { if (i < 15) i++ else j++; right = false; diag = true }
-                else { if (j < 15) j++ else i++; right = true; diag = true }
+                if (right) {
+                    if (i < 15) i++ else j++
+                    right = false
+                    diag = true
+                } else {
+                    if (j < 15) j++ else i++
+                    right = true
+                    diag = true
+                }
             } else {
-                if (right) { i++; j--; if (i == 15 || j == 0) diag = false }
-                else { i--; j++; if (j == 15 || i == 0) diag = false }
+                if (right) {
+                    i++
+                    j--
+                    if (i == 15 || j == 0) diag = false
+                } else {
+                    i--
+                    j++
+                    if (j == 15 || i == 0) diag = false
+                }
             }
         }
     }
@@ -57,7 +76,8 @@ object TerrainDecoder {
             val range = r.int(16)
             val patchIds = r.int(10)
             val wordBits = (quantWBits and 0x0F) + 2
-            val px = patchIds shr 5; val py = patchIds and 0x1F
+            val px = patchIds shr 5
+            val py = patchIds and 0x1F
             require(px < PATCHES_PER_EDGE && py < PATCHES_PER_EDGE) { "Terrain patch $px,$py is outside the region" }
             decodeCoefficients(r, coeffs, wordBits)
             patches += TerrainPatch(px, py, reconstruct(coeffs, quantWBits, range, dcOffset))
@@ -68,9 +88,15 @@ object TerrainDecoder {
     private fun decodeCoefficients(r: BitReader, out: IntArray, wordBits: Int) {
         var n = 0
         while (n < 256) {
-            if (r.int(1) == 0) { out[n++] = 0; continue }          // 0: a zero
-            if (r.int(1) == 0) { while (n < 256) out[n++] = 0; return } // 10: end of block
-            val negative = r.int(1) != 0                              // 11x: a value
+            if (r.int(1) == 0) {
+                out[n++] = 0
+                continue
+            } // 0: a zero
+            if (r.int(1) == 0) {
+                while (n < 256) out[n++] = 0
+                return
+            } // 10: end of block
+            val negative = r.int(1) != 0 // 11x: a value
             val v = r.int(wordBits)
             out[n++] = if (negative) -v else v
         }
@@ -107,25 +133,55 @@ object TerrainDecoder {
 /** The 256 x 256 height samples of a region, filled in patch by patch as LayerData arrives. */
 class Heightmap {
     val heights = FloatArray(SIZE * SIZE)
-    private val have = BooleanArray(16 * 16)
-    @Volatile var version = 0; private set
+    private val have = BooleanArray(PATCHES_PER_EDGE * PATCHES_PER_EDGE)
+    private val dirtyPatches = BooleanArray(PATCHES_PER_EDGE * PATCHES_PER_EDGE)
+
+    @Volatile var version = 0
+        private set
     val patchCount: Int get() = have.count { it }
     val isComplete: Boolean get() = have.all { it }
 
     @Synchronized fun put(p: TerrainPatch) {
         for (j in 0 until 16) for (i in 0 until 16) heights[(p.y * 16 + j) * SIZE + (p.x * 16 + i)] = p.heights[j * 16 + i]
-        have[p.y * 16 + p.x] = true
+        val patchIndex = p.y * PATCHES_PER_EDGE + p.x
+        have[patchIndex] = true
+        dirtyPatches[patchIndex] = true
         version++
     }
 
-    @Synchronized fun clear() { heights.fill(0f); have.fill(false); version++ }
-    fun has(px: Int, py: Int) = have[py * 16 + px]
+    @Synchronized fun clear() {
+        heights.fill(0f)
+        have.fill(false)
+        dirtyPatches.fill(true)
+        version++
+    }
+
+    fun has(px: Int, py: Int) = have[py * PATCHES_PER_EDGE + px]
+
+    @Synchronized fun isPatchDirty(px: Int, py: Int): Boolean = dirtyPatches[py * PATCHES_PER_EDGE + px]
+
+    @Synchronized fun consumeDirtyPatches(): BooleanArray {
+        val snapshot = dirtyPatches.copyOf()
+        dirtyPatches.fill(false)
+        return snapshot
+    }
+
+    @Synchronized fun snapshotHeightsAndConsumeDirty(): Pair<FloatArray, BooleanArray> {
+        val heightsCopy = heights.copyOf()
+        val dirtyCopy = dirtyPatches.copyOf()
+        dirtyPatches.fill(false)
+        return heightsCopy to dirtyCopy
+    }
 
     /** Height at a region position, or null if that patch has not arrived. */
     fun at(x: Float, y: Float): Float? {
-        val ix = x.toInt().coerceIn(0, SIZE - 1); val iy = y.toInt().coerceIn(0, SIZE - 1)
-        return if (have[(iy / 16) * 16 + ix / 16]) heights[iy * SIZE + ix] else null
+        val ix = x.toInt().coerceIn(0, SIZE - 1)
+        val iy = y.toInt().coerceIn(0, SIZE - 1)
+        return if (have[(iy / 16) * PATCHES_PER_EDGE + ix / 16]) heights[iy * SIZE + ix] else null
     }
 
-    companion object { const val SIZE = 256 }
+    companion object {
+        const val SIZE = 256
+        const val PATCHES_PER_EDGE = TerrainDecoder.PATCHES_PER_EDGE
+    }
 }
