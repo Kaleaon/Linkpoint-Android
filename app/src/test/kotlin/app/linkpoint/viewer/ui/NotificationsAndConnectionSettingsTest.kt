@@ -33,6 +33,7 @@ class NotificationsAndConnectionSettingsTest {
             "settings_notify_local_chat_channel_button",
             "settings_notify_world_alerts_toggle",
             "settings_notify_world_alerts_channel_button",
+            "settings_notify_chat_bubbles_toggle",
             "settings_keep_wifi_on_toggle",
             "settings_battery_optimization_row",
         )
