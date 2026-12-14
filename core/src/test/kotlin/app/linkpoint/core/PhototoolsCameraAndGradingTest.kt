@@ -284,4 +284,57 @@ class PhototoolsCameraAndGradingTest {
             CinematicLookCodec.decodePresets(CinematicLookCodec.encodePresets(many)).size,
         )
     }
+
+    @Test
+    fun gyroViewfinderMapsYawPitchAndOptionalDutchRollOnlyWhileActive() {
+        val rig = CameraRig()
+        rig.mode = CameraMode.ORBIT
+        rig.yaw = 0.5f
+        rig.pitch = 0.3f
+        rig.rollDegrees = 5f
+
+        // Inactive rig ignores gyro deltas completely, leaving standard camera pose untouched.
+        assertFalse(rig.gyroViewfinderActive)
+        rig.applyGyroViewfinderDelta(deltaYawRad = 0.4f, deltaPitchRad = 0.2f, deltaRollDeg = 15f, applyRoll = true)
+        assertEquals(0.5f, rig.yaw, 1e-5f)
+        assertEquals(0.3f, rig.pitch, 1e-5f)
+        assertEquals(5f, rig.rollDegrees, 1e-5f)
+
+        // Activate Gyro Viewfinder: anchor captures (0.5, 0.3, 5°).
+        rig.beginGyroViewfinder()
+        assertTrue(rig.gyroViewfinderActive)
+
+        // With applyRoll = false, yaw & pitch update (orbit pitch sign is inverted so +deltaPitch looks up),
+        // while roll stays at anchor value.
+        rig.applyGyroViewfinderDelta(deltaYawRad = 0.25f, deltaPitchRad = 0.15f, deltaRollDeg = 20f, applyRoll = false)
+        assertEquals(0.75f, rig.yaw, 1e-5f)
+        assertEquals(0.15f, rig.pitch, 1e-5f)
+        assertEquals(5f, rig.rollDegrees, 1e-5f)
+
+        // With applyRoll = true, Dutch-angle roll maps relative to anchor and clamps safely.
+        rig.applyGyroViewfinderDelta(deltaYawRad = -0.1f, deltaPitchRad = -0.2f, deltaRollDeg = 12f, applyRoll = true)
+        assertEquals(0.4f, rig.yaw, 1e-5f)
+        assertEquals(0.5f, rig.pitch, 1e-5f)
+        assertEquals(17f, rig.rollDegrees, 1e-5f)
+
+        // Mouselook mode uses direct +deltaPitch for looking up.
+        rig.mode = CameraMode.MOUSELOOK
+        val mouselookAnchorPitch = rig.pitch
+        rig.applyGyroViewfinderDelta(deltaYawRad = 0.1f, deltaPitchRad = 0.2f, deltaRollDeg = 0f, applyRoll = false)
+        assertEquals(mouselookAnchorPitch + 0.2f, rig.pitch, 1e-5f)
+
+        // Ending Gyro Viewfinder preserves the framed angle and restores standard touch drag behavior.
+        val framedYaw = rig.yaw
+        val framedPitch = rig.pitch
+        val framedRoll = rig.rollDegrees
+        rig.endGyroViewfinder()
+        assertFalse(rig.gyroViewfinderActive)
+        assertEquals(framedYaw, rig.yaw, 1e-5f)
+        assertEquals(framedPitch, rig.pitch, 1e-5f)
+        assertEquals(framedRoll, rig.rollDegrees, 1e-5f)
+
+        // Standard touch orbit still works normally after Gyro Viewfinder is disabled.
+        rig.handleTouchDrag(deltaXPx = -100f, deltaYPx = 0f)
+        assertTrue("Standard touch drag must remain active when gyro is disabled", rig.yaw != framedYaw)
+    }
 }

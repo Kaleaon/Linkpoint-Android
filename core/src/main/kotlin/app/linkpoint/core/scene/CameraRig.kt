@@ -307,6 +307,11 @@ class CameraRig {
                 } else if (value == CameraMode.MOUSELOOK) {
                     pitch = (-pitch).coerceIn(-1.2f, 1.2f)
                 }
+                if (gyroViewfinderActive) {
+                    gyroAnchorYaw = yaw
+                    gyroAnchorPitch = pitch
+                    gyroAnchorRollDeg = rollDegrees
+                }
             }
         }
     var yaw: Float = 0f
@@ -350,6 +355,73 @@ class CameraRig {
     /** Live world-space rotation of the active seat/vehicle parent prim, updated per frame by renderers. */
     var sitFrameRotation: Quat? = null
         private set
+
+    /** True while the handheld Phototools Gyro Viewfinder is actively steering this rig. */
+    var gyroViewfinderActive: Boolean = false
+        private set
+
+    private var gyroAnchorYaw: Float = 0f
+    private var gyroAnchorPitch: Float = DEFAULT_PITCH
+    private var gyroAnchorRollDeg: Float = 0f
+
+    /**
+     * Begin handheld gyro viewfinder steering, anchoring the current `(yaw, pitch, rollDegrees)`
+     * as the zero-delta reference pose.
+     */
+    fun beginGyroViewfinder() {
+        gyroAnchorYaw = yaw
+        gyroAnchorPitch = pitch
+        gyroAnchorRollDeg = rollDegrees
+        gyroViewfinderActive = true
+    }
+
+    /**
+     * Re-anchor the gyro viewfinder onto the current `(yaw, pitch, rollDegrees)` without
+     * altering the camera pose.
+     */
+    fun recenterGyroViewfinderAnchor() {
+        gyroAnchorYaw = yaw
+        gyroAnchorPitch = pitch
+        gyroAnchorRollDeg = rollDegrees
+    }
+
+    /**
+     * Apply smoothed handheld gyro deltas relative to the viewfinder anchor.
+     * No-op when [gyroViewfinderActive] is false so standard touch orbit gestures remain unaffected.
+     *
+     * @param deltaYawRad Horizontal pan delta in radians (positive turns left / CCW around +Z).
+     * @param deltaPitchRad Vertical tilt delta in radians (positive tilts camera upward).
+     * @param deltaRollDeg Optional Dutch-angle roll delta in degrees (positive tilts clockwise).
+     * @param applyRoll Whether to map [deltaRollDeg] onto [rollDegrees].
+     */
+    fun applyGyroViewfinderDelta(
+        deltaYawRad: Float,
+        deltaPitchRad: Float,
+        deltaRollDeg: Float = 0f,
+        applyRoll: Boolean = false,
+    ) {
+        if (!gyroViewfinderActive) return
+        if (!deltaYawRad.isFinite() || !deltaPitchRad.isFinite() || !deltaRollDeg.isFinite()) return
+        if (deltaYawRad != 0f || deltaPitchRad != 0f || (applyRoll && deltaRollDeg != 0f)) {
+            clearSitCamera()
+        }
+        yaw = wrapAngle(gyroAnchorYaw + deltaYawRad)
+        val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitchRad else -deltaPitchRad
+        val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
+        val maxPitch = 1.42f
+        pitch = (gyroAnchorPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        if (applyRoll) {
+            rollDegrees = (gyroAnchorRollDeg + deltaRollDeg).coerceIn(MIN_ROLL_DEGREES, MAX_ROLL_DEGREES)
+        }
+    }
+
+    /**
+     * Stop handheld gyro viewfinder steering while preserving the current framed
+     * `(yaw, pitch, rollDegrees)` pose.
+     */
+    fun endGyroViewfinder() {
+        gyroViewfinderActive = false
+    }
 
     /** Update the live world-space transform of the active seat/vehicle prim (or clear with nulls). */
     fun updateSitFrame(origin: Vec3?, rotation: Quat?) {
@@ -429,6 +501,10 @@ class CameraRig {
         sitAtOffset = other.sitAtOffset
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
+        gyroViewfinderActive = other.gyroViewfinderActive
+        gyroAnchorYaw = other.gyroAnchorYaw
+        gyroAnchorPitch = other.gyroAnchorPitch
+        gyroAnchorRollDeg = other.gyroAnchorRollDeg
     }
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
@@ -438,6 +514,10 @@ class CameraRig {
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
         pitch = (pitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        if (gyroViewfinderActive) {
+            gyroAnchorYaw = wrapAngle(gyroAnchorYaw + deltaYaw)
+            gyroAnchorPitch = (gyroAnchorPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        }
     }
 
     /**
@@ -675,6 +755,9 @@ class CameraRig {
         clampDistance()
         pitch = DEFAULT_PITCH
         if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
+        if (gyroViewfinderActive) {
+            recenterGyroViewfinderAnchor()
+        }
     }
 
     fun applyBookmark(b: CameraBookmark) {
@@ -690,6 +773,9 @@ class CameraRig {
         clampDistance()
         fovDegrees = b.fovDegrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES)
         rollDegrees = b.rollDegrees
+        if (gyroViewfinderActive) {
+            recenterGyroViewfinderAnchor()
+        }
     }
 
     /** Resolve the primary mono camera pose in region space given the resident's avatar anchor. */

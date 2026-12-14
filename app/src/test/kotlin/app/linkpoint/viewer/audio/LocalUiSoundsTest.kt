@@ -1,0 +1,559 @@
+package app.linkpoint.viewer.audio
+
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LocalUiSoundsTest {
+
+    private data class PlayCall(
+        val sampleId: Int,
+        val leftVolume: Float,
+        val rightVolume: Float,
+        val streamId: Int,
+    )
+
+    private class FakeUiSoundPoolHandle(
+        var autoCompleteOnLoad: Boolean = true,
+        var loadStatus: Int = 0,
+        var failLoadWithZero: Boolean = false,
+        var throwOnLoad: Exception? = null,
+    ) : UiSoundPoolHandle {
+        private var listener: ((sampleId: Int, status: Int) -> Unit)? = null
+        private val nextSampleId = AtomicInteger(1)
+        private val nextStreamId = AtomicInteger(100)
+
+        val loadedPaths = CopyOnWriteArrayList<String>()
+        val loadedSampleIds = CopyOnWriteArrayList<Int>()
+        val playCalls = CopyOnWriteArrayList<PlayCall>()
+        val stoppedStreams = CopyOnWriteArrayList<Int>()
+        val releaseCount = AtomicInteger(0)
+
+        override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
+            this.listener = listener
+        }
+
+        override fun load(path: String): Int {
+            throwOnLoad?.let { throw it }
+            loadedPaths += path
+            if (failLoadWithZero) return 0
+            val id = nextSampleId.getAndIncrement()
+            loadedSampleIds += id
+            if (autoCompleteOnLoad) {
+                listener?.invoke(id, loadStatus)
+            }
+            return id
+        }
+
+        fun completeLoad(sampleId: Int, status: Int = 0) {
+            listener?.invoke(sampleId, status)
+        }
+
+        override fun play(sampleId: Int, leftVolume: Float, rightVolume: Float): Int {
+            val streamId = nextStreamId.getAndIncrement()
+            playCalls += PlayCall(sampleId, leftVolume, rightVolume, streamId)
+            return streamId
+        }
+
+        override fun stop(streamId: Int) {
+            stoppedStreams += streamId
+        }
+
+        override fun release() {
+            val _ = releaseCount.incrementAndGet()
+        }
+    }
+
+    private class FakeClock(var nowMs: Long = 1_000L) {
+        fun advance(deltaMs: Long) {
+            nowMs += deltaMs
+        }
+    }
+
+    private fun resolveFile(appRel: String, rootRel: String): File = listOf(File(appRel), File(rootRel)).first { it.exists() }
+
+    private fun withTempDir(block: (File) -> Unit) {
+        val dir = Files.createTempDirectory("local_ui_sounds_test").toFile()
+        try {
+            block(dir)
+        } finally {
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `each UiSoundEffect is synthesized and loaded once across repeated plays`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock()
+        val synthCounts = HashMap<UiSoundEffect, Int>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = { effect ->
+                synthCounts[effect] = (synthCounts[effect] ?: 0) + 1
+                LocalUiSounds.synthesize(effect)
+            },
+        )
+
+        for (effect in UiSoundEffect.entries) {
+            sounds.play(effect)
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+            sounds.play(effect)
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+        }
+
+        assertEquals(UiSoundEffect.entries.size, pool.loadedPaths.size)
+        for (effect in UiSoundEffect.entries) {
+            assertEquals("Effect $effect should synthesize only once", 1, synthCounts[effect])
+        }
+        assertEquals(UiSoundEffect.entries.size * 2, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `encodeStereoWav writes valid 44-byte RIFF WAVE stereo PCM header and samples`() {
+        val pcm = shortArrayOf(0, 1234, -5678, 32767, -32767, 42)
+        val wav = LocalUiSounds.encodeStereoWav(pcm)
+
+        assertEquals(LocalUiSounds.WAV_HEADER_BYTES + pcm.size * 2, wav.size)
+        val buf = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+
+        assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
+        assertEquals(36 + pcm.size * 2, buf.getInt(4))
+        assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
+        assertEquals("fmt ", String(wav, 12, 4, Charsets.US_ASCII))
+        assertEquals(16, buf.getInt(16))
+        assertEquals(1.toShort(), buf.getShort(20)) // PCM
+        assertEquals(2.toShort(), buf.getShort(22)) // stereo
+        assertEquals(44_100, buf.getInt(24))
+        assertEquals(44_100 * 2 * 2, buf.getInt(28))
+        assertEquals(4.toShort(), buf.getShort(32))
+        assertEquals(16.toShort(), buf.getShort(34))
+        assertEquals("data", String(wav, 36, 4, Charsets.US_ASCII))
+        assertEquals(pcm.size * 2, buf.getInt(40))
+
+        for (i in pcm.indices) {
+            assertEquals(pcm[i], buf.getShort(LocalUiSounds.WAV_HEADER_BYTES + i * 2))
+        }
+    }
+
+    @Test
+    fun `per-effect cooldown drops rapid duplicates and allows playback once elapsed`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+
+        for (effect in UiSoundEffect.entries) {
+            val cd = LocalUiSounds.cooldownMsFor(effect)
+            assertTrue("Cooldown for $effect ($cd ms) must be in 150..300 ms", cd in 150L..300L)
+        }
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        val cooldown = LocalUiSounds.cooldownMsFor(UiSoundEffect.IM_RECEIVED)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        testScope.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+
+        // Inside cooldown window -> dropped
+        clock.advance(cooldown - 1L)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertEquals(1, pool.playCalls.size)
+
+        // Different effect has independent cooldown -> allowed
+        sounds.play(UiSoundEffect.CHAT_MESSAGE)
+        testScope.advanceUntilIdle()
+        assertEquals(2, pool.playCalls.size)
+
+        // Exact cooldown boundary -> allowed
+        clock.advance(1L)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertEquals(3, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `concurrent streams are capped at MAX_UI_STREAMS and recover after stream end time`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        // Pre-warm 4 effects cleanly spaced out so all are loaded in SoundPool.
+        val effects = listOf(
+            UiSoundEffect.CHAT_MESSAGE, // 45 ms
+            UiSoundEffect.ALERT, // 160 ms
+            UiSoundEffect.TELEPORT, // 420 ms
+            UiSoundEffect.IM_RECEIVED, // 290 ms
+        )
+        for (effect in effects) {
+            sounds.play(effect)
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+        }
+        pool.playCalls.clear()
+
+        // Trigger all 4 at the same timestamp -> only first 3 play.
+        for (effect in effects) {
+            sounds.play(effect)
+        }
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
+
+        // Before shortest stream (CHAT_MESSAGE = 45 ms) finishes -> still capped.
+        clock.advance(44L)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
+
+        // At 45 ms CHAT_MESSAGE ends -> slot opens and IM_RECEIVED plays.
+        clock.advance(1L)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `calls during initial load coalesce into one playback and respect mute or release`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val clock = FakeClock(1_000L)
+        val synthCount = AtomicInteger(0)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = { effect ->
+                val _ = synthCount.incrementAndGet()
+                LocalUiSounds.synthesize(effect)
+            },
+        )
+
+        // Burst of 5 calls while IM_RECEIVED is still loading -> coalesced into 1 synthesis & 1 play.
+        repeat(5) { sounds.play(UiSoundEffect.IM_RECEIVED) }
+        testScope.advanceUntilIdle()
+        assertEquals(1, synthCount.get())
+        assertEquals(1, pool.loadedSampleIds.size)
+        assertEquals(0, pool.playCalls.size)
+
+        pool.completeLoad(pool.loadedSampleIds[0], status = 0)
+        assertEquals(1, pool.playCalls.size)
+
+        // Mute UI sounds while TELEPORT is loading -> pending playback is cancelled on load complete.
+        sounds.play(UiSoundEffect.TELEPORT)
+        testScope.advanceUntilIdle()
+        assertEquals(2, pool.loadedSampleIds.size)
+        settings.value = settings.value.copy(uiSoundsOn = false)
+        pool.completeLoad(pool.loadedSampleIds[1], status = 0)
+        assertEquals(1, pool.playCalls.size)
+
+        // Re-enable UI sounds and release while ALERT is loading -> pending playback is cancelled.
+        settings.value = settings.value.copy(uiSoundsOn = true)
+        sounds.play(UiSoundEffect.ALERT)
+        testScope.advanceUntilIdle()
+        assertEquals(3, pool.loadedSampleIds.size)
+        sounds.release()
+        pool.completeLoad(pool.loadedSampleIds[2], status = 0)
+        assertEquals(1, pool.playCalls.size)
+    }
+
+    @Test
+    fun `volume changes scale SoundPool playback without re-synthesizing and mute drops calls`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 0.5f, uiSoundsVolume = 0.4f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val synthCount = AtomicInteger(0)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = { effect ->
+                val _ = synthCount.incrementAndGet()
+                LocalUiSounds.synthesize(effect)
+            },
+        )
+
+        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        testScope.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+        assertEquals(0.4f, pool.playCalls[0].leftVolume, 0.001f)
+        assertEquals(0.4f, pool.playCalls[0].rightVolume, 0.001f)
+
+        // Change UI volume without re-synthesizing (independent of masterVolume).
+        clock.advance(500L)
+        settings.value = AudioSettings(masterVolume = 0.2f, uiSoundsVolume = 0.9f)
+        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertEquals(1, synthCount.get())
+        assertEquals(2, pool.playCalls.size)
+        assertEquals(0.9f, pool.playCalls[1].leftVolume, 0.001f)
+        assertEquals(0.9f, pool.playCalls[1].rightVolume, 0.001f)
+
+        // Mute via uiSoundsOn = false and zero UI volume drops calls; world masterMuted does not.
+        clock.advance(500L)
+        settings.value = settings.value.copy(masterMuted = false, uiSoundsOn = false)
+        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        settings.value = settings.value.copy(uiSoundsOn = true, uiSoundsVolume = 0f)
+        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertEquals(2, pool.playCalls.size)
+
+        clock.advance(500L)
+        settings.value = settings.value.copy(masterMuted = true, uiSoundsOn = true, uiSoundsVolume = 0.6f)
+        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertEquals(3, pool.playCalls.size)
+        assertEquals(0.6f, pool.playCalls[2].leftVolume, 0.001f)
+        assertEquals(0.6f, pool.playCalls[2].rightVolume, 0.001f)
+        sounds.release()
+    }
+
+    @Test
+    fun `disk write and SoundPool load failures fail safely and clear pending state`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+
+        // 1) Cache path is an existing regular file so mkdirs fails.
+        val blockedDir = File(dir, "not_a_dir").apply { writeText("occupied") }
+        val poolForDiskErr = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val diskErrSounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = blockedDir,
+            poolFactory = { poolForDiskErr },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+        diskErrSounds.play(UiSoundEffect.ALERT)
+        testScope.advanceUntilIdle()
+        assertEquals(0, poolForDiskErr.playCalls.size)
+        diskErrSounds.release()
+
+        // 2) SoundPool.load returns error status != 0, then succeeds on retry.
+        val poolForLoadErr = FakeUiSoundPoolHandle(autoCompleteOnLoad = true, loadStatus = -1)
+        val loadErrSounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = File(dir, "valid_cache"),
+            poolFactory = { poolForLoadErr },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+        loadErrSounds.play(UiSoundEffect.FRIEND_ONLINE)
+        testScope.advanceUntilIdle()
+        assertEquals(0, poolForLoadErr.playCalls.size)
+
+        // Retry after load failure succeeds cleanly because pending/loading state was cleared.
+        poolForLoadErr.loadStatus = 0
+        loadErrSounds.play(UiSoundEffect.FRIEND_ONLINE)
+        testScope.advanceUntilIdle()
+        assertEquals(1, poolForLoadErr.playCalls.size)
+        loadErrSounds.release()
+    }
+
+    @Test
+    fun `release is idempotent, stops active streams, and ignores later plays`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        sounds.play(UiSoundEffect.TELEPORT)
+        testScope.advanceUntilIdle()
+        assertEquals(2, pool.playCalls.size)
+        val activeStreamIds = pool.playCalls.map { it.streamId }
+
+        sounds.release()
+        sounds.release()
+
+        assertEquals(1, pool.releaseCount.get())
+        assertEquals(activeStreamIds, pool.stoppedStreams)
+
+        clock.advance(5_000L)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        sounds.play(UiSoundEffect.ALERT)
+        testScope.advanceUntilIdle()
+        assertEquals(2, pool.playCalls.size)
+    }
+
+    @Test
+    fun `scope completion invokes release when wired via invokeOnCompletion`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+        val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            sounds.release()
+        }
+
+        sounds.play(UiSoundEffect.IM_RECEIVED)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+
+        scope.cancel()
+        assertEquals(1, pool.releaseCount.get())
+    }
+
+    @Test
+    fun `playInteraction routes pack-aware cues through SoundPool with caching and dynamic volume`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val settings = MutableStateFlow(
+            AudioSettings(
+                masterMuted = false,
+                masterVolume = 1.0f,
+                uiSoundsOn = true,
+                uiSoundsVolume = 0.8f,
+                uiInteractionSoundsOn = true,
+                uiPackAudioThemeEnabled = true,
+            ),
+        )
+        var now = 1_000L
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { now },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        scope.advanceUntilIdle()
+        assertEquals(1, pool.loadedPaths.size)
+        assertTrue(pool.loadedPaths.single().endsWith("interaction_retro_console_button_tap.wav"))
+        assertEquals(1, pool.playCalls.size)
+        assertEquals(0.8f, pool.playCalls.last().leftVolume, 0.001f)
+
+        // Second tap after rate-limit interval reuses loaded SoundPool sample with updated volume.
+        now += 100L
+        settings.value = settings.value.copy(uiSoundsVolume = 0.4f)
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        assertEquals(1, pool.loadedPaths.size)
+        assertEquals(2, pool.playCalls.size)
+        assertEquals(0.4f, pool.playCalls.last().leftVolume, 0.001f)
+
+        // Release stops active streams and ignores subsequent interaction cues.
+        sounds.release()
+        now += 100L
+        sounds.playInteraction(UiInteractionSound.TAB_SWITCH, NavChrome.LCARS_SPLIT_FRAME)
+        scope.advanceUntilIdle()
+        assertEquals(1, pool.loadedPaths.size)
+        assertEquals(2, pool.playCalls.size)
+    }
+
+    @Test
+    fun `LocalUiSounds avoids AudioTrack and Thread sleep and ViewerHost wires cacheDir and release`() {
+        val localUiSoundsSrc = resolveFile(
+            "src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
+        ).readText()
+
+        assertFalse("LocalUiSounds must not use AudioTrack", localUiSoundsSrc.contains("AudioTrack"))
+        assertFalse("LocalUiSounds must not call Thread.sleep", localUiSoundsSrc.contains("Thread.sleep"))
+        assertTrue(
+            "LocalUiSounds must configure USAGE_ASSISTANCE_SONIFICATION",
+            localUiSoundsSrc.contains("USAGE_ASSISTANCE_SONIFICATION"),
+        )
+        assertTrue(
+            "LocalUiSounds must configure CONTENT_TYPE_SONIFICATION",
+            localUiSoundsSrc.contains("CONTENT_TYPE_SONIFICATION"),
+        )
+
+        val viewerHostSrc = resolveFile(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+        ).readText()
+
+        assertTrue(
+            "ViewerHost must pass ui_sounds cache directory to LocalUiSounds",
+            viewerHostSrc.contains("\"ui_sounds\""),
+        )
+        assertTrue(
+            "ViewerHost must release uiSounds on scope completion",
+            viewerHostSrc.contains("uiSounds.release()"),
+        )
+    }
+}

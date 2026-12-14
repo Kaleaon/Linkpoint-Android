@@ -235,7 +235,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
-        stopForegroundCompat(ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopForegroundCompat(STOP_FOREGROUND_REMOVE)
         requestStopSelf(startId)
     }
 
@@ -310,7 +310,7 @@ open class ViewerService : Service() {
     }
 
     internal open fun stopForegroundCompat(flags: Int) {
-        val _ = runCatching { ServiceCompat.stopForeground(this, flags) }
+        val _ = runCatching { stopForeground(flags) }
     }
 
     internal open fun postNotificationInPlace(notification: Notification) {
@@ -459,7 +459,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
-        stopForegroundCompat(ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopForegroundCompat(STOP_FOREGROUND_REMOVE)
         requestStopSelf(startId)
     }
 
