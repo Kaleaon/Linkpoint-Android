@@ -53,10 +53,15 @@ internal fun shouldScrollSegmentedSubViewBar(
     segStyle: SegStyle,
     windowWidthDp: Dp,
     fontScale: Float,
+    largeTypeEnabled: Boolean = false,
 ): Boolean = explicitScrollable ||
     entryCount > 3 ||
     segStyle == SegStyle.PIVOT ||
-    shouldScrollCompactNavBar(windowWidthDp = windowWidthDp, fontScale = fontScale)
+    shouldScrollCompactNavBar(
+        windowWidthDp = windowWidthDp,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    )
 
 /**
  * Unified segmented sub-view bar driven by [LocalLinkpointLook] and [SegStyle].

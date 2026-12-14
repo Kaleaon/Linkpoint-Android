@@ -694,4 +694,7 @@
     <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
+    <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 使用中</string>
+    <string name="offline_grid_cached_grids_cleared_notice">%1$s のキャッシュを消去しました。</string>
 </resources>
