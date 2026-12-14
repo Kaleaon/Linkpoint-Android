@@ -59,24 +59,30 @@ class WaterCausticsMaterialTest {
     private val src get() = mat("water.mat")
 
     @Test fun causticsUniformDeclared() {
-        assertTrue("uCaustics declared as float with default 0.0",
-            src.contains("{ type : float,  name : uCaustics, default : 0.0 }"))
+        assertTrue(
+            "uCaustics declared as float with default 0.0",
+            src.contains("{ type : float,  name : uCaustics, default : 0.0 }"),
+        )
     }
 
     @Test fun causticTermFromSurfaceNormal() {
         // The shimmer comes from the final surface normal's tilt: flat
         // water (normal.z = 1) gives caustic 0, tilted facets give up to 1.
-        assertTrue("caustic term from the surface normal tilt",
-            src.contains("float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);"))
+        assertTrue(
+            "caustic term from the surface normal tilt",
+            src.contains("float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);"),
+        )
     }
 
     @Test fun refractedModulatedByCaustics() {
         // The refracted colour is scaled by 1 + C/10 * caustic, after the
         // refracted colour is computed — so C = 0 reproduces today's
         // colour exactly.
-        assertTrue("refracted colour modulated by uCaustics",
-            src.contains("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;"))
-        val refractedAt = src.indexOf("vec3 refracted = pow(clamp(materialParams.uFogColor")
+        assertTrue(
+            "refracted colour modulated by uCaustics",
+            src.contains("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;"),
+        )
+        val refractedAt = src.indexOf("vec3 refracted = clamp(fogLinear")
         val causticAt = src.indexOf("float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);")
         val modulateAt = src.indexOf("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;")
         assertTrue("refracted colour present", refractedAt >= 0)
@@ -97,15 +103,23 @@ class WaterCausticsMaterialTest {
     @Test fun primRendererSetsCausticsFromResolvedParams() {
         // WaterMaterialDriver sets uCaustics from params.caustics, and
         // WaterPrimRenderer forwards the resolved description value (absent = 0).
-        val driver = File(materialsDir().parentFile,
-            "app/src/main/kotlin/app/linkpoint/viewer/world/WaterMaterialDriver.kt")
+        val driver = File(
+            materialsDir().parentFile,
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WaterMaterialDriver.kt",
+        )
         assertTrue("WaterMaterialDriver.kt found under ${materialsDir().parentFile}", driver.isFile)
-        assertTrue("shared driver sets uCaustics from params",
-            driver.readText().contains("waterMi.setParameter(\"uCaustics\", params.caustics)"))
-        val renderer = File(materialsDir().parentFile,
-            "app/src/main/kotlin/app/linkpoint/viewer/world/WaterPrimRenderer.kt")
+        assertTrue(
+            "shared driver sets uCaustics from params",
+            driver.readText().contains("waterMi.setParameter(\"uCaustics\", params.caustics)"),
+        )
+        val renderer = File(
+            materialsDir().parentFile,
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WaterPrimRenderer.kt",
+        )
         assertTrue("WaterPrimRenderer.kt found under ${materialsDir().parentFile}", renderer.isFile)
-        assertTrue("prim renderer forwards p.caustics to WaterMaterialDriver",
-            renderer.readText().contains("caustics = p.caustics ?: 0f"))
+        assertTrue(
+            "prim renderer forwards p.caustics to WaterMaterialDriver",
+            renderer.readText().contains("caustics = p.caustics ?: 0f"),
+        )
     }
 }
