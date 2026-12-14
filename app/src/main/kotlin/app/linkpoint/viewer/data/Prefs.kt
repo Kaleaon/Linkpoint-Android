@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -25,11 +26,18 @@ import java.util.UUID
 class Prefs(
     private val sp: SharedPreferences,
     val deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    private val defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
 ) {
     constructor(
         context: Context,
         deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
-    ) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE), deviceTierDefaults)
+        defaultKeepWorldSceneInBackground: Boolean =
+            deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
+    ) : this(
+        sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE),
+        deviceTierDefaults = deviceTierDefaults,
+        defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
+    )
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -396,6 +404,28 @@ class Prefs(
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
+
+        /** Total RAM threshold (4 GiB) below which background 3D world retention defaults to off. */
+        const val KEEP_WORLD_IN_BACKGROUND_MIN_RAM_BYTES: Long = 4L * 1024L * 1024L * 1024L
+
+        /**
+         * Pure-Kotlin memory-tier resolver for [keepWorldSceneInBackground].
+         * Returns `false` on low-RAM devices or devices with under 4 GiB total RAM, otherwise `true`.
+         */
+        fun resolveDefaultKeepWorldSceneInBackground(
+            isLowRamDevice: Boolean,
+            totalMemBytes: Long,
+        ): Boolean = !isLowRamDevice && (totalMemBytes <= 0L || totalMemBytes >= KEEP_WORLD_IN_BACKGROUND_MIN_RAM_BYTES)
+
+        fun resolveDefaultKeepWorldSceneInBackground(context: Context): Boolean {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            return resolveDefaultKeepWorldSceneInBackground(
+                isLowRamDevice = am.isLowRamDevice,
+                totalMemBytes = memInfo.totalMem,
+            )
+        }
 
         /** Returns `true` when [uri] represents the explicit silent notification tone sentinel. */
         fun isSilentNotificationTone(uri: String?): Boolean = uri?.trim().equals(NOTIFICATION_TONE_SILENT, ignoreCase = true)
@@ -1082,9 +1112,9 @@ class Prefs(
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
-    /** Keep the 3D Filament scene warm in the background when switching to Chat, Map, or other tabs. */
+    /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
-        get() = sp.getBoolean("keep_world_scene_in_background", deviceTierDefaults.keepWorldSceneInBackground)
+        get() = sp.getBoolean("keep_world_scene_in_background", defaultKeepWorldSceneInBackground)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
     /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */

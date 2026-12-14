@@ -209,6 +209,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -1261,6 +1262,20 @@ class ViewerHost(
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
 
+    private val _worldTabActive = MutableStateFlow(false)
+
+    /** True while the user is actively viewing the 3D World tab (including Split Cockpit). */
+    val worldTabActive: StateFlow<Boolean> = _worldTabActive.asStateFlow()
+
+    fun setWorldTabActive(active: Boolean) {
+        _worldTabActive.value = active
+    }
+
+    private val _releaseParkedWorldSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented when aggressive memory pressure should unmount a parked World viewport. */
+    val releaseParkedWorldSignal: StateFlow<Long> = _releaseParkedWorldSignal.asStateFlow()
+
     /** Opt-in Android Picture-in-Picture toggle (Settings → Graphics, default off). */
     val pictureInPictureEnabled = MutableStateFlow(prefs.pictureInPictureEnabled)
 
@@ -1868,9 +1883,12 @@ class ViewerHost(
         session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
-        val avatarPrefetchEnabled = session.powerProfile
-            .map { it.avatarPrefetchEnabled }
-            .stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled)
+        val avatarPrefetchEnabled = combine(
+            session.powerProfile,
+            _worldTabActive,
+        ) { profile, worldActive ->
+            profile.avatarPrefetchEnabled && worldActive
+        }.stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled && _worldTabActive.value)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -5817,6 +5835,9 @@ class ViewerHost(
      */
     fun trimMemory(tier: MemoryTrimTier) {
         val aggressive = tier.isAggressive
+        if (aggressive && !_worldTabActive.value) {
+            _releaseParkedWorldSignal.value += 1L
+        }
         streamingCache.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
