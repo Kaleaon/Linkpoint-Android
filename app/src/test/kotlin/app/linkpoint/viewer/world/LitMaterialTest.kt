@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -163,9 +164,9 @@ class LitMaterialTest {
         val face = app(color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.75f))
         val resolved = ResolvedPbr.resolve(null, null)
         val uColor = LitMaterial.resolveLitColor(face, resolved)
-        assertEquals(0.8f, uColor[0], 1e-6f)
-        assertEquals(0.6f, uColor[1], 1e-6f)
-        assertEquals(0.4f, uColor[2], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.8).toFloat(), uColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.6).toFloat(), uColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.4).toFloat(), uColor[2], 1e-6f)
         assertEquals(0.75f, uColor[3], 1e-6f)
     }
 
@@ -181,11 +182,34 @@ class LitMaterialTest {
             ),
         )
         val uColor = LitMaterial.resolveLitColor(face, resolved)
-        assertEquals(0.4f, uColor[0], 1e-6f)
-        assertEquals(0.3f, uColor[1], 1e-6f)
-        assertEquals(0.2f, uColor[2], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.8).toFloat() * 0.5f, uColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.6).toFloat() * 0.5f, uColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.4).toFloat() * 0.5f, uColor[2], 1e-6f)
         assertEquals(0.3f, uColor[3], 1e-6f)
         assertTrue("baseColorFactor alpha below cutoff must remain below cutoff", uColor[3] < resolved.alphaCutoff)
+    }
+
+    @Test
+    fun resolveLitColorLinearizesSrgbBoundariesAndClampsNegativeRgbWhileKeepingAlphaLinear() {
+        val resolved = ResolvedPbr.resolve(null, null)
+
+        val lowAndMid = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(0.0f, 0.04045f, 0.5f, 0.5f)),
+            resolved,
+        )
+        assertEquals(0.0f, lowAndMid[0], 1e-6f)
+        assertEquals((0.04045 / 12.92).toFloat(), lowAndMid[1], 1e-6f)
+        assertEquals(0.21404114f, lowAndMid[2], 1e-6f)
+        assertEquals(0.5f, lowAndMid[3], 1e-6f)
+
+        val highAndNegative = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(1.0f, -0.25f, -1.0f, 0.04045f)),
+            resolved,
+        )
+        assertEquals(1.0f, highAndNegative[0], 1e-6f)
+        assertEquals(0.0f, highAndNegative[1], 1e-6f)
+        assertEquals(0.0f, highAndNegative[2], 1e-6f)
+        assertEquals(0.04045f, highAndNegative[3], 1e-6f)
     }
 
     @Test
@@ -298,9 +322,9 @@ class LitMaterialTest {
 
         val face = app(color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.75f))
         val uColor = LitMaterial.resolveLitColor(face, fallback)
-        assertEquals(0.8f, uColor[0], 1e-6f)
-        assertEquals(0.6f, uColor[1], 1e-6f)
-        assertEquals(0.4f, uColor[2], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.8).toFloat(), uColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.6).toFloat(), uColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.4).toFloat(), uColor[2], 1e-6f)
         assertEquals(0.75f, uColor[3], 1e-6f)
     }
 

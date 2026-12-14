@@ -736,6 +736,9 @@ internal object ConversationBubblePolicy {
 /** Platform abstraction for registering channels and posting/cancelling notifications (testable on JVM). */
 internal interface BackgroundNotificationPoster {
     fun ensureChannelsRegistered()
+    fun ensureChannelsRegistered(contextOverride: Context) {
+        ensureChannelsRegistered()
+    }
     fun rotateChannel(
         channel: BackgroundNotificationChannel,
         previousRevision: Int,
@@ -835,7 +838,22 @@ internal class AndroidBackgroundNotificationPoster(
     }
 
     override fun ensureChannelsRegistered() {
-        val currentLocaleTag = localeTagProvider()
+        ensureChannelsRegisteredWithContext(effectiveContext = context, useInjectedLocaleProvider = true)
+    }
+
+    override fun ensureChannelsRegistered(contextOverride: Context) {
+        ensureChannelsRegisteredWithContext(effectiveContext = contextOverride, useInjectedLocaleProvider = false)
+    }
+
+    private fun ensureChannelsRegisteredWithContext(
+        effectiveContext: Context,
+        useInjectedLocaleProvider: Boolean,
+    ) {
+        val currentLocaleTag = if (useInjectedLocaleProvider) {
+            localeTagProvider()
+        } else {
+            LocalizedContextProvider.activeLocaleTag(effectiveContext)
+        }
         if (registeredLocaleTag == currentLocaleTag) return
         if (deleteChannelOverride != null && createChannelOverride != null) {
             registerChannelsAndDeleteLegacy(
@@ -846,7 +864,7 @@ internal class AndroidBackgroundNotificationPoster(
             registeredLocaleTag = currentLocaleTag
             return
         }
-        val localized = LocalizedContextProvider.wrap(context)
+        val localized = LocalizedContextProvider.wrap(effectiveContext)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
         registerChannelsAndDeleteLegacy(
             deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
@@ -1495,6 +1513,10 @@ class BackgroundNotificationManager internal constructor(
         poster.ensureChannelsRegistered()
     }
 
+    fun ensureChannelsRegistered(contextOverride: Context) {
+        poster.ensureChannelsRegistered(contextOverride)
+    }
+
     /**
      * Rotates the Android `NotificationChannel` for [channel] from [previousRevision] to
      * [newRevision] with [toneUri] so API 26+ devices immediately adopt the new custom tone.
@@ -1886,6 +1908,7 @@ class BackgroundNotificationManager internal constructor(
                     targetId?.let { session.knownName(it) } ?: strings.fallbackResident
                 }
                 val convoKey = targetId?.let { privateImKey(it) } ?: "im:name:${senderName.lowercase()}"
+                val previousChannel = store.snapshotFor(convoKey)?.channel
                 val snapshot = store.appendMessage(
                     conversationKey = convoKey,
                     channel = channel,
@@ -1901,7 +1924,8 @@ class BackgroundNotificationManager internal constructor(
                     replyPeerId = entry.fromId,
                     replySessionId = entry.sessionId,
                 ) ?: return
-                postIncomingConversation(snapshot)
+                val channelEscalated = previousChannel != null && snapshot.channel != previousChannel
+                postIncomingConversation(snapshot, bypassCooldown = isKeywordMatch || channelEscalated)
                 syncSummary()
             }
 
@@ -1910,6 +1934,7 @@ class BackgroundNotificationManager internal constructor(
                 val objectName = entry.fromName.ifBlank { strings.fallbackScriptedObject }
                 val targetId = entry.fromId ?: entry.sessionId
                 val convoKey = targetId?.let { "obj_im:$it" } ?: "obj_im:name:${objectName.lowercase()}"
+                val previousChannel = store.snapshotFor(convoKey)?.channel
                 val snapshot = store.appendMessage(
                     conversationKey = convoKey,
                     channel = channel,
@@ -1922,13 +1947,15 @@ class BackgroundNotificationManager internal constructor(
                         displayName = objectName,
                     ),
                 ) ?: return
-                postIncomingConversation(snapshot)
+                val channelEscalated = previousChannel != null && snapshot.channel != previousChannel
+                postIncomingConversation(snapshot, bypassCooldown = isKeywordMatch || channelEscalated)
                 syncSummary()
             }
 
             ChatKind.LOCAL -> {
                 if (!isKeywordMatch && !notifyLocalChat.value) return
                 val senderName = entry.fromName.ifBlank { strings.fallbackNearby }
+                val previousChannel = store.snapshotFor(NotificationIdAllocator.KEY_LOCAL_CHAT)?.channel
                 val snapshot = store.appendMessage(
                     conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
                     channel = channel,
@@ -1940,7 +1967,8 @@ class BackgroundNotificationManager internal constructor(
                         displayName = strings.localChatTitle,
                     ),
                 ) ?: return
-                postIncomingConversation(snapshot)
+                val channelEscalated = previousChannel != null && snapshot.channel != previousChannel
+                postIncomingConversation(snapshot, bypassCooldown = isKeywordMatch || channelEscalated)
                 syncSummary()
             }
 
@@ -1958,8 +1986,10 @@ class BackgroundNotificationManager internal constructor(
         val strings = stringsProvider()
         val cleanTitle = title.ifBlank { strings.fallbackConference }
         val sender = entry.fromName.ifBlank { strings.fallbackResident }
+        val convoKey = conferenceChatKey(sessionId)
+        val previousChannel = store.snapshotFor(convoKey)?.channel
         val snapshot = store.appendMessage(
-            conversationKey = conferenceChatKey(sessionId),
+            conversationKey = convoKey,
             channel = classification.backgroundChannel.toNotificationChannel(),
             title = cleanTitle,
             lineText = "$sender: ${entry.text}",
@@ -1971,7 +2001,8 @@ class BackgroundNotificationManager internal constructor(
             ),
             senderName = sender,
         ) ?: return
-        postIncomingConversation(snapshot)
+        val channelEscalated = previousChannel != null && snapshot.channel != previousChannel
+        postIncomingConversation(snapshot, bypassCooldown = isKeywordMatch || channelEscalated)
         syncSummary()
     }
 
@@ -1985,8 +2016,10 @@ class BackgroundNotificationManager internal constructor(
         val strings = stringsProvider()
         val cleanGroup = groupName.ifBlank { strings.fallbackGroup }
         val sender = entry.fromName.ifBlank { strings.fallbackMember }
+        val convoKey = groupChatKey(groupId)
+        val previousChannel = store.snapshotFor(convoKey)?.channel
         val snapshot = store.appendMessage(
-            conversationKey = groupChatKey(groupId),
+            conversationKey = convoKey,
             channel = classification.backgroundChannel.toNotificationChannel(),
             title = cleanGroup,
             lineText = entry.text,
@@ -1998,7 +2031,8 @@ class BackgroundNotificationManager internal constructor(
             ),
             senderName = sender,
         ) ?: return
-        postIncomingConversation(snapshot)
+        val channelEscalated = previousChannel != null && snapshot.channel != previousChannel
+        postIncomingConversation(snapshot, bypassCooldown = isKeywordMatch || channelEscalated)
         syncSummary()
     }
 
@@ -2099,14 +2133,29 @@ class BackgroundNotificationManager internal constructor(
         }
     }
 
-    private fun postIncomingConversation(snapshot: UnreadConversationSnapshot) {
-        val onlyAlertOnce = shouldSilenceBurst(snapshot.conversationKey, clock())
+    private fun postIncomingConversation(
+        snapshot: UnreadConversationSnapshot,
+        bypassCooldown: Boolean = false,
+    ) {
+        val onlyAlertOnce = shouldSilenceBurst(
+            conversationKey = snapshot.conversationKey,
+            nowMs = clock(),
+            bypassCooldown = bypassCooldown,
+        )
         poster.postConversation(snapshot, onlyAlertOnce = onlyAlertOnce)
     }
 
-    private fun shouldSilenceBurst(conversationKey: String, nowMs: Long): Boolean {
+    private fun shouldSilenceBurst(
+        conversationKey: String,
+        nowMs: Long,
+        bypassCooldown: Boolean = false,
+    ): Boolean {
         if (alertCooldownMs <= 0L) return false
         return synchronized(lastAlertTimeByConversation) {
+            if (bypassCooldown) {
+                lastAlertTimeByConversation[conversationKey] = nowMs
+                return@synchronized false
+            }
             val lastAlertMs = lastAlertTimeByConversation[conversationKey]
             val withinCooldown = lastAlertMs != null && nowMs >= lastAlertMs && (nowMs - lastAlertMs) < alertCooldownMs
             if (!withinCooldown) {

@@ -319,6 +319,12 @@ internal object PlanetRendererConfig {
     }
 }
 
+/** Pre-generated cubesphere terrain and sea meshes built off the UI thread. */
+data class PlanetMeshes(
+    val terrain: PlanetMesh,
+    val sea: PlanetMesh,
+)
+
 /**
  * B0 planet renderer: Filament surface + seeded cubesphere terrain + sea
  * sphere + avatar marker, driven by a [WorldSession].
@@ -336,6 +342,7 @@ class PlanetRenderer(
     context: Context,
     private val session: WorldSession,
     settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+    meshes: PlanetMeshes? = null,
     requestedFilamentApi: FilamentBackendApi = resolvePlanetFilamentApi(
         context = context,
         requestedBackend = settings.renderEngineBackend,
@@ -382,21 +389,14 @@ class PlanetRenderer(
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
-    private val renderer: Renderer = engine.createRenderer()
-    private val scene: Scene = engine.createScene()
-    private val view: View = engine.createView()
-    private val cameraEntity = EntityManager.get().create()
-    private val camera: Camera = engine.createCamera(cameraEntity)
-    private val sunEntity = EntityManager.get().create()
-    private val materials = Materials(
-        engine = engine,
-        context = context,
-        deferOptionalMaterials = true,
-        targetApi = activeFilamentApi.toMaterialTargetApi(),
-    )
-    private val colorGrading: ColorGrading = ColorGrading.Builder()
-        .toneMapper(ToneMapper.Linear())
-        .build(engine)
+    private var renderer: Renderer? = null
+    private var scene: Scene? = null
+    private var view: View? = null
+    private var cameraEntity = 0
+    private var camera: Camera? = null
+    private var sunEntity = 0
+    private var materials: Materials? = null
+    private var colorGrading: ColorGrading? = null
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
@@ -436,7 +436,7 @@ class PlanetRenderer(
     private val taaOptions = View.TemporalAntiAliasingOptions()
     private val msaaOptions = View.MultiSampleAntiAliasingOptions()
     private val meshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val meshLoadJob: Job
+    private var meshLoadJob: Job? = null
     private var avatarEntity = 0
     private var skybox: Skybox? = null
     private var activeProfile: PlanetRenderProfile = PlanetRendererConfig.resolveRenderProfile(
@@ -445,51 +445,79 @@ class PlanetRenderer(
     )
 
     init {
-        displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
-        displayPowerMonitor.start()
-
-        view.scene = scene
-        view.camera = camera
-        view.colorGrading = colorGrading
-        view.isPostProcessingEnabled = true
-        syncViewQuality()
-        syncVSyncAndDisplayInfo()
-
-        skybox = Skybox.Builder().color(0.35f, 0.55f, 0.85f, 1f).build(engine).also { scene.skybox = it }
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(PlanetRendererConfig.SUN_COLOR[0], PlanetRendererConfig.SUN_COLOR[1], PlanetRendererConfig.SUN_COLOR[2])
-            .intensity(PlanetRendererConfig.SUN_INTENSITY)
-            .direction(
-                -PlanetRendererConfig.SUN_DIRECTION[0],
-                -PlanetRendererConfig.SUN_DIRECTION[1],
-                -PlanetRendererConfig.SUN_DIRECTION[2],
+        try {
+            renderer = engine.createRenderer()
+            val sc = engine.createScene().also { scene = it }
+            val v = engine.createView().also { view = it }
+            val camEnt = EntityManager.get().create().also { cameraEntity = it }
+            val cam = engine.createCamera(camEnt).also { camera = it }
+            val sunEnt = EntityManager.get().create().also { sunEntity = it }
+            materials = Materials(
+                engine = engine,
+                context = context,
+                deferOptionalMaterials = true,
+                targetApi = activeFilamentApi.toMaterialTargetApi(),
             )
-            .castShadows(false)
-            .build(engine, sunEntity)
-        scene.addEntity(sunEntity)
-        indirectLight = IndirectLight.Builder()
-            .irradiance(1, PlanetRendererConfig.AMBIENT_SH)
-            .intensity(1.0f)
-            .build(engine)
-            .also { scene.indirectLight = it }
-        avatarEntity = buildAvatarMarker()
-        val initialTelemetry = displayPowerMonitor.telemetry.value
-        val meshResolution = PlanetRendererConfig.resolveMeshResolution(
-            settings = settings,
-            powerConstrained = initialTelemetry.powerState.isPowerConstrained,
-            deviceTier = deviceTier,
-        )
-        meshLoadJob = PlanetMeshLoader.launchLoad(
-            scope = meshScope,
-            session = session,
-            terrainResolution = meshResolution.terrain,
-            seaResolution = meshResolution.sea,
-            isDestroyed = { destroyed },
-            onReady = { meshes ->
+            val cg = ColorGrading.Builder()
+                .toneMapper(ToneMapper.Linear())
+                .build(engine)
+                .also { colorGrading = it }
+
+            displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
+            displayPowerMonitor.start()
+
+            v.scene = sc
+            v.camera = cam
+            v.colorGrading = cg
+            v.isPostProcessingEnabled = true
+            syncViewQuality()
+            syncVSyncAndDisplayInfo()
+
+            skybox = Skybox.Builder().color(0.35f, 0.55f, 0.85f, 1f).build(engine).also { sc.skybox = it }
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(PlanetRendererConfig.SUN_COLOR[0], PlanetRendererConfig.SUN_COLOR[1], PlanetRendererConfig.SUN_COLOR[2])
+                .intensity(PlanetRendererConfig.SUN_INTENSITY)
+                .direction(
+                    -PlanetRendererConfig.SUN_DIRECTION[0],
+                    -PlanetRendererConfig.SUN_DIRECTION[1],
+                    -PlanetRendererConfig.SUN_DIRECTION[2],
+                )
+                .castShadows(false)
+                .build(engine, sunEnt)
+            sc.addEntity(sunEnt)
+            indirectLight = IndirectLight.Builder()
+                .irradiance(1, PlanetRendererConfig.AMBIENT_SH)
+                .intensity(1.0f)
+                .build(engine)
+                .also { sc.indirectLight = it }
+
+            avatarEntity = buildAvatarMarker()
+            if (meshes != null) {
                 uploadTerrain(meshes.terrain)
                 uploadSea(meshes.sea)
-            },
-        )
+            } else {
+                val initialTelemetry = displayPowerMonitor.telemetry.value
+                val meshResolution = PlanetRendererConfig.resolveMeshResolution(
+                    settings = settings,
+                    powerConstrained = initialTelemetry.powerState.isPowerConstrained,
+                    deviceTier = deviceTier,
+                )
+                meshLoadJob = PlanetMeshLoader.launchLoad(
+                    scope = meshScope,
+                    session = session,
+                    terrainResolution = meshResolution.terrain,
+                    seaResolution = meshResolution.sea,
+                    isDestroyed = { destroyed },
+                    onReady = { generated ->
+                        uploadTerrain(generated.terrain)
+                        uploadSea(generated.sea)
+                    },
+                )
+            }
+        } catch (t: Throwable) {
+            destroy()
+            throw t
+        }
     }
 
     override fun trimMemory(tier: MemoryTrimTier) {
@@ -507,7 +535,7 @@ class PlanetRenderer(
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        materials.trimCaches(tier.isAggressive)
+        materials?.trimCaches(tier.isAggressive)
         if (fromStoppedHandler || !started) {
             engine.flushAndWait()
         }
@@ -527,6 +555,7 @@ class PlanetRenderer(
     }
 
     private fun syncViewQuality() {
+        val view = this.view ?: return
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
         val settings = currentSettings
@@ -602,6 +631,7 @@ class PlanetRenderer(
     }
 
     private fun syncVSyncAndDisplayInfo() {
+        val renderer = this.renderer ?: return
         val telemetry = displayPowerMonitor.telemetry.value
         val telemetryChanged = telemetry != appliedDisplayTelemetry
         if (telemetryChanged || viewQualityDirty) {
@@ -638,11 +668,14 @@ class PlanetRenderer(
     }
 
     /** Lit opaque PBR instance owned by [materials] (backface culling enabled via `doubleSided = false`). */
-    private fun litInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance = materials.faceLit(
-        app = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(r, g, b, a), 1f, 1f, 0f),
-        texture = null,
-        pbr = LitMaterial.LEGACY_PRIM_PBR,
-    )
+    private fun litInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance {
+        val mats = checkNotNull(materials) { "PlanetRenderer materials not initialized" }
+        return mats.faceLit(
+            app = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(r, g, b, a), 1f, 1f, 0f),
+            texture = null,
+            pbr = LitMaterial.LEGACY_PRIM_PBR,
+        )
+    }
 
     /** Upload interleaved position + tangent-quat + uv (the prim/prim_lit material layout). */
     private fun upload(
@@ -654,6 +687,7 @@ class PlanetRenderer(
         bounds: Float,
         culling: Boolean = true,
     ): Int {
+        val sc = checkNotNull(scene) { "PlanetRenderer scene not initialized" }
         val vertexCount = positions.size / 3
         val data = ByteBuffer.allocateDirect(vertexCount * Geometry.STRIDE).order(ByteOrder.nativeOrder())
         for (v in 0 until vertexCount) {
@@ -685,7 +719,7 @@ class PlanetRenderer(
             .material(0, mi)
             .culling(culling).castShadows(false).receiveShadows(false)
             .build(engine, entity)
-        scene.addEntity(entity)
+        sc.addEntity(entity)
         entities += entity
         vertexBuffers += vb
         indexBuffers += ib
@@ -704,7 +738,8 @@ class PlanetRenderer(
     }
 
     private fun uploadSea(mesh: PlanetMesh) {
-        val mi = materials.flat.createInstance().also {
+        val mats = checkNotNull(materials) { "PlanetRenderer materials not initialized" }
+        val mi = mats.flat.createInstance().also {
             it.setParameter("uColor", 0.10f, 0.35f, 0.75f, 0.72f)
             instances += it
         }
@@ -750,10 +785,11 @@ class PlanetRenderer(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
+        val view = this.view ?: return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         view.viewport = Viewport(0, 0, this.width, this.height)
-        camera.setProjection(60.0, this.width.toDouble() / this.height.toDouble(), 0.1, 2000.0, Camera.Fov.VERTICAL)
+        camera?.setProjection(60.0, this.width.toDouble() / this.height.toDouble(), 0.1, 2000.0, Camera.Fov.VERTICAL)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -773,6 +809,9 @@ class PlanetRenderer(
 
     override fun doFrame(frameTimeNs: Long) {
         if (destroyed) return
+        val renderer = this.renderer ?: return
+        val view = this.view ?: return
+        val camera = this.camera ?: return
         Choreographer.getInstance().postFrameCallback(this)
         if (pendingTrim.isPending) {
             drainPendingTrim(fromStoppedHandler = false)
@@ -793,7 +832,7 @@ class PlanetRenderer(
         }
         val dt = if (lastFrameNs == 0L) 0.0 else (frameTimeNs - lastFrameNs) / 1e9
         lastFrameNs = frameTimeNs
-        session.tick(input(), dt)
+        val _ = session.tick(input(), dt)
 
         // Avatar marker transform from f64 state, converted at upload.
         val st = session.state
@@ -822,7 +861,8 @@ class PlanetRenderer(
         destroyed = true
         started = false
         trimDispatcher.cancel()
-        meshLoadJob.cancel()
+        meshLoadJob?.cancel()
+        meshLoadJob = null
         meshScope.cancel()
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
@@ -830,8 +870,9 @@ class PlanetRenderer(
         attachedHolder?.removeCallback(this)
         attachedHolder = null
         engine.flushAndWait()
+        val sc = scene
         entities.forEach { e ->
-            scene.remove(e)
+            sc?.remove(e)
             engine.destroyEntity(e)
             EntityManager.get().destroy(e)
         }
@@ -842,29 +883,59 @@ class PlanetRenderer(
         indexBuffers.clear()
         instances.forEach { engine.destroyMaterialInstance(it) }
         instances.clear()
-        scene.skybox = null
+        sc?.skybox = null
         skybox?.let { engine.destroySkybox(it) }
         skybox = null
-        scene.indirectLight = null
+        sc?.indirectLight = null
         indirectLight?.let { engine.destroyIndirectLight(it) }
         indirectLight = null
-        scene.remove(sunEntity)
-        engine.destroyEntity(sunEntity)
-        EntityManager.get().destroy(sunEntity)
-        view.colorGrading = null
-        engine.destroyColorGrading(colorGrading)
-        materials.destroy()
+        if (sunEntity != 0) {
+            sc?.remove(sunEntity)
+            engine.destroyEntity(sunEntity)
+            EntityManager.get().destroy(sunEntity)
+            sunEntity = 0
+        }
+        view?.colorGrading = null
+        colorGrading?.let { engine.destroyColorGrading(it) }
+        colorGrading = null
+        val materials = this.materials
+        if (materials != null) {
+            materials.destroy()
+            this.materials = null
+        }
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
-        engine.destroyView(view)
-        engine.destroyScene(scene)
-        engine.destroyRenderer(renderer)
-        engine.destroyCameraComponent(cameraEntity)
-        EntityManager.get().destroy(cameraEntity)
+        view?.let { engine.destroyView(it) }
+        view = null
+        scene?.let { engine.destroyScene(it) }
+        scene = null
+        renderer?.let { engine.destroyRenderer(it) }
+        renderer = null
+        if (cameraEntity != 0) {
+            if (camera != null) {
+                engine.destroyCameraComponent(cameraEntity)
+                camera = null
+            }
+            EntityManager.get().destroy(cameraEntity)
+            cameraEntity = 0
+        }
         engine.destroy()
     }
-    private companion object {
-        const val TAG = "PlanetRenderer"
+    companion object {
+        private const val TAG = "PlanetRenderer"
+        const val TERRAIN_RESOLUTION = PlanetMeshLoader.TERRAIN_RESOLUTION
+        const val SEA_RESOLUTION = PlanetMeshLoader.SEA_RESOLUTION
+
+        /** Build terrain and sea meshes off the UI thread before constructing [PlanetRenderer]. */
+        fun generateMeshes(session: WorldSession): PlanetMeshes {
+            val terrain = PlanetMesh.generate(session, resolution = TERRAIN_RESOLUTION)
+            // Sea-level sphere: terrain below radius reads as ocean floor.
+            val sea = object : WorldSession by session {
+                override fun heightAt(direction: Vec3d): Double = 0.0
+            }
+            val seaMesh = PlanetMesh.generate(sea, resolution = SEA_RESOLUTION)
+            return PlanetMeshes(terrain = terrain, sea = seaMesh)
+        }
     }
 }
 

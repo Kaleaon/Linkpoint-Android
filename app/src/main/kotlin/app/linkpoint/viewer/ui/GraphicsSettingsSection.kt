@@ -158,10 +158,10 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
         sunMoonBadge = if (isEs2Only) "ES 3.0+" else null,
         projectorsBadge = filamentBadge,
         statusLine = statusLine,
-        dynamicResolutionEnabled = !isGles,
-        dynamicResolutionBadge = filamentBadge,
-        dynamicResolutionUnsupportedSummary = if (isGles) {
-            "Dynamic resolution scaling requires the Filament PBR engine — OpenGL ES renders at native viewport resolution"
+        dynamicResolutionEnabled = !isEs2Only,
+        dynamicResolutionBadge = if (isEs2Only) "ES 3.0+" else null,
+        dynamicResolutionUnsupportedSummary = if (isEs2Only) {
+            "Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)"
         } else {
             null
         },
@@ -176,10 +176,10 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
         auroraWeatherBadge = null,
         cinematicLookEnabled = !isEs2Only,
         cinematicLookBadge = if (isEs2Only) "ES 3.0+" else null,
-        phototoolsGlesNotice = if (isGles) {
-            "OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR"
-        } else {
-            null
+        phototoolsGlesNotice = when {
+            isEs2Only -> "OpenGL ES 2.0 active · Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR"
+            isGles -> "OpenGL ES active · Sky IBL and spot projectors require Filament PBR"
+            else -> null
         },
     )
 }
@@ -284,6 +284,7 @@ internal fun GraphicsSettingsPanel(
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
+    val maxTextureDimension by host.maxTextureDimension.collectAsState()
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val savedPresets by host.savedGraphicsPresets.collectAsState()
     val stereoPreview by host.stereoPreviewEnabled.collectAsState()
@@ -344,6 +345,7 @@ internal fun GraphicsSettingsPanel(
         skyIbl,
         gpuSkinning,
         vramBudgetMb,
+        maxTextureDimension,
         maxArc,
         antiAliasingMode,
         ssaoQuality,
@@ -370,6 +372,7 @@ internal fun GraphicsSettingsPanel(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
+            maxTextureDimension = maxTextureDimension,
             keepWorldSceneInBackground = keepWorldInBackground,
             predictiveTexturePreloading = predictivePreloading,
             auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
@@ -1145,6 +1148,32 @@ internal fun GraphicsSettingsPanel(
                     unit = SliderValueUnit.MEGABYTES,
                     sliderModifier = Modifier.testTag("settings_vram_slider"),
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ThemedSectionTitle(stringResource(R.string.settings_graphics_max_texture_res_title))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (dim in WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS) {
+                            ThemedHudChip(
+                                label = "${dim}px",
+                                selected = maxTextureDimension == dim,
+                                accent = panelAccent,
+                                role = Role.RadioButton,
+                                onClick = { host.setMaxTextureDimension(dim) },
+                                modifier = Modifier.testTag("settings_max_texture_dim_$dim"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_graphics_max_texture_res_summary),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
                 ThemedSwitchRow(
                     title = "OpenXR / Stereo Dual-Eye Mode",
                     summary = "Runtime: ${xrStatus.runtimeName}" +

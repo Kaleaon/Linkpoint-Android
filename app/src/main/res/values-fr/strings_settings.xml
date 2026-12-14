@@ -285,6 +285,10 @@
     <string name="settings_reduce_motion">Réduire le mouvement</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — les animations de marque décorative et de récupération s\'activent immédiatement sur les cadres statiques</string>
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>
+    <string name="settings_large_type_title">Grande police</string>
+    <string name="settings_large_type_summary_on">Activé — agrandit le texte principal à 18sp et les petites étiquettes à 14sp dans tous les thèmes</string>
+    <string name="settings_large_type_summary_off">Échelle de police par défaut — activez pour un texte principal de 18sp et des étiquettes de 14sp</string>
+    <string name="settings_large_type_badge_on">GRANDE POLICE : OUI</string>
     <string name="settings_lovense_panel_title">Lovense Haptiques (API standard)</string>
     <string name="settings_lovense_subtitle_disabled">Handicapés (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Pause · Arrêt panique actif</string>
@@ -533,6 +537,29 @@
     <string name="settings_security_biometric_account_title">Déverrouillage biométrique des comptes enregistrés</string>
     <string name="settings_security_biometric_account_summary_on">Actif — empreinte, reconnaissance faciale ou code de l\'appareil requis avant de préremplir ou se connecter aux comptes enregistrés</string>
     <string name="settings_security_biometric_account_summary_off">Désactivé — les comptes enregistrés se préremplissent et basculent sans confirmation biométrique</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Cible : %1$s · %2$d pack hors ligne installé</item>
+        <item quantity="many">Cible : %1$s · %2$d packs hors ligne installés</item>
+        <item quantity="other">Cible : %1$s · %2$d packs hors ligne installés</item>
+    </plurals>
+    <string name="settings_chat_translation_title">Traduction du chat sur l\'appareil</string>
+    <string name="settings_chat_translation_target_action">Langue cible : %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
+    <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
+    <string name="settings_chat_translation_wifi_only_title">Téléchargement des packs en Wi-Fi uniquement</string>
+    <string name="settings_chat_translation_wifi_only_summary">Demander avant de télécharger les modèles hors ligne (~30 Mo) sur une connexion mobile ou limitée</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
+    <string name="settings_chat_translation_manage_packs_action">Gérer les packs de langues hors ligne</string>
+    <string name="settings_chat_translation_picker_title">Langue cible de traduction</string>
+    <string name="settings_chat_translation_picker_subtitle">Fonctionne localement et en toute confidentialité via ML Kit (59 langues)</string>
+    <string name="settings_chat_translation_search_hint">Rechercher une langue ou un code…</string>
+    <string name="settings_chat_translation_packs_title">Packs de langues hors ligne</string>
+    <string name="settings_chat_translation_packs_subtitle">Téléchargez ou supprimez les modèles de traduction locaux (~30 Mo)</string>
+    <string name="settings_chat_translation_pack_downloading">Téléchargement…</string>
+    <string name="settings_chat_translation_pack_downloaded">Téléchargé · Prêt hors ligne</string>
+    <string name="settings_chat_translation_pack_size_hint">Pack hors ligne (~30 Mo)</string>
+    <string name="settings_chat_translation_pack_download">Télécharger</string>
+    <string name="settings_chat_translation_pack_delete">Supprimer</string>
     <string name="settings_estate_tools_sell_land">Vendre le terrain</string>
     <string name="settings_estate_tools_edit_sale">Modifier la vente</string>
     <string name="settings_estate_tools_abandon_land">Abandonner le terrain</string>
@@ -568,7 +595,7 @@
     <string name="settings_keyword_alerts_enable_title">Activer les alertes de mots-clés</string>
     <string name="settings_keyword_alerts_enable_summary">Alerter lorsque des mots personnalisés apparaissent dans le chat</string>
     <string name="settings_keyword_alerts_input_label">Mots-clés</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, musique, événement, téléportation</string>
     <string name="settings_keyword_alerts_input_hint">Séparez les mots-clés par des virgules ou des sauts de ligne</string>
     <string name="settings_keyword_alerts_include_avatar_title">Inclure le nom de mon avatar</string>
     <string name="settings_keyword_alerts_whole_words_title">Mots entiers uniquement</string>
@@ -580,7 +607,7 @@
     <string name="settings_keyword_highlight_alert">Alerte</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">Salut Kalea, l\'événement de musique en direct commence sur la place dans cinq minutes !</string>
     <string name="settings_maturity_title">Maturité du compte</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · Éligible jusqu’à %2$s</string>
     <string name="settings_maturity_subtitle_current_only">Active : %1$s</string>
@@ -597,4 +624,12 @@
     <string name="settings_maturity_sync_failed">Impossible de mettre à jour la maturité du compte : %1$s</string>
     <string name="settings_maturity_notice_disconnected">Connectez-vous à une grille pour afficher ou modifier la maturité du compte synchronisée avec le serveur.</string>
     <string name="settings_maturity_notice_unsupported">Cette grille n’a pas annoncé de contrôles de préférence de maturité. Les modifications sont indisponibles ici.</string>
+    <string name="settings_cache_cached_grids_title">Grilles en cache</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s stockés sur %2$d grille</item>
+        <item quantity="many">%1$s stockés sur %2$d grilles</item>
+        <item quantity="other">%1$s stockés sur %2$d grilles</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Actif</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Ceci supprime les fichiers en cache stockés sur le disque pour %1$s (%2$s). Votre grille active et les autres grilles en cache restent intactes.</string>
 </resources>

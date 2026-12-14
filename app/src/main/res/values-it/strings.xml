@@ -20,6 +20,11 @@
     <string name="voice_status_listen_only">Solo ascolto</string>
     <string name="service_action_return">Torna</string>
     <string name="service_action_disconnect">Disconnetti</string>
+    <string name="media_notification_channel">Audio della parcella</string>
+    <string name="media_action_play">Riproduci</string>
+    <string name="media_action_pause">Pausa</string>
+    <string name="media_action_stop">Interrompi</string>
+    <string name="media_default_title">Audio della parcella</string>
     <string name="loading_state_default">Caricamento…</string>
     <string name="loading_folder_contents">Caricamento contenuti cartella</string>
     <plurals name="inventory_folder_item_count">
@@ -712,6 +717,8 @@
         <item quantity="many">Reimpostate %1$d categorie di impostazioni</item>
         <item quantity="other">Reimpostate %1$d categorie di impostazioni</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">Risoluzione massima delle texture</string>
+    <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>
     <string name="frame_rate_cap_title">Limite frequenza fotogrammi</string>
     <string name="frame_rate_cap_summary">Limita gli FPS della vista indipendentemente dal Risparmio energetico senza ridurre la risoluzione o gli effetti visivi. I limiti di consumo inferiori hanno comunque la priorità.</string>
     <string name="frame_rate_cap_auto">Auto</string>

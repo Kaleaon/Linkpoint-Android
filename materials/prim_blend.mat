@@ -6,6 +6,7 @@ material {
     shadingModel : unlit,
     blending : transparent,
     depthWrite : false,
+    doubleSided : false,
     variables : [
         worldNrm
     ],

@@ -1475,7 +1475,7 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `WorldRenderer keeps main View post-processing enabled with linear pass-through grading and Generic neutral tone mapper while RefractionPass stays off`() {
+    fun `WorldRenderer keeps main View post-processing enabled with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
         val rendererCandidates = listOf(
             java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
             java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
@@ -1486,12 +1486,32 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
         )
         assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
-        assertTrue("WorldRenderer must cache a linear pass-through ColorGrading", rendererSrc.contains("linearPassThroughColorGrading"))
+        assertFalse(
+            "WorldRenderer must not fall back to linearPassThroughColorGrading",
+            rendererSrc.contains("linearPassThroughColorGrading"),
+        )
+        assertTrue(
+            "WorldRenderer must cache a neutral HDR fallback ColorGrading",
+            rendererSrc.contains("neutralFallbackColorGrading") &&
+                rendererSrc.contains("view.colorGrading = neutralFallbackColorGrading"),
+        )
         assertTrue("WorldRenderer must configure view.dithering", rendererSrc.contains("view.dithering ="))
         assertTrue("WorldRenderer must configure view.shadowType from resolveViewQuality", rendererSrc.contains("FilamentRenderPolicy.resolveViewQuality("))
         assertTrue(
             "WorldRenderer must map ToneMapperCurve.NEUTRAL to ToneMapper.Generic()",
             rendererSrc.contains("ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()"),
+        )
+        assertTrue(
+            "WorldRenderer must preserve explicit ToneMapperCurve.LINEAR selection",
+            rendererSrc.contains("ToneMapperCurve.LINEAR -> ToneMapper.Linear()"),
+        )
+        assertTrue(
+            "WorldRenderer must apply adaptive exposure via FilamentRenderPolicy.applyAdaptiveExposure",
+            rendererSrc.contains("FilamentRenderPolicy.applyAdaptiveExposure("),
+        )
+        assertTrue(
+            "WorldRenderer must apply sRGB gamut mapping from ColorGradingOutputProfile regardless of grade.active",
+            rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
         )
 
         val refractionCandidates = listOf(
@@ -1658,6 +1678,49 @@ class WorldRenderOptimizationTest {
             mainActivity.contains("ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT") &&
                 mainActivity.contains("ActivityInfo.COLOR_MODE_DEFAULT"),
         )
+    }
+
+    @Test
+    fun `graphics presets assign texture resolution tiers and codec defaults legacy presets to 512`() {
+        assertEquals(256, GraphicsPreset.LOW.maxTextureDimension)
+        assertEquals(512, GraphicsPreset.LOW_MID.maxTextureDimension)
+        assertEquals(512, GraphicsPreset.MID.maxTextureDimension)
+        assertEquals(512, GraphicsPreset.MID_HIGH.maxTextureDimension)
+        assertEquals(1024, GraphicsPreset.HIGH.maxTextureDimension)
+        assertEquals(1024, GraphicsPreset.HIGH_ULTRA.maxTextureDimension)
+        assertEquals(1024, GraphicsPreset.ULTRA.maxTextureDimension)
+
+        assertEquals(128, WorldRenderOptimization.clampMaxTextureDimension(64))
+        assertEquals(128, WorldRenderOptimization.clampMaxTextureDimension(128))
+        assertEquals(256, WorldRenderOptimization.clampMaxTextureDimension(200))
+        assertEquals(256, WorldRenderOptimization.clampMaxTextureDimension(256))
+        assertEquals(512, WorldRenderOptimization.clampMaxTextureDimension(384))
+        assertEquals(512, WorldRenderOptimization.clampMaxTextureDimension(512))
+        assertEquals(1024, WorldRenderOptimization.clampMaxTextureDimension(1024))
+        assertEquals(1024, WorldRenderOptimization.clampMaxTextureDimension(4096))
+
+        // Overriding maxTextureDimension breaks exact preset match.
+        val customTex = GraphicsPreset.MID.toSnapshot().copy(maxTextureDimension = 1024)
+        assertNull(WorldRenderOptimization.matchingPreset(customTex))
+        assertFalse(GraphicsPreset.MID.toSnapshot().approxEquals(customTex))
+
+        // Codec round-trips maxTextureDimension.
+        val encoded = SavedGraphicsPresetCodec.encode(
+            listOf(
+                SavedGraphicsPreset("LowTex", GraphicsPreset.LOW.toSnapshot().copy(maxTextureDimension = 128)),
+                SavedGraphicsPreset("UltraTex", GraphicsPreset.ULTRA.toSnapshot()),
+            ),
+        )
+        val decoded = SavedGraphicsPresetCodec.decode(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals(128, decoded[0].snapshot.maxTextureDimension)
+        assertEquals(1024, decoded[1].snapshot.maxTextureDimension)
+
+        // Legacy saved preset JSON without maxTexDim defaults to 512.
+        val legacyJson = """[{"name":"Legacy","draw":128.0,"objs":1000,"lod":1.25,"dynRes":true,"shadows":1,"shadowScale":0.75,"glow":true,"skyIbl":true,"gpuSkin":true,"vram":256,"arc":120000}]"""
+        val legacyDecoded = SavedGraphicsPresetCodec.decode(legacyJson)
+        assertEquals(1, legacyDecoded.size)
+        assertEquals(512, legacyDecoded[0].snapshot.maxTextureDimension)
     }
 
     @Test

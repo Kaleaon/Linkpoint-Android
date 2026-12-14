@@ -20,3 +20,8 @@
 -keep class * extends androidx.room.RoomDatabase { <init>(...); }
 -keep class **_Impl { <init>(...); }
 -keep @androidx.room.Database class *
+# ML Kit Language Identification & On-Device Translation JNI/registrar reflection keeps
+-keep class com.google.mlkit.nl.languageid.** { *; }
+-keep class com.google.mlkit.nl.translate.** { *; }
+-keep class com.google.mlkit.common.sdkinternal.** { *; }
+-dontwarn com.google.mlkit.**

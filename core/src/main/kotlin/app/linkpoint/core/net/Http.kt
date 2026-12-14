@@ -132,6 +132,13 @@ interface Http {
         else -> throw UnsupportedOperationException("HTTP method $method is not supported by ${this::class.simpleName}")
     }
 
+    /**
+     * Evicts idle pooled transport connections (e.g. after a mobile network handover or stalled
+     * EventQueue watchdog recovery) so subsequent requests open fresh sockets without clearing
+     * any disk caches.
+     */
+    fun evictIdleConnections() {}
+
     companion object {
         const val DEFAULT_MAX_RESPONSE_BYTES: Int = 16 * 1024 * 1024
         const val MAX_ERROR_RESPONSE_BYTES: Int = 64 * 1024
