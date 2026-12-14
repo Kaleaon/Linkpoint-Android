@@ -838,4 +838,123 @@ class InventoryRepositoryTest {
         assertEquals(listOf("UDP:RemoveInventoryItem(itemId=item-4)"), udpDataSource.operationLog)
         assertEquals(listOf("cof-1"), udpMutated)
     }
+
+    @Test
+    fun nonConsecutiveServiceFaultsSeparatedBy4xxOr405DoNotTripBreaker() = runBlocking {
+        var moveCalls = 0
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                moveCalls++
+                throw AisHttpException(503, "Service Unavailable")
+            }
+            override suspend fun renameFolder(folderId: String, newName: String): String = throw AisHttpException(405, "Method Not Allowed")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = throw AisHttpException(404, "Not Found")
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            failureThreshold = 3,
+            cooldownMs = 30_000L,
+            clockMs = { 1_000L },
+        )
+
+        // 2 service faults -> still below threshold (3)
+        repo.moveCategory("f1", "t1")
+        repo.moveCategory("f2", "t2")
+        assertFalse(repo.isAisDisabled)
+
+        // Valid 404 response proves AIS is reachable and resets consecutiveServiceFaults
+        try {
+            repo.deleteFolder("missing-folder")
+            fail("Expected 404 to propagate")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+        }
+        assertFalse(repo.isAisDisabled)
+
+        // 2 more service faults -> still below threshold because 404 reset the streak
+        repo.moveCategory("f3", "t3")
+        repo.moveCategory("f4", "t4")
+        assertFalse(repo.isAisDisabled)
+
+        // Valid 405 unsupported-operation response also resets consecutiveServiceFaults
+        repo.renameFolder("f1", "root", "Renamed")
+        assertFalse(repo.isAisDisabled)
+
+        // 2 more service faults -> still below threshold because 405 reset the streak
+        repo.moveCategory("f5", "t5")
+        repo.moveCategory("f6", "t6")
+        assertFalse(repo.isAisDisabled)
+        assertEquals(6, moveCalls)
+
+        // 3rd consecutive service fault now opens the breaker
+        repo.moveCategory("f7", "t7")
+        assertTrue(repo.isAisDisabled)
+        assertEquals(7, moveCalls)
+    }
+
+    @Test
+    fun localNonHttpThrowableDuringProbeDoesNotCloseOpenBreaker() = runBlocking {
+        var nowMs = 1_000L
+        var moveCalls = 0
+        var mode = "503"
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                moveCalls++
+                when (mode) {
+                    "503" -> throw AisHttpException(503, "Service Unavailable")
+                    "local" -> throw IllegalStateException("Local client error")
+                    else -> return "ais-moved-$folderId"
+                }
+            }
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            failureThreshold = 3,
+            cooldownMs = 30_000L,
+            clockMs = { nowMs },
+        )
+
+        // Open breaker with 3 consecutive 503s
+        repeat(3) { repo.moveCategory("f$it", "t$it") }
+        assertTrue(repo.isAisDisabled)
+        assertEquals(3, moveCalls)
+
+        // Cooldown expires -> next call is a half-open probe
+        nowMs += 30_000L
+        assertFalse(repo.isAisDisabled)
+
+        // Local non-HTTP Throwable during probe must propagate and release probeInFlight WITHOUT closing OPEN breaker
+        mode = "local"
+        try {
+            repo.moveCategory("f-probe-local", "t-probe")
+            fail("Expected local IllegalStateException to propagate")
+        } catch (e: IllegalStateException) {
+            assertEquals("Local client error", e.message)
+        }
+        assertEquals(4, moveCalls)
+
+        // Because breaker remained OPEN (not reset to CLOSED), a single 503 on the next probe immediately re-opens it
+        mode = "503"
+        repo.moveCategory("f-probe-503", "t-probe")
+        assertEquals(5, moveCalls)
+        assertTrue("Single 503 on subsequent probe must immediately re-open breaker", repo.isAisDisabled)
+
+        // After another cooldown, a successful probe closes the breaker
+        nowMs += 30_000L
+        mode = "ok"
+        assertEquals("ais-moved-f-recover", repo.moveCategory("f-recover", "t-recover"))
+        assertEquals(6, moveCalls)
+        assertFalse(repo.isAisDisabled)
+    }
 }

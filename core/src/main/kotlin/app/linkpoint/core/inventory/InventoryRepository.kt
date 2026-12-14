@@ -18,7 +18,7 @@ class InventoryRepository(
     private val onUdpFolderMutated: ((folderId: String) -> Unit)? = null,
     private val failureThreshold: Int = DEFAULT_FAILURE_THRESHOLD,
     private val cooldownMs: Long = DEFAULT_COOLDOWN_MS,
-    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     init {
         require(failureThreshold >= 1) { "failureThreshold must be >= 1, got $failureThreshold" }
@@ -384,7 +384,7 @@ class InventoryRepository(
                     }
 
                     AisErrorKind.PROPAGATE -> {
-                        recordReachableNonFault(permit.isProbe)
+                        recordPropagatedError(e, permit.isProbe)
                         throw e
                     }
                 }
@@ -458,7 +458,7 @@ class InventoryRepository(
             }
 
             AisErrorKind.PROPAGATE -> {
-                recordReachableNonFault(isProbe)
+                recordPropagatedError(e, isProbe)
                 DeleteItemOutcome.PropagateError(e)
             }
         }
@@ -562,21 +562,29 @@ class InventoryRepository(
 
     private fun recordReachableNonFault(isProbe: Boolean) {
         synchronized(breakerLock) {
+            consecutiveServiceFaults = 0
             if (isProbe) {
                 breakerState = BreakerState.CLOSED
-                consecutiveServiceFaults = 0
                 openedAtMs = 0L
                 probeInFlight = false
             }
         }
     }
 
+    private fun recordPropagatedError(error: Throwable, isProbe: Boolean) {
+        if (error is AisHttpException) {
+            recordReachableNonFault(isProbe)
+        } else {
+            releaseProbeOnCancel(isProbe)
+        }
+    }
+
     private fun recordOperationUnsupported(operation: AisOperation, isProbe: Boolean) {
         synchronized(breakerLock) {
             val _ = unsupportedOperations.add(operation)
+            consecutiveServiceFaults = 0
             if (isProbe) {
                 breakerState = BreakerState.CLOSED
-                consecutiveServiceFaults = 0
                 openedAtMs = 0L
                 probeInFlight = false
             }
@@ -639,7 +647,7 @@ class InventoryRepository(
                 }
 
                 AisErrorKind.PROPAGATE -> {
-                    recordReachableNonFault(permit.isProbe)
+                    recordPropagatedError(e, permit.isProbe)
                     throw e
                 }
             }
