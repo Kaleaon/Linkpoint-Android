@@ -63,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
@@ -107,14 +109,12 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
@@ -1142,6 +1142,15 @@ private fun NotificationCard(
         }
     }
 
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    var reconnectingNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(isConnected) {
+        if (isConnected) reconnectingNotice = null
+    }
+    val onDisconnected: (String) -> Unit = { reconnectingNotice = it }
+
     val isUnread = item.status == NotificationStatus.UNREAD
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -1302,7 +1311,12 @@ private fun NotificationCard(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     ThemedButton(
-                                        onClick = { host.session.acceptGroupNoticeAttachment(liveGroupNotice) },
+                                        onClick = {
+                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.acceptGroupNoticeAttachment(liveGroupNotice)
+                                            }
+                                        },
+                                        enabled = isConnected,
                                         shape = CircleShape,
                                         modifier = Modifier
                                             .weight(1f)
@@ -1316,7 +1330,12 @@ private fun NotificationCard(
                                         )
                                     }
                                     ThemedButton(
-                                        onClick = { host.session.declineGroupNoticeAttachment(liveGroupNotice) },
+                                        onClick = {
+                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.declineGroupNoticeAttachment(liveGroupNotice)
+                                            }
+                                        },
+                                        enabled = isConnected,
                                         shape = CircleShape,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
@@ -1366,6 +1385,20 @@ private fun NotificationCard(
 
                 // Interactive card actions when active
                 if (item.isActive) {
+                    if (!isConnected && (
+                            item.kind == NotificationKind.SCRIPT_PERMISSION ||
+                                item.kind == NotificationKind.OFFER ||
+                                (item.kind == NotificationKind.SIMULATOR_ALERT && RegionRestartAlertDetector.isRegionRestartAlert(item))
+                            )
+                    ) {
+                        SimulatorReconnectingBanner(testTag = "notif_reconnecting_banner_${item.id}")
+                    } else if (!reconnectingNotice.isNullOrBlank() && item.kind != NotificationKind.SCRIPT_DIALOG) {
+                        Text(
+                            text = reconnectingNotice.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                        )
+                    }
                     when (item.kind) {
                         NotificationKind.SCRIPT_PERMISSION -> if (livePermission != null) {
                             Row(
@@ -1374,14 +1407,24 @@ private fun NotificationCard(
                             ) {
                                 if (isCautionCard) {
                                     ThemedButton(
-                                        onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
+                                        onClick = {
+                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.answerScriptPermission(livePermission, grant = true)
+                                            }
+                                        },
+                                        enabled = isConnected,
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_grant))
                                     }
                                     ThemedButton(
-                                        onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
+                                        onClick = {
+                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.answerScriptPermission(livePermission, grant = false)
+                                            }
+                                        },
+                                        enabled = isConnected,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = cs.error,
                                             contentColor = cs.onError,
@@ -1392,14 +1435,24 @@ private fun NotificationCard(
                                     }
                                 } else {
                                     ThemedButton(
-                                        onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
+                                        onClick = {
+                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.answerScriptPermission(livePermission, grant = false)
+                                            }
+                                        },
+                                        enabled = isConnected,
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_deny))
                                     }
                                     ThemedButton(
-                                        onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
+                                        onClick = {
+                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.answerScriptPermission(livePermission, grant = true)
+                                            }
+                                        },
+                                        enabled = isConnected,
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_grant))
@@ -1446,18 +1499,26 @@ private fun NotificationCard(
                             ) {
                                 ThemedButton(
                                     onClick = {
-                                        host.session.acceptOffer(liveOffer)
-                                        if (liveOffer is PendingOffer.ConferenceInvitation) {
+                                        if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.acceptOffer(liveOffer)
+                                            } && liveOffer is PendingOffer.ConferenceInvitation
+                                        ) {
                                             host.conferenceTarget.value = liveOffer.sessionId to liveOffer.sessionName
                                             host.closeNotificationDrawer()
                                         }
                                     },
+                                    enabled = isConnected,
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_accept), maxLines = 1)
                                 }
                                 ThemedButton(
-                                    onClick = { host.session.declineOffer(liveOffer) },
+                                    onClick = {
+                                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                            host.session.declineOffer(liveOffer)
+                                        }
+                                    },
+                                    enabled = isConnected,
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
@@ -1467,13 +1528,16 @@ private fun NotificationCard(
                                     ThemedButton(
                                         onClick = {
                                             val blockType = offerBlockMuteType(liveOffer)
-                                            host.session.muteEntity(
-                                                blockableId,
-                                                liveOffer.fromName.ifBlank { if (blockType == MuteType.GROUP) "Group" else "Resident" },
-                                                muteType = blockType,
-                                            )
-                                            host.session.declineOffer(liveOffer)
+                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                host.session.muteEntity(
+                                                    blockableId,
+                                                    liveOffer.fromName.ifBlank { if (blockType == MuteType.GROUP) "Group" else "Resident" },
+                                                    muteType = blockType,
+                                                )
+                                                host.session.declineOffer(liveOffer)
+                                            }
                                         },
+                                        enabled = isConnected,
                                         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -1488,51 +1552,38 @@ private fun NotificationCard(
                         }
 
                         NotificationKind.SCRIPT_DIALOG -> if (liveDialog != null) {
-                            if (liveDialog.isTextBox) {
-                                var typed by remember(liveDialog) { mutableStateOf("") }
-                                ThemedTextField(
-                                    value = typed,
-                                    onValueChange = { typed = it },
-                                    label = { Text(stringResource(R.string.shell_notification_center_response)) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .worldTextInputFocus(host.worldInput),
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    ThemedButton(
-                                        enabled = typed.isNotEmpty(),
-                                        onClick = { if (host.session.answerDialogText(liveDialog, typed)) typed = "" },
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                    ) {
-                                        Text(stringResource(R.string.shell_notification_center_submit))
+                            ScriptDialogInteractionContent(
+                                dialog = liveDialog,
+                                worldInput = host.worldInput,
+                                isConnected = isConnected,
+                                reconnectingNotice = reconnectingNotice,
+                                onSelectButton = { wireIndex ->
+                                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                        val _ = host.session.answerDialog(liveDialog, wireIndex)
                                     }
-                                    ThemedButton(
-                                        onClick = { host.session.dismissDialog(liveDialog) },
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                    ) {
-                                        Text(stringResource(R.string.shell_notification_center_dismiss))
+                                },
+                                onSubmitText = { text ->
+                                    var sent = false
+                                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                        sent = host.session.answerDialogText(liveDialog, text)
                                     }
-                                }
-                            } else {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    liveDialog.visibleButtons.forEachIndexed { idx, label ->
+                                    sent
+                                },
+                                secondaryTextBoxAction = if (liveDialog.isTextBox) {
+                                    {
                                         ThemedButton(
-                                            onClick = { host.session.answerDialog(liveDialog, idx) },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                            variant = ThemedButtonVariant.TONAL,
+                                            onClick = { host.session.dismissDialog(liveDialog) },
+                                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                            variant = ThemedButtonVariant.OUTLINED,
                                         ) {
-                                            Text(label)
+                                            Text(stringResource(R.string.shell_notification_center_dismiss))
                                         }
                                     }
-                                }
+                                } else {
+                                    null
+                                },
+                            )
+                            if (!liveDialog.isTextBox) {
                                 DismissActionRow { host.session.dismissDialog(liveDialog) }
                             }
                         } else {
@@ -1548,9 +1599,14 @@ private fun NotificationCard(
                                 ) {
                                     ThemedButton(
                                         onClick = {
-                                            host.session.teleportHome()
-                                            host.session.dismissNotification(item.id)
+                                            if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                    host.session.teleportHome()
+                                                }
+                                            ) {
+                                                host.session.dismissNotification(item.id)
+                                            }
                                         },
+                                        enabled = isConnected,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("notif_region_restart_teleport_home"),

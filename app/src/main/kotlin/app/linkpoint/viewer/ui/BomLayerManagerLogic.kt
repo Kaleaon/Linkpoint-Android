@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.WearableCategory
+import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarAppearanceResolver
@@ -125,12 +126,24 @@ object BomLayerManagerLogic {
             }
         }
 
-        // Supplement with any COF wearable entries not yet reported by AgentWearablesUpdate.
+        // Supplement with any COF wearable entries not yet reported by AgentWearablesUpdate,
+        // respecting persisted Second Life `@<type_code><layer_index>` COF link descriptions.
         val knownItemIds = merged.mapTo(HashSet()) { it.itemId }
+        val cofWearables = ArrayList<Pair<WearableType, InventoryItem>>()
         for (item in cofItems) {
             if (item.assetType == 25) continue
             if (!isWearable(item, inv)) continue
             val slot = resolveSlot(item, inv) ?: continue
+            val targetId = inv.linkTargetId(item)
+            if (targetId in knownItemIds || item.id in knownItemIds) continue
+            val _ = cofWearables.add(slot to item)
+        }
+        val orderedCofWearables = WearableLayerOrderCodec.sortBySlotOrder(
+            entries = cofWearables,
+            slotOf = { it.first },
+            descriptionOf = { it.second.description },
+        )
+        for ((slot, item) in orderedCofWearables) {
             val targetId = inv.linkTargetId(item)
             if (targetId in knownItemIds || item.id in knownItemIds) continue
             val resolved = inv.resolveItem(item)

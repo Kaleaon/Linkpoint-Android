@@ -643,13 +643,15 @@ object AccessibleControlsDefaults {
     ): Boolean = inAppReduceMotion || animatorDurationScale <= 0f
 
     /**
-     * Pure gate for decorative animations combining a caller's animation request
-     * with the active reduced-motion preference (WCAG 2.2 SC 2.2.2 / SC 2.3.3).
+     * Pure gate for decorative animations combining a caller's animation request,
+     * the active reduced-motion preference (WCAG 2.2 SC 2.2.2 / SC 2.3.3), and the
+     * live power/device-tier decorative motion policy (`LocalDecorativeMotionAllowed`).
      */
     fun shouldRunDecorativeAnimation(
         requested: Boolean,
         reducedMotion: Boolean,
-    ): Boolean = requested && !reducedMotion
+        decorativeMotionAllowed: Boolean = true,
+    ): Boolean = requested && !reducedMotion && decorativeMotionAllowed
 
     fun readSystemAnimatorDurationScale(context: Context): Float = runCatching {
         Settings.Global.getFloat(

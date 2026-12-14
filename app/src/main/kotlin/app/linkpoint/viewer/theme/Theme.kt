@@ -71,6 +71,9 @@ val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 /** Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled. */
 val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
 
+/** Whether continuous decorative animations (silk wave, EQ visualizer, skeleton shimmer) are allowed by power/tier policy. */
+val LocalDecorativeMotionAllowed = staticCompositionLocalOf { true }
+
 /** Whether the in-app semantic Large Type typography scale is active. */
 val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
 
@@ -433,6 +436,7 @@ fun LinkpointTheme(
     layout: LayoutPack = LayoutPacks.DEFAULT,
     crtEffectsEnabled: Boolean = true,
     glassEffectsEnabled: Boolean = true,
+    decorativeMotionAllowed: Boolean = true,
     largeTypeEnabled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -464,6 +468,7 @@ fun LinkpointTheme(
         LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
         LocalGlassEffectsEnabled provides glassEffectsEnabled,
+        LocalDecorativeMotionAllowed provides decorativeMotionAllowed,
         LocalLargeTypeEnabled provides largeTypeEnabled,
     ) {
         MaterialTheme(
