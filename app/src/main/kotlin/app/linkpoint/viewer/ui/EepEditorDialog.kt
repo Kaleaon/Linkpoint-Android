@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -663,7 +663,7 @@ fun EepEditorDialog(
             GridApplyScope.PARCEL -> parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
             GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() } ?: "Current Region"
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pendingGridApply = null },
             title = {
                 Text(
