@@ -315,6 +315,7 @@ fun AssetUploadScreen(
         uri: Uri,
         preferredKind: UploadAssetKind?,
         overrideDisplayName: String? = null,
+        deleteFileAfterRead: java.io.File? = null,
     ) {
         parseError = null
         uploadError = null
@@ -331,7 +332,13 @@ fun AssetUploadScreen(
                         }
                     }
                 }
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                val bytes = try {
+                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                } finally {
+                    deleteFileAfterRead?.let { staged ->
+                        val _ = runCatching { staged.delete() }
+                    }
+                }
                 resolvedName to bytes
             }
             val (pickedName, bytes) = loaded
@@ -473,10 +480,12 @@ fun AssetUploadScreen(
             is PendingInboundUpload.StagedImage -> {
                 sharedBannerKind = UploadAssetKind.IMAGE
                 sharedSourceLabel = pending.sourceAppLabel
+                val stagedFile = java.io.File(pending.filePath)
                 ingestPickedUri(
-                    uri = Uri.fromFile(java.io.File(pending.filePath)),
+                    uri = Uri.fromFile(stagedFile),
                     preferredKind = UploadAssetKind.IMAGE,
                     overrideDisplayName = pending.displayName,
+                    deleteFileAfterRead = stagedFile,
                 )
             }
 
