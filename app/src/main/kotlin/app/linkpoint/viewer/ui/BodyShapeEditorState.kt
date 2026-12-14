@@ -93,6 +93,11 @@ internal data class BodyShapeEditorState(
         )
     }
 
+    fun snapshot(): BodyShapeEditorState = copy(
+        baselineParams = baselineParams?.copyOf(),
+        params = params.copyOf(),
+    )
+
     fun onRevert(): BodyShapeEditorState {
         val base = padVisualParams(baselineParams ?: VisualParams.defaultParams())
         val remainingDirty = dirtySlots - WearableType.SHAPE
@@ -112,6 +117,18 @@ internal data class BodyShapeEditorState(
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             draftWearables = nextDraftWearables,
+            syncPending = false,
+        )
+    }
+
+    fun onDiscardAll(): BodyShapeEditorState {
+        val restored = (baselineParams ?: VisualParams.defaultParams()).copyOf()
+        return copy(
+            params = restored,
+            dirty = false,
+            dirtySlots = emptySet(),
+            draftWearables = savedWearables.toMap(),
+            syncPending = false,
         )
     }
 

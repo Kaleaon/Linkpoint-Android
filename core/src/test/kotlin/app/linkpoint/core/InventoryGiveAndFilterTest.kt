@@ -454,4 +454,86 @@ class InventoryGiveAndFilterTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun searchItemsMatchesResolvedAtLinkTargetNameAndDescriptionSafely() {
+        val outfitFolder = UUID.fromString("a0a0a0a0-0000-4000-8000-000000000047")
+        val targetItem = InventoryItem(
+            id = UUID.fromString("b1000000-0000-4000-8000-000000000001"),
+            parentId = clothingFolder,
+            name = "Starlight Trenchcoat",
+            assetType = 5,
+            invType = 18,
+            description = "Iridescent runway outerwear",
+            assetId = UUID.randomUUID(),
+        )
+        val linkWithDifferentName = InventoryItem(
+            id = UUID.fromString("b1000000-0000-4000-8000-000000000002"),
+            parentId = outfitFolder,
+            name = "Outfit Slot 1",
+            assetType = 24,
+            invType = 18,
+            description = "",
+            assetId = targetItem.id,
+        )
+        val danglingLink = InventoryItem(
+            id = UUID.fromString("b1000000-0000-4000-8000-000000000003"),
+            parentId = outfitFolder,
+            name = "Broken Shortcut",
+            assetType = 24,
+            invType = 3,
+            description = "Missing target",
+            assetId = UUID.fromString("b1000000-0000-4000-8000-000000009999"),
+        )
+        val cycleAId = UUID.fromString("b1000000-0000-4000-8000-000000000004")
+        val cycleBId = UUID.fromString("b1000000-0000-4000-8000-000000000005")
+        val cycleA = InventoryItem(
+            id = cycleAId,
+            parentId = outfitFolder,
+            name = "Cycle Alpha",
+            assetType = 24,
+            invType = 18,
+            description = "",
+            assetId = cycleBId,
+        )
+        val cycleB = InventoryItem(
+            id = cycleBId,
+            parentId = outfitFolder,
+            name = "Cycle Beta",
+            assetType = 24,
+            invType = 18,
+            description = "",
+            assetId = cycleAId,
+        )
+
+        val state = InventoryState(
+            rootId = invRoot,
+            folders = listOf(
+                InventoryFolder(invRoot, null, "My Inventory", 8, 1),
+                InventoryFolder(clothingFolder, invRoot, "Clothing", 5, 1),
+                InventoryFolder(outfitFolder, invRoot, "Evening Outfit", 47, 1),
+                InventoryFolder(trashFolder, invRoot, "Trash", 14, 1),
+            ).associateBy { it.id },
+            items = mapOf(
+                clothingFolder to listOf(targetItem),
+                outfitFolder to listOf(linkWithDifferentName, danglingLink, cycleA, cycleB),
+            ),
+            loaded = setOf(invRoot, clothingFolder, outfitFolder),
+        )
+
+        val byTargetName = state.searchItems(query = "Starlight", assetTypes = setOf(5))
+        assertTrue("AT_LINK must match resolved target name", linkWithDifferentName.id in byTargetName.map { it.id })
+        assertTrue("Target item itself must also match", targetItem.id in byTargetName.map { it.id })
+
+        val byTargetDesc = state.searchItems(query = "iridescent")
+        assertTrue("AT_LINK must match resolved target description", linkWithDifferentName.id in byTargetDesc.map { it.id })
+
+        val byRawLinkName = state.searchItems(query = "Outfit Slot 1")
+        assertEquals(listOf(linkWithDifferentName.id), byRawLinkName.map { it.id })
+
+        // Missing target and cyclic links must not throw or hang.
+        assertEquals(listOf(danglingLink.id), state.searchItems(query = "Broken Shortcut").map { it.id })
+        assertEquals(listOf(cycleAId), state.searchItems(query = "Cycle Alpha").map { it.id })
+        assertEquals(listOf(cycleBId), state.searchItems(query = "Cycle Beta").map { it.id })
+    }
 }

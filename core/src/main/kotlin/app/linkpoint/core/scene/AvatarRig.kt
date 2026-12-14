@@ -724,6 +724,37 @@ object AvatarRig {
     }
 
     /**
+     * Reset [workspace] to a clean, undeformed rest bind pose with zero per-frame matrix allocations,
+     * clearing any animation position offsets, poser rotations, and deformed joint position overrides.
+     */
+    fun resetWorkspaceToBindPose(
+        workspace: AvatarPoseWorkspace,
+        avatarScaleZ: Float = REST_HEIGHT,
+        hoverZ: Float = 0f,
+        shapeMorph: AvatarShapeMorph? = null,
+    ): AvatarPose {
+        workspace.extraPos.fill(0f)
+        workspace.hasExtraPos = false
+        workspace.overridePresent.fill(false)
+        workspace.overridePos.fill(0f)
+        return computePoseInto(
+            workspace = workspace,
+            avatarScaleZ = avatarScaleZ,
+            hoverZ = hoverZ,
+            motion = AvatarMotionPose.STAND,
+            phaseSeconds = 0f,
+            blendedPose = null,
+            shapeMorph = shapeMorph,
+            jointPosOverrides = emptyMap(),
+            poserOverrides = emptyMap(),
+            collisionPlane = null,
+            avatarWorldPos = null,
+            proceduralRotations = null,
+            indexedJointPosOverrides = IndexedJointPosOverrides.EMPTY,
+        )
+    }
+
+    /**
      * Compute a live posed skeleton in avatar-root space, writing all joint transforms and
      * flat 4x4 matrices into [workspace] and returning `workspace.pose`.
      *
