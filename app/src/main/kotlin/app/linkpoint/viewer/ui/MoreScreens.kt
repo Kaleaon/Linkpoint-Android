@@ -1320,6 +1320,8 @@ internal fun SettingsScreen(
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     val ssaoQuality by host.ssaoQuality.collectAsState()
     val ssrEnabled by host.ssrEnabled.collectAsState()
+    val bounceLightLevel by host.bounceLightLevel.collectAsState()
+    val adaptiveExposure by host.adaptiveExposure.collectAsState()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
     val lodFactor by host.lodFactor.collectAsState()
@@ -1365,6 +1367,8 @@ internal fun SettingsScreen(
             shadowDetail,
             shadowScale,
             glowOn,
+            bounceLightLevel,
+            adaptiveExposure,
             skyIbl,
             gpuSkinning,
             vramBudgetMb,
@@ -1383,6 +1387,8 @@ internal fun SettingsScreen(
                     shadowDetail = shadowDetail,
                     shadowResolutionScale = shadowScale,
                     glowOn = glowOn,
+                    bounceLightLevel = bounceLightLevel,
+                    adaptiveExposure = adaptiveExposure,
                     dynamicSkyIbl = skyIbl,
                     gpuSkinningEnabled = gpuSkinning,
                     vramBudgetMb = vramBudgetMb,
@@ -2109,6 +2115,12 @@ internal fun SettingsScreen(
                 )
             }
             storageAndCacheSettingsItems(host)
+            item(key = "settings_backup_restore_reset_panel") {
+                BackupRestoreResetSection(
+                    host = host,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, activeGroup, cs, lp),
+                )
+            }
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
                     title = "Developer Settings, Diagnostics & Bug Reporting",

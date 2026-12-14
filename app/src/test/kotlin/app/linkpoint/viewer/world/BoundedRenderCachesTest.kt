@@ -86,6 +86,8 @@ class BoundedRenderCachesTest {
         override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
         override var ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT
         override var ssrEnabled: Boolean = false
+        override var bounceLightLevel: Int = 0
+        override var adaptiveExposureEnabled: Boolean = false
         override var gpuSkinningEnabled: Boolean = true
         override var stereoPreviewEnabled: Boolean = false
         override var stereoHeadTrackingPaused: Boolean = false
