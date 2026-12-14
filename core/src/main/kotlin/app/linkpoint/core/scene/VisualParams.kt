@@ -118,6 +118,7 @@ private data class WireParamJson(
     val max: Float,
     val default: Float,
     val sex: String? = null,
+    val wearable: String? = null,
 )
 
 @Serializable
@@ -291,18 +292,24 @@ object VisualParams {
         defaultNormalized: Float,
         wearableType: WearableType,
     ): ShapeSliderSpec {
-        val wp = table.wireParamById[id]
+        val wp = requireNotNull(table.wireParamById[id]) {
+            "Non-shape slider '$label' (id=$id, wearable=$wearableType) is missing from shape_params.json wireParams"
+        }
+        require(wp.wearable == wearableType.rlvaName) {
+            "Non-shape slider '$label' (id=$id) declares wearable=$wearableType, " +
+                "but shape_params.json owns it under wearable=${wp.wearable}"
+        }
         return ShapeSliderSpec(
             id = id,
-            paramIndex = wp?.wireIndex ?: -1,
+            paramIndex = wp.wireIndex,
             label = label,
             category = category,
             defaultNormalized = defaultNormalized,
             wearableType = wearableType,
-            sex = wp?.sex,
+            sex = wp.sex,
             wearableParamId = id,
-            valueMin = wp?.min ?: 0f,
-            valueMax = wp?.max ?: 1f,
+            valueMin = wp.min,
+            valueMax = wp.max,
         )
     }
 
@@ -310,87 +317,99 @@ object VisualParams {
     val SKIN_SLIDERS: List<ShapeSliderSpec> by lazy {
         listOf(
             nonShapeSlider(110, "Skin Color", "Skin Pigment", 0.42f, WearableType.SKIN),
-            nonShapeSlider(111, "Rosy Complexion", "Skin Pigment", 0.28f, WearableType.SKIN),
-            nonShapeSlider(112, "Body Freckles", "Skin Pigment", 0.15f, WearableType.SKIN),
-            nonShapeSlider(108, "Skin Tone Hue", "Skin Pigment", 0.50f, WearableType.SKIN),
-            nonShapeSlider(116, "Wrinkles", "Facial Detail", 0.00f, WearableType.SKIN),
-            nonShapeSlider(117, "Lipstick", "Facial Detail", 0.00f, WearableType.SKIN),
-            nonShapeSlider(118, "Lipgloss", "Facial Detail", 0.00f, WearableType.SKIN),
-            nonShapeSlider(119, "Eyeliner", "Facial Detail", 0.00f, WearableType.SKIN),
-            nonShapeSlider(120, "Blush", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(111, "Pigment", "Skin Pigment", 0.50f, WearableType.SKIN),
+            nonShapeSlider(108, "Skin Tone Hue", "Skin Pigment", 0.00f, WearableType.SKIN),
+            nonShapeSlider(116, "Rosy Complexion", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(117, "Lip Pinkness", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(165, "Freckles", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(775, "Body Freckles", "Skin Pigment", 0.00f, WearableType.SKIN),
+            nonShapeSlider(701, "Lipstick", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(702, "Lipgloss", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(703, "Eyeliner", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(704, "Blush", "Facial Detail", 0.00f, WearableType.SKIN),
         )
     }
 
     /** Curated Hair wearable sliders (`avatar_lad.xml` Hair Color & Style params). */
     val HAIR_SLIDERS: List<ShapeSliderSpec> by lazy {
         listOf(
-            nonShapeSlider(113, "Blonde Hair", "Hair Color", 0.25f, WearableType.HAIR),
-            nonShapeSlider(114, "Red Hair", "Hair Color", 0.15f, WearableType.HAIR),
+            nonShapeSlider(113, "Red Hair", "Hair Color", 0.00f, WearableType.HAIR),
+            nonShapeSlider(114, "Blonde Hair", "Hair Color", 0.50f, WearableType.HAIR),
             nonShapeSlider(115, "White Hair", "Hair Color", 0.00f, WearableType.HAIR),
-            nonShapeSlider(130, "Hair Volume", "Hair Style", 0.50f, WearableType.HAIR),
-            nonShapeSlider(131, "Hair Front Length", "Hair Style", 0.50f, WearableType.HAIR),
-            nonShapeSlider(132, "Hair Back Length", "Hair Style", 0.50f, WearableType.HAIR),
-            nonShapeSlider(133, "Hair Thickness", "Hair Style", 0.50f, WearableType.HAIR),
-            nonShapeSlider(134, "Eyebrow Density", "Eyebrows", 0.50f, WearableType.HAIR),
+            nonShapeSlider(763, "Hair Volume", "Hair Style", 0.55f, WearableType.HAIR),
+            nonShapeSlider(130, "Front Fringe", "Hair Style", 0.45f, WearableType.HAIR),
+            nonShapeSlider(131, "Side Fringe", "Hair Style", 0.50f, WearableType.HAIR),
+            nonShapeSlider(132, "Back Fringe", "Hair Style", 0.39f, WearableType.HAIR),
+            nonShapeSlider(133, "Hair Front", "Hair Style", 0.25f, WearableType.HAIR),
+            nonShapeSlider(134, "Hair Sides", "Hair Style", 0.50f, WearableType.HAIR),
+            nonShapeSlider(750, "Eyebrow Density", "Eyebrows", 0.70f, WearableType.HAIR),
         )
     }
 
     /** Curated Eyes wearable sliders (`avatar_lad.xml` Eye Color & Lightness params). */
     val EYES_SLIDERS: List<ShapeSliderSpec> by lazy {
         listOf(
-            nonShapeSlider(98, "Eye Color", "Eye Pigment", 0.50f, WearableType.EYES),
-            nonShapeSlider(99, "Eye Lightness", "Eye Pigment", 0.50f, WearableType.EYES),
+            nonShapeSlider(98, "Eye Lightness", "Eye Pigment", 0.00f, WearableType.EYES),
+            nonShapeSlider(99, "Eye Color", "Eye Pigment", 0.00f, WearableType.EYES),
         )
     }
 
-    /** Curated Clothing & BoM layer sliders grouped by wearable type. */
+    /** Curated Clothing & Physics sliders grouped by wearable type (all verified `group="0"` wire params). */
     val CLOTHING_SLIDERS: List<ShapeSliderSpec> by lazy {
         listOf(
             // Shirt
-            nonShapeSlider(600, "Sleeve Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
-            nonShapeSlider(601, "Bottom Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
-            nonShapeSlider(602, "Collar Front", "Shirt Fit", 0.20f, WearableType.SHIRT),
-            nonShapeSlider(603, "Collar Back", "Shirt Fit", 0.15f, WearableType.SHIRT),
-            nonShapeSlider(800, "Tint Red", "Color Tint", 1.00f, WearableType.SHIRT),
-            nonShapeSlider(801, "Tint Green", "Color Tint", 1.00f, WearableType.SHIRT),
-            nonShapeSlider(802, "Tint Blue", "Color Tint", 1.00f, WearableType.SHIRT),
+            nonShapeSlider(800, "Sleeve Length", "Shirt Fit", 0.89f, WearableType.SHIRT),
+            nonShapeSlider(801, "Bottom Length", "Shirt Fit", 1.00f, WearableType.SHIRT),
+            nonShapeSlider(802, "Collar Front", "Shirt Fit", 0.78f, WearableType.SHIRT),
+            nonShapeSlider(781, "Collar Back", "Shirt Fit", 0.78f, WearableType.SHIRT),
+            nonShapeSlider(828, "Shirt Fit", "Shirt Fit", 0.00f, WearableType.SHIRT),
+            nonShapeSlider(803, "Tint Red", "Color Tint", 1.00f, WearableType.SHIRT),
+            nonShapeSlider(804, "Tint Green", "Color Tint", 1.00f, WearableType.SHIRT),
+            nonShapeSlider(805, "Tint Blue", "Color Tint", 1.00f, WearableType.SHIRT),
             // Pants
-            nonShapeSlider(615, "Pants Length", "Pants Fit", 0.85f, WearableType.PANTS),
-            nonShapeSlider(616, "Waist Height", "Pants Fit", 0.50f, WearableType.PANTS),
-            nonShapeSlider(617, "Loose Fit", "Pants Fit", 0.25f, WearableType.PANTS),
+            nonShapeSlider(815, "Pants Length", "Pants Fit", 0.80f, WearableType.PANTS),
+            nonShapeSlider(814, "Waist Height", "Pants Fit", 1.00f, WearableType.PANTS),
+            nonShapeSlider(816, "Pants Fit", "Pants Fit", 0.00f, WearableType.PANTS),
+            nonShapeSlider(806, "Tint Red", "Color Tint", 1.00f, WearableType.PANTS),
+            nonShapeSlider(807, "Tint Green", "Color Tint", 1.00f, WearableType.PANTS),
+            nonShapeSlider(808, "Tint Blue", "Color Tint", 1.00f, WearableType.PANTS),
             // Shoes
-            nonShapeSlider(654, "Shoe Height", "Shoes Fit", 0.30f, WearableType.SHOES),
+            nonShapeSlider(654, "Toe Thickness", "Shoes Fit", 0.00f, WearableType.SHOES),
+            nonShapeSlider(616, "Shoe Height", "Shoes Fit", 0.10f, WearableType.SHOES),
             nonShapeSlider(198, "Heel Height", "Shoes Fit", 0.00f, WearableType.SHOES),
             nonShapeSlider(503, "Platform Height", "Shoes Fit", 0.00f, WearableType.SHOES),
             // Jacket
-            nonShapeSlider(674, "Sleeve Length", "Jacket Fit", 0.85f, WearableType.JACKET),
+            nonShapeSlider(606, "Sleeve Length", "Jacket Fit", 0.80f, WearableType.JACKET),
+            nonShapeSlider(607, "Collar Front", "Jacket Fit", 0.80f, WearableType.JACKET),
+            nonShapeSlider(608, "Jacket Length", "Jacket Fit", 0.80f, WearableType.JACKET),
+            nonShapeSlider(609, "Open Front", "Jacket Fit", 0.20f, WearableType.JACKET),
+            nonShapeSlider(780, "Collar Back", "Jacket Fit", 0.80f, WearableType.JACKET),
             // Gloves
-            nonShapeSlider(667, "Glove Length", "Gloves Fit", 0.50f, WearableType.GLOVES),
-            nonShapeSlider(668, "Finger Length", "Gloves Fit", 1.00f, WearableType.GLOVES),
+            nonShapeSlider(93, "Glove Length", "Gloves Fit", 0.80f, WearableType.GLOVES),
+            nonShapeSlider(844, "Finger Length", "Gloves Fit", 1.00f, WearableType.GLOVES),
             // Undershirt
-            nonShapeSlider(604, "Sleeve Length", "Undershirt Fit", 0.35f, WearableType.UNDERSHIRT),
-            nonShapeSlider(605, "Bottom Length", "Undershirt Fit", 0.50f, WearableType.UNDERSHIRT),
-            nonShapeSlider(606, "Collar Front", "Undershirt Fit", 0.25f, WearableType.UNDERSHIRT),
+            nonShapeSlider(603, "Sleeve Length", "Undershirt Fit", 0.40f, WearableType.UNDERSHIRT),
+            nonShapeSlider(604, "Bottom Length", "Undershirt Fit", 0.85f, WearableType.UNDERSHIRT),
+            nonShapeSlider(605, "Collar Front", "Undershirt Fit", 0.84f, WearableType.UNDERSHIRT),
+            nonShapeSlider(779, "Collar Back", "Undershirt Fit", 0.84f, WearableType.UNDERSHIRT),
             // Underpants
             nonShapeSlider(619, "Underpants Length", "Underpants Fit", 0.30f, WearableType.UNDERPANTS),
-            nonShapeSlider(620, "Waist Height", "Underpants Fit", 0.45f, WearableType.UNDERPANTS),
+            nonShapeSlider(624, "Waist Height", "Underpants Fit", 0.80f, WearableType.UNDERPANTS),
             // Skirt
-            nonShapeSlider(843, "Skirt Length", "Skirt Fit", 0.55f, WearableType.SKIRT),
-            nonShapeSlider(844, "Slit Front", "Skirt Fit", 0.00f, WearableType.SKIRT),
-            nonShapeSlider(845, "Slit Back", "Skirt Fit", 0.00f, WearableType.SKIRT),
-            nonShapeSlider(848, "Poofiness", "Skirt Fit", 0.20f, WearableType.SKIRT),
-            // Tattoo
-            nonShapeSlider(1071, "Tint Red", "Tattoo Tint", 1.00f, WearableType.TATTOO),
-            nonShapeSlider(1072, "Tint Green", "Tattoo Tint", 1.00f, WearableType.TATTOO),
-            nonShapeSlider(1073, "Tint Blue", "Tattoo Tint", 1.00f, WearableType.TATTOO),
-            // Universal BoM
-            nonShapeSlider(1200, "Tint Red", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
-            nonShapeSlider(1201, "Tint Green", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
-            nonShapeSlider(1202, "Tint Blue", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
+            nonShapeSlider(858, "Skirt Length", "Skirt Fit", 0.40f, WearableType.SKIRT),
+            nonShapeSlider(859, "Slit Front", "Skirt Fit", 1.00f, WearableType.SKIRT),
+            nonShapeSlider(860, "Slit Back", "Skirt Fit", 1.00f, WearableType.SKIRT),
+            nonShapeSlider(848, "Poofiness", "Skirt Fit", 0.10f, WearableType.SKIRT),
+            nonShapeSlider(921, "Tint Red", "Skirt Tint", 1.00f, WearableType.SKIRT),
+            nonShapeSlider(922, "Tint Green", "Skirt Tint", 1.00f, WearableType.SKIRT),
+            nonShapeSlider(923, "Tint Blue", "Skirt Tint", 1.00f, WearableType.SKIRT),
             // Physics
-            nonShapeSlider(1055, "Breast Buoyancy", "Physics", 0.50f, WearableType.PHYSICS),
-            nonShapeSlider(1056, "Breast Bounce", "Physics", 0.35f, WearableType.PHYSICS),
-            nonShapeSlider(1059, "Butt Bounce", "Physics", 0.30f, WearableType.PHYSICS),
+            nonShapeSlider(10000, "Breast Mass", "Physics", 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10001, "Breast Gravity", "Physics", 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10002, "Breast Drag", "Physics", 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10003, "Breast Bounce", "Physics", 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10018, "Butt Mass", "Physics", 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10021, "Butt Bounce", "Physics", 0.00f, WearableType.PHYSICS),
         )
     }
 
@@ -429,6 +448,27 @@ object VisualParams {
 
     /** Return the curated slider for [wearableType] matching [paramId], or null if absent. */
     fun sliderFor(wearableType: WearableType, paramId: Int): ShapeSliderSpec? = SLIDERS_BY_WEARABLE_AND_ID[wearableType]?.get(paramId)
+
+    /**
+     * Resolve a verified `group="0"` wire parameter owned by [wearableType] to its
+     * `(wireIndex, normalized)` pair using `shape_params.json` `min`/`max` bounds,
+     * or `null` if [paramId] is absent from `wireParams` or owned by another wearable type.
+     */
+    internal fun projectWireParam(
+        wearableType: WearableType,
+        paramId: Int,
+        rawValue: Float,
+    ): Pair<Int, Float>? {
+        val wp = table.wireParamById[paramId] ?: return null
+        if (wp.wearable != wearableType.rlvaName) return null
+        val span = wp.max - wp.min
+        val normalized = when {
+            span > 0f && rawValue.isFinite() -> ((rawValue - wp.min) / span).coerceIn(0f, 1f)
+            span > 0f -> ((wp.default - wp.min) / span).coerceIn(0f, 1f)
+            else -> 0.5f
+        }
+        return wp.wireIndex to normalized
+    }
 
     /** Return all curated sliders for [wearableType], grouped by display category in declaration order. */
     fun slidersByCategory(wearableType: WearableType): Map<String, List<ShapeSliderSpec>> = slidersFor(wearableType).groupBy { it.category }

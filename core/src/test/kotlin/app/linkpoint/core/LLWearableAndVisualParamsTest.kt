@@ -10,10 +10,12 @@ import app.linkpoint.core.scene.LLWearableSaleInfo
 import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.roundToInt
 
 class LLWearableAndVisualParamsTest {
     @Test
@@ -394,30 +396,72 @@ class LLWearableAndVisualParamsTest {
     }
 
     @Test
-    fun llWearableApplyToVisualParamsNormalizesAlignedBoundsAndPreservesNonWireSliders() {
+    fun llWearableApplyToVisualParamsRoundsAccuratelyAndSkipsLegacyNonWireIds() {
         val skinColorSpec = VisualParams.sliderFor(WearableType.SKIN, 110)!!
-        val lipglossSpec = VisualParams.sliderFor(WearableType.SKIN, 118)!!
+        val lipglossSpec = VisualParams.sliderFor(WearableType.SKIN, 702)!!
+        assertNull("Legacy non-wire ID 118 must not be in SKIN_SLIDERS", VisualParams.sliderFor(WearableType.SKIN, 118))
         assertEquals(37, skinColorSpec.paramIndex)
-        assertEquals(-1, lipglossSpec.paramIndex)
+        assertEquals(128, lipglossSpec.paramIndex)
         assertEquals(0.1f, skinColorSpec.valueMax, 1e-6f)
 
-        val skin = app.linkpoint.core.scene.LLWearable.createDefault(WearableType.SKIN, "Tone Skin")
+        val skin = LLWearable.createDefault(WearableType.SKIN, "Tone Skin")
             .withSliderNormalized(skinColorSpec, 0.5f)
             .withSliderNormalized(lipglossSpec, 0.75f)
+            .withParameter(118, 0.75f)
+            .withParameter(843, 0.60f)
+            .withParameter(33, 2.0f)
         assertEquals(0.05f, skin.parameters[110]!!, 1e-5f)
-        assertEquals(0.75f, skin.parameters[118]!!, 1e-5f)
+        assertEquals(0.75f, skin.parameters[702]!!, 1e-5f)
         assertEquals(0.5f, skin.readSliderNormalized(skinColorSpec), 1e-4f)
         assertEquals(0.75f, skin.readSliderNormalized(lipglossSpec), 1e-4f)
 
+        // Legacy invalid IDs and stray parameters must still round-trip losslessly through parse/serialize.
+        val reparsed = LLWearable.parse(skin.serializeBytes())
+        assertEquals(0.75f, reparsed.parameters[118]!!, 1e-5f)
+        assertEquals(0.60f, reparsed.parameters[843]!!, 1e-5f)
+
         val base = VisualParams.defaultParams()
-        val applied = skin.applyToVisualParams(base)
-        assertEquals((0.5f * 255f).toInt(), applied[skinColorSpec.paramIndex].toInt() and 0xFF)
+        val applied = reparsed.applyToVisualParams(base)
+        // 0.5f * 255f = 127.5f -> roundToInt() = 128 (not truncated 127).
+        assertEquals((0.5f * 255f).roundToInt(), applied[skinColorSpec.paramIndex].toInt() and 0xFF)
+        assertEquals((0.75f * 255f).roundToInt(), applied[lipglossSpec.paramIndex].toInt() and 0xFF)
         assertEquals(base[VisualParams.IDX_HEIGHT], applied[VisualParams.IDX_HEIGHT])
         assertEquals(base[VisualParams.IDX_HAND_SIZE], applied[VisualParams.IDX_HAND_SIZE])
         assertEquals(base[VisualParams.IDX_LOVE_HANDLES], applied[VisualParams.IDX_LOVE_HANDLES])
+    }
 
-        // Non-wire slider must be a safe no-op in writeSlider while remaining serializable in LLWearable.
-        val afterNonWire = VisualParams.writeSlider(applied, lipglossSpec, 1.0f)
-        assertTrue(applied.contentEquals(afterNonWire))
+    @Test
+    fun applyToVisualParamsProjectsAllPhysicsGroup0ParamsAndIsolatesCrossWearableIds() {
+        val base = VisualParams.defaultParams()
+        var physics = LLWearable(
+            name = "Full Physics",
+            typeCode = WearableType.PHYSICS.code,
+        )
+        // Populate curated and uncurated physics parameters across 10000..10032.
+        physics = physics
+            .withParameter(10000, 0.55f) // min=0.1, max=1.0 -> norm=0.5 -> 128
+            .withParameter(10004, 50.0f) // uncurated Breast_Physics_UpDown_Spring [0..100] -> norm=0.5 -> 128
+            .withParameter(10005, 50.5f) // uncurated Breast_Physics_UpDown_Gain [1..100] -> norm=0.5 -> 128
+            .withParameter(10018, 1.0f) // Butt_Physics_Mass [0.1..1.0] -> norm=1.0 -> 255
+            .withParameter(10032, 0.85f) // uncurated Breast_Physics_LeftRight_Damping [0..1] -> 217
+            // Stray parameters owned by other wearables or non-group-0 must be ignored.
+            .withParameter(33, 2.0f) // shape Height
+            .withParameter(110, 0.1f) // skin Red Skin
+            .withParameter(921, 0.0f) // skirt Red
+            .withParameter(843, 1.0f) // driven group="1" morph
+            .withParameter(11000, 255.0f) // system AppearanceMessage_Version (no wearable owner)
+
+        val applied = physics.applyToVisualParams(base)
+        assertEquals(128, applied[VisualParams.wireIndexForParamId(10000)].toInt() and 0xFF)
+        assertEquals(128, applied[VisualParams.wireIndexForParamId(10004)].toInt() and 0xFF)
+        assertEquals(128, applied[VisualParams.wireIndexForParamId(10005)].toInt() and 0xFF)
+        assertEquals(255, applied[VisualParams.wireIndexForParamId(10018)].toInt() and 0xFF)
+        assertEquals((0.85f * 255f).roundToInt(), applied[VisualParams.wireIndexForParamId(10032)].toInt() and 0xFF)
+
+        // Cross-wearable and system bytes must remain untouched.
+        assertEquals(base[VisualParams.IDX_HEIGHT], applied[VisualParams.IDX_HEIGHT])
+        assertEquals(base[VisualParams.wireIndexForParamId(110)], applied[VisualParams.wireIndexForParamId(110)])
+        assertEquals(base[VisualParams.wireIndexForParamId(921)], applied[VisualParams.wireIndexForParamId(921)])
+        assertEquals(base[VisualParams.wireIndexForParamId(11000)], applied[VisualParams.wireIndexForParamId(11000)])
     }
 }

@@ -34,12 +34,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.roundToInt
 
 class LLWearableCodecAndUploadTest {
 
@@ -183,33 +185,35 @@ class LLWearableCodecAndUploadTest {
         assertTrue(VisualParams.slidersFor(WearableType.HAIR).isNotEmpty())
         assertTrue(VisualParams.slidersFor(WearableType.EYES).isNotEmpty())
         assertTrue(VisualParams.slidersFor(WearableType.SHIRT).isNotEmpty())
-        assertTrue(VisualParams.slidersFor(WearableType.TATTOO).isNotEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.SKIRT).isNotEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.PHYSICS).isNotEmpty())
+        // Universal, Tattoo, and Alpha have no group="0" wire parameters in avatar_lad.xml.
+        assertTrue(VisualParams.slidersFor(WearableType.UNIVERSAL).isEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.TATTOO).isEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.ALPHA).isEmpty())
 
         assertTrue(VisualParams.textureSlotsFor(WearableType.SKIN).any { it.teIndex == AvatarTextureSlots.HEAD_BODYPAINT })
         assertTrue(VisualParams.textureSlotsFor(WearableType.SKIN).any { it.teIndex == AvatarTextureSlots.UPPER_BODYPAINT })
         assertTrue(VisualParams.textureSlotsFor(WearableType.EYES).any { it.teIndex == AvatarTextureSlots.EYES_IRIS })
         assertTrue(VisualParams.textureSlotsFor(WearableType.HAIR).any { it.teIndex == AvatarTextureSlots.HAIR })
         assertTrue(VisualParams.textureSlotsFor(WearableType.TATTOO).isNotEmpty())
+        assertTrue(VisualParams.textureSlotsFor(WearableType.UNIVERSAL).isNotEmpty())
 
         for (spec in VisualParams.ALL_SLIDERS) {
             val expectedWireIndex = VisualParams.wireIndexForParamId(spec.id)
-            if (expectedWireIndex >= 0) {
-                assertEquals(
-                    "Slider ${spec.label} (id=${spec.id}) paramIndex must match canonical wire index",
-                    expectedWireIndex,
-                    spec.paramIndex,
-                )
-                assertTrue(
-                    "Slider ${spec.label} paramIndex ${spec.paramIndex} must fit inside 249-byte VisualParams",
-                    spec.paramIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
-                )
-            } else {
-                assertEquals(
-                    "Non-wire slider ${spec.label} (id=${spec.id}) must have paramIndex -1",
-                    -1,
-                    spec.paramIndex,
-                )
-            }
+            assertTrue(
+                "Slider ${spec.label} (id=${spec.id}) must map to a valid group=0 wire index",
+                expectedWireIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
+            )
+            assertEquals(
+                "Slider ${spec.label} (id=${spec.id}) paramIndex must match canonical wire index",
+                expectedWireIndex,
+                spec.paramIndex,
+            )
+            assertTrue(
+                "Slider ${spec.label} paramIndex ${spec.paramIndex} must fit inside 249-byte VisualParams",
+                spec.paramIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
+            )
             assertTrue("Slider ${spec.label} must have max > min", spec.valueMax > spec.valueMin)
         }
     }
@@ -270,11 +274,27 @@ class LLWearableCodecAndUploadTest {
         assertEquals(0f, shoeHeight.valueMin, 1e-6f)
         assertEquals(2.0f, shoeHeight.valueMax, 1e-6f)
 
-        val lipgloss = VisualParams.SLIDER_BY_ID[118]!!
+        val lipgloss = VisualParams.SLIDER_BY_ID[702]!!
         assertEquals(WearableType.SKIN, lipgloss.wearableType)
-        assertEquals(-1, lipgloss.paramIndex)
+        assertEquals(128, lipgloss.paramIndex)
         assertEquals(0f, lipgloss.valueMin, 1e-6f)
         assertEquals(1f, lipgloss.valueMax, 1e-6f)
+
+        val skirtRed = VisualParams.SLIDER_BY_ID[921]!!
+        assertEquals(WearableType.SKIRT, skirtRed.wearableType)
+        assertEquals(211, skirtRed.paramIndex)
+
+        val breastMass = VisualParams.SLIDER_BY_ID[10000]!!
+        assertEquals(WearableType.PHYSICS, breastMass.wearableType)
+        assertEquals(214, breastMass.paramIndex)
+        assertEquals(0.1f, breastMass.valueMin, 1e-6f)
+        assertEquals(1.0f, breastMass.valueMax, 1e-6f)
+        assertEquals("female", breastMass.sex)
+
+        // Legacy invalid/non-group-0 IDs must be absent from the curated slider catalog.
+        for (removedId in listOf(118, 120, 600, 601, 602, 615, 667, 668, 620, 843, 845, 1071, 1200, 1055)) {
+            assertNull("Removed invalid ID $removedId must not be in SLIDER_BY_ID", VisualParams.SLIDER_BY_ID[removedId])
+        }
     }
 
     @Test
@@ -288,14 +308,16 @@ class LLWearableCodecAndUploadTest {
 
         var viaWriteSlider = baseline.copyOf()
         for (spec in nonShapeSliders) {
-            val before = viaWriteSlider.copyOf()
+            assertTrue(
+                "Non-shape slider ${spec.label} (id=${spec.id}) must have valid wire index",
+                spec.paramIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
+            )
             viaWriteSlider = VisualParams.writeSlider(viaWriteSlider, spec, 1.0f)
-            if (spec.paramIndex < 0) {
-                assertTrue(
-                    "Non-wire slider ${spec.label} (id=${spec.id}) must leave visualParams unchanged",
-                    before.contentEquals(viaWriteSlider),
-                )
-            }
+            assertEquals(
+                "Non-shape slider ${spec.label} (id=${spec.id}) must update its wire byte",
+                255,
+                viaWriteSlider[spec.paramIndex].toInt() and 0xFF,
+            )
         }
         for (idx in shapeWireIndices) {
             assertEquals(
@@ -573,7 +595,7 @@ class LLWearableCodecAndUploadTest {
                 waitUntil {
                     val vp = session.scene.avatarAppearance(sim.agent)?.visualParams
                     vp != null && vp.size > VisualParams.IDX_HEIGHT &&
-                        (vp[VisualParams.IDX_HEIGHT].toInt() and 0xFF) == (0.85f * 255f).toInt()
+                        (vp[VisualParams.IDX_HEIGHT].toInt() and 0xFF) == (0.85f * 255f).roundToInt()
                 },
             )
         } finally {

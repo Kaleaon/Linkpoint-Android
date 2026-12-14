@@ -4,6 +4,7 @@ import app.linkpoint.core.model.WearableType
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Permissions block inside an `LLWearable` version 22 asset (`LLPermissions::exportLegacyStream`).
@@ -109,17 +110,27 @@ data class LLWearable(
     }
 
     /**
-     * Apply all known slider parameters from this wearable onto a 249-byte `AvatarAppearance.visualParams`
-     * array for live local preview and `AgentSetAppearance` sync.
+     * Apply all `group="0"` parameters owned by this wearable (both curated sliders and uncurated
+     * `shape_params.json` wire parameters) onto a 249-byte `AvatarAppearance.visualParams` array
+     * for live local preview and `AgentSetAppearance` sync.
      */
     fun applyToVisualParams(base: ByteArray): ByteArray {
         val out = ensureStandardParamArray(base)
         val type = wearableType ?: return out
         for ((paramId, rawValue) in parameters) {
-            val spec = VisualParams.sliderFor(type, paramId) ?: continue
-            val normalized = VisualParams.wearableFloatToNormalized(spec, rawValue)
-            if (spec.paramIndex in out.indices) {
-                out[spec.paramIndex] = (normalized * 255f).toInt().coerceIn(0, 255).toByte()
+            val spec = VisualParams.sliderFor(type, paramId)
+            val wireIndex: Int
+            val normalized: Float
+            if (spec != null) {
+                wireIndex = spec.paramIndex
+                normalized = VisualParams.wearableFloatToNormalized(spec, rawValue)
+            } else {
+                val projected = VisualParams.projectWireParam(type, paramId, rawValue) ?: continue
+                wireIndex = projected.first
+                normalized = projected.second
+            }
+            if (wireIndex in out.indices) {
+                out[wireIndex] = (normalized * 255f).roundToInt().coerceIn(0, 255).toByte()
             }
         }
         return out
