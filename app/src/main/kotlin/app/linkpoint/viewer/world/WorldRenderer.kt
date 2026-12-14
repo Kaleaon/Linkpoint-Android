@@ -1516,6 +1516,10 @@ class WorldRenderer(
         val previous = attachedSurface
         if (previous != null && previous !== sv) {
             previous.holder.removeCallback(this)
+            surfaceFrameRateApplier.reset()
+            swapChainCoordinator.onSurfaceDestroyed()
+            viewportWidth = 0
+            viewportHeight = 0
         }
         attachedSurface = sv
         displayPowerMonitor.updateDisplay(sv.display)
@@ -1571,6 +1575,11 @@ class WorldRenderer(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
+        if (width <= 0 || height <= 0) {
+            viewportWidth = 0
+            viewportHeight = 0
+            return
+        }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
         viewportHeight = height
@@ -1645,6 +1654,12 @@ class WorldRenderer(
             } else if (swapChainCoordinator.headlessSwapChain != null) {
                 swapChainCoordinator.retireHeadlessSwapChain()
             }
+            return
+        }
+        val surfaceReady = attachedSurface?.let {
+            it.visibility == android.view.View.VISIBLE && it.holder.surface?.isValid == true
+        } == true
+        if (!surfaceReady || viewportWidth <= 0 || viewportHeight <= 0) {
             return
         }
         syncVSyncAndDisplayInfo()
