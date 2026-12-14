@@ -211,6 +211,7 @@ class KeywordAlertsUiTest {
             // Blocked by OS Silent ringer mode policy -> preview must be suppressed.
             audioManager.ringerMode = AudioManager.RINGER_MODE_SILENT
             app.host.systemAudioPolicyGate.invalidateCachedState()
+            app.host.systemAudioPolicyGate.warmUpAsync()
             val _ = composeRule.onNodeWithTag("settings_keyword_alerts_preview_tone")
                 .performScrollTo()
                 .performClick()
@@ -223,6 +224,10 @@ class KeywordAlertsUiTest {
             // Permitted under normal ringer mode -> delegates to ViewerHost.notificationTonePreview.
             audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
             app.host.systemAudioPolicyGate.invalidateCachedState()
+            app.host.systemAudioPolicyGate.warmUpAsync()
+            composeRule.waitUntil(timeoutMillis = 2_000L) {
+                app.host.systemAudioPolicyGate.allowsTonePreview()
+            }
             val _ = composeRule.onNodeWithTag("settings_keyword_alerts_preview_tone")
                 .performScrollTo()
                 .performClick()
@@ -243,6 +248,7 @@ class KeywordAlertsUiTest {
             app.host.stopNotificationTonePreview()
             audioManager.ringerMode = previousRingerMode
             app.host.systemAudioPolicyGate.invalidateCachedState()
+            app.host.systemAudioPolicyGate.warmUpAsync()
             if (!wasInForeground) {
                 app.host.onActivityStopped()
             }
