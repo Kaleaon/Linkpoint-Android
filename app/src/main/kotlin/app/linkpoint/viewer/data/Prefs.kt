@@ -702,6 +702,11 @@ class Prefs(private val sp: SharedPreferences) {
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
 
+    /**
+     * Async update using `apply()` for normal UI and background-worker paths.
+     * Reserve [setUnacknowledgedCrashIdSync] (`commit = true`) strictly for the dying
+     * `UncaughtExceptionHandler` path so the UI thread never blocks on disk flushes.
+     */
     fun setUnacknowledgedCrashId(reportId: String?) {
         val normalized = reportId?.takeIf { it.isNotBlank() }
         if (normalized == unacknowledgedCrashId) return
