@@ -5,7 +5,10 @@ import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableLayerOrderCodec
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +41,7 @@ internal class CofSyncCoordinator(
     },
     private val onItemsAddedToFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
     private val onItemsRemovedFromFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
+    private val onCofVersionStale: () -> Unit = {},
 ) {
     private suspend inline fun <T> withOptionalLock(block: suspend () -> T): T = if (mutex != null) mutex.withLock { block() } else block()
 
@@ -114,6 +118,7 @@ internal class CofSyncCoordinator(
         itemsToLink: List<InventoryItem>,
         replacedItemIds: Set<UUID> = emptySet(),
         baseOutfitFolder: InventoryFolder? = null,
+        wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
     ): Boolean = withOptionalLock {
         val cofId = currentCofId() ?: return@withOptionalLock false
         if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
@@ -154,6 +159,26 @@ internal class CofSyncCoordinator(
                 existingTargetIds += entry.assetId
             }
         }
+        val nextLayerIndexBySlot = HashMap<WearableType, Int>()
+        fun nextLayerIndexFor(slot: WearableType): Int {
+            val current = nextLayerIndexBySlot.getOrPut(slot) {
+                var count = 0
+                var maxParsed = -1
+                for (entry in currentCof) {
+                    if (entry.assetType == ViewerSession.AT_LINK_FOLDER) continue
+                    val entrySlot = inv.resolveWearableType(entry) ?: continue
+                    if (entrySlot != slot) continue
+                    count++
+                    WearableLayerOrderCodec.parseForSlot(entry.description, slot)?.let { idx ->
+                        if (idx > maxParsed) maxParsed = idx
+                    }
+                }
+                maxOf(count, maxParsed + 1)
+            }
+            nextLayerIndexBySlot[slot] = current + 1
+            return current
+        }
+
         val pendingLinks = mutableListOf<PendingCofLink>()
         for (rawItem in itemsToLink) {
             val resolved = inv.resolveItem(rawItem)
@@ -161,13 +186,21 @@ internal class CofSyncCoordinator(
             if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            val wearableSlot = inv.resolveWearableType(rawItem)
+            val linkDescription = if (wearableSlot != null && wearableSlot.allowsMultipleLayers) {
+                wearableOrderDescriptions[targetId]
+                    ?: WearableLayerOrderCodec.format(wearableSlot, nextLayerIndexFor(wearableSlot))
+                    ?: resolved.description
+            } else {
+                resolved.description
+            }
             pendingLinks += PendingCofLink(
                 request = AisLinkRequest(
                     targetId = targetId.toString(),
                     assetType = ViewerSession.AT_LINK,
                     invType = linkInvType,
                     name = resolved.name,
-                    description = resolved.description,
+                    description = linkDescription,
                 ),
                 targetId = targetId,
                 flags = resolved.flags,
@@ -301,6 +334,100 @@ internal class CofSyncCoordinator(
         }
 
         allSucceeded
+    }
+
+    /**
+     * Update Current Outfit Folder `AT_LINK` descriptions in place for a stackable [slot]
+     * using Second Life `@<type_code><layer_index>` metadata.
+     *
+     * Fetches COF first if unloaded, matches [orderedTargetItemIds] against existing COF
+     * `AT_LINK` items, patches only links whose descriptions changed, never deletes or
+     * recreates link UUIDs, propagates updated folder versions, and marks COF stale while
+     * notifying [onSyncFailure] on any server error.
+     */
+    suspend fun syncWearableLayerOrder(
+        slot: WearableType,
+        orderedTargetItemIds: List<UUID>,
+    ): Boolean = withOptionalLock {
+        if (!slot.allowsMultipleLayers) return@withOptionalLock true
+        val cofId = currentCofId() ?: return@withOptionalLock false
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+
+        val currentCof = inventoryFlow.value.items[cofId].orEmpty()
+        val linksByTargetId = HashMap<UUID, MutableList<InventoryItem>>()
+        for (entry in currentCof) {
+            if (entry.assetType == ViewerSession.AT_LINK && entry.assetId != null && entry.id != entry.assetId) {
+                val _ = linksByTargetId.getOrPut(entry.assetId) { mutableListOf() }.add(entry)
+            }
+        }
+
+        val updatesToApply = ArrayList<Pair<InventoryItem, String>>()
+        for ((layerIndex, targetId) in orderedTargetItemIds.withIndex()) {
+            val expectedDescription = WearableLayerOrderCodec.format(slot, layerIndex) ?: continue
+            val matchingLinks = linksByTargetId[targetId].orEmpty()
+            for (entry in matchingLinks) {
+                if (entry.description != expectedDescription) {
+                    val _ = updatesToApply.add(entry to expectedDescription)
+                }
+            }
+        }
+        if (updatesToApply.isEmpty()) return@withOptionalLock true
+
+        val repo = repositoryProvider()
+        val succeededDescriptions = HashMap<UUID, String>(updatesToApply.size)
+        var sawCofVersionUpdate = false
+        var usedAisWithoutVersion = false
+        var firstError: Throwable? = null
+        var anyFailed = false
+
+        for ((entry, newDescription) in updatesToApply) {
+            val updatedItem = entry.copy(description = newDescription)
+            val update = InventoryItemPropertiesUpdate(description = newDescription)
+            try {
+                val result = repo.updateItemPropertiesWithVersions(updatedItem, update)
+                if (result.updatedCategoryVersions.isNotEmpty()) {
+                    onUpdatedCategoryVersions(result.updatedCategoryVersions)
+                    if (result.updatedCategoryVersions.keys.any { it.equals(cofId.toString(), ignoreCase = true) }) {
+                        sawCofVersionUpdate = true
+                    }
+                } else if (result.usedAis) {
+                    usedAisWithoutVersion = true
+                }
+                succeededDescriptions[entry.id] = newDescription
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (firstError == null) firstError = e
+                anyFailed = true
+            }
+        }
+
+        if (succeededDescriptions.isNotEmpty()) {
+            updateInventory { st ->
+                val cur = st.items[cofId].orEmpty()
+                val patched = cur.map { item ->
+                    val updatedDesc = succeededDescriptions[item.id]
+                    if (updatedDesc != null && item.description != updatedDesc) {
+                        item.copy(description = updatedDesc)
+                    } else {
+                        item
+                    }
+                }
+                st.copy(items = st.items + (cofId to patched))
+            }
+            if (usedAisWithoutVersion && !sawCofVersionUpdate) {
+                onCofVersionStale()
+            }
+        }
+
+        if (anyFailed) {
+            markCofStale(cofId)
+            val msg = "Failed to save wearable layer order on server"
+            logger.warning("$msg: ${firstError?.message ?: "unknown error"}")
+            onSyncFailure(msg, firstError)
+        }
+
+        !anyFailed
     }
 
     private suspend fun ensureCofLoadedLocked(

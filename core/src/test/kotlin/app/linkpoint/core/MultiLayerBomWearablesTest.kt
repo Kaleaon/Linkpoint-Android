@@ -1,10 +1,13 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableCategory
+import app.linkpoint.core.model.WearableLayerOrder
+import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.EndpointPolicy
@@ -22,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -42,7 +44,10 @@ class MultiLayerBomWearablesTest {
         val agent: UUID = UUID.randomUUID()
         val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>() // folderId, targetId, assetType
+        val linkedItemDescriptions = CopyOnWriteArrayList<Triple<UUID, UUID, String>>() // folderId, targetId, description
+        val updatedItems = CopyOnWriteArrayList<Pair<UUID, String>>() // itemId, description
         val createdFolders = CopyOnWriteArrayList<Pair<UUID, String>>() // folderId, name
+        val activitySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -85,6 +90,7 @@ class MultiLayerBomWearablesTest {
                         val _ = r.uuid()
                         val n = r.u8()
                         val _ = nowWearing.add(List(n) { r.uuid() to r.u8() })
+                        activitySignal.signal()
                     }
 
                     Msg.CreateInventoryFolder -> {
@@ -107,7 +113,46 @@ class MultiLayerBomWearablesTest {
                         val _ = r.uuid() // TransactionID
                         val oldItemId = r.uuid()
                         val assetType = r.u8()
+                        val _ = r.u8() // InvType
+                        val _ = r.str1() // Name
+                        val description = r.str1() // Description
                         val _ = linkedItems.add(Triple(folderId, oldItemId, assetType))
+                        val _ = linkedItemDescriptions.add(Triple(folderId, oldItemId, description))
+                        activitySignal.signal()
+                    }
+
+                    Msg.UpdateInventoryItem -> {
+                        val r = WireReader(p.body)
+                        val _ = r.uuid() // AgentID
+                        val _ = r.uuid() // SessionID
+                        val _ = r.uuid() // TransactionID
+                        val count = r.u8()
+                        repeat(count) {
+                            val itemId = r.uuid()
+                            val _ = r.uuid() // FolderID
+                            val _ = r.u32() // CallbackID
+                            val _ = r.uuid() // CreatorID
+                            val _ = r.uuid() // OwnerID
+                            val _ = r.uuid() // GroupID
+                            val _ = r.u32() // BaseMask
+                            val _ = r.u32() // OwnerMask
+                            val _ = r.u32() // GroupMask
+                            val _ = r.u32() // EveryoneMask
+                            val _ = r.u32() // NextOwnerMask
+                            val _ = r.u8() // GroupOwned
+                            val _ = r.uuid() // TransactionID
+                            val _ = r.u8() // Type
+                            val _ = r.u8() // InvType
+                            val _ = r.u32() // Flags
+                            val _ = r.u8() // SaleType
+                            val _ = r.s32() // SalePrice
+                            val _ = r.str1() // Name
+                            val description = r.str1() // Description
+                            val _ = r.s32() // CreationDate
+                            val _ = r.u32() // CRC
+                            val _ = updatedItems.add(itemId to description)
+                        }
+                        activitySignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -198,14 +243,6 @@ class MultiLayerBomWearablesTest {
         flow.value = flow.value.copy(items = items, loaded = items.keys)
     }
 
-    private suspend fun waitUntil(timeoutMs: Long = 2_000L, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (predicate()) return
-            delay(20)
-        }
-    }
-
     private suspend fun syncInitialWearables(
         sim: LayerFakeSim,
         session: ViewerSession,
@@ -224,7 +261,7 @@ class MultiLayerBomWearablesTest {
                 wearables = wearables,
             ),
         )
-        waitUntil { session.wornWearables.value.isNotEmpty() }
+        val _ = session.wornWearables.awaitState(what = "initial wearables synced") { it.isNotEmpty() }
     }
 
     @Test
@@ -336,7 +373,7 @@ class MultiLayerBomWearablesTest {
                 assertTrue(session.moveWearableLayer(tat3.id, -1))
                 val reordered = session.wornWearables.value[WearableType.TATTOO].orEmpty()
                 assertEquals(listOf(tat1.id, tat3.id, tat2.id), reordered.map { it.itemId })
-                waitUntil {
+                sim.activitySignal.awaitCondition(what = "AgentIsNowWearing with reordered tattoos") {
                     sim.nowWearing.lastOrNull()?.filter { it.second == WearableType.TATTOO.code }?.map { it.first } ==
                         listOf(tat1.id, tat3.id, tat2.id)
                 }
@@ -354,7 +391,9 @@ class MultiLayerBomWearablesTest {
                 sim.linkedItems.clear()
                 val savedFolderId = session.saveCurrentOutfitAs("Layered Glow")
                 assertTrue(savedFolderId != null)
-                waitUntil { sim.linkedItems.any { it.first == savedFolderId && it.second == tat2.id } }
+                sim.activitySignal.awaitCondition(what = "saved outfit links received") {
+                    sim.linkedItems.any { it.first == savedFolderId && it.second == tat2.id }
+                }
                 val savedLinks = sim.linkedItems.filter { it.first == savedFolderId }.map { it.second }
                 assertTrue(tat1.id in savedLinks)
                 assertTrue(tat2.id in savedLinks)
@@ -401,7 +440,9 @@ class MultiLayerBomWearablesTest {
                     ),
                 )
 
-                waitUntil { session.wornWearables.value[WearableType.ALPHA]?.size == 2 }
+                val _ = session.wornWearables.awaitState(what = "ALPHA layers synced") {
+                    it[WearableType.ALPHA]?.size == 2
+                }
                 val alphas = session.wornWearables.value[WearableType.ALPHA].orEmpty()
                 assertEquals(listOf(a1, a2), alphas.map { it.itemId })
                 assertEquals(listOf("Alpha Upper Hide", "Alpha Feet Hide"), alphas.map { it.name })
@@ -411,6 +452,412 @@ class MultiLayerBomWearablesTest {
                 val _ = session.rlva.processCommand(UUID.randomUUID(), "Relay", "@remoutfit:alpha=n")
                 assertFalse(session.takeOffWearableItem(a1))
                 assertEquals(2, session.wornWearables.value[WearableType.ALPHA]?.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearableLayerOrderCodecFormatsAndParsesStackableSlotsOnly() {
+        assertEquals("@400", WearableLayerOrderCodec.format(WearableType.SHIRT, 0))
+        assertEquals("@401", WearableLayerOrderCodec.format(WearableType.SHIRT, 1))
+        assertEquals("@1400", WearableLayerOrderCodec.format(WearableType.TATTOO, 0))
+        assertEquals("@1412", WearableLayerOrderCodec.format(WearableType.TATTOO, 12))
+        assertEquals("@1600", WearableLayerOrderCodec.format(WearableType.UNIVERSAL, 0))
+
+        // Body parts and Physics are single-layer slots and must not receive ordering prefixes.
+        assertEquals(null, WearableLayerOrderCodec.format(WearableType.SHAPE, 0))
+        assertEquals(null, WearableLayerOrderCodec.format(WearableType.SKIN, 0))
+        assertEquals(null, WearableLayerOrderCodec.format(WearableType.HAIR, 0))
+        assertEquals(null, WearableLayerOrderCodec.format(WearableType.EYES, 0))
+        assertEquals(null, WearableLayerOrderCodec.format(WearableType.PHYSICS, 0))
+        assertEquals(null, WearableLayerOrderCodec.format(WearableType.TATTOO, -1))
+        assertEquals(null, WearableLayerOrderCodec.format(WearableType.TATTOO, 100))
+
+        assertEquals(WearableLayerOrder(WearableType.SHIRT, 0), WearableLayerOrderCodec.parse("@400"))
+        assertEquals(WearableLayerOrder(WearableType.SHIRT, 1), WearableLayerOrderCodec.parse("@0401"))
+        assertEquals(WearableLayerOrder(WearableType.TATTOO, 2), WearableLayerOrderCodec.parse(" @1402 "))
+        assertEquals(null, WearableLayerOrderCodec.parse(""))
+        assertEquals(null, WearableLayerOrderCodec.parse("Normal description"))
+        assertEquals(null, WearableLayerOrderCodec.parse("@alice"))
+        assertEquals(null, WearableLayerOrderCodec.parse("@14"))
+        assertEquals(null, WearableLayerOrderCodec.parse("@9900"))
+
+        assertEquals(2, WearableLayerOrderCodec.parseForSlot("@1402", WearableType.TATTOO))
+        assertEquals(null, WearableLayerOrderCodec.parseForSlot("@1402", WearableType.SHIRT))
+        assertEquals(null, WearableLayerOrderCodec.parseForSlot("@000", WearableType.SHAPE))
+    }
+
+    @Test
+    fun moveWearableLayerPatchesOnlyChangedCofLinksAndTriggersSsaBakeWithIncrementedCofVersion() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+
+        val tat1 = InventoryItem(UUID.randomUUID(), rootId, "Blush BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+        val tat2 = InventoryItem(UUID.randomUUID(), rootId, "Eyeliner BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+        val tat3 = InventoryItem(UUID.randomUUID(), rootId, "Freckles BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+
+        val tat1LinkId = UUID.randomUUID()
+        val tat2LinkId = UUID.randomUUID()
+        val tat3LinkId = UUID.randomUUID()
+
+        val patchCalls = CopyOnWriteArrayList<Pair<String, String>>() // itemId, desc
+        val deleteCalls = CopyOnWriteArrayList<String>()
+        val ssaVersions = CopyOnWriteArrayList<Int>()
+        val httpSignal = TestSignal()
+        var currentCofVersion = 5
+
+        LayerFakeSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> {
+                        val caps = mapOf(
+                            "InventoryAPIv3" to "http://sim.test/ais",
+                            "UpdateAvatarAppearance" to "http://sim.test/ssa",
+                        )
+                        HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val itemId = url.substringAfterLast('/')
+                        val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                        val desc = parsed?.get("desc")?.toString().orEmpty()
+                        val _ = patchCalls.add(itemId to desc)
+                        currentCofVersion += 1
+                        val respBody = Llsd.toXml(
+                            mapOf(
+                                "item_id" to itemId,
+                                "_categories_versions" to mapOf(cofId.toString() to currentCofVersion),
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        httpSignal.signal()
+                        HttpResponse(200, respBody)
+                    }
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val itemId = url.substringAfterLast('/')
+                        val _ = deleteCalls.add(itemId)
+                        currentCofVersion += 1
+                        val respBody = Llsd.toXml(
+                            mapOf("_categories_versions" to mapOf(cofId.toString() to currentCofVersion)),
+                        ).toByteArray(Charsets.UTF_8)
+                        httpSignal.signal()
+                        HttpResponse(200, respBody)
+                    }
+
+                    method == "POST" && url == "http://sim.test/ssa" -> {
+                        val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                        val ver = (parsed?.get("cof_version") as? Number)?.toInt() ?: -1
+                        val _ = ssaVersions.add(ver)
+                        httpSignal.signal()
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                appearanceBakeDebounceMs = 10L,
+            )
+            try {
+                val login = loginResult(sim, rootId, cofId, myOutfitsId).copy(
+                    seedCapability = "http://sim.test/seed",
+                    inventorySkeleton = listOf(
+                        InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, currentCofVersion),
+                        InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitState(what = "SSA & AISv3 caps") {
+                    it["InventoryAPIv3"] != null && it["UpdateAvatarAppearance"] != null
+                }
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(tat1, tat2, tat3),
+                        cofId to listOf(
+                            InventoryItem(tat1LinkId, cofId, tat1.name, ViewerSession.AT_LINK, 18, "@1400", tat1.id, flags = tat1.flags),
+                            InventoryItem(tat2LinkId, cofId, tat2.name, ViewerSession.AT_LINK, 18, "@1401", tat2.id, flags = tat2.flags),
+                            InventoryItem(tat3LinkId, cofId, tat3.name, ViewerSession.AT_LINK, 18, "@1402", tat3.id, flags = tat3.flags),
+                        ),
+                    ),
+                )
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(
+                        WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID(), "Starter Shape"),
+                        WornWearable(WearableType.TATTOO, tat1.id, tat1.assetId!!, tat1.name),
+                        WornWearable(WearableType.TATTOO, tat2.id, tat2.assetId!!, tat2.name),
+                        WornWearable(WearableType.TATTOO, tat3.id, tat3.assetId!!, tat3.name),
+                    ),
+                )
+
+                // Move tat3 down from index 2 to index 1 -> [tat1, tat3, tat2].
+                assertTrue(session.moveWearableLayer(tat3.id, -1))
+                httpSignal.awaitCondition(what = "SSA bake with incremented cof_version after reorder") {
+                    ssaVersions.contains(7)
+                }
+
+                // Only tat3LinkId and tat2LinkId should have been PATCHed; tat1LinkId remained @1400.
+                assertEquals(
+                    listOf(tat3LinkId.toString() to "@1401", tat2LinkId.toString() to "@1402"),
+                    patchCalls.toList(),
+                )
+                assertTrue("Reorder must not delete or recreate existing COF links", deleteCalls.isEmpty())
+                val cofAfterReorder = session.inventory.value.items[cofId].orEmpty().associateBy { it.id }
+                assertEquals("@1400", cofAfterReorder[tat1LinkId]?.description)
+                assertEquals("@1401", cofAfterReorder[tat3LinkId]?.description)
+                assertEquals("@1402", cofAfterReorder[tat2LinkId]?.description)
+                assertEquals(7, session.inventory.value.folders[cofId]?.version)
+
+                // Removing middle layer tat3 deletes tat3LinkId and compacts tat2LinkId from @1402 -> @1401.
+                patchCalls.clear()
+                assertTrue(session.takeOffWearableItem(tat3.id))
+                httpSignal.awaitCondition(what = "SSA bake after removing middle layer and compacting") {
+                    ssaVersions.contains(9)
+                }
+                assertEquals(listOf(tat3LinkId.toString()), deleteCalls.toList())
+                assertEquals(listOf(tat2LinkId.toString() to "@1401"), patchCalls.toList())
+                val cofAfterRemove = session.inventory.value.items[cofId].orEmpty().associateBy { it.id }
+                assertEquals("@1400", cofAfterRemove[tat1LinkId]?.description)
+                assertEquals("@1401", cofAfterRemove[tat2LinkId]?.description)
+                assertFalse(tat3LinkId in cofAfterRemove)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun moveWearableLayerFallsBackToUdpUpdateInventoryItemWhenAisUnavailable() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+
+        val tat1 = InventoryItem(UUID.randomUUID(), rootId, "Blush BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+        val tat2 = InventoryItem(UUID.randomUUID(), rootId, "Eyeliner BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+        val tat1LinkId = UUID.randomUUID()
+        val tat2LinkId = UUID.randomUUID()
+
+        LayerFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId))
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(tat1, tat2),
+                        cofId to listOf(
+                            InventoryItem(tat1LinkId, cofId, tat1.name, ViewerSession.AT_LINK, 18, "@1400", tat1.id, flags = tat1.flags),
+                            InventoryItem(tat2LinkId, cofId, tat2.name, ViewerSession.AT_LINK, 18, "@1401", tat2.id, flags = tat2.flags),
+                        ),
+                    ),
+                )
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(
+                        WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID(), "Starter Shape"),
+                        WornWearable(WearableType.TATTOO, tat1.id, tat1.assetId!!, tat1.name),
+                        WornWearable(WearableType.TATTOO, tat2.id, tat2.assetId!!, tat2.name),
+                    ),
+                )
+
+                assertTrue(session.moveWearableLayer(tat2.id, -1))
+                sim.activitySignal.awaitCondition(what = "UDP UpdateInventoryItem for both reordered links") {
+                    sim.updatedItems.size >= 2
+                }
+                assertEquals(
+                    listOf(tat2LinkId to "@1400", tat1LinkId to "@1401"),
+                    sim.updatedItems.toList(),
+                )
+                assertEquals(
+                    listOf(tat2.id, tat1.id),
+                    sim.nowWearing.last().filter { it.second == WearableType.TATTOO.code }.map { it.first },
+                )
+                // UDP folder mutation incremented COF version from 1 -> 3.
+                assertEquals(3, session.inventory.value.folders[cofId]?.version)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitAndWearOutfitFolderRoundTripPreservesStackedLayerOrder() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+
+        val shape = InventoryItem(UUID.randomUUID(), rootId, "Base Shape", 13, 18, "Original shape", UUID.randomUUID(), flags = WearableType.SHAPE.code)
+        val tat1 = InventoryItem(UUID.randomUUID(), rootId, "Blush BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+        val tat2 = InventoryItem(UUID.randomUUID(), rootId, "Eyeliner BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+        val tat3 = InventoryItem(UUID.randomUUID(), rootId, "Freckles BOM", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+
+        val savedFolderId = UUID.randomUUID()
+        val savedLinkDescriptions = CopyOnWriteArrayList<Pair<String, String>>() // linked_id -> desc
+
+        LayerFakeSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> {
+                        val caps = mapOf("InventoryAPIv3" to "http://sim.test/ais")
+                        HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/$myOutfitsId?tid=") -> {
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "_embedded" to mapOf(
+                                        "categories" to listOf(mapOf("category_id" to savedFolderId)),
+                                    ),
+                                ),
+                            ).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                        val folderIdStr = url.substringAfter("category/").substringBefore('?')
+                        val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                        val links = (parsed?.get("links") as? List<*>).orEmpty()
+                        val createdItems = links.map { rawLink ->
+                            val linkMap = rawLink as? Map<*, *>
+                            val linkedId = linkMap?.get("linked_id")?.toString().orEmpty()
+                            val desc = linkMap?.get("desc")?.toString().orEmpty()
+                            if (folderIdStr == savedFolderId.toString()) {
+                                val _ = savedLinkDescriptions.add(linkedId to desc)
+                            }
+                            mapOf("item_id" to UUID.randomUUID())
+                        }
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("_embedded" to mapOf("links" to createdItems))).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val itemId = url.substringAfterLast('/')
+                        HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                setInventoryItems(session, mapOf(rootId to listOf(shape, tat1, tat2, tat3), cofId to emptyList()))
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(
+                        WornWearable(WearableType.SHAPE, shape.id, shape.assetId!!, shape.name),
+                        WornWearable(WearableType.TATTOO, tat1.id, tat1.assetId!!, tat1.name),
+                        WornWearable(WearableType.TATTOO, tat3.id, tat3.assetId!!, tat3.name),
+                        WornWearable(WearableType.TATTOO, tat2.id, tat2.assetId!!, tat2.name),
+                    ),
+                )
+
+                val createdFolderId = session.saveCurrentOutfitAs("Ordered Makeup")
+                assertEquals(savedFolderId, createdFolderId)
+                val savedByTarget = savedLinkDescriptions.toMap()
+                assertEquals("@1400", savedByTarget[tat1.id.toString()])
+                assertEquals("@1401", savedByTarget[tat3.id.toString()])
+                assertEquals("@1402", savedByTarget[tat2.id.toString()])
+                assertEquals("Original shape", savedByTarget[shape.id.toString()])
+
+                // Simulate wearing the saved outfit when the server returns folder links in shuffled order.
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(shape, tat1, tat2, tat3),
+                        cofId to emptyList(),
+                        savedFolderId to listOf(
+                            InventoryItem(UUID.randomUUID(), savedFolderId, tat2.name, ViewerSession.AT_LINK, 18, "@1402", tat2.id, flags = tat2.flags),
+                            InventoryItem(UUID.randomUUID(), savedFolderId, tat3.name, ViewerSession.AT_LINK, 18, "@1401", tat3.id, flags = tat3.flags),
+                            InventoryItem(UUID.randomUUID(), savedFolderId, tat1.name, ViewerSession.AT_LINK, 18, "@1400", tat1.id, flags = tat1.flags),
+                            InventoryItem(UUID.randomUUID(), savedFolderId, shape.name, ViewerSession.AT_LINK, 18, "Original shape", shape.id, flags = shape.flags),
+                        ),
+                    ),
+                )
+                assertTrue(session.wearOutfitFolder(savedFolderId, replace = true))
+                assertEquals(
+                    listOf(tat1.id, tat3.id, tat2.id),
+                    session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
+                )
             } finally {
                 session.logout()
                 scope.cancel()

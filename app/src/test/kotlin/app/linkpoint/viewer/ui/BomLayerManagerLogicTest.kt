@@ -28,8 +28,7 @@ class BomLayerManagerLogicTest {
         return File("app/$relativePath")
     }
 
-    private fun solidFace(textureId: UUID): FaceAppearance =
-        FaceAppearance(textureId = textureId, color = floatArrayOf(1f, 1f, 1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
+    private fun solidFace(textureId: UUID): FaceAppearance = FaceAppearance(textureId = textureId, color = floatArrayOf(1f, 1f, 1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
 
     @Test
     fun mergeAndDiagnosticsReportAll11BomChannelsMeshBindingAndCompositeOrder() {
@@ -228,5 +227,41 @@ class BomLayerManagerLogicTest {
         val outfitsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt").readText()
         assertTrue(outfitsSrc.contains("outfits_tab_layers"))
         assertTrue(outfitsSrc.contains("BomLayerManagerTab"))
+    }
+
+    @Test
+    fun mergeWornLayersRestoresCofLayerOrderFromWearableOrderDescriptions() {
+        val cofId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val tat1Id = UUID.randomUUID()
+        val tat2Id = UUID.randomUUID()
+        val tat3Id = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)),
+            items = mapOf(
+                rootId to listOf(
+                    InventoryItem(tat1Id, rootId, "Base Blush", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                    InventoryItem(tat2Id, rootId, "Mid Liner", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                    InventoryItem(tat3Id, rootId, "Top Freckles", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                ),
+                cofId to listOf(
+                    InventoryItem(UUID.randomUUID(), cofId, "Top Freckles", 24, 18, "@1402", tat3Id, flags = WearableType.TATTOO.code),
+                    InventoryItem(UUID.randomUUID(), cofId, "Base Blush", 24, 18, "@1400", tat1Id, flags = WearableType.TATTOO.code),
+                    InventoryItem(UUID.randomUUID(), cofId, "Mid Liner", 24, 18, "@1401", tat2Id, flags = WearableType.TATTOO.code),
+                ),
+            ),
+            loaded = setOf(cofId, rootId),
+        )
+
+        val merged = BomLayerManagerLogic.mergeWornLayers(
+            liveMap = emptyMap(),
+            cofItems = inv.items[cofId].orEmpty(),
+            inv = inv,
+            resolveSlot = { item, state -> state.resolveWearableType(item) },
+            isWearable = { item, state -> state.resolveWearableType(item) != null },
+        )
+        assertEquals(listOf(tat1Id, tat2Id, tat3Id), merged.map { it.itemId })
     }
 }

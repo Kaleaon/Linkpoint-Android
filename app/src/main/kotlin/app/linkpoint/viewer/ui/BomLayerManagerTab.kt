@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -81,10 +83,20 @@ fun BomLayerManagerTab(
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var selectedBakeSlot by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerTargetSlot by remember { mutableStateOf<WearableType?>(null) }
     var pickerCategory by remember { mutableStateOf(LayerManagerCategory.ALL) }
+
+    LaunchedEffect(host.session) {
+        host.session.notices.collect { notice ->
+            if (notice is ViewerNotice.Error) {
+                status = notice.text
+                statusIsError = true
+            }
+        }
+    }
 
     val cofId = host.session.currentOutfitFolderId()
     val cofItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -254,7 +266,7 @@ fun BomLayerManagerTab(
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = if (statusIsError) cs.error else cs.primary,
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
@@ -374,14 +386,17 @@ fun BomLayerManagerTab(
                         onAddLayer = { openPicker(slot = stack.wearableType) },
                         onClearSlot = {
                             val ok = runCatching { host.session.takeOffWearable(stack.wearableType) }.getOrDefault(false)
+                            statusIsError = !ok
                             status = if (ok) "Cleared ${stack.wearableType.label}" else "Could not clear ${stack.wearableType.label}"
                         },
                         onMoveLayer = { itemId, delta ->
                             val ok = runCatching { host.session.moveWearableLayer(itemId, delta) }.getOrDefault(false)
+                            statusIsError = !ok
                             status = if (ok) "Updated layer order for ${stack.wearableType.label}" else "Could not reorder layer"
                         },
                         onRemoveLayer = { layer ->
                             val ok = runCatching { host.session.takeOffWearableItem(layer.itemId) }.getOrDefault(false)
+                            statusIsError = !ok
                             status = if (ok) {
                                 "Took off ${layer.name.ifBlank { stack.wearableType.label }}"
                             } else {
