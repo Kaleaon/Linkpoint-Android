@@ -2,15 +2,20 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.util.Log
+import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.ChannelSpatialState
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
+import app.linkpoint.core.audio.SpatialSourcePose
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -18,32 +23,44 @@ import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.max
 
 /**
- * Hybrid 3D spatial sound backend for Second Life Ogg Vorbis sound assets:
+ * 3D spatial sound backend for Second Life Ogg Vorbis sound assets.
  *
- * - **Short sounds (<= 4.5s and <= 900 KB decoded PCM)**: Played via Android's low-latency
- *   [SoundPool] for instant one-shots, footsteps, clicks, and short gestures.
- * - **Long sounds (> 4.5s or > 900 KB decoded PCM — up to SL's 30s sound cap)**: Automatically
- *   played via pooled per-channel [MediaPlayer] instances with true left/right stereo panning and
- *   seamless looping, completely avoiding Android SoundPool's 1 MB decoded PCM truncation limit.
+ * Primary path (binaural HRTF engine):
+ * - Decodes cached `.ogg` assets to mono 44.1 kHz PCM buffers off-thread on [ioExecutor] with an
+ *   in-memory LRU PCM cache (falling back to staged `.ogg` files after `SoundFetcher.trimMemory()`).
+ * - Mixes up to 16 simultaneous 3D sources through [BinauralHrtfMixer] (Woodworth-Schlosberg ITD,
+ *   Brown-Duda KEMAR head-shadow IIR, pinna elevation/front-back cues, and optional Android 13+
+ *   [AndroidHeadTracker] orientation deltas) into a single low-latency stereo [AudioTrack].
+ * - Works on all headphones regardless of Android Spatializer support.
+ *
+ * Fallback path (legacy `SoundPool` + `MediaPlayer`):
+ * - Used automatically if `AudioTrack` fails to initialize on a device, or when constructed via the
+ *   legacy test constructor with [poolFactory]/[playerFactory].
  *
  * Concurrency & threading contract:
- * - [lock] guards ONLY in-memory state (channel maps, LRU sample table, staging sets, release flag).
- * - All [SoundPool] and [MediaPlayer] creation and callbacks run on a dedicated [HandlerThread],
- *   never on the Android main looper.
- * - All disk writes (atomic `.tmp` -> `.ogg`), file deletions, and [MediaPlayer] teardowns run on
- *   a dedicated single-thread I/O executor outside [lock].
+ * - [lock] guards ONLY in-memory state (channel maps, LRU sample/PCM tables, staging sets, release flag).
+ * - [onFinished], disk writes (atomic `.tmp` -> `.ogg`), file deletions, PCM decodes, and
+ *   `MediaPlayer`/`AudioTrack` teardowns NEVER run inside `synchronized(lock)`.
+ * - Callbacks and timers never bind to the Android main looper.
  */
-class AndroidSoundBackend internal constructor(
+class AndroidSoundBackend private constructor(
     @Volatile private var dir: File,
     private val sounds: SoundFetcher,
-    private val poolFactory: () -> PoolHandle,
-    private val playerFactory: () -> PlayerHandle,
+    private val poolFactory: (() -> PoolHandle)?,
+    private val playerFactory: (() -> PlayerHandle)?,
+    private val pcmDecoder: PcmDecoder?,
+    private val audioSinkFactory: (() -> StereoAudioSink)?,
+    private val headTrackerFactory: (((Float, Float, Float, Float) -> Unit) -> HeadTrackerHandle)?,
     private val callbackScheduler: CallbackScheduler,
     private val ioExecutor: ExecutorService,
-    private val shutdownIoExecutorOnRelease: Boolean = true,
+    private val shutdownIoExecutorOnRelease: Boolean,
     private val spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
     private val spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
 ) : SoundBackend {
@@ -77,11 +94,31 @@ class AndroidSoundBackend internal constructor(
         fun shutdown()
     }
 
+    internal fun interface PcmDecoder {
+        fun decode(bytes: ByteArray?, stagedFile: File?): FloatArray?
+    }
+
+    internal interface StereoAudioSink {
+        val bufferFrames: Int
+        fun play()
+        fun pauseAndFlush()
+        fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int
+        fun stopAndRelease()
+    }
+
+    internal interface HeadTrackerHandle {
+        fun start()
+        fun recenter()
+        fun stop()
+    }
+
+    /** Production constructor: binaural HRTF mixer over a single stereo AudioTrack with optional API 33+ HeadTracker. */
     constructor(
         context: Context,
         sounds: SoundFetcher,
         cacheDir: File = File(context.cacheDir, "sounds"),
     ) : this(
+        context = context,
         dir = cacheDir,
         sounds = sounds,
         audioAttrs = AudioAttributes.Builder()
@@ -93,6 +130,7 @@ class AndroidSoundBackend internal constructor(
     )
 
     private constructor(
+        context: Context,
         dir: File,
         sounds: SoundFetcher,
         audioAttrs: AudioAttributes,
@@ -110,6 +148,9 @@ class AndroidSoundBackend internal constructor(
             )
         },
         playerFactory = { AndroidPlayerHandle(audioAttrs) },
+        pcmDecoder = PcmDecoder { bytes, stagedFile -> OggVorbisPcmDecoder.decode(bytes, stagedFile) },
+        audioSinkFactory = { AndroidAudioTrackSink(audioAttrs) },
+        headTrackerFactory = { onDelta -> AndroidHeadTracker(context.applicationContext, onDelta) },
         callbackScheduler = HandlerThreadCallbackScheduler(),
         ioExecutor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "SoundBackendIO").apply { isDaemon = true }
@@ -119,10 +160,89 @@ class AndroidSoundBackend internal constructor(
         spatialAudioEngine = spatialAudioEngine,
     )
 
+    /** Legacy SoundPool/MediaPlayer constructor retained for fallback, spatializer, & lock-order unit tests. */
+    internal constructor(
+        dir: File,
+        sounds: SoundFetcher,
+        poolFactory: () -> PoolHandle,
+        playerFactory: () -> PlayerHandle,
+        callbackScheduler: CallbackScheduler,
+        ioExecutor: ExecutorService,
+        shutdownIoExecutorOnRelease: Boolean = true,
+        spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
+        spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+    ) : this(
+        dir = dir,
+        sounds = sounds,
+        poolFactory = poolFactory,
+        playerFactory = playerFactory,
+        pcmDecoder = null,
+        audioSinkFactory = null,
+        headTrackerFactory = null,
+        callbackScheduler = callbackScheduler,
+        ioExecutor = ioExecutor,
+        shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
+        spatializerMonitor = spatializerMonitor,
+        spatialAudioEngine = spatialAudioEngine,
+    )
+
+    /** Binaural HRTF constructor with injectable decoder, AudioTrack sink, and head tracker for unit tests. */
+    internal constructor(
+        dir: File,
+        sounds: SoundFetcher,
+        pcmDecoder: PcmDecoder,
+        audioSinkFactory: () -> StereoAudioSink,
+        headTrackerFactory: ((Float, Float, Float, Float) -> Unit) -> HeadTrackerHandle,
+        callbackScheduler: CallbackScheduler,
+        ioExecutor: ExecutorService,
+        shutdownIoExecutorOnRelease: Boolean = true,
+        spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
+        spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+    ) : this(
+        dir = dir,
+        sounds = sounds,
+        poolFactory = null,
+        playerFactory = null,
+        pcmDecoder = pcmDecoder,
+        audioSinkFactory = audioSinkFactory,
+        headTrackerFactory = headTrackerFactory,
+        callbackScheduler = callbackScheduler,
+        ioExecutor = ioExecutor,
+        shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
+        spatializerMonitor = spatializerMonitor,
+        spatialAudioEngine = spatialAudioEngine,
+    )
+
     private val lock = Any()
+    private val renderWakeLock = ReentrantLock()
+    private val renderWakeCondition = renderWakeLock.newCondition()
+    private val renderStopped = AtomicBoolean(false)
+
+    @Volatile private var binauralEnabled = pcmDecoder != null && audioSinkFactory != null
 
     @Volatile private var pool: PoolHandle? = null
     private var released = false
+
+    // ---- Binaural HRTF engine state ----
+    private val mixer: BinauralHrtfMixer? = if (binauralEnabled) {
+        BinauralHrtfMixer(
+            sampleRateHz = BinauralHrtfMixer.SAMPLE_RATE_HZ,
+            maxSources = MAX_STREAMS,
+        )
+    } else {
+        null
+    }
+    private var headTracker: HeadTrackerHandle? = null
+    private var renderThread: Thread? = null
+
+    /** Decoded mono 44.1 kHz PCM buffers, LRU ordered. */
+    private val pcmCache = LinkedHashMap<UUID, FloatArray>(32, 0.75f, true)
+    private var pcmCacheBytes = 0L
+
+    /** Sound IDs currently being decoded to mono PCM on [ioExecutor]. */
+    private val decodingPcm = HashSet<UUID>()
+
+    // ---- Legacy SoundPool / MediaPlayer fallback state ----
 
     /** Short sounds handed to SoundPool, LRU ordered. */
     private val samples = LinkedHashMap<UUID, Int>(32, 0.75f, true)
@@ -144,6 +264,8 @@ class AndroidSoundBackend internal constructor(
         var left: Float,
         var right: Float,
     ) {
+        var pose: SpatialSourcePose? = null
+        var binauralActive = false
         var stream = 0
         var finish: Runnable? = null
         var mediaPlayer: PlayerHandle? = null
@@ -154,6 +276,7 @@ class AndroidSoundBackend internal constructor(
     }
 
     private class DetachedResources {
+        val binauralStops = ArrayList<Int>()
         val finishes = ArrayList<Runnable>()
         val streams = ArrayList<Int>()
         val players = ArrayList<PlayerHandle>()
@@ -165,6 +288,17 @@ class AndroidSoundBackend internal constructor(
     private class SpatialStageRequest(
         val channel: Int,
         val chan: Chan,
+        val soundId: UUID,
+        val bytes: ByteArray?,
+    )
+
+    private class BinauralStartRequest(
+        val channel: Int,
+        val chan: Chan,
+        val pcm: FloatArray,
+    )
+
+    private class PcmDecodeRequest(
         val soundId: UUID,
         val bytes: ByteArray?,
     )
@@ -206,9 +340,124 @@ class AndroidSoundBackend internal constructor(
     init {
         spatialAudioEngine.setOnVoiceFinished(::onSpatialVoiceFinished)
         spatializerMonitor.setOnActiveChanged(::onSpatializerActiveChanged)
+        if (binauralEnabled && mixer != null) {
+            mixer.onChannelFinished = ::onBinauralChannelFinished
+            startBinauralEngine()
+        } else {
+            initLegacySoundPoolAsync()
+        }
+    }
+
+    private fun startBinauralEngine() {
+        val sinkFactory = audioSinkFactory ?: return
+        val activeMixer = mixer ?: return
+        val sink = runCatching { sinkFactory() }.getOrElse { e ->
+            Log.w(TAG, "AudioTrack binaural sink unavailable (${e.message}); falling back to SoundPool/MediaPlayer")
+            binauralEnabled = false
+            initLegacySoundPoolAsync()
+            return
+        }
+
+        headTrackerFactory?.let { factory ->
+            runCatching {
+                val tracker = factory { qx, qy, qz, qw ->
+                    activeMixer.setHeadTrackingRotation(qx, qy, qz, qw)
+                }
+                tracker.start()
+                synchronized(lock) {
+                    if (released) {
+                        tracker.stop()
+                    } else {
+                        headTracker = tracker
+                    }
+                }
+            }.onFailure { e ->
+                Log.w(TAG, "Optional HeadTracker init skipped: ${e.message}")
+            }
+        }
+
+        val thread = Thread(
+            { runBinauralRenderLoop(activeMixer, sink) },
+            "BinauralAudioRender",
+        ).apply {
+            isDaemon = true
+        }
+        val shouldStart = synchronized(lock) {
+            if (released) {
+                false
+            } else {
+                renderThread = thread
+                true
+            }
+        }
+        if (shouldStart) {
+            thread.start()
+        } else {
+            val _ = runCatching { sink.stopAndRelease() }
+        }
+    }
+
+    private fun runBinauralRenderLoop(activeMixer: BinauralHrtfMixer, sink: StereoAudioSink) {
+        val _ = runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+        val pcm16Scratch = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        var playing = false
+        var idleSinceNs = 0L
+
+        try {
+            while (!renderStopped.get()) {
+                if (activeMixer.activeSourceCount == 0) {
+                    if (playing) {
+                        val now = System.nanoTime()
+                        if (idleSinceNs == 0L) {
+                            idleSinceNs = now
+                        } else if (now - idleSinceNs >= IDLE_PAUSE_NS) {
+                            val _ = runCatching { sink.pauseAndFlush() }
+                            playing = false
+                            idleSinceNs = 0L
+                        }
+                    }
+                    if (!playing) {
+                        renderWakeLock.withLock {
+                            if (!renderStopped.get() && activeMixer.activeSourceCount == 0) {
+                                val _ = runCatching {
+                                    renderWakeCondition.await(IDLE_WAIT_MS, TimeUnit.MILLISECONDS)
+                                }
+                            }
+                        }
+                        continue
+                    }
+                } else {
+                    idleSinceNs = 0L
+                    if (!playing) {
+                        val _ = runCatching { sink.play() }
+                        playing = true
+                    }
+                }
+
+                val _ = activeMixer.renderBlock(pcm16Scratch, BinauralHrtfMixer.BLOCK_FRAMES)
+                val written = runCatching {
+                    sink.write(pcm16Scratch, 0, pcm16Scratch.size)
+                }.getOrDefault(-1)
+                if (written < 0 && !renderStopped.get()) {
+                    val _ = runCatching { Thread.sleep(10L) }
+                }
+            }
+        } finally {
+            val _ = runCatching { sink.stopAndRelease() }
+        }
+    }
+
+    private fun wakeRenderThread() {
+        renderWakeLock.withLock {
+            renderWakeCondition.signalAll()
+        }
+    }
+
+    private fun initLegacySoundPoolAsync() {
+        val factory = poolFactory ?: return
         callbackScheduler.post {
             if (synchronized(lock) { released }) return@post
-            val created = runCatching { poolFactory() }.getOrElse { e ->
+            val created = runCatching { factory() }.getOrElse { e ->
                 Log.w(TAG, "Could not initialize SoundPool: ${e.message}")
                 return@post
             }
@@ -227,7 +476,197 @@ class AndroidSoundBackend internal constructor(
         }
     }
 
+    override fun setListenerPose(listener: Listener) {
+        lastListener = listener
+        if (binauralEnabled) {
+            mixer?.setListenerPose(listener)
+        }
+    }
+
+    override fun setChannelSpatial(channel: Int, spatial: ChannelSpatialState) {
+        val forwardToSpatial =
+            synchronized(lock) {
+                if (released) return
+                val c = channels[channel] ?: return
+                c.spatialState = spatial
+                c.spatialActive
+            }
+        if (forwardToSpatial) {
+            spatialAudioEngine.updateSpatial(channel, spatial)
+        }
+    }
+
+    override fun setSourcePose(channel: Int, pose: SpatialSourcePose) {
+        if (!binauralEnabled) return
+        val updateMixer = synchronized(lock) {
+            if (released) return
+            val c = channels[channel] ?: return
+            c.pose = pose
+            c.binauralActive
+        }
+        if (updateMixer) {
+            mixer?.updateSourcePose(channel, pose)
+        }
+    }
+
     override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+        if (binauralEnabled && mixer != null) {
+            playBinaural(channel, soundId, loop, left, right)
+            return
+        }
+        playLegacy(channel, soundId, loop, left, right)
+    }
+
+    private fun playBinaural(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+        val detached = DetachedResources()
+        var spatialStageRequest: SpatialStageRequest? = null
+        var startReq: BinauralStartRequest? = null
+        var decodeReq: PcmDecodeRequest? = null
+        val useSpatial = spatializerMonitor.status.value.isActive && spatialAudioEngine.maxVoices > 0
+
+        synchronized(lock) {
+            if (released) return
+            channels[channel]?.let { previous ->
+                stopChannelLocked(channel, previous, detached)
+            }
+            val c = Chan(channel, soundId, loop, left, right)
+            channels[channel] = c
+            val activeSpatialCount =
+                if (useSpatial) {
+                    channels.values.count { it.spatialReserved || it.spatialActive }
+                } else {
+                    0
+                }
+            if (useSpatial && activeSpatialCount < spatialAudioEngine.maxVoices) {
+                c.spatialReserved = true
+                spatialStageRequest = SpatialStageRequest(channel, c, soundId, sounds.peek(soundId)?.bytes)
+            } else {
+                val cachedPcm = pcmCache[soundId]
+                if (cachedPcm != null) {
+                    c.binauralActive = true
+                    startReq = BinauralStartRequest(channel, c, cachedPcm)
+                } else if (soundId !in decodingPcm) {
+                    decodingPcm += soundId
+                    decodeReq = PcmDecodeRequest(soundId, sounds.peek(soundId)?.bytes)
+                }
+            }
+        }
+
+        cleanupDetached(detached)
+        spatialStageRequest?.let { scheduleSpatialStage(it) }
+        startReq?.let { startBinauralChannelUnlocked(it) }
+        decodeReq?.let { schedulePcmDecode(it) }
+    }
+
+    private fun startBinauralChannelUnlocked(req: BinauralStartRequest) {
+        val activeMixer = mixer ?: return
+        val left: Float
+        val right: Float
+        val pose: SpatialSourcePose?
+        synchronized(lock) {
+            if (released || channels[req.channel] !== req.chan) return
+            left = req.chan.left
+            right = req.chan.right
+            pose = req.chan.pose
+        }
+        val started = activeMixer.startSource(
+            channel = req.channel,
+            pcmMono44k = req.pcm,
+            loop = req.chan.loop,
+            fallbackLeft = left,
+            fallbackRight = right,
+            pose = pose,
+        )
+        if (started) {
+            wakeRenderThread()
+        } else {
+            val finishedChannels = ArrayList<Int>(1)
+            val detached = DetachedResources()
+            synchronized(lock) {
+                finishNowLocked(req.channel, req.chan, finishedChannels, detached)
+            }
+            cleanupDetached(detached)
+            for (ch in finishedChannels) onFinished(ch)
+        }
+    }
+
+    private fun schedulePcmDecode(req: PcmDecodeRequest) {
+        val decoder = pcmDecoder ?: return
+        submitIo {
+            val shouldContinue = synchronized(lock) {
+                !released && req.soundId in decodingPcm
+            }
+            if (!shouldContinue) return@submitIo
+
+            val diskFile = File(dir, "${req.soundId}.ogg").takeIf { it.isFile && it.length() > 0L }
+            val decoded = decoder.decode(req.bytes, diskFile)
+
+            val finishedChannels = ArrayList<Int>(2)
+            val detached = DetachedResources()
+            val startRequests = ArrayList<BinauralStartRequest>(2)
+
+            synchronized(lock) {
+                decodingPcm.remove(req.soundId)
+                if (released) return@synchronized
+                if (decoded == null || decoded.isEmpty()) {
+                    for ((channel, c) in channels.toMap()) {
+                        if (c.soundId == req.soundId && !c.binauralActive && !c.spatialActive && !c.spatialReserved) {
+                            finishNowLocked(channel, c, finishedChannels, detached)
+                        }
+                    }
+                } else {
+                    putPcmLocked(req.soundId, decoded)
+                    for ((channel, c) in channels.toMap()) {
+                        if (c.soundId == req.soundId && !c.binauralActive && !c.spatialActive && !c.spatialReserved) {
+                            c.binauralActive = true
+                            startRequests += BinauralStartRequest(channel, c, decoded)
+                        }
+                    }
+                }
+            }
+
+            cleanupDetached(detached)
+            for (ch in finishedChannels) onFinished(ch)
+            for (start in startRequests) startBinauralChannelUnlocked(start)
+        }
+    }
+
+    private fun putPcmLocked(soundId: UUID, pcm: FloatArray) {
+        pcmCache.remove(soundId)?.let { old ->
+            pcmCacheBytes = (pcmCacheBytes - old.size * 4L).coerceAtLeast(0L)
+        }
+        pcmCache[soundId] = pcm
+        pcmCacheBytes += pcm.size * 4L
+
+        if (pcmCache.size <= MAX_PCM_ENTRIES && pcmCacheBytes <= MAX_PCM_CACHE_BYTES) return
+        val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+        for (c in channels.values) busy += c.soundId
+        busy.addAll(decodingPcm)
+        busy += soundId
+        val it = pcmCache.entries.iterator()
+        while ((pcmCache.size > MAX_PCM_ENTRIES || pcmCacheBytes > MAX_PCM_CACHE_BYTES) && it.hasNext()) {
+            val (id, buf) = it.next()
+            if (id in busy) continue
+            pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+            it.remove()
+        }
+    }
+
+    private fun onBinauralChannelFinished(channel: Int) {
+        val finished = synchronized(lock) {
+            val c = channels[channel]
+            if (c != null && c.binauralActive) {
+                channels.remove(channel)
+                c.binauralActive = false
+                true
+            } else {
+                false
+            }
+        }
+        if (finished) onFinished(channel)
+    }
+
+    private fun playLegacy(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
         val finishedChannels = ArrayList<Int>(1)
         val detached = DetachedResources()
         var spatialStageRequest: SpatialStageRequest? = null
@@ -239,7 +678,7 @@ class AndroidSoundBackend internal constructor(
         synchronized(lock) {
             if (released) return
             channels[channel]?.let { previous ->
-                stopChannelLocked(previous, detached)
+                stopChannelLocked(channel, previous, detached)
             }
             val c = Chan(channel, soundId, loop, left, right)
             channels[channel] = c
@@ -275,24 +714,8 @@ class AndroidSoundBackend internal constructor(
         longStageRequest?.let { scheduleLongStage(it) }
     }
 
-    override fun setListenerPose(listener: Listener) {
-        lastListener = listener
-    }
-
-    override fun setChannelSpatial(channel: Int, spatial: ChannelSpatialState) {
-        val forwardToSpatial =
-            synchronized(lock) {
-                if (released) return
-                val c = channels[channel] ?: return
-                c.spatialState = spatial
-                c.spatialActive
-            }
-        if (forwardToSpatial) {
-            spatialAudioEngine.updateSpatial(channel, spatial)
-        }
-    }
-
     override fun setVolume(channel: Int, left: Float, right: Float) {
+        var binauralActive = false
         var stream = 0
         var player: PlayerHandle? = null
         synchronized(lock) {
@@ -300,8 +723,12 @@ class AndroidSoundBackend internal constructor(
             val c = channels[channel] ?: return
             c.left = left
             c.right = right
+            binauralActive = c.binauralActive
             stream = c.stream
             player = c.mediaPlayer
+        }
+        if (binauralActive) {
+            mixer?.updateStereoFallback(channel, left, right)
         }
         if (stream != 0) {
             pool?.let { activePool -> val _ = runCatching { activePool.setVolume(stream, left, right) } }
@@ -315,19 +742,20 @@ class AndroidSoundBackend internal constructor(
         val detached = DetachedResources()
         synchronized(lock) {
             val c = channels.remove(channel) ?: return
-            stopChannelLocked(c, detached)
+            stopChannelLocked(channel, c, detached)
         }
         cleanupDetached(detached)
     }
 
     /**
-     * Stop all active channels, unload cached SoundPool samples, and optionally switch the Ogg
-     * staging directory (for per-grid isolation) or wipe staged `.ogg` files on explicit cache clear.
+     * Stop all active channels, unload cached PCM/SoundPool samples, recenter head tracking, and
+     * optionally switch the Ogg staging directory (for per-grid isolation) or wipe staged `.ogg` files.
      */
     fun resetForGridSwitch(newDir: File? = null, clearOldDir: Boolean = false) {
         val detached = DetachedResources()
         val unloadedSampleIds: List<Int>
         val activePool: PoolHandle?
+        val activeTracker: HeadTrackerHandle?
         val oldDir: File
         synchronized(lock) {
             if (released) return
@@ -335,8 +763,11 @@ class AndroidSoundBackend internal constructor(
             if (newDir != null) {
                 dir = newDir
             }
-            for (c in channels.values) stopChannelLocked(c, detached)
+            for ((ch, c) in channels) stopChannelLocked(ch, c, detached)
             channels.clear()
+            pcmCache.clear()
+            pcmCacheBytes = 0L
+            decodingPcm.clear()
             unloadedSampleIds = samples.values.toList()
             samples.clear()
             readySamples.clear()
@@ -344,8 +775,11 @@ class AndroidSoundBackend internal constructor(
             failedLoadSamples.clear()
             longSoundOverrides.clear()
             activePool = pool
+            activeTracker = headTracker
         }
 
+        mixer?.stopAll()
+        activeTracker?.recenter()
         cleanupDetached(detached)
         spatialAudioEngine.stopAllVoices()
         spatialAudioEngine.clearCache()
@@ -366,18 +800,23 @@ class AndroidSoundBackend internal constructor(
         }
     }
 
-    /** Stop playback, unload SoundPool samples, and delete staged `.ogg` files in the active directory. */
+    /** Stop playback, unload cached samples, and delete staged `.ogg` files in the active directory. */
     fun clearStagedSounds() = resetForGridSwitch(newDir = null, clearOldDir = true)
 
     /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {
         val detached = DetachedResources()
         val activePool: PoolHandle?
+        val activeTracker: HeadTrackerHandle?
+        val activeRenderThread: Thread?
         synchronized(lock) {
             if (released) return
             released = true
-            for (c in channels.values) stopChannelLocked(c, detached)
+            for ((ch, c) in channels) stopChannelLocked(ch, c, detached)
             channels.clear()
+            pcmCache.clear()
+            pcmCacheBytes = 0L
+            decodingPcm.clear()
             samples.clear()
             readySamples.clear()
             stagingSamples.clear()
@@ -385,6 +824,18 @@ class AndroidSoundBackend internal constructor(
             longSoundOverrides.clear()
             activePool = pool
             pool = null
+            activeTracker = headTracker
+            headTracker = null
+            activeRenderThread = renderThread
+            renderThread = null
+        }
+
+        renderStopped.set(true)
+        mixer?.stopAll()
+        wakeRenderThread()
+        activeTracker?.let { val _ = runCatching { it.stop() } }
+        activeRenderThread?.let {
+            val _ = runCatching { it.join(RENDER_JOIN_TIMEOUT_MS) }
         }
 
         spatializerMonitor.release()
@@ -478,6 +929,8 @@ class AndroidSoundBackend internal constructor(
     ) {
         val finishedChannels = ArrayList<Int>(1)
         val detached = DetachedResources()
+        var binauralStartReq: BinauralStartRequest? = null
+        var pcmDecodeReq: PcmDecodeRequest? = null
         var poolPlayRequest: PoolPlayRequest? = null
         var shortStageRequest: ShortStageRequest? = null
         var longStageRequest: LongStageRequest? = null
@@ -486,7 +939,16 @@ class AndroidSoundBackend internal constructor(
             if (released || channels[channel] !== c) return
             c.spatialReserved = false
             c.spatialActive = false
-            if (shouldUseLongPlayerLocked(c.soundId)) {
+            if (binauralEnabled && mixer != null) {
+                val cachedPcm = pcmCache[c.soundId]
+                if (cachedPcm != null) {
+                    c.binauralActive = true
+                    binauralStartReq = BinauralStartRequest(channel, c, cachedPcm)
+                } else if (c.soundId !in decodingPcm) {
+                    decodingPcm += c.soundId
+                    pcmDecodeReq = PcmDecodeRequest(c.soundId, sounds.peek(c.soundId)?.bytes)
+                }
+            } else if (shouldUseLongPlayerLocked(c.soundId)) {
                 longStageRequest = reserveLongChannelLocked(channel, c, finishedChannels, detached)
             } else {
                 val existingSample = samples[c.soundId]
@@ -503,6 +965,8 @@ class AndroidSoundBackend internal constructor(
 
         cleanupDetached(detached)
         for (ch in finishedChannels) onFinished(ch)
+        binauralStartReq?.let { startBinauralChannelUnlocked(it) }
+        pcmDecodeReq?.let { schedulePcmDecode(it) }
         poolPlayRequest?.let { startPoolChannelUnlocked(it) }
         shortStageRequest?.let { scheduleShortStage(it) }
         longStageRequest?.let { scheduleLongStage(it) }
@@ -532,10 +996,10 @@ class AndroidSoundBackend internal constructor(
             for ((ch, c) in channels.toMap()) {
                 val shouldReroute =
                     if (active) {
-                        // Promote looping stereo channels on the next SoundScene tick.
+                        // Promote looping stereo/binaural channels on the next SoundScene tick.
                         c.loop && !c.spatialActive && !c.spatialReserved
                     } else {
-                        // Drop spatial channels so SoundScene immediately resumes them on stereo.
+                        // Drop spatial channels so SoundScene immediately resumes them on binaural/stereo.
                         c.spatialActive || c.spatialReserved
                     }
                 if (shouldReroute) {
@@ -568,9 +1032,13 @@ class AndroidSoundBackend internal constructor(
         )
     }
 
-    private fun Chan.isAwaitingPoolLocked(): Boolean = stream == 0 && !longReserved && mediaPlayer == null && !spatialReserved && !spatialActive
+    private fun Chan.isAwaitingPoolLocked(): Boolean = stream == 0 && !longReserved && mediaPlayer == null && !spatialReserved && !spatialActive && !binauralActive
 
-    private fun stopChannelLocked(c: Chan, detached: DetachedResources) {
+    private fun stopChannelLocked(channel: Int, c: Chan, detached: DetachedResources) {
+        if (c.binauralActive) {
+            detached.binauralStops += channel
+            c.binauralActive = false
+        }
         c.finish?.let {
             detached.finishes += it
             c.finish = null
@@ -883,6 +1351,7 @@ class AndroidSoundBackend internal constructor(
     }
 
     private fun startLongPlayerOnCallbackThread(channel: Int, c: Chan, file: File) {
+        val factory = playerFactory ?: return
         val left: Float
         val right: Float
         synchronized(lock) {
@@ -893,7 +1362,7 @@ class AndroidSoundBackend internal constructor(
 
         var mp: PlayerHandle? = null
         try {
-            val player = playerFactory()
+            val player = factory()
             mp = player
             player.setDataSource(file.absolutePath)
             player.setLooping(c.loop)
@@ -990,7 +1459,7 @@ class AndroidSoundBackend internal constructor(
     ) {
         if (channels[channel] === expected) {
             channels.remove(channel)
-            stopChannelLocked(expected, detached)
+            stopChannelLocked(channel, expected, detached)
             finishedOut += channel
         }
     }
@@ -1006,7 +1475,7 @@ class AndroidSoundBackend internal constructor(
                 return if (file.isFile && file.length() > 0L) file else null
             }
             if (!dir.exists()) {
-                dir.mkdirs()
+                val _ = dir.mkdirs()
             }
             if (file.isFile && file.length() == bytes.size.toLong()) {
                 return file
@@ -1015,15 +1484,15 @@ class AndroidSoundBackend internal constructor(
             try {
                 tmp.writeBytes(bytes)
                 if (!tmp.renameTo(file)) {
-                    file.delete()
+                    val _ = file.delete()
                     if (!tmp.renameTo(file)) {
-                        tmp.delete()
+                        val _ = tmp.delete()
                         return null
                     }
                 }
                 file
             } catch (e: Exception) {
-                tmp.delete()
+                val _ = tmp.delete()
                 throw e
             }
         } catch (e: Exception) {
@@ -1050,6 +1519,14 @@ class AndroidSoundBackend internal constructor(
     }
 
     private fun cleanupDetached(detached: DetachedResources) {
+        if (detached.binauralStops.isNotEmpty()) {
+            val activeMixer = mixer
+            if (activeMixer != null) {
+                for (ch in detached.binauralStops) {
+                    activeMixer.stopSource(ch)
+                }
+            }
+        }
         for (finish in detached.finishes) {
             callbackScheduler.removeCallbacks(finish)
         }
@@ -1120,6 +1597,57 @@ class AndroidSoundBackend internal constructor(
             ioExecutor.execute(task)
         } catch (_: RejectedExecutionException) {
             onRejected?.invoke()
+        }
+    }
+
+    private class AndroidAudioTrackSink(audioAttrs: AudioAttributes) : StereoAudioSink {
+        private val minBufBytes = AudioTrack.getMinBufferSize(
+            BinauralHrtfMixer.SAMPLE_RATE_HZ,
+            AudioFormat.CHANNEL_OUT_STEREO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(TARGET_BUFFER_BYTES)
+
+        private val blockBytes = BinauralHrtfMixer.BLOCK_FRAMES * STEREO_FRAME_BYTES
+        private val chosenBytes = ((maxOf(minBufBytes, TARGET_BUFFER_BYTES) + blockBytes - 1) / blockBytes) * blockBytes
+
+        override val bufferFrames: Int = chosenBytes / STEREO_FRAME_BYTES
+
+        private val track = AudioTrack.Builder()
+            .setAudioAttributes(audioAttrs)
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(BinauralHrtfMixer.SAMPLE_RATE_HZ)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                    .build(),
+            )
+            .setBufferSizeInBytes(chosenBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .build()
+
+        init {
+            check(track.state == AudioTrack.STATE_INITIALIZED) {
+                "AudioTrack failed to initialize (state=${track.state}, bufferBytes=$chosenBytes)"
+            }
+        }
+
+        override fun play() {
+            track.play()
+        }
+
+        override fun pauseAndFlush() {
+            val _ = runCatching { track.pause() }
+            val _ = runCatching { track.flush() }
+        }
+
+        override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int = track.write(pcm16Interleaved, offset, count, AudioTrack.WRITE_BLOCKING)
+
+        override fun stopAndRelease() {
+            val _ = runCatching { track.pause() }
+            val _ = runCatching { track.flush() }
+            val _ = runCatching { track.stop() }
+            val _ = runCatching { track.release() }
         }
     }
 
@@ -1224,8 +1752,17 @@ class AndroidSoundBackend internal constructor(
         const val TAG = "SoundBackend"
         const val MAX_STREAMS = 16
         const val MAX_SAMPLES = 48
+        const val MAX_PCM_ENTRIES = 48
+        const val MAX_PCM_CACHE_BYTES = 24L * 1024 * 1024
         const val MAX_LONG_PLAYERS = 6
         const val SOUNDPOOL_MAX_DURATION_MS = 4_500L
         const val SOUNDPOOL_MAX_PCM_BYTES = 900_000L
+
+        const val STEREO_FRAME_BYTES = 4 // 2 channels * 16-bit PCM
+        const val TARGET_BUFFER_FRAMES = BinauralHrtfMixer.BLOCK_FRAMES * 4 // 1024 frames ~= 23.2 ms (< 50 ms)
+        const val TARGET_BUFFER_BYTES = TARGET_BUFFER_FRAMES * STEREO_FRAME_BYTES
+        const val IDLE_PAUSE_NS = 200_000_000L
+        const val IDLE_WAIT_MS = 50L
+        const val RENDER_JOIN_TIMEOUT_MS = 500L
     }
 }
