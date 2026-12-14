@@ -717,6 +717,8 @@
         <item quantity="many">Se restablecieron %1$d categorías de ajustes a los valores predeterminados</item>
         <item quantity="other">Se restablecieron %1$d categorías de ajustes a los valores predeterminados</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">Resolución máxima de texturas</string>
+    <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
     <string name="frame_rate_cap_title">Límite de fotogramas</string>
     <string name="frame_rate_cap_summary">Limita los FPS de la vista de forma independiente al Ahorro de batería sin reducir la resolución ni los efectos visuales. Los límites de energía más bajos siguen teniendo prioridad.</string>
     <string name="frame_rate_cap_auto">Auto</string>

@@ -544,6 +544,30 @@
     <string name="settings_security_biometric_account_title">Биометрическая разблокировка аккаунтов</string>
     <string name="settings_security_biometric_account_summary_on">Вкл. — перед автозаполнением или входом в сохранённые аккаунты требуется биометрия или пароль устройства</string>
     <string name="settings_security_biometric_account_summary_off">Выкл. — сохранённые аккаунты заполняются и переключаются без биометрического подтверждения</string>
+    <string name="settings_chat_translation_title">Перевод чата на устройстве</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Целевой: %1$s · установлен %2$d офлайн-пакет</item>
+        <item quantity="few">Целевой: %1$s · установлено %2$d офлайн-пакета</item>
+        <item quantity="many">Целевой: %1$s · установлено %2$d офлайн-пакетов</item>
+        <item quantity="other">Целевой: %1$s · установлено %2$d офлайн-пакета</item>
+    </plurals>
+    <string name="settings_chat_translation_target_action">Целевой язык: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>
+    <string name="settings_chat_translation_local_auto_summary">Автоматически переводить входящие сообщения локального чата на иностранном языке прямо на устройстве</string>
+    <string name="settings_chat_translation_wifi_only_title">Загрузка языковых пакетов только по Wi-Fi</string>
+    <string name="settings_chat_translation_wifi_only_summary">Спрашивать перед загрузкой офлайн-моделей перевода (~30 МБ) через мобильную или лимитную сеть</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Загруженные офлайн-пакеты</string>
+    <string name="settings_chat_translation_manage_packs_action">Управление офлайн-пакетами языков</string>
+    <string name="settings_chat_translation_picker_title">Целевой язык перевода</string>
+    <string name="settings_chat_translation_picker_subtitle">Работает приватно на устройстве через ML Kit (59 языков)</string>
+    <string name="settings_chat_translation_search_hint">Поиск языка или кода…</string>
+    <string name="settings_chat_translation_packs_title">Офлайн-пакеты языков</string>
+    <string name="settings_chat_translation_packs_subtitle">Загрузите или удалите модели перевода на устройстве (~30 МБ)</string>
+    <string name="settings_chat_translation_pack_downloading">Загрузка…</string>
+    <string name="settings_chat_translation_pack_downloaded">Загружен · Готов офлайн</string>
+    <string name="settings_chat_translation_pack_size_hint">Офлайн-пакет ~30 МБ</string>
+    <string name="settings_chat_translation_pack_download">Загрузить</string>
+    <string name="settings_chat_translation_pack_delete">Удалить</string>
     <string name="settings_estate_tools_sell_land">Продать землю</string>
     <string name="settings_estate_tools_edit_sale">Изменить продажу</string>
     <string name="settings_estate_tools_abandon_land">Отказаться от земли</string>
@@ -608,4 +632,13 @@
     <string name="settings_maturity_sync_failed">Не удалось обновить возрастной рейтинг аккаунта: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Подключитесь к гриду, чтобы просматривать или изменять синхронизированный с сервером рейтинг аккаунта.</string>
     <string name="settings_maturity_notice_unsupported">Этот грид не поддерживает управление возрастным рейтингом. Изменение рейтинга здесь недоступно.</string>
+    <string name="settings_cache_cached_grids_title">Кэшированные гриды</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s сохранено в %2$d гриде</item>
+        <item quantity="few">%1$s сохранено в %2$d гридах</item>
+        <item quantity="many">%1$s сохранено в %2$d гридах</item>
+        <item quantity="other">%1$s сохранено в %2$d гридах</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Активный</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Это удалит кэшированные файлы на диске для %1$s (%2$s). Активный грид и остальные кэшированные гриды останутся нетронутыми.</string>
 </resources>

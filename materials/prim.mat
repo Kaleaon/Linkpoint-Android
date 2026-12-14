@@ -5,6 +5,7 @@ material {
     name : prim,
     shadingModel : unlit,
     blending : opaque,
+    doubleSided : false,
     variables : [
         worldNrm
     ],

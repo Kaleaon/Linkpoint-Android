@@ -558,6 +558,32 @@
     <string name="settings_security_biometric_account_title">فتح الحسابات المحفوظة بالقياسات الحيوية</string>
     <string name="settings_security_biometric_account_summary_on">مفعّل — يلزم التأكيد بالبصمة أو الوجه أو بيانات اعتماد الجهاز قبل الملء التلقائي أو تسجيل الدخول إلى الحسابات المحفوظة</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="zero">الهدف: %1$s · لا توجد حزم غير متصلة مثبتة (%2$d)</item>
+        <item quantity="one">الهدف: %1$s · تم تثبيت حزمة واحدة (%2$d) غير متصلة</item>
+        <item quantity="two">الهدف: %1$s · تم تثبيت حزمتين (%2$d) غير متصلتين</item>
+        <item quantity="few">الهدف: %1$s · تم تثبيت %2$d حزم غير متصلة</item>
+        <item quantity="many">الهدف: %1$s · تم تثبيت %2$d حزمة غير متصلة</item>
+        <item quantity="other">الهدف: %1$s · تم تثبيت %2$d حزمة غير متصلة</item>
+    </plurals>
+    <string name="settings_chat_translation_title">ترجمة الدردشة على الجهاز</string>
+    <string name="settings_chat_translation_target_action">لغة الترجمة المستهدفة: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
+    <string name="settings_chat_translation_local_auto_summary">ترجمة رسائل الدردشة القريبة الواردة بلغات أجنبية تلقائيًا على الجهاز</string>
+    <string name="settings_chat_translation_wifi_only_title">تنزيل حزم اللغات عبر Wi-Fi فقط</string>
+    <string name="settings_chat_translation_wifi_only_summary">السؤال قبل تنزيل نماذج الترجمة غير المتصلة (~30 ميغابايت) عبر الشبكات المحدودة</string>
+    <string name="settings_chat_translation_downloaded_packs_header">الحزم غير المتصلة التي تم تنزيلها</string>
+    <string name="settings_chat_translation_manage_packs_action">إدارة حزم اللغات غير المتصلة</string>
+    <string name="settings_chat_translation_picker_title">لغة الترجمة المستهدفة</string>
+    <string name="settings_chat_translation_picker_subtitle">تعمل بخصوصية على الجهاز عبر ML Kit (59 لغة)</string>
+    <string name="settings_chat_translation_search_hint">ابحث عن لغة أو رمز…</string>
+    <string name="settings_chat_translation_packs_title">حزم اللغات غير المتصلة</string>
+    <string name="settings_chat_translation_packs_subtitle">تنزيل أو حذف نماذج الترجمة على الجهاز (~30 ميغابايت)</string>
+    <string name="settings_chat_translation_pack_downloading">جارٍ التنزيل…</string>
+    <string name="settings_chat_translation_pack_downloaded">تم التنزيل · جاهز دون اتصال</string>
+    <string name="settings_chat_translation_pack_size_hint">حزمة غير متصلة (~30 ميغابايت)</string>
+    <string name="settings_chat_translation_pack_download">تنزيل</string>
+    <string name="settings_chat_translation_pack_delete">حذف</string>
     <string name="settings_estate_tools_sell_land">بيع الأرض</string>
     <string name="settings_estate_tools_edit_sale">تعديل البيع</string>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
@@ -622,4 +648,15 @@
     <string name="settings_maturity_sync_failed">تعذّر تحديث تصنيف نضج الحساب: %1$s</string>
     <string name="settings_maturity_notice_disconnected">اتصل بشبكة لعرض تصنيف نضج حسابك المتزامن مع الخادم أو تحديثه.</string>
     <string name="settings_maturity_notice_unsupported">لم تعلن هذه الشبكة عن عناصر تحكم لتفضيلات النضج. تغيير التصنيف غير متاح هنا.</string>
+    <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="zero">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="one">%1$s مخزنة عبر شبكة واحدة (%2$d)</item>
+        <item quantity="two">%1$s مخزنة عبر شبكتين (%2$d)</item>
+        <item quantity="few">%1$s مخزنة عبر %2$d شبكات</item>
+        <item quantity="many">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="other">%1$s مخزنة عبر %2$d شبكة</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">نشطة</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">سيؤدي هذا إلى حذف الملفات المخزنة مؤقتًا على القرص لشبكة %1$s (%2$s). ستبقى شبكتك النشطة والشبكات الأخرى المخزنة مؤقتًا دون تغيير.</string>
 </resources>

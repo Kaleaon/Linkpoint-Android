@@ -530,6 +530,28 @@
     <string name="settings_security_biometric_account_title">Biometrische Entsperrung gespeicherter Konten</string>
     <string name="settings_security_biometric_account_summary_on">Aktiv — Fingerabdruck, Gesicht oder Geräte-PIN erforderlich vor dem Ausfüllen oder Anmelden gespeicherter Konten</string>
     <string name="settings_security_biometric_account_summary_off">Aus — gespeicherte Konten werden ohne biometrische Bestätigung ausgefüllt und gewechselt</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Ziel: %1$s · %2$d Offline-Paket installiert</item>
+        <item quantity="other">Ziel: %1$s · %2$d Offline-Pakete installiert</item>
+    </plurals>
+    <string name="settings_chat_translation_title">Chat-Übersetzung auf dem Gerät</string>
+    <string name="settings_chat_translation_target_action">Zielsprache: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>
+    <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
+    <string name="settings_chat_translation_wifi_only_title">Sprachpakete nur über WLAN laden</string>
+    <string name="settings_chat_translation_wifi_only_summary">Vor dem Herunterladen von Offline-Übersetzungsmodellen (~30 MB) über mobile Verbindungen nachfragen</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
+    <string name="settings_chat_translation_manage_packs_action">Offline-Sprachpakete verwalten</string>
+    <string name="settings_chat_translation_picker_title">Zielsprache für Übersetzungen</string>
+    <string name="settings_chat_translation_picker_subtitle">Läuft privat auf dem Gerät über ML Kit (59 Sprachen)</string>
+    <string name="settings_chat_translation_search_hint">Sprache oder Code suchen…</string>
+    <string name="settings_chat_translation_packs_title">Offline-Sprachpakete</string>
+    <string name="settings_chat_translation_packs_subtitle">Offline-Übersetzungsmodelle (~30 MB) herunterladen oder löschen</string>
+    <string name="settings_chat_translation_pack_downloading">Wird heruntergeladen…</string>
+    <string name="settings_chat_translation_pack_downloaded">Heruntergeladen · Offline bereit</string>
+    <string name="settings_chat_translation_pack_size_hint">Offline-Paket (~30 MB)</string>
+    <string name="settings_chat_translation_pack_download">Herunterladen</string>
+    <string name="settings_chat_translation_pack_delete">Löschen</string>
     <string name="settings_estate_tools_sell_land">Land verkaufen</string>
     <string name="settings_estate_tools_edit_sale">Verkauf bearbeiten</string>
     <string name="settings_estate_tools_abandon_land">Land aufgeben</string>
@@ -594,4 +616,11 @@
     <string name="settings_maturity_sync_failed">Konto-Altersfreigabe konnte nicht aktualisiert werden: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Verbinde dich mit einem Grid, um deine serverseitig synchronisierte Altersfreigabe anzuzeigen oder zu ändern.</string>
     <string name="settings_maturity_notice_unsupported">Dieses Grid bietet keine Steuerung für Altersfreigaben an. Änderungen sind hier nicht möglich.</string>
+    <string name="settings_cache_cached_grids_title">Zwischengespeicherte Grids</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s in %2$d Grid gespeichert</item>
+        <item quantity="other">%1$s in %2$d Grids gespeichert</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Aktiv</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Dadurch werden zwischengespeicherte Dateien auf dem Datenträger für %1$s (%2$s) gelöscht. Dein aktives Grid und andere zwischengespeicherte Grids bleiben erhalten.</string>
 </resources>

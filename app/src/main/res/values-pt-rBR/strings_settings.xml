@@ -537,6 +537,29 @@
     <string name="settings_security_biometric_account_title">Desbloqueio biométrico de contas salvas</string>
     <string name="settings_security_biometric_account_summary_on">Ativo — exige confirmação por digital, rosto ou credencial do dispositivo antes de preencher ou entrar em contas salvas</string>
     <string name="settings_security_biometric_account_summary_off">Desativado — contas salvas são preenchidas e alternadas sem confirmação biométrica</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Destino: %1$s · %2$d pacote offline instalado</item>
+        <item quantity="many">Destino: %1$s · %2$d pacotes offline instalados</item>
+        <item quantity="other">Destino: %1$s · %2$d pacotes offline instalados</item>
+    </plurals>
+    <string name="settings_chat_translation_title">Tradução de chat no dispositivo</string>
+    <string name="settings_chat_translation_target_action">Idioma de destino: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
+    <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
+    <string name="settings_chat_translation_wifi_only_title">Baixar pacotes apenas por Wi-Fi</string>
+    <string name="settings_chat_translation_wifi_only_summary">Perguntar antes de baixar modelos offline (~30 MB) em redes móveis ou limitadas</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
+    <string name="settings_chat_translation_manage_packs_action">Gerenciar pacotes de idioma offline</string>
+    <string name="settings_chat_translation_picker_title">Idioma de destino da tradução</string>
+    <string name="settings_chat_translation_picker_subtitle">Executa de forma privada no dispositivo via ML Kit (59 idiomas)</string>
+    <string name="settings_chat_translation_search_hint">Pesquisar idioma ou código…</string>
+    <string name="settings_chat_translation_packs_title">Pacotes de idioma offline</string>
+    <string name="settings_chat_translation_packs_subtitle">Baixe ou exclua modelos de tradução no dispositivo (~30 MB)</string>
+    <string name="settings_chat_translation_pack_downloading">Baixando…</string>
+    <string name="settings_chat_translation_pack_downloaded">Baixado · Pronto offline</string>
+    <string name="settings_chat_translation_pack_size_hint">Pacote offline (~30 MB)</string>
+    <string name="settings_chat_translation_pack_download">Baixar</string>
+    <string name="settings_chat_translation_pack_delete">Excluir</string>
     <string name="settings_estate_tools_sell_land">Vender terreno</string>
     <string name="settings_estate_tools_edit_sale">Editar venda</string>
     <string name="settings_estate_tools_abandon_land">Abandonar terreno</string>
@@ -601,4 +624,12 @@
     <string name="settings_maturity_sync_failed">Não foi possível atualizar a classificação da conta: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Conecte-se a um grid para ver ou atualizar a classificação de maturidade sincronizada com o servidor.</string>
     <string name="settings_maturity_notice_unsupported">Este grid não anunciou controles de preferência de maturidade. Alterações de classificação não estão disponíveis aqui.</string>
+    <string name="settings_cache_cached_grids_title">Grids em cache</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s armazenados em %2$d grid</item>
+        <item quantity="many">%1$s armazenados em %2$d grids</item>
+        <item quantity="other">%1$s armazenados em %2$d grids</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Ativo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Isso exclui os arquivos em cache armazenados em disco para %1$s (%2$s). Seu grid ativo e os outros grids em cache permanecem intactos.</string>
 </resources>

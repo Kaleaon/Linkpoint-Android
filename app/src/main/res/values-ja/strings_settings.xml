@@ -523,6 +523,27 @@
     <string name="settings_language_selected_cd">選択中</string>
     <string name="settings_language_no_results">「%1$s」に一致する言語がありません。</string>
     <string name="settings_language_change_action">言語を変更</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="other">翻訳先: %1$s · オフラインパック %2$d 件インストール済み</item>
+    </plurals>
+    <string name="settings_chat_translation_title">端末内チャット翻訳</string>
+    <string name="settings_chat_translation_target_action">翻訳先言語: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
+    <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
+    <string name="settings_chat_translation_wifi_only_title">Wi-Fiのみで言語パックをダウンロード</string>
+    <string name="settings_chat_translation_wifi_only_summary">モバイル回線や従量制接続でオフライン翻訳モデル（約30 MB）をダウンロードする前に確認します</string>
+    <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
+    <string name="settings_chat_translation_manage_packs_action">オフライン言語パックを管理</string>
+    <string name="settings_chat_translation_picker_title">翻訳先の言語</string>
+    <string name="settings_chat_translation_picker_subtitle">ML Kit により端末内でプライベートに実行（59言語）</string>
+    <string name="settings_chat_translation_search_hint">言語またはコードを検索…</string>
+    <string name="settings_chat_translation_packs_title">オフライン言語パック</string>
+    <string name="settings_chat_translation_packs_subtitle">約30 MBの端末内翻訳モデルをダウンロードまたは削除</string>
+    <string name="settings_chat_translation_pack_downloading">ダウンロード中…</string>
+    <string name="settings_chat_translation_pack_downloaded">ダウンロード済み · オフライン対応</string>
+    <string name="settings_chat_translation_pack_size_hint">約30 MBのオフラインパック</string>
+    <string name="settings_chat_translation_pack_download">ダウンロード</string>
+    <string name="settings_chat_translation_pack_delete">削除</string>
     <string name="settings_estate_tools_sell_land">土地を売却</string>
     <string name="settings_estate_tools_edit_sale">売却を編集</string>
     <string name="settings_estate_tools_abandon_land">土地を放棄</string>
@@ -587,4 +608,10 @@
     <string name="settings_maturity_sync_failed">アカウントのレーティングを更新できませんでした: %1$s</string>
     <string name="settings_maturity_notice_disconnected">サーバー同期されたアカウントのレーティングを表示・変更するにはグリッドに接続してください。</string>
     <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定の変更に対応していません。</string>
+    <string name="settings_cache_cached_grids_title">キャッシュ済みグリッド</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">%2$d 件のグリッドに %1$s を保存中</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">使用中</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
 </resources>

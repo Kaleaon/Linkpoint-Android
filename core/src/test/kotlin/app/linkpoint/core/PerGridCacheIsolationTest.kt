@@ -38,6 +38,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -323,6 +325,69 @@ class PerGridCacheIsolationTest {
             engine.flushPendingWrites()
             assertArrayEquals(osgridData, engine.getCachedGltfAsset(key))
         } finally {
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun inFlightBackgroundWritePausedBeforePutImmediateNeverLandsInNewGrid() = runBlocking {
+        val baseDir = File(tempRoot, "bg-write-race")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 60_000L,
+        )
+        val writerPaused = CountDownLatch(1)
+        val allowWriterResume = CountDownLatch(1)
+        try {
+            engine.beforeDiskWrite = { bucket, key ->
+                if (bucket == CacheBucket.TEXTURES && key == "racy_key") {
+                    writerPaused.countDown()
+                    val _ = allowWriterResume.await(5, TimeUnit.SECONDS)
+                }
+            }
+            engine.start()
+
+            val agniPayload = "agni-stale-texture".toByteArray()
+            val osgridSentinel = "osgrid-sentinel".toByteArray()
+
+            // Enqueue on Agni and wait until writerJob has passed its cacheGeneration check.
+            manager.textures.put("racy_key", agniPayload)
+            assertTrue("Expected writerJob to pause before putImmediate", writerPaused.await(5, TimeUnit.SECONDS))
+
+            // Switch grids while writerJob is paused right before DiskByteCache.putImmediate.
+            engine.resetPendingWrites()
+            assertTrue(manager.switchGrid(osgridKey))
+            engine.resetPendingWrites()
+
+            // Release the paused writer and flush a fresh OSgrid sentinel write behind it.
+            allowWriterResume.countDown()
+            manager.textures.put("osgrid_sentinel", osgridSentinel)
+            engine.flushPendingWrites()
+
+            assertNull("Stale Agni write must not appear in OSgrid cache", manager.textures.get("racy_key"))
+            assertArrayEquals(osgridSentinel, manager.textures.get("osgrid_sentinel"))
+            val osgridTexFiles = manager.textures.directory().listFiles { f -> f.isFile && f.name.endsWith(".dat") }.orEmpty()
+            assertEquals("OSgrid textures dir must contain only the OSgrid sentinel file", 1, osgridTexFiles.size)
+
+            val telemetry = engine.telemetry.value
+            assertEquals("Rejected stale write must not increment completedWrites", 1L, telemetry.completedWrites)
+            assertEquals(
+                "Rejected stale write must not increment bytesWrittenInBackground",
+                osgridSentinel.size.toLong(),
+                telemetry.bytesWrittenInBackground,
+            )
+        } finally {
+            allowWriterResume.countDown()
             engine.stop()
             scope.cancel()
         }

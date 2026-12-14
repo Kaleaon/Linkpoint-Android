@@ -1,6 +1,37 @@
 package app.linkpoint.core.inventory
 
 /**
+ * Parsed representation of a Second Life / OpenSim notecard asset (`AT_NOTECARD = 7`),
+ * preserving the raw `LLEmbeddedItems` block verbatim so text edits never drop embedded inventory items.
+ */
+data class ParsedNotecard(
+    val bodyText: String,
+    val embeddedItemsBlock: ByteArray? = null,
+    val embeddedItemCount: Int = 0,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ParsedNotecard) return false
+        if (bodyText != other.bodyText) return false
+        if (embeddedItemCount != other.embeddedItemCount) return false
+        if (embeddedItemsBlock != null) {
+            if (other.embeddedItemsBlock == null) return false
+            if (!embeddedItemsBlock.contentEquals(other.embeddedItemsBlock)) return false
+        } else if (other.embeddedItemsBlock != null) {
+            return false
+        }
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = bodyText.hashCode()
+        result = 31 * result + (embeddedItemsBlock?.contentHashCode() ?: 0)
+        result = 31 * result + embeddedItemCount
+        return result
+    }
+}
+
+/**
  * Decodes Second Life / OpenSim notecard assets (`AT_NOTECARD = 7`).
  *
  * Official `LLNotecard::importStream` wire format (`llnotecard.cpp`):
@@ -20,20 +51,30 @@ package app.linkpoint.core.inventory
  */
 object NotecardParser {
     private val HEADER_PREFIX = "Linden text version ".toByteArray(Charsets.US_ASCII)
+    private val EMBEDDED_ITEMS_PREFIX = "LLEmbeddedItems ".toByteArray(Charsets.US_ASCII)
+    private val COUNT_PREFIX = "count ".toByteArray(Charsets.US_ASCII)
     private val TEXT_LENGTH_MARKER = "Text length ".toByteArray(Charsets.US_ASCII)
 
-    fun extractBodyText(assetBytes: ByteArray): String {
-        if (assetBytes.isEmpty()) return ""
+    fun parse(assetBytes: ByteArray): ParsedNotecard {
+        if (assetBytes.isEmpty()) return ParsedNotecard(bodyText = "")
         val startOffset = skipUtf8Bom(assetBytes)
         val headerStart = skipHorizontalWhitespace(assetBytes, startOffset, assetBytes.size)
         if (!startsWithAt(assetBytes, headerStart, HEADER_PREFIX)) {
-            return decodeCleanUtf8(assetBytes, startOffset, assetBytes.size - startOffset)
+            return ParsedNotecard(
+                bodyText = decodeCleanUtf8(assetBytes, startOffset, assetBytes.size - startOffset),
+            )
         }
 
-        // Scan line-by-line in raw bytes for the outer `Text length <N>` header so multi-byte UTF-8
-        // inside embedded item names or body text never skews byte offsets.
+        // Scan line-by-line in raw bytes for the outer `LLEmbeddedItems` block and `Text length <N>`
+        // header so multi-byte UTF-8 inside embedded item names or body text never skews byte offsets.
         var cursor = startOffset
         var braceDepth = 0
+        var embeddedStart = -1
+        var embeddedEnd = -1
+        var embeddedCount = 0
+        var inEmbeddedBlock = false
+        var embeddedBlockOpened = false
+
         while (cursor < assetBytes.size) {
             val lineEnd = indexOfByte(assetBytes, '\n'.code.toByte(), cursor)
             val contentEnd = when {
@@ -56,23 +97,70 @@ object NotecardParser {
                 if (byteLength != null && lineEnd != -1) {
                     val bodyStart = lineEnd + 1
                     val safeLen = byteLength.coerceAtLeast(0).coerceAtMost(assetBytes.size - bodyStart)
-                    return decodeCleanUtf8(assetBytes, bodyStart, safeLen)
+                    val embeddedBlock = if (embeddedStart >= 0 && embeddedEnd > embeddedStart) {
+                        assetBytes.copyOfRange(embeddedStart, embeddedEnd)
+                    } else {
+                        null
+                    }
+                    return ParsedNotecard(
+                        bodyText = decodeCleanUtf8(assetBytes, bodyStart, safeLen),
+                        embeddedItemsBlock = embeddedBlock,
+                        embeddedItemCount = if (embeddedBlock != null) embeddedCount else 0,
+                    )
                 }
+            } else if (
+                braceDepth == 1 &&
+                !inEmbeddedBlock &&
+                embeddedStart == -1 &&
+                startsWithAt(assetBytes, trimmedStart, EMBEDDED_ITEMS_PREFIX, contentEnd)
+            ) {
+                embeddedStart = trimmedStart
+                inEmbeddedBlock = true
+                embeddedBlockOpened = false
+            } else if (
+                inEmbeddedBlock &&
+                embeddedBlockOpened &&
+                braceDepth == 2 &&
+                startsWithAt(assetBytes, trimmedStart, COUNT_PREFIX, contentEnd)
+            ) {
+                val countStr = String(
+                    assetBytes,
+                    trimmedStart + COUNT_PREFIX.size,
+                    contentEnd - (trimmedStart + COUNT_PREFIX.size),
+                    Charsets.US_ASCII,
+                ).trim()
+                embeddedCount = countStr.toIntOrNull()?.coerceAtLeast(0) ?: 0
             }
 
             // Track `{` and `}` depth on header lines prior to `Text length`.
             for (i in trimmedStart until contentEnd) {
                 when (assetBytes[i]) {
-                    '{'.code.toByte() -> braceDepth++
-                    '}'.code.toByte() -> if (braceDepth > 0) braceDepth--
+                    '{'.code.toByte() -> {
+                        braceDepth++
+                        if (inEmbeddedBlock && !embeddedBlockOpened && braceDepth == 2) {
+                            embeddedBlockOpened = true
+                        }
+                    }
+
+                    '}'.code.toByte() -> {
+                        if (braceDepth > 0) braceDepth--
+                        if (inEmbeddedBlock && embeddedBlockOpened && braceDepth == 1) {
+                            embeddedEnd = i + 1
+                            inEmbeddedBlock = false
+                        }
+                    }
                 }
             }
             if (lineEnd == -1) break
             cursor = lineEnd + 1
         }
 
-        return decodeCleanUtf8(assetBytes, startOffset, assetBytes.size - startOffset)
+        return ParsedNotecard(
+            bodyText = decodeCleanUtf8(assetBytes, startOffset, assetBytes.size - startOffset),
+        )
     }
+
+    fun extractBodyText(assetBytes: ByteArray): String = parse(assetBytes).bodyText
 
     /** True when [assetBytes] already starts with a `Linden text version ` header (after optional BOM/whitespace). */
     fun isLindenNotecard(assetBytes: ByteArray): Boolean {
@@ -94,20 +182,29 @@ object NotecardParser {
         return encodeLindenNotecard(plainText)
     }
 
-    /** Encodes a plain UTF-8 string into a standard `Linden text version 2` notecard payload. */
-    fun encodeLindenNotecard(bodyText: String): ByteArray {
+    /**
+     * Encodes a plain UTF-8 string into a standard `Linden text version 2` notecard payload.
+     * When [embeddedItemsBlock] is provided and non-empty, its raw bytes are written verbatim
+     * before `Text length` instead of an empty `count 0` block.
+     */
+    fun encodeLindenNotecard(
+        bodyText: String,
+        embeddedItemsBlock: ByteArray? = null,
+    ): ByteArray {
         val utf8Body = bodyText.toByteArray(Charsets.UTF_8)
-        val header = buildString {
-            append("Linden text version 2\n")
-            append("{\n")
-            append("LLEmbeddedItems version 1\n")
-            append("{\n")
-            append("count 0\n")
-            append("}\n")
-            append("Text length ${utf8Body.size}\n")
-        }.toByteArray(Charsets.US_ASCII)
+        val prefix = "Linden text version 2\n{\n".toByteArray(Charsets.US_ASCII)
+        val embedded = if (embeddedItemsBlock != null && embeddedItemsBlock.isNotEmpty()) {
+            if (embeddedItemsBlock.last() == '\n'.code.toByte()) {
+                embeddedItemsBlock
+            } else {
+                embeddedItemsBlock + byteArrayOf('\n'.code.toByte())
+            }
+        } else {
+            "LLEmbeddedItems version 1\n{\ncount 0\n}\n".toByteArray(Charsets.US_ASCII)
+        }
+        val textLengthLine = "Text length ${utf8Body.size}\n".toByteArray(Charsets.US_ASCII)
         val trailer = "\n}\n".toByteArray(Charsets.US_ASCII)
-        return header + utf8Body + trailer
+        return prefix + embedded + textLengthLine + utf8Body + trailer
     }
 
     private fun decodeCleanUtf8(bytes: ByteArray, offset: Int, length: Int): String {

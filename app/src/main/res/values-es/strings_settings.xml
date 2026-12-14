@@ -537,6 +537,29 @@
     <string name="settings_security_biometric_account_title">Desbloqueo biométrico de cuentas guardadas</string>
     <string name="settings_security_biometric_account_summary_on">Activo — se requiere huella, rostro o credencial del dispositivo antes de autocompletar o iniciar sesión en cuentas guardadas</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Destino: %1$s · %2$d paquete sin conexión instalado</item>
+        <item quantity="many">Destino: %1$s · %2$d paquetes sin conexión instalados</item>
+        <item quantity="other">Destino: %1$s · %2$d paquetes sin conexión instalados</item>
+    </plurals>
+    <string name="settings_chat_translation_title">Traducción de chat en el dispositivo</string>
+    <string name="settings_chat_translation_target_action">Idioma de destino: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Traducir chat local automáticamente</string>
+    <string name="settings_chat_translation_local_auto_summary">Traduce automáticamente en línea y en el dispositivo los mensajes cercanos en otros idiomas</string>
+    <string name="settings_chat_translation_wifi_only_title">Descargar paquetes solo por Wi-Fi</string>
+    <string name="settings_chat_translation_wifi_only_summary">Preguntar antes de descargar modelos sin conexión (~30 MB) con datos móviles o conexión medida</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Paquetes sin conexión descargados</string>
+    <string name="settings_chat_translation_manage_packs_action">Administrar paquetes de idiomas sin conexión</string>
+    <string name="settings_chat_translation_picker_title">Idioma de destino de traducción</string>
+    <string name="settings_chat_translation_picker_subtitle">Funciona de forma privada en el dispositivo con ML Kit (59 idiomas)</string>
+    <string name="settings_chat_translation_search_hint">Buscar idioma o código…</string>
+    <string name="settings_chat_translation_packs_title">Paquetes de idiomas sin conexión</string>
+    <string name="settings_chat_translation_packs_subtitle">Descarga o elimina modelos de traducción en el dispositivo (~30 MB)</string>
+    <string name="settings_chat_translation_pack_downloading">Descargando…</string>
+    <string name="settings_chat_translation_pack_downloaded">Descargado · Listo sin conexión</string>
+    <string name="settings_chat_translation_pack_size_hint">Paquete sin conexión (~30 MB)</string>
+    <string name="settings_chat_translation_pack_download">Descargar</string>
+    <string name="settings_chat_translation_pack_delete">Eliminar</string>
     <string name="settings_estate_tools_sell_land">Vender terreno</string>
     <string name="settings_estate_tools_edit_sale">Editar venta</string>
     <string name="settings_estate_tools_abandon_land">Abandonar terreno</string>
@@ -601,4 +624,12 @@
     <string name="settings_maturity_sync_failed">No se pudo actualizar la madurez de la cuenta: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Conéctate a un grid para ver o actualizar la clasificación de madurez sincronizada con el servidor.</string>
     <string name="settings_maturity_notice_unsupported">Este grid no anunció controles de preferencia de madurez. No es posible cambiar la clasificación aquí.</string>
+    <string name="settings_cache_cached_grids_title">Grids en caché</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s almacenados en %2$d grid</item>
+        <item quantity="many">%1$s almacenados en %2$d grids</item>
+        <item quantity="other">%1$s almacenados en %2$d grids</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Activo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Esto elimina los archivos almacenados en caché en disco para %1$s (%2$s). Tu grid activo y los demás grids en caché permanecen intactos.</string>
 </resources>

@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
@@ -30,7 +31,9 @@ class Prefs(
 ) {
     constructor(
         context: Context,
-        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        deviceTierDefaults: DeviceTierDefaults =
+            ((context as? LinkpointApp) ?: (context.applicationContext as? LinkpointApp))?.deviceTierDefaults
+                ?: DeviceTierDefaults.STANDARD,
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
     ) : this(
@@ -624,6 +627,21 @@ class Prefs(
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    var maxTextureDimension: Int
+        get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
+            sp.getInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+            ),
+        )
+        set(v) = sp.edit {
+            putInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(v),
+            )
+        }
+
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
         get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
@@ -745,6 +763,7 @@ class Prefs(
             putBoolean("dynamic_sky_ibl", s.dynamicSkyIbl)
             putBoolean("gpu_skinning_enabled", s.gpuSkinningEnabled)
             putInt("vram_budget_mb", s.vramBudgetMb)
+            putInt("max_texture_dimension", s.maxTextureDimension)
             putInt("max_avatar_complexity", s.maxAvatarComplexity)
             putString("anti_aliasing_mode", s.antiAliasingMode.key)
             putString("ssao_quality", s.ssaoQuality.key)
@@ -1299,6 +1318,41 @@ class Prefs(
         get() = sp.getBoolean("chat_logs_enabled", true)
         set(v) = sp.edit { putBoolean("chat_logs_enabled", v) }
 
+    /** Target BCP-47 language code for on-device chat translation (defaults to device locale or "en"). */
+    var chatTranslationTargetLanguage: String
+        get() {
+            val stored = sp.getString("chat_translation_target_lang", null)
+            return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(stored)
+                ?: app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(java.util.Locale.getDefault().language)
+                ?: "en"
+        }
+        set(v) {
+            val normalized = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(v) ?: "en"
+            sp.edit { putString("chat_translation_target_lang", normalized) }
+        }
+
+    /** Automatically translate incoming foreign-language local chat messages inline. */
+    var chatTranslationLocalAuto: Boolean
+        get() = sp.getBoolean("chat_translation_local_auto", false)
+        set(v) = sp.edit { putBoolean("chat_translation_local_auto", v) }
+
+    /** Comma-separated conversation IDs (e.g. `im:<uuid>`, `group:<uuid>`) with auto-translate enabled. */
+    var chatTranslationAutoThreadIds: Set<String>
+        get() {
+            val raw = sp.getString("chat_translation_auto_threads", "") ?: ""
+            if (raw.isBlank()) return emptySet()
+            return raw.split(',').mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }.toSet()
+        }
+        set(v) {
+            val serialized = v.mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }.sorted().joinToString(",")
+            sp.edit { putString("chat_translation_auto_threads", serialized) }
+        }
+
+    /** Require an unmetered Wi-Fi connection before automatically downloading ~30 MB ML Kit language packs. */
+    var chatTranslationWifiOnly: Boolean
+        get() = sp.getBoolean("chat_translation_wifi_only", true)
+        set(v) = sp.edit { putBoolean("chat_translation_wifi_only", v) }
+
     /** Resident display name presentation format (`display_only`, `display_and_username`, `legacy_only`). */
     var displayNameFormat: app.linkpoint.core.model.DisplayNameFormat
         get() = app.linkpoint.core.model.DisplayNameFormat.fromKey(
@@ -1818,6 +1872,7 @@ private val GRAPHICS_PERSISTED_KEYS: List<String> = listOf(
     "dynamic_sky_ibl",
     "gpu_skinning_enabled",
     "vram_budget_mb",
+    "max_texture_dimension",
     "max_avatar_complexity",
     "anti_aliasing_mode",
     "ssao_quality",

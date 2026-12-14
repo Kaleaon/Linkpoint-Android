@@ -537,6 +537,29 @@
     <string name="settings_security_biometric_account_title">Sblocco biometrico account salvati</string>
     <string name="settings_security_biometric_account_summary_on">Attivo — richiede conferma con impronta, volto o credenziali del dispositivo prima di compilare o accedere agli account salvati</string>
     <string name="settings_security_biometric_account_summary_off">Spento — gli account salvati vengono compilati e cambiati senza conferma biometrica</string>
+    <string name="settings_chat_translation_title">Traduzione chat sul dispositivo</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Destinazione: %1$s · %2$d pacchetto offline installato</item>
+        <item quantity="many">Destinazione: %1$s · %2$d pacchetti offline installati</item>
+        <item quantity="other">Destinazione: %1$s · %2$d pacchetti offline installati</item>
+    </plurals>
+    <string name="settings_chat_translation_target_action">Lingua di destinazione: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Traduci automaticamente la chat locale</string>
+    <string name="settings_chat_translation_local_auto_summary">Traduci automaticamente in linea sul dispositivo i messaggi di chat locale in arrivo in lingua straniera</string>
+    <string name="settings_chat_translation_wifi_only_title">Download pacchetti lingua solo su Wi-Fi</string>
+    <string name="settings_chat_translation_wifi_only_summary">Chiedi conferma prima di scaricare modelli di traduzione offline (~30 MB) su rete cellulare o a consumo</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Pacchetti offline scaricati</string>
+    <string name="settings_chat_translation_manage_packs_action">Gestisci pacchetti lingua offline</string>
+    <string name="settings_chat_translation_picker_title">Lingua di traduzione di destinazione</string>
+    <string name="settings_chat_translation_picker_subtitle">Funziona in privato sul dispositivo tramite ML Kit (59 lingue)</string>
+    <string name="settings_chat_translation_search_hint">Cerca lingua o codice…</string>
+    <string name="settings_chat_translation_packs_title">Pacchetti lingua offline</string>
+    <string name="settings_chat_translation_packs_subtitle">Scarica o elimina modelli di traduzione sul dispositivo (~30 MB)</string>
+    <string name="settings_chat_translation_pack_downloading">Download in corso…</string>
+    <string name="settings_chat_translation_pack_downloaded">Scaricato · Pronto offline</string>
+    <string name="settings_chat_translation_pack_size_hint">Pacchetto offline ~30 MB</string>
+    <string name="settings_chat_translation_pack_download">Scarica</string>
+    <string name="settings_chat_translation_pack_delete">Elimina</string>
     <string name="settings_estate_tools_sell_land">Vendi terreno</string>
     <string name="settings_estate_tools_edit_sale">Modifica vendita</string>
     <string name="settings_estate_tools_abandon_land">Abbandona terreno</string>
@@ -601,4 +624,12 @@
     <string name="settings_maturity_sync_failed">Impossibile aggiornare la classificazione account: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Connettiti a una grid per visualizzare o aggiornare la classificazione account sincronizzata con il server.</string>
     <string name="settings_maturity_notice_unsupported">Questa grid non ha annunciato controlli per le preferenze di classificazione. Le modifiche non sono disponibili qui.</string>
+    <string name="settings_cache_cached_grids_title">Grid in cache</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s archiviati su %2$d grid</item>
+        <item quantity="many">%1$s archiviati su %2$d grid</item>
+        <item quantity="other">%1$s archiviati su %2$d grid</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Attivo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Questa operazione elimina i file memorizzati nella cache su disco per %1$s (%2$s). Il grid attivo e gli altri grid in cache rimangono intatti.</string>
 </resources>
