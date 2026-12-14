@@ -13,13 +13,13 @@
     <string name="upload_perm_transfer">Transfert</string>
     <string name="upload_progress_label">Téléchargement de %1$s sur la grille…</string>
     <string name="upload_quoting_label">Frais de téléchargement %1$s…</string>
-    <string name="upload_panel_title">Local Asset Upload Studio</string>
+    <string name="upload_panel_title">Studio d\'importation d\'actifs locaux</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Images, Animations, Sons, Matériaux et Scripts</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Convertir les géométries XML de Collada, les normales, les UV et les matériaux en glTF 2.0 binaire (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convertir .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">Reconvertir en glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">Enregistrer .glb</string>
-    <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Mesh ready (%1$s tris)</string>
+    <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Maillage prêt (%1$s tris)</string>
     <string name="commerce_grid_search_search">Recherche %1$s</string>
     <string name="commerce_grid_search_find">Rechercher</string>
     <string name="commerce_grid_search_clear">Effacer la recherche</string>
