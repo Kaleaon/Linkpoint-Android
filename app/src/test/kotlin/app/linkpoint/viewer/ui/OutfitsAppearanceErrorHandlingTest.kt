@@ -351,5 +351,15 @@ class OutfitsAppearanceErrorHandlingTest {
             "BomWearablesStatusCard must not leave worn wearable chips with an empty onClick handler",
             !dialogSrc.contains("onClick = {}"),
         )
+        val onRebakeStart = screenSrc.indexOf("onRebake = {")
+        assertTrue("OutfitsAppearanceScreen must wire onRebake", onRebakeStart >= 0)
+        val onRebakeEnd = screenSrc.indexOf("onTakeOffWearable =", onRebakeStart)
+        assertTrue("onTakeOffWearable must follow onRebake", onRebakeEnd > onRebakeStart)
+        val onRebakeBlock = screenSrc.substring(onRebakeStart, onRebakeEnd)
+        assertEquals(
+            "onRebake must invoke host.session.rebakeAvatarTextures() only inside executeRebakeAction",
+            1,
+            Regex("""rebakeAvatarTextures\(\)""").findAll(onRebakeBlock).count(),
+        )
     }
 }

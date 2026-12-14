@@ -92,8 +92,8 @@ class AttachmentUiControlsTest {
         assertTrue(infoSrc.contains("AttachmentPointPickerDialog("))
         assertTrue(pickerSrc.contains("attach_picker_mode_add"))
         assertTrue(pickerSrc.contains("attach_picker_mode_replace"))
-        assertTrue(infoSrc.contains("attachInventoryItem(item, attachmentPt = 0, add = true)"))
-        assertTrue(infoSrc.contains("attachInventoryItem(item, attachmentPt = 0, add = false)"))
+        assertTrue(infoSrc.contains("attachInventoryItemResult(item, attachmentPt = 0, add = true)"))
+        assertTrue(infoSrc.contains("attachInventoryItemResult(item, attachmentPt = 0, add = false)"))
         assertTrue(infoSrc.contains("attachInventoryItemResult(pendingAttach, encodedPt)"))
 
         assertTrue(worldSrc.contains("world_action_attach"))

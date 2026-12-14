@@ -3379,12 +3379,12 @@ fun WorldScreen(
                                             }
                                             ThemedButton(
                                                 onClick = {
-                                                    val detached = host.session.detachWornObject(
+                                                    val result = host.session.detachWornObjectResult(
                                                         localId = option.localId,
                                                         attachmentPointName = option.pointName,
                                                     )
-                                                    performHaptic(if (detached) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                                                    if (detached) {
+                                                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                                    if (result.isSuccess) {
                                                         hudMenuOpen = false
                                                     }
                                                 },

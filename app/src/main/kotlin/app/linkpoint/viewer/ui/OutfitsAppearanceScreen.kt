@@ -539,7 +539,6 @@ private fun OutfitsAndWornTab(
                             host.session.rebakeAvatarTextures()
                         }
                     if (err != null) {
-                        host.session.rebakeAvatarTextures()
                         status = err
                     }
                 },
@@ -923,8 +922,8 @@ private fun OutfitsAndWornTab(
                         enabled = !isRequiredBodyPart,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
                         onClick = {
-                            val ok = host.session.takeOffWearableItem(worn.itemId)
-                            status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
+                            val res = host.session.takeOffWearableItemResult(worn.itemId)
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $label" }
                         },
                         modifier =
                         Modifier

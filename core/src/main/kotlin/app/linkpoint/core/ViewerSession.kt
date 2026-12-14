@@ -13090,7 +13090,19 @@ class ViewerSession(
      * Resolves linkset child prims to their attachment root, enforces RLVa `@detach`, and removes
      * any matching Current Outfit Folder link when [SimObject.attachItemId] is present.
      */
-    fun detachSceneObject(localId: Long): Boolean = detachSceneObjectInternal(localId, attachmentPointName = "")
+    fun detachSceneObject(localId: Long): Boolean {
+        requireConnected()
+        return detachSceneObjectInternal(localId, attachmentPointName = "").isSuccess
+    }
+
+    /**
+     * Detach a worn attachment (such as a HUD) directly by [localId] without blocking on
+     * synchronous inventory fetches, returning a typed [OutfitActionResult]. Routes through the
+     * unified scene detach flow to enforce connection state and RLVa `@detach` rules (including
+     * normalized point aliases) and clean up worn tracking, RLVa locks, and Current Outfit Folder
+     * links.
+     */
+    fun detachWornObjectResult(localId: Long, attachmentPointName: String = ""): OutfitActionResult = detachSceneObjectInternal(localId, attachmentPointName)
 
     /**
      * Detach a worn attachment (such as a HUD) directly by [localId] without blocking on
@@ -13098,10 +13110,16 @@ class ViewerSession(
      * RLVa `@detach` rules (including normalized point aliases) and clean up worn tracking,
      * RLVa locks, and Current Outfit Folder links.
      */
-    fun detachWornObject(localId: Long, attachmentPointName: String = ""): Boolean = detachSceneObjectInternal(localId, attachmentPointName)
-
-    private fun detachSceneObjectInternal(localId: Long, attachmentPointName: String): Boolean {
+    fun detachWornObject(localId: Long, attachmentPointName: String = ""): Boolean {
         requireConnected()
+        return detachWornObjectResult(localId, attachmentPointName).isSuccess
+    }
+
+    private fun detachSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val obj = scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val targetLocalId = root?.localId ?: localId
@@ -13117,7 +13135,7 @@ class ViewerSession(
                 "Detaching is restricted by RLVa"
             }
             _notices.tryEmit(ViewerNotice.Error(detail))
-            return false
+            return OutfitActionResult.BlockedByRlva(detail)
         }
         circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
         val attachItemId = root?.attachItemId ?: obj?.attachItemId
@@ -13145,7 +13163,7 @@ class ViewerSession(
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
         system("Detaching scene object #$targetLocalId…")
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
     }
 
     private fun isDetachAllowedByRlva(
