@@ -398,7 +398,7 @@
     <string name="social_alt_switch_biometric_subtitle">Verifique sua identidade para entrar como %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueio biométrico cancelado. Troca de conta cancelada.</string>
     <string name="social_alt_switch_biometric_failed">Falha no desbloqueio biométrico: %1$s</string>
-    <string name="chat_conference_invite_title">Convite de conferência</string>
+    <string name="chat_conference_invite_title">Convite para conferência</string>
     <string name="chat_conference_invite_from">Convidado por %1$s</string>
     <string name="chat_conference_join">Entrar</string>
     <string name="chat_conference_decline">Recusar</string>

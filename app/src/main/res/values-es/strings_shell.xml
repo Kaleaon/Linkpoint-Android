@@ -437,7 +437,7 @@
     <string name="shell_root_collapse_side_cockpit">Contraer cabina lateral</string>
     <string name="shell_root_collapse_bottom_cockpit">Contraer cabina inferior</string>
     <string name="shell_root_split_cockpit_tools">Herramientas</string>
-    <string name="shell_root_split_cockpit_tools_cd">Cambiar herramienta de la cabina</string>
+    <string name="shell_root_split_cockpit_tools_cd">Cambiar herramienta de cabina</string>
     <string name="shell_root_split_cockpit_expand_fullscreen">Expandir %1$s a pantalla completa</string>
     <string name="shell_login_start_favorites">Favoritos</string>
     <string name="shell_login_start_recent_locations">Ubicaciones recientes</string>

@@ -400,7 +400,7 @@
     <string name="chat_conference_tap_to_open">Tippen, um Konferenz zu öffnen</string>
     <string name="social_conference_select">Konferenz</string>
     <string name="social_conference_cancel">Abbrechen</string>
-    <string name="social_conference_selected_hint">2 oder mehr Einwohner auswählen</string>
+    <string name="social_conference_selected_hint">2 oder mehr Bewohner auswählen</string>
     <string name="social_conference_start">Konferenz starten</string>
     <string name="social_conference_start_count">Konferenz starten (%1$d)</string>
     <plurals name="chat_conference_participant_count">

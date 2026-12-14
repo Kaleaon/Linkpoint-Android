@@ -446,13 +446,13 @@
     <string name="shell_more_mute_flag_particles">Particules</string>
     <string name="shell_more_mute_flag_sounds">Sons</string>
     <string name="shell_more_block_search_residents">Rechercher des résidents</string>
-    <string name="shell_more_block_search_objects">Rechercher des objets proches</string>
-    <string name="shell_more_block_exact_name">Nom exact de l\'objet/résident</string>
+    <string name="shell_more_block_search_objects">Rechercher des objets à proximité</string>
+    <string name="shell_more_block_exact_name">Nom exact de l\'objet ou du résident</string>
     <string name="shell_more_block_uuid_optional">UUID (facultatif)</string>
     <string name="shell_more_block_no_residents">Aucun résident correspondant trouvé. Essayez de saisir un nom ou un UUID ci-dessous.</string>
-    <string name="shell_more_block_no_objects">Aucun objet proche correspondant trouvé. Essayez de saisir un UUID ci-dessous.</string>
+    <string name="shell_more_block_no_objects">Aucun objet à proximité correspondant trouvé. Essayez de saisir un UUID ci-dessous.</string>
     <string name="shell_more_block_error_select_resident">Sélectionnez un résident ou saisissez un UUID valide non nul.</string>
-    <string name="shell_more_block_error_select_object">Sélectionnez un objet proche ou saisissez un UUID valide non nul.</string>
+    <string name="shell_more_block_error_select_object">Sélectionnez un objet à proximité ou saisissez un UUID valide non nul.</string>
     <string name="shell_more_block_error_self">Vous ne pouvez pas vous bloquer vous-même.</string>
     <string name="shell_more_block_error_invalid_uuid">Saisissez un UUID valide non nul.</string>
     <string name="shell_more_block_error_empty_name">Saisissez un nom à bloquer.</string>
