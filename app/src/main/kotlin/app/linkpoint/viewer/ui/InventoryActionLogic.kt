@@ -136,6 +136,23 @@ data class InventoryVisibleEntries(
 )
 
 /**
+ * Pure tab-scoped folder context for `InventoryScreen` toolbar actions, upload destination,
+ * unloaded-folder refresh, and folder outfit chips.
+ */
+data class InventoryTabFolderContext(
+    val actionFolderId: UUID?,
+    val actionFolder: InventoryFolder?,
+    val isTrashRoot: Boolean,
+    val isInTrashSubtree: Boolean,
+    val isInCurrentOutfitSubtree: Boolean,
+    val canEmptyTrash: Boolean,
+    val canCreateInFolder: Boolean,
+    val canWearFolderOutfit: Boolean,
+    val manualRefreshFolderId: UUID?,
+    val unloadedRefreshFolderId: UUID?,
+)
+
+/**
  * Pure immutable multi-select state for `InventoryScreen`.
  */
 data class InventorySelectionState(
@@ -536,6 +553,62 @@ object InventoryActionLogic {
         InventoryTab.INBOX -> state.receivedItemsFolderId()
         InventoryTab.WORN -> state.currentOutfitFolderId()
         else -> null
+    }
+
+    /**
+     * Resolves the active folder target, safety guards, toolbar/outfit capabilities, and refresh
+     * targets for [tab] without relying on the `ALL` tab navigation stack when another tab is active.
+     */
+    fun resolveTabFolderContext(
+        state: InventoryState,
+        tab: InventoryTab,
+        allTabFolderId: UUID?,
+        visible: InventoryVisibleEntries,
+    ): InventoryTabFolderContext {
+        val actionFolderId: UUID? = when (tab) {
+            InventoryTab.ALL -> allTabFolderId
+            InventoryTab.INBOX -> state.receivedItemsFolderId()
+            InventoryTab.WORN -> state.currentOutfitFolderId()
+            InventoryTab.RECENT -> null
+        }
+        val actionFolder = actionFolderId?.let { state.folders[it] }
+        val trashId = state.trashFolderId()
+        val isTrashRoot =
+            actionFolderId != null &&
+                (actionFolder?.typeDefault == 14 || (trashId != null && actionFolderId == trashId))
+        val isInTrashSubtree =
+            actionFolderId != null &&
+                (isTrashRoot || (trashId != null && state.isInSubtree(actionFolderId, trashId)))
+        val isInCurrentOutfitSubtree = actionFolderId != null && state.isCurrentOutfitFolder(actionFolderId)
+        val isDirectFolderView = actionFolderId != null && !visible.isGlobalSearch && !visible.isRecentView
+        val canEmptyTrash = isDirectFolderView && isTrashRoot
+        val canCreateInFolder = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
+        val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
+        val firstUnloadedFolderId = state.folders.keys.firstOrNull { it !in state.loaded }
+        val manualRefreshFolderId: UUID? = when (tab) {
+            InventoryTab.ALL,
+            InventoryTab.INBOX,
+            InventoryTab.WORN,
+            -> actionFolderId
+
+            InventoryTab.RECENT -> firstUnloadedFolderId ?: state.rootId
+        }
+        val unloadedRefreshFolderId: UUID? = when {
+            tab != InventoryTab.RECENT && actionFolderId != null && actionFolderId !in state.loaded -> actionFolderId
+            else -> firstUnloadedFolderId ?: actionFolderId ?: state.rootId
+        }
+        return InventoryTabFolderContext(
+            actionFolderId = actionFolderId,
+            actionFolder = actionFolder,
+            isTrashRoot = isTrashRoot,
+            isInTrashSubtree = isInTrashSubtree,
+            isInCurrentOutfitSubtree = isInCurrentOutfitSubtree,
+            canEmptyTrash = canEmptyTrash,
+            canCreateInFolder = canCreateInFolder,
+            canWearFolderOutfit = canWearFolderOutfit,
+            manualRefreshFolderId = manualRefreshFolderId,
+            unloadedRefreshFolderId = unloadedRefreshFolderId,
+        )
     }
 
     /** Returns true when [item] matches [query], [filter.assetFilter], and [filter.permissionFilters]. */
