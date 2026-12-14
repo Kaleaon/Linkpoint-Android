@@ -559,6 +559,7 @@ class WorldRenderer(
     // dominant-colour bounce tint smoother + eye-adaptation machine,
     // advanced on the ~1/s environment cadence in syncEnvironment.
     private val bounceLight = BounceLight()
+    private val localProbeAmbiance = LocalReflectionProbeAmbiance()
     private val adaptiveExposure = AdaptiveExposure()
     private var adaptiveExposureEv: Float = 0f
     private var lastInteriorSyncNanos: Long = 0L
@@ -2090,6 +2091,10 @@ class WorldRenderer(
         if (region != null && region.handle != 0L) {
             terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now)
             terrain.updateDetail(region.terrain)
+        }
+        val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(session.scene, camPos[0], camPos[1], camPos[2])
+        if (localProbeAmbiance.update(enclosingProbe, dt) && dynamicSkyIbl) {
+            val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
         }
         syncEnvironment(now)
         if (sunShadowsDirty) {
@@ -5255,6 +5260,7 @@ class WorldRenderer(
             installed.ambient,
             reflections.reflections,
             installed.sample.sky.reflectionProbeAmbiance,
+            localProbeAmbiance = localProbeAmbiance.currentAmbiance,
         )
         reflections.destroyRetired(engine)
         stats = stats.copy(
@@ -5341,7 +5347,7 @@ class WorldRenderer(
             // sample, times the sample sky's probe weight (design §6, E-6 remainder, session
             // 262 — s² in the normal range, 0 at s = 0, so the diffuse is pure amblit there).
             val bounceSh = DynamicSH.injectBounceTint(sample.shIrradiance, bounceLight.currentTint())
-            if (ibl.update(engine, scene, bounceSh, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance)) {
+            if (ibl.update(engine, scene, bounceSh, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance, localProbeAmbiance.currentAmbiance)) {
                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
             }
             reflections.destroyRetired(engine)
