@@ -72,6 +72,20 @@ class SharedAvatarPoseCoordinator(
     private val animeshJointOverrides = HashMap<Long, Map<String, Vec3>>()
     private val seen = HashSet<Long>()
     private val seenAnimesh = HashSet<Long>()
+    private val resolveAnim: (UUID) -> KeyframeAnim? = { id ->
+        val fetcher = animFetcher
+        if (fetcher != null) {
+            val cached = fetcher.peek(id)
+            if (cached != null) {
+                cached
+            } else {
+                val _ = fetcher.request(id)
+                null
+            }
+        } else {
+            null
+        }
+    }
 
     private val complexitySettingsCounter = AtomicLong(0L)
     val complexitySettingsVersion: Long get() = complexitySettingsCounter.get()
@@ -474,40 +488,29 @@ class SharedAvatarPoseCoordinator(
             val morph = VisualParams.decode(vpBytes)
             val player = AnimationPlayer()
             val allowCustomAnims = !report.isJellyDoll && inFrustum
-            val procedural = if (allowCustomAnims && animFetcher != null && activeAnimIds.isNotEmpty()) {
-                AvatarRig.proceduralLocalRotations(motion, 0f)
-            } else {
-                null
-            }
-            val blended = if (procedural != null) {
-                stepAnimations(
-                    player,
-                    activeAnimIds,
-                    0f,
-                    baseRotations = procedural,
-                )
-            } else {
-                null
-            }
             val overrides = avatarJointOverrides[o.localId].orEmpty()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
             val poser = if (isSelf) selfPoserOverrides else emptyMap()
             val hoverZ = appState?.hoverHeight?.z ?: 0f
             val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
+            val useWorkspaceAnim = allowCustomAnims && animFetcher != null && activeAnimIds.isNotEmpty()
+            if (useWorkspaceAnim) {
+                AvatarRig.writeProceduralLocalRotationsInto(workspace, motion, 0f)
+                stepAnimationsInto(player, activeAnimIds, 0f, workspace)
+            }
             val pose = AvatarRig.computePoseInto(
                 workspace = workspace,
                 avatarScaleZ = scaleZ,
                 hoverZ = hoverZ,
                 motion = motion,
                 phaseSeconds = 0f,
-                blendedPose = blended,
                 shapeMorph = morph,
                 poserOverrides = poser,
                 collisionPlane = o.collisionPlane,
                 avatarWorldPos = pos,
-                proceduralRotations = procedural,
                 indexedJointPosOverrides = indexedOverrides,
+                useWorkspaceAnim = useWorkspaceAnim,
             )
             states[o.localId] = AvatarState(
                 localId = o.localId,
@@ -652,7 +655,7 @@ class SharedAvatarPoseCoordinator(
             } else {
                 0f
             }
-            val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() || activeAnimIds.isNotEmpty()
+            val hasCustomAnims = existing.animPlayer.hasTracks() || activeAnimIds.isNotEmpty()
             val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
             val baseCadence = when {
                 isSelf && isActive && batterySaverEnabled -> SELF_BATTERY_SAVER_SKIN_INTERVAL_NS
@@ -679,20 +682,19 @@ class SharedAvatarPoseCoordinator(
 
             if (shouldRecompute) {
                 existing.overridesDirty = false
-                val procedural = if (!isJelly && animFetcher != null && hasCustomAnims) {
-                    AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds)
-                } else {
-                    null
-                }
-                val blended = if (procedural != null) {
-                    stepAnimations(
+                val useWorkspaceAnim = !isJelly && animFetcher != null && hasCustomAnims
+                if (useWorkspaceAnim) {
+                    AvatarRig.writeProceduralLocalRotationsInto(
+                        existing.poseWorkspace,
+                        motion,
+                        existing.phaseSeconds,
+                    )
+                    stepAnimationsInto(
                         existing.animPlayer,
                         activeAnimIds,
                         existing.phaseSeconds,
-                        baseRotations = procedural,
+                        existing.poseWorkspace,
                     )
-                } else {
-                    null
                 }
                 val poser = if (isSelf) selfPoserOverrides else emptyMap()
                 existing.pose = AvatarRig.computePoseInto(
@@ -701,13 +703,12 @@ class SharedAvatarPoseCoordinator(
                     hoverZ = hoverZ,
                     motion = motion,
                     phaseSeconds = existing.phaseSeconds,
-                    blendedPose = blended,
                     shapeMorph = existing.shapeMorph,
                     poserOverrides = poser,
                     collisionPlane = o.collisionPlane,
                     avatarWorldPos = pos,
-                    proceduralRotations = procedural,
                     indexedJointPosOverrides = existing.indexedJointPosOverrides,
+                    useWorkspaceAnim = useWorkspaceAnim,
                 )
                 existing.poseRevision++
                 existing.lastSkinNanos = nowNanos
@@ -715,23 +716,16 @@ class SharedAvatarPoseCoordinator(
         }
     }
 
-    private fun stepAnimations(
+    private fun stepAnimationsInto(
         player: AnimationPlayer,
         animIds: List<UUID>,
         nowSec: Float,
-        baseRotations: Map<String, Quat> = emptyMap(),
-    ): BlendedPose? {
-        val fetcher = animFetcher ?: return null
+        workspace: AvatarPoseWorkspace,
+    ) {
+        if (animFetcher == null) return
         player.syncActive(animIds, nowSec)
-        if (player.trackIds().isEmpty()) return null
-        val clips = HashMap<UUID, KeyframeAnim>(animIds.size)
-        for (id in player.trackIds()) {
-            fetcher.request(id)
-            fetcher.peek(id)?.let { clips[id] = it }
-        }
-        if (clips.isEmpty()) return null
-        val pose = player.evaluate(nowSec, baseRotations = baseRotations) { clips[it] }
-        return if (pose.rotations.isEmpty() && pose.positions.isEmpty() && pose.constraints.isEmpty()) null else pose
+        if (!player.hasTracks()) return
+        val _ = player.evaluateInto(nowSec, workspace, resolveAnim)
     }
 
     fun stateFor(avatarLocalId: Long): AvatarState? = states[avatarLocalId]
