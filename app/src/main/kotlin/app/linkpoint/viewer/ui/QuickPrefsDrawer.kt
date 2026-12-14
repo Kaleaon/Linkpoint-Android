@@ -52,12 +52,14 @@ fun QuickPrefsDrawer(
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
     val glowOn by host.glowOn.collectAsState()
     val batterySaver by host.batterySaverEnabled.collectAsState()
+    val showHoverText by host.showHoverText.collectAsState()
+    val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
     val phototoolsSky by host.phototoolsSkyState.collectAsState()
 
     ThemedToolPanel(
         title = "Quick-Prefs",
-        subtitle = "Presence · Thumbstick · Lighting · Graphics",
+        subtitle = stringResource(R.string.world_quick_prefs_subtitle),
         accentColor = cs.primary,
         onClose = onClose,
         scrollableBody = true,
@@ -68,6 +70,11 @@ fun QuickPrefsDrawer(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Curated on-device Quick Routines strip
+            QuickRoutinesSection(host = host)
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
             // Presence quick bar
             ThemedSectionTitle("Presence")
             Row(
@@ -201,6 +208,22 @@ fun QuickPrefsDrawer(
                 checked = batterySaver,
                 onCheckedChange = host::setBatterySaverEnabled,
                 modifier = Modifier.testTag("quick_prefs_battery_saver"),
+            )
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_labels_section))
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_hover_text),
+                checked = showHoverText,
+                onCheckedChange = host::setShowHoverText,
+                modifier = Modifier.testTag("quick_prefs_hover_text"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_avatar_nameplates),
+                checked = showAvatarNameplates,
+                onCheckedChange = host::setShowAvatarNameplates,
+                modifier = Modifier.testTag("quick_prefs_avatar_nameplates"),
             )
         }
     }

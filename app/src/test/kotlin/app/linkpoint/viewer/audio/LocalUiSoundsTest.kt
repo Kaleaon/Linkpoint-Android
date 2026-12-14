@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -495,6 +497,56 @@ class LocalUiSoundsTest {
 
         scope.cancel()
         assertEquals(1, pool.releaseCount.get())
+    }
+
+    @Test
+    fun `playInteraction routes pack-aware cues through SoundPool with caching and dynamic volume`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val settings = MutableStateFlow(
+            AudioSettings(
+                masterMuted = false,
+                masterVolume = 1.0f,
+                uiSoundsOn = true,
+                uiSoundsVolume = 0.8f,
+                uiInteractionSoundsOn = true,
+                uiPackAudioThemeEnabled = true,
+            ),
+        )
+        var now = 1_000L
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { now },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        scope.advanceUntilIdle()
+        assertEquals(1, pool.loadedPaths.size)
+        assertTrue(pool.loadedPaths.single().endsWith("interaction_retro_console_button_tap.wav"))
+        assertEquals(1, pool.playCalls.size)
+        assertEquals(0.8f, pool.playCalls.last().leftVolume, 0.001f)
+
+        // Second tap after rate-limit interval reuses loaded SoundPool sample with updated volume.
+        now += 100L
+        settings.value = settings.value.copy(uiSoundsVolume = 0.4f)
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        assertEquals(1, pool.loadedPaths.size)
+        assertEquals(2, pool.playCalls.size)
+        assertEquals(0.4f, pool.playCalls.last().leftVolume, 0.001f)
+
+        // Release stops active streams and ignores subsequent interaction cues.
+        sounds.release()
+        now += 100L
+        sounds.playInteraction(UiInteractionSound.TAB_SWITCH, NavChrome.LCARS_SPLIT_FRAME)
+        scope.advanceUntilIdle()
+        assertEquals(1, pool.loadedPaths.size)
+        assertEquals(2, pool.playCalls.size)
     }
 
     @Test

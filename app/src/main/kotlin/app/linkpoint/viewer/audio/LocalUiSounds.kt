@@ -5,6 +5,10 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
 import android.util.Log
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.UiAudioProfile
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +21,7 @@ import java.io.File
 import java.util.EnumMap
 import java.util.EnumSet
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -43,23 +48,57 @@ internal interface UiSoundPoolHandle {
 }
 
 /**
+ * Pure, JVM-testable rate limiter preventing rapid interaction audio bursts (especially
+ * slider scrubs) from clipping or saturating the low-latency playback pool.
+ */
+internal class UiInteractionRateLimiter(
+    private val sliderMinIntervalMs: Long = DEFAULT_SLIDER_MIN_INTERVAL_MS,
+    private val sameCueMinIntervalMs: Long = DEFAULT_SAME_CUE_MIN_INTERVAL_MS,
+) {
+    private val lastEmitByCue = HashMap<UiInteractionSound, Long>()
+
+    @Synchronized
+    fun shouldEmit(sound: UiInteractionSound, nowMs: Long): Boolean {
+        val minInterval = when (sound) {
+            UiInteractionSound.SLIDER_DETENT -> sliderMinIntervalMs
+            UiInteractionSound.LAYOUT_SWITCH -> 0L
+            else -> sameCueMinIntervalMs
+        }
+        val prev = lastEmitByCue[sound]
+        if (prev != null && minInterval > 0L && (nowMs - prev) < minInterval) {
+            return false
+        }
+        lastEmitByCue[sound] = nowMs
+        return true
+    }
+
+    companion object {
+        const val DEFAULT_SLIDER_MIN_INTERVAL_MS = 35L
+        const val DEFAULT_SAME_CUE_MIN_INTERVAL_MS = 18L
+    }
+}
+
+/**
  * Pure-Kotlin procedural local UI & viewer feedback sound engine.
  *
- * Synthesizes each [UiSoundEffect] once at unit gain into a 44.1 kHz 16-bit stereo WAV cached in
- * an app-private directory, loads it into a dedicated UI-only [SoundPool], and plays cues
- * non-blockingly with per-effect cooldown throttling, a concurrent stream cap, dynamic
- * [AudioSettings.effectiveUiVolume] scaling, and [UiAudioPolicyCoordinator] gating for foreground
- * state, voice/call suppression, OS ringer/DND preferences, and transient audio focus.
+ * Synthesizes each [UiSoundEffect] and pack-aware [UiInteractionSound] once at unit gain into a
+ * 44.1 kHz 16-bit stereo WAV cached in an app-private directory, loads it into a dedicated UI-only
+ * [SoundPool], and plays cues non-blockingly with per-effect cooldown/rate throttling, a concurrent
+ * stream cap, dynamic [AudioSettings.effectiveUiVolume] / [AudioSettings.effectiveUiInteractionVolume]
+ * scaling, and [UiAudioPolicyCoordinator] gating for foreground state, voice/call suppression, OS
+ * ringer/DND preferences, and transient audio focus.
  */
 class LocalUiSounds internal constructor(
     private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
-    private val cacheDir: File,
+    private val cacheDir: File = File(System.getProperty("java.io.tmpdir"), "linkpoint_ui_sounds"),
     private val policyCoordinator: UiAudioPolicyCoordinator? = null,
     private val poolFactory: () -> UiSoundPoolHandle = ::createAndroidUiSoundPool,
     private val clockMs: () -> Long = SystemClock::elapsedRealtime,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val synthesizer: (UiSoundEffect) -> ShortArray = ::synthesize,
+    private val interactionSink: ((ShortArray, Float) -> Unit)? = null,
+    private val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
 ) {
     constructor(
         context: Context,
@@ -98,6 +137,20 @@ class LocalUiSounds internal constructor(
         val backgroundGeneration: Long,
     )
 
+    private data class CueCacheKey(
+        val profile: UiAudioProfile,
+        val sound: UiInteractionSound,
+    )
+
+    private data class InteractionPlayDispatch(
+        val pool: UiSoundPoolHandle,
+        val key: CueCacheKey,
+        val sampleId: Int,
+        val volume: Float,
+        val nowMs: Long,
+        val backgroundGeneration: Long,
+    )
+
     private val lock = Any()
     private var pool: UiSoundPoolHandle? = null
     private var released = false
@@ -106,13 +159,19 @@ class LocalUiSounds internal constructor(
 
     private val sampleIds = EnumMap<UiSoundEffect, Int>(UiSoundEffect::class.java)
     private val sampleToEffect = HashMap<Int, UiSoundEffect>()
+    private val interactionSampleIds = HashMap<CueCacheKey, Int>()
+    private val sampleToInteraction = HashMap<Int, CueCacheKey>()
     private val readySamples = HashSet<Int>()
     private val failedLoadSamples = HashSet<Int>()
     private val loadingEffects = EnumSet.noneOf(UiSoundEffect::class.java)
     private val pendingEffects = EnumMap<UiSoundEffect, Boolean>(UiSoundEffect::class.java)
+    private val loadingInteractions = HashSet<CueCacheKey>()
+    private val pendingInteractions = HashSet<CueCacheKey>()
     private val lastPlayedMs = EnumMap<UiSoundEffect, Long>(UiSoundEffect::class.java)
     private val activeStreams = ArrayList<ActiveStream>(MAX_UI_STREAMS)
     private val focusReleaseJobs = HashSet<Job>()
+    private val cueCache = ConcurrentHashMap<CueCacheKey, ShortArray>()
+    private val rateLimiter = UiInteractionRateLimiter()
 
     fun play(
         effect: UiSoundEffect,
@@ -120,6 +179,12 @@ class LocalUiSounds internal constructor(
     ) {
         val vol = settings.value.effectiveUiVolume
         if (!isAllowedByPolicy(effect, vol, userInitiated)) return
+        val sink = eventSink
+        if (sink != null) {
+            if (synchronized(lock) { released }) return
+            sink(effect, vol)
+            return
+        }
 
         val nowMs = clockMs()
         var playDispatch: PlayDispatch? = null
@@ -160,6 +225,69 @@ class LocalUiSounds internal constructor(
     }
 
     /**
+     * Dispatches a cached, pack-aware UI interaction or layout transition cue respecting
+     * [AudioSettings.effectiveUiInteractionVolume], [AudioSettings.uiPackAudioThemeEnabled],
+     * [UiAudioPolicyCoordinator] gates, and rate-limiting.
+     */
+    fun playInteraction(
+        sound: UiInteractionSound,
+        navChrome: NavChrome,
+    ) {
+        val cfg = settings.value
+        val vol = cfg.effectiveUiInteractionVolume
+        if (!isAllowedByPolicy(UiSoundEffect.CHAT_MESSAGE, vol, userInitiated = false)) return
+        val nowMs = clockMs()
+        if (!rateLimiter.shouldEmit(sound, nowMs)) return
+        val profile = resolveUiAudioProfile(navChrome, cfg.uiPackAudioThemeEnabled)
+        val sink = interactionSink
+        if (sink != null) {
+            if (synchronized(lock) { released }) return
+            val pcm = getOrSynthesizeInteractionPcm(sound, profile)
+            sink(pcm, vol)
+            return
+        }
+
+        val key = CueCacheKey(profile, sound)
+        var playDispatch: InteractionPlayDispatch? = null
+        var shouldStage = false
+        synchronized(lock) {
+            if (released) return
+            pruneExpiredStreamsLocked(nowMs)
+            val existingSample = interactionSampleIds[key]
+            val activePool = pool
+            if (existingSample != null && existingSample in readySamples && activePool != null) {
+                if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return
+                inFlightPlays++
+                playDispatch = InteractionPlayDispatch(
+                    pool = activePool,
+                    key = key,
+                    sampleId = existingSample,
+                    volume = vol,
+                    nowMs = nowMs,
+                    backgroundGeneration = backgroundGeneration,
+                )
+            } else {
+                val _ = pendingInteractions.add(key)
+                if (existingSample == null && loadingInteractions.add(key)) {
+                    shouldStage = true
+                }
+            }
+        }
+
+        playDispatch?.let { executeInteractionPlayUnlocked(it) }
+        if (shouldStage) {
+            stageAndLoadInteractionAsync(key)
+        }
+    }
+
+    internal fun getOrSynthesizeInteractionPcm(
+        sound: UiInteractionSound,
+        profile: UiAudioProfile,
+    ): ShortArray = cueCache.computeIfAbsent(CueCacheKey(profile, sound)) {
+        synthesizeInteractionPcm(sound, profile)
+    }
+
+    /**
      * Stops active UI chimes, cancels pending playbacks and focus-release timers, and abandons
      * transient audio focus immediately when the app transitions to the background.
      */
@@ -173,6 +301,7 @@ class LocalUiSounds internal constructor(
             streamsToStop = activeStreams.map { it.streamId }
             activeStreams.clear()
             pendingEffects.clear()
+            pendingInteractions.clear()
             jobsToCancel = focusReleaseJobs.toList()
             focusReleaseJobs.clear()
         }
@@ -190,7 +319,7 @@ class LocalUiSounds internal constructor(
 
     /**
      * Stops active UI streams, abandons any held focus, releases the dedicated [SoundPool], and
-     * ignores any subsequent [play] calls. Safe to call multiple times.
+     * ignores any subsequent [play] or [playInteraction] calls. Safe to call multiple times.
      */
     fun release() {
         val activePool: UiSoundPoolHandle?
@@ -208,11 +337,16 @@ class LocalUiSounds internal constructor(
             focusReleaseJobs.clear()
             sampleIds.clear()
             sampleToEffect.clear()
+            interactionSampleIds.clear()
+            sampleToInteraction.clear()
             readySamples.clear()
             failedLoadSamples.clear()
             loadingEffects.clear()
             pendingEffects.clear()
+            loadingInteractions.clear()
+            pendingInteractions.clear()
             lastPlayedMs.clear()
+            cueCache.clear()
         }
 
         for (job in jobsToCancel) {
@@ -330,38 +464,112 @@ class LocalUiSounds internal constructor(
         return chosen
     }
 
+    private fun stageAndLoadInteractionAsync(key: CueCacheKey) {
+        val _ = scope.launch(ioDispatcher) {
+            try {
+                if (synchronized(lock) { released }) return@launch
+
+                val wavFile = writeInteractionWav(key)
+                val activePool = ensurePool() ?: return@launch
+                if (synchronized(lock) { released }) return@launch
+
+                val sampleId = activePool.load(wavFile.absolutePath)
+                var playDispatch: InteractionPlayDispatch? = null
+                synchronized(lock) {
+                    val _ = loadingInteractions.remove(key)
+                    if (released) {
+                        val _ = pendingInteractions.remove(key)
+                        return@synchronized
+                    }
+                    if (sampleId <= 0) {
+                        val _ = Log.w(TAG, "SoundPool.load returned $sampleId for interaction $key")
+                        val _ = pendingInteractions.remove(key)
+                        return@synchronized
+                    }
+                    if (failedLoadSamples.remove(sampleId)) {
+                        val _ = readySamples.remove(sampleId)
+                        val _ = pendingInteractions.remove(key)
+                        return@synchronized
+                    }
+                    interactionSampleIds[key] = sampleId
+                    sampleToInteraction[sampleId] = key
+                    if (sampleId in readySamples && pendingInteractions.remove(key)) {
+                        playDispatch = preparePendingInteractionPlayLocked(
+                            activePool = activePool,
+                            key = key,
+                            sampleId = sampleId,
+                        )
+                    }
+                }
+                playDispatch?.let { executeInteractionPlayUnlocked(it) }
+            } catch (ce: CancellationException) {
+                synchronized(lock) {
+                    val _ = loadingInteractions.remove(key)
+                    val _ = pendingInteractions.remove(key)
+                }
+                throw ce
+            } catch (err: Exception) {
+                val _ = Log.w(TAG, "UI interaction sound ${key.sound} (${key.profile}) failed to load: ${err.message}")
+                synchronized(lock) {
+                    val _ = loadingInteractions.remove(key)
+                    val _ = pendingInteractions.remove(key)
+                }
+            }
+        }
+    }
+
     private fun onLoadComplete(sampleId: Int, status: Int) {
         var playDispatch: PlayDispatch? = null
+        var interactionDispatch: InteractionPlayDispatch? = null
         synchronized(lock) {
             if (released) return
             if (status != 0) {
                 val _ = Log.w(TAG, "UI SoundPool load failed for sample $sampleId (status $status)")
                 val failedEffect = sampleToEffect.remove(sampleId)
+                val failedInteraction = sampleToInteraction.remove(sampleId)
                 if (failedEffect != null) {
                     val _ = sampleIds.remove(failedEffect)
                     val _ = readySamples.remove(sampleId)
                     val _ = pendingEffects.remove(failedEffect)
-                } else {
+                }
+                if (failedInteraction != null) {
+                    val _ = interactionSampleIds.remove(failedInteraction)
+                    val _ = readySamples.remove(sampleId)
+                    val _ = pendingInteractions.remove(failedInteraction)
+                }
+                if (failedEffect == null && failedInteraction == null) {
                     val _ = failedLoadSamples.add(sampleId)
                 }
                 return
             }
 
             val _ = readySamples.add(sampleId)
-            val effect = sampleToEffect[sampleId] ?: return
             val activePool = pool ?: return
-            val pendingUserInitiated = pendingEffects.remove(effect)
-            if (pendingUserInitiated != null) {
-                playDispatch = preparePendingPlayLocked(
+            val effect = sampleToEffect[sampleId]
+            if (effect != null) {
+                val pendingUserInitiated = pendingEffects.remove(effect)
+                if (pendingUserInitiated != null) {
+                    playDispatch = preparePendingPlayLocked(
+                        activePool = activePool,
+                        effect = effect,
+                        sampleId = sampleId,
+                        userInitiated = pendingUserInitiated,
+                    )
+                }
+                return@synchronized
+            }
+            val interactionKey = sampleToInteraction[sampleId] ?: return
+            if (pendingInteractions.remove(interactionKey)) {
+                interactionDispatch = preparePendingInteractionPlayLocked(
                     activePool = activePool,
-                    effect = effect,
+                    key = interactionKey,
                     sampleId = sampleId,
-                    userInitiated = pendingUserInitiated,
                 )
             }
         }
 
         playDispatch?.let { executePlayUnlocked(it) }
+        interactionDispatch?.let { executeInteractionPlayUnlocked(it) }
     }
 
     private fun preparePendingPlayLocked(
@@ -384,6 +592,27 @@ class LocalUiSounds internal constructor(
             sampleId = sampleId,
             volume = vol,
             userInitiated = userInitiated,
+            nowMs = nowMs,
+            backgroundGeneration = backgroundGeneration,
+        )
+    }
+
+    private fun preparePendingInteractionPlayLocked(
+        activePool: UiSoundPoolHandle,
+        key: CueCacheKey,
+        sampleId: Int,
+    ): InteractionPlayDispatch? {
+        val vol = settings.value.effectiveUiInteractionVolume
+        if (!isAllowedByPolicy(UiSoundEffect.CHAT_MESSAGE, vol, userInitiated = false)) return null
+        val nowMs = clockMs()
+        pruneExpiredStreamsLocked(nowMs)
+        if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return null
+        inFlightPlays++
+        return InteractionPlayDispatch(
+            pool = activePool,
+            key = key,
+            sampleId = sampleId,
+            volume = vol,
             nowMs = nowMs,
             backgroundGeneration = backgroundGeneration,
         )
@@ -441,6 +670,39 @@ class LocalUiSounds internal constructor(
         }
     }
 
+    private fun executeInteractionPlayUnlocked(dispatch: InteractionPlayDispatch) {
+        val streamId = runCatching {
+            dispatch.pool.play(dispatch.sampleId, dispatch.volume, dispatch.volume)
+        }.getOrElse { err ->
+            val _ = Log.w(
+                TAG,
+                "UI SoundPool play failed for interaction ${dispatch.key.sound} (${dispatch.key.profile}): ${err.message}",
+            )
+            0
+        }
+
+        var stopOrphanStream = false
+        synchronized(lock) {
+            inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+            if (streamId > 0) {
+                if (released || dispatch.backgroundGeneration != backgroundGeneration) {
+                    stopOrphanStream = true
+                } else {
+                    val _ = activeStreams.add(
+                        ActiveStream(
+                            streamId = streamId,
+                            endTimeMs = dispatch.nowMs + interactionDurationMsFor(dispatch.key.sound),
+                        ),
+                    )
+                }
+            }
+        }
+
+        if (stopOrphanStream) {
+            val _ = runCatching { dispatch.pool.stop(streamId) }
+        }
+    }
+
     private fun scheduleFocusLeaseRelease(
         dispatch: PlayDispatch,
         lease: UiAudioPolicyCoordinator.FocusLease,
@@ -475,13 +737,21 @@ class LocalUiSounds internal constructor(
         val _ = activeStreams.removeAll { it.endTimeMs <= nowMs }
     }
 
-    private fun writeCueWav(effect: UiSoundEffect): File {
+    private fun writeCueWav(effect: UiSoundEffect): File = writeWavFile(
+        fileName = "${effect.name.lowercase(Locale.US)}.wav",
+        pcm = synthesizer(effect),
+    )
+
+    private fun writeInteractionWav(key: CueCacheKey): File = writeWavFile(
+        fileName = "interaction_${key.profile.name.lowercase(Locale.US)}_${key.sound.name.lowercase(Locale.US)}.wav",
+        pcm = getOrSynthesizeInteractionPcm(key.sound, key.profile),
+    )
+
+    private fun writeWavFile(fileName: String, pcm: ShortArray): File {
         if (!cacheDir.exists() && !cacheDir.mkdirs() && !cacheDir.isDirectory) {
             error("Unable to create UI sounds cache directory: ${cacheDir.absolutePath}")
         }
-        val pcm = synthesizer(effect)
         val wavBytes = encodeStereoWav(pcm)
-        val fileName = "${effect.name.lowercase(Locale.US)}.wav"
         val target = File(cacheDir, fileName)
         val tmp = File(cacheDir, "$fileName.${System.nanoTime()}.tmp")
         try {
@@ -574,6 +844,18 @@ class LocalUiSounds internal constructor(
                 UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
                 UiSoundEffect.STEREO_TEST -> stereoPanTest(gain)
             }
+        }
+
+        internal fun interactionDurationMsFor(sound: UiInteractionSound): Long = when (sound) {
+            UiInteractionSound.BUTTON_TAP -> 24L
+            UiInteractionSound.TOGGLE_ON -> 52L
+            UiInteractionSound.TOGGLE_OFF -> 50L
+            UiInteractionSound.SELECTION_TICK -> 18L
+            UiInteractionSound.SLIDER_DETENT -> 14L
+            UiInteractionSound.TAB_SWITCH -> 56L
+            UiInteractionSound.DRAWER_OPEN -> 72L
+            UiInteractionSound.DRAWER_CLOSE -> 64L
+            UiInteractionSound.LAYOUT_SWITCH -> 125L
         }
 
         internal fun encodeStereoWav(pcm: ShortArray): ByteArray {
@@ -722,6 +1004,223 @@ class LocalUiSounds internal constructor(
                 val rightW = progress.coerceIn(0.0, 1.0)
                 out[i * 2] = (wave * leftW).toInt().coerceIn(-32767, 32767).toShort()
                 out[i * 2 + 1] = (wave * rightW).toInt().coerceIn(-32767, 32767).toShort()
+            }
+            return out
+        }
+
+        /**
+         * Pure, deterministic procedural synthesizer for pack-aware UI interaction cues.
+         * Output is normalized stereo 16-bit PCM scaled dynamically by [SoundPool.play].
+         */
+        internal fun synthesizeInteractionPcm(
+            sound: UiInteractionSound,
+            profile: UiAudioProfile,
+        ): ShortArray = when (sound) {
+            UiInteractionSound.BUTTON_TAP -> synthesizeStepCue(
+                profile = profile,
+                baseFreqHz = profileBaseFreq(profile, 660.0),
+                endFreqHz = profileBaseFreq(profile, 610.0),
+                durSec = 0.024,
+                gain = 0.30f,
+                decay = 95.0,
+            )
+
+            UiInteractionSound.TOGGLE_ON -> synthesizeDualCue(
+                profile = profile,
+                f1 = profileBaseFreq(profile, 520.0),
+                f2 = profileBaseFreq(profile, 780.0),
+                d1 = 0.020,
+                d2 = 0.032,
+                gain = 0.32f,
+            )
+
+            UiInteractionSound.TOGGLE_OFF -> synthesizeDualCue(
+                profile = profile,
+                f1 = profileBaseFreq(profile, 720.0),
+                f2 = profileBaseFreq(profile, 460.0),
+                d1 = 0.020,
+                d2 = 0.030,
+                gain = 0.28f,
+            )
+
+            UiInteractionSound.SELECTION_TICK -> synthesizeStepCue(
+                profile = profile,
+                baseFreqHz = profileBaseFreq(profile, 920.0),
+                endFreqHz = profileBaseFreq(profile, 980.0),
+                durSec = 0.018,
+                gain = 0.24f,
+                decay = 130.0,
+            )
+
+            UiInteractionSound.SLIDER_DETENT -> synthesizeStepCue(
+                profile = profile,
+                baseFreqHz = profileBaseFreq(profile, 1080.0),
+                endFreqHz = profileBaseFreq(profile, 1020.0),
+                durSec = 0.014,
+                gain = 0.18f,
+                decay = 170.0,
+            )
+
+            UiInteractionSound.TAB_SWITCH -> synthesizeDualCue(
+                profile = profile,
+                f1 = profileBaseFreq(profile, 587.33),
+                f2 = profileBaseFreq(profile, 740.0),
+                d1 = 0.022,
+                d2 = 0.034,
+                gain = 0.30f,
+            )
+
+            UiInteractionSound.DRAWER_OPEN -> synthesizeStepCue(
+                profile = profile,
+                baseFreqHz = profileBaseFreq(profile, 440.0),
+                endFreqHz = profileBaseFreq(profile, 680.0),
+                durSec = 0.072,
+                gain = 0.32f,
+                decay = 36.0,
+            )
+
+            UiInteractionSound.DRAWER_CLOSE -> synthesizeStepCue(
+                profile = profile,
+                baseFreqHz = profileBaseFreq(profile, 640.0),
+                endFreqHz = profileBaseFreq(profile, 390.0),
+                durSec = 0.064,
+                gain = 0.28f,
+                decay = 42.0,
+            )
+
+            UiInteractionSound.LAYOUT_SWITCH -> synthesizePackSignature(profile)
+        }
+
+        private fun profileBaseFreq(profile: UiAudioProfile, neutralHz: Double): Double = when (profile) {
+            UiAudioProfile.RETRO_CONSOLE -> neutralHz * 0.86
+            UiAudioProfile.TACTICAL_SCIFI -> neutralHz * 1.18
+            UiAudioProfile.GLASS_AND_AQUA -> neutralHz * 1.28
+            UiAudioProfile.MINIMAL_EDITORIAL -> neutralHz * 0.78
+            UiAudioProfile.NEUTRAL -> neutralHz
+        }
+
+        private fun sampleOscillator(profile: UiAudioProfile, phaseRad: Double): Double = when (profile) {
+            // Band-limited pulse/square feel for CRT & classic desktop consoles.
+            UiAudioProfile.RETRO_CONSOLE -> {
+                sin(phaseRad) * 0.70 + sin(3.0 * phaseRad) * 0.22 + sin(5.0 * phaseRad) * 0.08
+            }
+
+            // Crisp telemetry sine + bright second harmonic for LCARS / Stargate / HUDs.
+            UiAudioProfile.TACTICAL_SCIFI -> {
+                sin(phaseRad) * 0.76 + sin(2.0 * phaseRad) * 0.18 + sin(3.0 * phaseRad) * 0.06
+            }
+
+            // Crystalline bell-like shimmer for Liquid Glass / Aqua / Aero.
+            UiAudioProfile.GLASS_AND_AQUA -> {
+                sin(phaseRad) * 0.68 + sin(2.0 * phaseRad) * 0.20 + sin(2.76 * phaseRad) * 0.12
+            }
+
+            // Warm damped percussive fundamental for Swiss Grid / Press / Editorial.
+            UiAudioProfile.MINIMAL_EDITORIAL -> {
+                sin(phaseRad) * 0.88 + sin(1.5 * phaseRad) * 0.12
+            }
+
+            // Clean neutral reference sine.
+            UiAudioProfile.NEUTRAL -> sin(phaseRad)
+        }
+
+        private fun synthesizeStepCue(
+            profile: UiAudioProfile,
+            baseFreqHz: Double,
+            endFreqHz: Double,
+            durSec: Double,
+            gain: Float,
+            decay: Double,
+        ): ShortArray {
+            val frames = (SAMPLE_RATE * durSec).toInt().coerceAtLeast(1)
+            val out = ShortArray(frames * 2)
+            var phase = 0.0
+            for (i in 0 until frames) {
+                val t = i.toDouble() / SAMPLE_RATE
+                val progress = i.toDouble() / frames
+                val freq = baseFreqHz + (endFreqHz - baseFreqHz) * progress
+                phase += 2.0 * PI * freq / SAMPLE_RATE
+                val attack = minOf(1.0, t / 0.002)
+                val release = minOf(1.0, (durSec - t) / 0.004).coerceAtLeast(0.0)
+                val env = exp(-decay * t) * attack * release
+                val sample = (sampleOscillator(profile, phase) * env * gain * 32767.0)
+                    .toInt()
+                    .coerceIn(-32767, 32767)
+                    .toShort()
+                out[i * 2] = sample
+                out[i * 2 + 1] = sample
+            }
+            return out
+        }
+
+        private fun synthesizeDualCue(
+            profile: UiAudioProfile,
+            f1: Double,
+            f2: Double,
+            d1: Double,
+            d2: Double,
+            gain: Float,
+        ): ShortArray {
+            val n1 = (SAMPLE_RATE * d1).toInt().coerceAtLeast(1)
+            val n2 = (SAMPLE_RATE * d2).toInt().coerceAtLeast(1)
+            val out = ShortArray((n1 + n2) * 2)
+            var phase = 0.0
+            for (i in 0 until n1) {
+                val t = i.toDouble() / SAMPLE_RATE
+                phase += 2.0 * PI * f1 / SAMPLE_RATE
+                val env = exp(-55.0 * t) * minOf(1.0, t / 0.002)
+                val s = (sampleOscillator(profile, phase) * env * gain * 32767.0)
+                    .toInt()
+                    .coerceIn(-32767, 32767)
+                    .toShort()
+                out[i * 2] = s
+                out[i * 2 + 1] = s
+            }
+            phase = 0.0
+            for (i in 0 until n2) {
+                val t = i.toDouble() / SAMPLE_RATE
+                phase += 2.0 * PI * f2 / SAMPLE_RATE
+                val env = exp(-48.0 * t) * minOf(1.0, t / 0.002)
+                val s = (sampleOscillator(profile, phase) * env * gain * 32767.0)
+                    .toInt()
+                    .coerceIn(-32767, 32767)
+                    .toShort()
+                val idx = (n1 + i) * 2
+                out[idx] = s
+                out[idx + 1] = s
+            }
+            return out
+        }
+
+        private fun synthesizePackSignature(profile: UiAudioProfile): ShortArray {
+            val notes = when (profile) {
+                UiAudioProfile.RETRO_CONSOLE -> doubleArrayOf(392.0, 523.25, 659.25)
+                UiAudioProfile.TACTICAL_SCIFI -> doubleArrayOf(587.33, 880.0, 1174.66)
+                UiAudioProfile.GLASS_AND_AQUA -> doubleArrayOf(523.25, 659.25, 987.77)
+                UiAudioProfile.MINIMAL_EDITORIAL -> doubleArrayOf(330.0, 440.0, 523.25)
+                UiAudioProfile.NEUTRAL -> doubleArrayOf(440.0, 554.37, 659.25)
+            }
+            val durSec = 0.125
+            val frames = (SAMPLE_RATE * durSec).toInt()
+            val out = ShortArray(frames * 2)
+            for (i in 0 until frames) {
+                val t = i.toDouble() / SAMPLE_RATE
+                val masterEnv = exp(-12.0 * t) * minOf(1.0, t / 0.004)
+                var sum = 0.0
+                for (k in notes.indices) {
+                    val onset = k * 0.026
+                    if (t >= onset) {
+                        val lt = t - onset
+                        val noteEnv = exp(-24.0 * lt) * minOf(1.0, lt / 0.003)
+                        sum += sampleOscillator(profile, 2.0 * PI * notes[k] * lt) * noteEnv
+                    }
+                }
+                val s = ((sum / notes.size) * masterEnv * 0.36f * 32767.0)
+                    .toInt()
+                    .coerceIn(-32767, 32767)
+                    .toShort()
+                out[i * 2] = s
+                out[i * 2 + 1] = s
             }
             return out
         }

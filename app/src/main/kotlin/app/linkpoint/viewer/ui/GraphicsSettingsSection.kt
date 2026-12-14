@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -226,6 +226,8 @@ internal fun GraphicsSettingsPanel(
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     val ssaoQuality by host.ssaoQuality.collectAsState()
     val ssrEnabled by host.ssrEnabled.collectAsState()
+    val bounceLightLevel by host.bounceLightLevel.collectAsState()
+    val adaptiveExposure by host.adaptiveExposure.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
@@ -279,6 +281,8 @@ internal fun GraphicsSettingsPanel(
         shadowDetail,
         shadowScale,
         glowOn,
+        bounceLightLevel,
+        adaptiveExposure,
         skyIbl,
         gpuSkinning,
         vramBudgetMb,
@@ -295,6 +299,8 @@ internal fun GraphicsSettingsPanel(
             shadowDetail = shadowDetail,
             shadowResolutionScale = shadowScale,
             glowOn = glowOn,
+            bounceLightLevel = bounceLightLevel,
+            adaptiveExposure = adaptiveExposure,
             dynamicSkyIbl = skyIbl,
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
@@ -1080,7 +1086,7 @@ internal fun GraphicsSettingsPanel(
 
     if (showSavePresetDialog) {
         val sanitized = SavedGraphicsPresetCodec.sanitizeName(newPresetName)
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showSavePresetDialog = false },
             title = { Text(stringResource(R.string.settings_graphics_settings_save_graphics_preset)) },
             text = {
