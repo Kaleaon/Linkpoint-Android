@@ -8808,12 +8808,6 @@ class ViewerSession(
             ?: if (targetId != itemId) wornAttachmentTracker.resolvePointId(itemId, scene, selfId) else null
     }
 
-    private data class CofLinkCreationOutcome(
-        val linkId: UUID?,
-        val categoryVersions: Map<UUID, Int>,
-        val usedAis: Boolean,
-    )
-
     private fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> {
         if (raw.isEmpty()) return emptyMap()
         val parsed = LinkedHashMap<UUID, Int>(raw.size)
@@ -8839,42 +8833,6 @@ class ViewerSession(
             }
             if (changed) st.copy(folders = nextFolders) else st
         }
-    }
-
-    private suspend fun createInventoryLinkWithVersions(
-        folderId: UUID,
-        targetId: UUID,
-        assetType: Int,
-        invType: Int,
-        name: String,
-        description: String = "",
-    ): CofLinkCreationOutcome {
-        val repo = inventoryRepository()
-        val result = try {
-            repo.createLinkWithVersions(
-                folderId = folderId.toString(),
-                targetId = targetId.toString(),
-                assetType = assetType,
-                invType = invType,
-                name = name,
-                description = description,
-            )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            null
-        }
-        val versions = result?.categoryVersions?.let(::parseCategoryVersionUuids).orEmpty()
-        if (versions.isNotEmpty()) {
-            applyCategoryVersions(versions)
-        }
-        val parsed = result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val linkId = parsed?.takeUnless { it == targetId || it == folderId || it == Messages.NULL_UUID }
-        return CofLinkCreationOutcome(
-            linkId = linkId,
-            categoryVersions = versions,
-            usedAis = result?.usedAis ?: false,
-        )
     }
 
     private fun hasItemFetchCapability(): Boolean = !_capabilities.value["FetchInventory2"].isNullOrBlank() ||
@@ -13321,7 +13279,7 @@ class ViewerSession(
     /**
      * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
      * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`) using inventory links
-     * via [InventoryRepository.createLink] (AISv3 with UDP fallback) and update the COF base-outfit link.
+     * via [InventoryRepository.createLinksWithVersions] (AISv3 with UDP fallback) and update the COF base-outfit link.
      */
     suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
         requireConnected()
@@ -13337,7 +13295,7 @@ class ViewerSession(
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
         val linkedTargetIds = HashSet<UUID>()
-        var sentCount = 0
+        val linkRequests = ArrayList<AisLinkRequest>(wornItems.size)
         for (item in wornItems) {
             if (item.assetType == AT_LINK_FOLDER) continue
             val resolved = inv.resolveItem(item)
@@ -13345,30 +13303,43 @@ class ViewerSession(
             if (!linkedTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(item)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            createInventoryLinkWithVersions(
-                folderId = newFolderId,
-                targetId = targetId,
+            linkRequests += AisLinkRequest(
+                targetId = targetId.toString(),
                 assetType = AT_LINK,
                 invType = linkInvType,
                 name = resolved.name.ifBlank { item.name },
                 description = resolved.description,
             )
-            sentCount++
         }
         for ((slot, layers) in _wornWearables.value.entries.sortedBy { it.key.code }) {
             for (worn in layers) {
                 if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
                 val resolved = inv.findItem(worn.itemId)
                 val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-                createInventoryLinkWithVersions(
-                    folderId = newFolderId,
-                    targetId = worn.itemId,
+                linkRequests += AisLinkRequest(
+                    targetId = worn.itemId.toString(),
                     assetType = AT_LINK,
                     invType = 18,
                     name = label,
                     description = resolved?.description ?: "",
                 )
-                sentCount++
+            }
+        }
+        var sentCount = 0
+        if (linkRequests.isNotEmpty()) {
+            val batchResult = try {
+                inventoryRepository().createLinksWithVersions(newFolderId.toString(), linkRequests)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+            if (batchResult != null) {
+                sentCount = linkRequests.size
+                val versions = parseCategoryVersionUuids(batchResult.categoryVersions)
+                if (versions.isNotEmpty()) {
+                    applyCategoryVersions(versions)
+                }
             }
         }
         updateInventoryState { st, index ->
