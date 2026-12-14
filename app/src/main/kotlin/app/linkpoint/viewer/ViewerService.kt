@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -168,7 +169,15 @@ open class ViewerService : Service() {
     @Volatile
     internal var lastPresenceStatus: PresenceStatus = PresenceStatus.ONLINE
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    inner class LocalBinder : Binder() {
+        fun getService(): ViewerService = this@ViewerService
+
+        fun resolveViewerHost(): ViewerHost? = resolveHost()
+    }
+
+    private val localBinder = LocalBinder()
+
+    override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onCreate() {
         super.onCreate()
