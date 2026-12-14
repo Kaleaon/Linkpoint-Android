@@ -235,4 +235,60 @@ class NotificationPresentationCoordinatorTest {
         dnd = false
         scope.cancel()
     }
+
+    @Test
+    fun groupNoticeRoutesToToastRespectsDndCoalescingAndOptionalMarkRead() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var dnd = false
+        var now = 5_000L
+        var soundCount = 0
+        val markedRead = mutableListOf<String>()
+        val coordinator = NotificationPresentationCoordinator(
+            scope = scope,
+            isDoNotDisturb = { dnd },
+            onPlayAlertSound = { soundCount++ },
+            onMarkNotificationRead = { markedRead.add(it) },
+            clockMs = { now },
+            toastAutoDismissMs = 5_000L,
+        )
+
+        val notice1 = NotificationRecord(
+            id = "group_notice_1",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.GROUP_NOTICE,
+            title = "Weekend Gallery Opening",
+            subtitle = "Caledon Arts Collective · From Aria Vance",
+            body = "Join us tonight!",
+            timestampMs = 5_000L,
+            status = NotificationStatus.UNREAD,
+            hasAttachment = true,
+            attachmentName = "Gallery Welcome Box",
+            attachmentTypeLabel = "Object",
+        )
+        coordinator.onLiveNotification(notice1)
+        assertEquals(listOf(notice1), coordinator.activeAlertToasts.value)
+        assertEquals(1, soundCount)
+
+        // Coalesced identical group notice within 3s window does not duplicate toast or sound.
+        val dupNotice = notice1.copy(id = "group_notice_1_dup")
+        now += 1_000L
+        coordinator.onLiveNotification(dupNotice)
+        assertEquals(1, coordinator.activeAlertToasts.value.size)
+        assertEquals(1, soundCount)
+
+        // Tapping toast to open drawer dismisses toast without marking read yet.
+        coordinator.dismissAlertToast("group_notice_1", markRead = false)
+        assertTrue(coordinator.activeAlertToasts.value.isEmpty())
+        assertTrue(markedRead.isEmpty())
+
+        // Under DND, incoming group notices are suppressed from floating toasts and sound.
+        dnd = true
+        now += 5_000L
+        val noticeUnderDnd = notice1.copy(id = "group_notice_2", title = "Quiet Announcement")
+        coordinator.onLiveNotification(noticeUnderDnd)
+        assertTrue(coordinator.activeAlertToasts.value.isEmpty())
+        assertEquals(1, soundCount)
+
+        scope.cancel()
+    }
 }

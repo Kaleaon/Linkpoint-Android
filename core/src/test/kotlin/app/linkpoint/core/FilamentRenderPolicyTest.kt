@@ -7,7 +7,11 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentAntiAliasing
+import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterAabb
 import org.junit.Assert.assertEquals
@@ -115,9 +119,10 @@ class FilamentRenderPolicyTest {
             auroraFrame = extremeFrame,
             filter = RenderDebugFilter(showFilamentBloom = false),
         )
-        assertFalse(disabledByFilter.postProcessingEnabled)
+        assertTrue("Post-processing must stay enabled when bloom is disabled by debug filter", disabledByFilter.postProcessingEnabled)
         assertFalse(disabledByFilter.bloomEnabled)
         assertEquals(0f, disabledByFilter.bloomStrength, 0.0001f)
+        assertEquals("LINEAR", disabledByFilter.toneMappingLabel)
 
         val disabledByUser = FilamentRenderPolicy.resolvePostProcess(
             glowOn = false,
@@ -125,8 +130,93 @@ class FilamentRenderPolicyTest {
             auroraFrame = extremeFrame,
             filter = RenderDebugFilter(),
         )
-        assertFalse(disabledByUser.postProcessingEnabled)
+        assertTrue("Post-processing must stay enabled when glow is toggled off", disabledByUser.postProcessingEnabled)
         assertFalse(disabledByUser.bloomEnabled)
+        assertEquals(0f, disabledByUser.bloomStrength, 0.0001f)
+        assertEquals("LINEAR", disabledByUser.toneMappingLabel)
+    }
+
+    @Test
+    fun `resolveViewQuality scales across LOW through ULTRA presets and steps down under battery or GPU load`() {
+        val low = FilamentRenderPolicy.resolveViewQuality(presetLevel = 0, dynamicSkyIbl = false)
+        assertEquals(FilamentAntiAliasing.FXAA, low.antiAliasing)
+        assertEquals(FilamentDithering.TEMPORAL, low.dithering)
+        assertFalse(low.msaaEnabled)
+        assertEquals(1, low.msaaSampleCount)
+        assertFalse(low.ssaoEnabled)
+        assertFalse(low.ssrEnabled)
+        assertEquals(FilamentShadowType.PCF, low.shadowType)
+
+        val lowMid = FilamentRenderPolicy.resolveViewQuality(presetLevel = 1, dynamicSkyIbl = true)
+        assertEquals(FilamentAntiAliasing.FXAA, lowMid.antiAliasing)
+        assertEquals(FilamentDithering.TEMPORAL, lowMid.dithering)
+        assertFalse(lowMid.msaaEnabled)
+        assertTrue(lowMid.ssaoEnabled)
+        assertEquals(FilamentQualityLevel.LOW, lowMid.ssaoQuality)
+        assertEquals(0.5f, lowMid.ssaoResolution, 0.001f)
+        assertFalse(lowMid.ssrEnabled)
+        assertEquals(FilamentShadowType.PCF, lowMid.shadowType)
+
+        val mid = FilamentRenderPolicy.resolveViewQuality(presetLevel = 2, dynamicSkyIbl = true)
+        assertFalse(mid.msaaEnabled)
+        assertTrue(mid.ssaoEnabled)
+        assertEquals(FilamentQualityLevel.MEDIUM, mid.ssaoQuality)
+        assertFalse(mid.ssrEnabled)
+        assertEquals(FilamentShadowType.PCF, mid.shadowType)
+
+        val midHigh = FilamentRenderPolicy.resolveViewQuality(presetLevel = 3, dynamicSkyIbl = true)
+        assertTrue(midHigh.msaaEnabled)
+        assertEquals(2, midHigh.msaaSampleCount)
+        assertTrue(midHigh.ssaoEnabled)
+        assertEquals(FilamentQualityLevel.MEDIUM, midHigh.ssaoQuality)
+        assertFalse(midHigh.ssrEnabled)
+        assertEquals(FilamentShadowType.DPCF, midHigh.shadowType)
+
+        val high = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, dynamicSkyIbl = true)
+        assertTrue(high.msaaEnabled)
+        assertEquals(2, high.msaaSampleCount)
+        assertTrue(high.ssaoEnabled)
+        assertEquals(FilamentQualityLevel.HIGH, high.ssaoQuality)
+        assertEquals(1.0f, high.ssaoResolution, 0.001f)
+        assertTrue(high.ssrEnabled)
+        assertEquals(FilamentShadowType.DPCF, high.shadowType)
+
+        val highUltra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, dynamicSkyIbl = true)
+        assertTrue(highUltra.msaaEnabled)
+        assertEquals(4, highUltra.msaaSampleCount)
+        assertTrue(highUltra.ssaoEnabled)
+        assertEquals(FilamentQualityLevel.HIGH, highUltra.ssaoQuality)
+        assertTrue(highUltra.ssrEnabled)
+        assertEquals(FilamentShadowType.DPCF, highUltra.shadowType)
+
+        val ultra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true)
+        assertTrue(ultra.msaaEnabled)
+        assertEquals(4, ultra.msaaSampleCount)
+        assertTrue(ultra.ssaoEnabled)
+        assertEquals(FilamentQualityLevel.ULTRA, ultra.ssaoQuality)
+        assertEquals(1.0f, ultra.ssaoResolution, 0.001f)
+        assertTrue(ultra.ssrEnabled)
+        assertEquals(FilamentShadowType.PCSS, ultra.shadowType)
+
+        // SSR stays off when Dynamic Sky IBL is disabled.
+        val ultraNoIbl = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = false)
+        assertFalse(ultraNoIbl.ssrEnabled)
+
+        // Battery saver, GPU overload, and thermal throttling all disable MSAA/SSAO/SSR and step PCSS down to PCF.
+        val throttledCases = listOf(
+            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true, batterySaver = true),
+            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true, gpuOverloaded = true),
+            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true, thermalThrottling = true),
+        )
+        for (plan in throttledCases) {
+            assertEquals(FilamentAntiAliasing.FXAA, plan.antiAliasing)
+            assertEquals(FilamentDithering.TEMPORAL, plan.dithering)
+            assertFalse(plan.msaaEnabled)
+            assertEquals(1, plan.msaaSampleCount)
+            assertFalse(plan.ssaoEnabled)
+            assertFalse(plan.ssrEnabled)
+            assertEquals(FilamentShadowType.PCF, plan.shadowType)
+        }
     }
 
     @Test
@@ -238,6 +328,8 @@ class FilamentRenderPolicyTest {
                 godRaysActive = true,
                 godRaysStrength = 0.15f,
                 refractionPassActive = false,
+                shaderVariantsWarmed = 5,
+                shaderVariantsScheduled = 8,
             ),
         )
         val md = SceneDiagnosticsFormatter.toMarkdown(snap)
@@ -245,6 +337,7 @@ class FilamentRenderPolicyTest {
         assertTrue(md.contains("Filament (OpenGL ES)"))
         assertTrue(md.contains("highlightClamp=`4.00`"))
         assertTrue(md.contains("**Filament View Fog:** enabled=`false`, iblColor=`false`"))
+        assertTrue(md.contains("**Shader Variant Warmup:** warmed=`5/8`"))
     }
 
     @Test

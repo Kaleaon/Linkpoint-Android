@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 /**
  * Parsed payload of a Second Life / OpenSim landmark asset (`AT_LANDMARK = 3`, `Landmark version 2`).
  */
-data class LandmarkAssetData(
+data class ParsedLandmarkAsset(
     val regionId: UUID?,
     val localX: Int,
     val localY: Int,
@@ -61,7 +61,7 @@ data class ResolvedFavoritesSnapshot(
 object LandmarkParser {
     private val WHITESPACE = Regex("""\s+""")
 
-    fun parse(raw: String): LandmarkAssetData? {
+    fun parse(raw: String): ParsedLandmarkAsset? {
         if (raw.isBlank()) return null
         var regionId: UUID? = null
         var localX: Int? = null
@@ -107,7 +107,7 @@ object LandmarkParser {
         val gridY = ((handle and 0xFFFFFFFFL) / 256L).toInt()
         if (gridX <= 0 && gridY <= 0) return null
 
-        return LandmarkAssetData(
+        return ParsedLandmarkAsset(
             regionId = regionId,
             localX = localX ?: SlurlParser.DEFAULT_X,
             localY = localY ?: SlurlParser.DEFAULT_Y,
