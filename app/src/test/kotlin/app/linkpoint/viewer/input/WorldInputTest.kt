@@ -313,6 +313,64 @@ class WorldInputTest {
         controller.captureListener = { captured = it }
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_G, down = true, ctrl = true))
         assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_G, ctrl = true)), captured)
+
+        // Keyboard arrow chords still capture when captureGamepadOnly is false (CaptureTarget.KeyboardSlot).
+        captured = null
+        controller.captureGamepadOnly = false
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, shift = true))
+        assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_DPAD_UP, shift = true)), captured)
+    }
+
+    @Test
+    fun gamepadOnlyCapturePassesKeyboardNavigationAndCapturesPhysicalController() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        var captured: CapturedInput? = null
+        var canceledCount = 0
+
+        controller.captureListener = { captured = it }
+        controller.captureCancelListener = { canceledCount++ }
+        controller.captureGamepadOnly = true
+
+        // Keyboard D-pad arrows, Tab, Shift+Tab, Enter, Numpad Enter, DPAD_CENTER, and Space
+        // must pass through to Compose (return false) so picker chips are navigable and activatable.
+        val passThroughKeys = listOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_TAB,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_SPACE,
+        )
+        for (keyCode in passThroughKeys) {
+            assertFalse("Expected keyCode=$keyCode down to pass through", controller.dispatchKeyDirect(keyCode, down = true))
+            assertFalse("Expected keyCode=$keyCode up to pass through", controller.dispatchKeyDirect(keyCode, down = false))
+        }
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+        assertNull(captured)
+        assertEquals(0, canceledCount)
+
+        // Escape and Back still cancel gamepad-only capture without overwriting the binding.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true))
+        assertNull(captured)
+        assertEquals(1, canceledCount)
+
+        controller.captureListener = { captured = it }
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BACK, down = true))
+        assertNull(captured)
+        assertEquals(2, canceledCount)
+
+        // Physical gamepad buttons still capture cleanly.
+        controller.captureListener = { captured = it }
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+        assertEquals(CapturedInput.Gamepad(KeyEvent.KEYCODE_BUTTON_A), captured)
+
+        // Virtual HAT presses from a physical controller still capture cleanly.
+        captured = null
+        assertTrue(controller.dispatchMotionDirect(hatY = -1f))
+        assertEquals(CapturedInput.Gamepad(KeyEvent.KEYCODE_DPAD_UP), captured)
     }
 
     @Test
