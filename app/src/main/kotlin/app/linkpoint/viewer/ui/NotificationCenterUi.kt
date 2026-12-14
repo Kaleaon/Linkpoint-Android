@@ -102,6 +102,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
+import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -111,6 +113,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -836,233 +839,249 @@ fun NotificationCenterDrawer(
     }
 
     val drawerTitle = stringResource(R.string.shell_notification_center_notifications)
+    val reducedMotion = rememberReducedMotionEnabled()
+    var backProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val scrimAlpha = PredictiveBackDefaults.computeDrawerTransform(
+        progress = backProgress,
+        widthPx = 0f,
+        baseScrimAlpha = 0.55f,
+        reducedMotion = reducedMotion,
+    ).scrimAlpha
 
     AccessibleModalOverlayHost(
         paneTitle = drawerTitle,
         onDismiss = onDismiss,
+        scrimColor = cs.scrim.copy(alpha = scrimAlpha),
         overlayTestTag = "notification_center_overlay",
         scrimTestTag = "notification_center_scrim",
     ) { headerFocusRequester ->
         // Slide-over drawer panel
-        Surface(
-            shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
-            color = cs.surfaceContainer,
-            contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
-            tonalElevation = 8.dp,
+        PredictiveBackDrawerContainer(
+            onDismiss = onDismiss,
+            onProgressChanged = { backProgress = it },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .fillMaxWidth(0.88f)
-                .widthIn(max = 420.dp)
-                .systemBarsPadding()
-                .accessibleOverlayPane(drawerTitle)
-                .testTag("notification_center_drawer"),
+                .widthIn(max = 420.dp),
         ) {
-            Column(
+            Surface(
+                shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
+                color = cs.surfaceContainer,
+                contentColor = cs.onSurface,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                tonalElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .systemBarsPadding()
+                    .accessibleOverlayPane(drawerTitle)
+                    .testTag("notification_center_drawer"),
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = drawerTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        modifier = Modifier
-                            .linkpointFocusableHeader(headerFocusRequester)
-                            .linkpointHeading(),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (onOpenNotificationSettings != null) {
-                            IconButton(
-                                onClick = onOpenNotificationSettings,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("notification_drawer_settings"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Settings,
-                                    contentDescription = stringResource(R.string.settings_notification_drawer_settings_cd),
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("notification_drawer_close"),
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close notifications")
-                        }
-                    }
-                }
-
-                // Utility action row: Mark All Read & Clear Read
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    ThemedButton(
-                        onClick = { host.session.markAllNotificationsRead() },
-                        enabled = unreadCount > 0,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = cs.primaryContainer.copy(alpha = 0.18f),
-                            contentColor = cs.primary,
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notification_mark_all_read"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shell_notification_center_mark_all_read),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = { host.session.clearReadNotifications() },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notification_clear_read"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shell_notification_center_clear_read),
-                            color = cs.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                // Compact Do Not Disturb row
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .toggleable(
-                            value = doNotDisturb,
-                            role = Role.Switch,
-                            onValueChange = host.session::setDoNotDisturb,
-                        )
-                        .testTag("notification_dnd_row"),
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
+                    // Header
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DoNotDisturbOn,
-                                contentDescription = null,
-                                tint = if (doNotDisturb) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.shell_notification_center_do_not_disturb),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
-                            )
-                        }
-                        ThemedSwitch(
-                            checked = doNotDisturb,
-                            onCheckedChange = null,
-                            modifier = Modifier.testTag("notification_dnd_switch"),
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Horizontal filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    NotificationFilterTab.entries.forEach { tab ->
-                        val active = tab == selectedFilter
-                        Surface(
-                            shape = CircleShape,
-                            color = if (active) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerHigh,
-                            border = BorderStroke(
-                                1.dp,
-                                if (active) cs.primary else cs.outlineVariant,
-                            ),
+                        Text(
+                            text = drawerTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Tab) { selectedFilter = tab }
-                                .testTag("notification_filter_${tab.name.lowercase()}"),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                .linkpointFocusableHeader(headerFocusRequester)
+                                .linkpointHeading(),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (onOpenNotificationSettings != null) {
+                                IconButton(
+                                    onClick = onOpenNotificationSettings,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("notification_drawer_settings"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Settings,
+                                        contentDescription = stringResource(R.string.settings_notification_drawer_settings_cd),
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("notification_drawer_close"),
                             ) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) cs.primary else cs.onSurfaceVariant,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                )
+                                Icon(Icons.Filled.Close, contentDescription = "Close notifications")
                             }
                         }
                     }
-                }
 
-                // Notification cards list
-                if (filtered.isEmpty()) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
+                    // Utility action row: Mark All Read & Clear Read
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = stringResource(R.string.shell_notification_center_no_notifications_in, selectedFilter.label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("notification_empty_state"),
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(filtered, key = { it.id }) { item ->
-                            NotificationCard(
-                                host = host,
-                                item = item,
-                                livePermissions = livePermissions,
-                                liveOffers = liveOffers,
-                                liveDialogs = liveDialogs,
-                                liveGroupNotices = liveGroupNotices,
+                        ThemedButton(
+                            onClick = { host.session.markAllNotificationsRead() },
+                            enabled = unreadCount > 0,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                                contentColor = cs.primary,
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("notification_mark_all_read"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_notification_center_mark_all_read),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
                             )
+                        }
+                        ThemedButton(
+                            onClick = { host.session.clearReadNotifications() },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("notification_clear_read"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_notification_center_clear_read),
+                                color = cs.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Compact Do Not Disturb row
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = doNotDisturb,
+                                role = Role.Switch,
+                                onValueChange = host.session::setDoNotDisturb,
+                            )
+                            .testTag("notification_dnd_row"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DoNotDisturbOn,
+                                    contentDescription = null,
+                                    tint = if (doNotDisturb) cs.primary else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.shell_notification_center_do_not_disturb),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurface,
+                                )
+                            }
+                            ThemedSwitch(
+                                checked = doNotDisturb,
+                                onCheckedChange = null,
+                                modifier = Modifier.testTag("notification_dnd_switch"),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Horizontal filter chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NotificationFilterTab.entries.forEach { tab ->
+                            val active = tab == selectedFilter
+                            Surface(
+                                shape = CircleShape,
+                                color = if (active) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerHigh,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (active) cs.primary else cs.outlineVariant,
+                                ),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Tab) { selectedFilter = tab }
+                                    .testTag("notification_filter_${tab.name.lowercase()}"),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                ) {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (active) cs.primary else cs.onSurfaceVariant,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Notification cards list
+                    if (filtered.isEmpty()) {
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_notification_center_no_notifications_in, selectedFilter.label),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("notification_empty_state"),
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(filtered, key = { it.id }) { item ->
+                                NotificationCard(
+                                    host = host,
+                                    item = item,
+                                    livePermissions = livePermissions,
+                                    liveOffers = liveOffers,
+                                    liveDialogs = liveDialogs,
+                                    liveGroupNotices = liveGroupNotices,
+                                )
+                            }
                         }
                     }
                 }

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -158,6 +157,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -434,7 +434,6 @@ fun MoreScreen(
         backStack = MoreRouteStack.encode(step.stack)
         step.restoredTab?.let(onReturnToTab)
     }
-    BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -871,111 +870,117 @@ fun MoreScreen(
         }
         return
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = navigateBack,
-                modifier =
-                Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("more_back_button"),
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-            if (returnTab != null && routeStack.size == 1) {
-                Spacer(Modifier.weight(1f))
-                ThemedChip(
+    PredictiveBackContentHost(
+        enabled = true,
+        onBack = navigateBack,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
                     onClick = navigateBack,
-                    label = {
-                        Text(
-                            stringResource(R.string.shell_more_return_to_tab, stringResource(returnTab.labelRes)),
-                        )
-                    },
                     modifier =
                     Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("more_return_tab_chip"),
-                )
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        when (s) {
-            MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
-
-            MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
-
-            MoreScreen.INVENTORY -> InventoryScreen(host)
-
-            MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
-
-            MoreScreen.GESTURES -> GesturesScreen(host)
-
-            MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
-
-            MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
-
-            MoreScreen.PROFILE -> ProfileScreen(host)
-
-            MoreScreen.NOTICES -> NoticesScreen(host)
-
-            MoreScreen.PARCEL -> ParcelAdminScreen(host)
-
-            MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
-
-            MoreScreen.TELEPORT -> TeleportScreen(host)
-
-            MoreScreen.SOUND -> SoundScreen(host)
-
-            MoreScreen.BLOCKED -> BlockedListScreen(host)
-
-            MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
-
-            MoreScreen.CALENDAR -> CalendarScreen()
-
-            MoreScreen.SETTINGS -> SettingsScreen(
-                host = host,
-                onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
-                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
-                onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
-            )
-
-            MoreScreen.CACHE -> CacheScreen(host)
-
-            MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                host = host,
-                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
-                onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
-                onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
-            )
-
-            MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
-
-            MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
-
-            MoreScreen.REPORT_ABUSE -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.report_abuse_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("more_back_button"),
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
+                if (returnTab != null && routeStack.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                    ThemedChip(
+                        onClick = navigateBack,
+                        label = {
+                            Text(
+                                stringResource(R.string.shell_more_return_to_tab, stringResource(returnTab.labelRes)),
+                            )
+                        },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("more_return_tab_chip"),
                     )
-                    ThemedButton(
-                        onClick = { host.openAbuseReport() },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
-                    ) {
-                        Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.report_abuse_title))
-                    }
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            when (s) {
+                MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
 
-            MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
+                MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
 
-            MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+                MoreScreen.INVENTORY -> InventoryScreen(host)
+
+                MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
+
+                MoreScreen.GESTURES -> GesturesScreen(host)
+
+                MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+
+                MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
+
+                MoreScreen.PROFILE -> ProfileScreen(host)
+
+                MoreScreen.NOTICES -> NoticesScreen(host)
+
+                MoreScreen.PARCEL -> ParcelAdminScreen(host)
+
+                MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
+
+                MoreScreen.TELEPORT -> TeleportScreen(host)
+
+                MoreScreen.SOUND -> SoundScreen(host)
+
+                MoreScreen.BLOCKED -> BlockedListScreen(host)
+
+                MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
+
+                MoreScreen.CALENDAR -> CalendarScreen()
+
+                MoreScreen.SETTINGS -> SettingsScreen(
+                    host = host,
+                    onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
+                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                    onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
+                    onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
+                )
+
+                MoreScreen.CACHE -> CacheScreen(host)
+
+                MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                    host = host,
+                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                    onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
+                    onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
+                    onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
+                )
+
+                MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
+
+                MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+                MoreScreen.REPORT_ABUSE -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.report_abuse_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        ThemedButton(
+                            onClick = { host.openAbuseReport() },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
+                        ) {
+                            Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.report_abuse_title))
+                        }
+                    }
+                }
+
+                MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
+
+                MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+            }
         }
     }
 }

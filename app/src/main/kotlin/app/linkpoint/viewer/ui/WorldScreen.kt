@@ -3,7 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.View
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -217,7 +217,10 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.GyroCameraController
@@ -1116,29 +1119,43 @@ fun WorldScreen(
         }
     }
 
+    val worldBackPreviewState = rememberPredictiveBackPreviewState()
+    val worldReducedMotion = rememberReducedMotionEnabled()
     // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) {
-        when {
-            diagnosticPickMode -> diagnosticPickMode = false
-
-            hudEditLayoutMode -> hudEditLayoutMode = false
-
-            showSnapshotPreview -> {
-                showSnapshotPreview = false
-                snapshotPreviewBitmap = null
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                worldBackPreviewState.onEvent(
+                    event = event,
+                    reducedMotion = worldReducedMotion,
+                )
             }
+            when {
+                diagnosticPickMode -> diagnosticPickMode = false
 
-            hudMenuOpen -> hudMenuOpen = false
+                hudEditLayoutMode -> hudEditLayoutMode = false
 
-            camControlsExpanded -> camControlsExpanded = false
+                showSnapshotPreview -> {
+                    showSnapshotPreview = false
+                    snapshotPreviewBitmap = null
+                }
 
-            sharedMediaTarget != null -> sharedMediaTarget = null
+                hudMenuOpen -> hudMenuOpen = false
 
-            selectedPick != null -> selectedPick = null
+                camControlsExpanded -> camControlsExpanded = false
 
-            activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+                sharedMediaTarget != null -> sharedMediaTarget = null
 
-            else -> chatMiniFeedExpanded = false
+                selectedPick != null -> selectedPick = null
+
+                activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+
+                else -> chatMiniFeedExpanded = false
+            }
+            worldBackPreviewState.onCompleted()
+        } catch (e: CancellationException) {
+            worldBackPreviewState.onCancelled(reducedMotion = worldReducedMotion)
+            throw e
         }
     }
 
@@ -3706,6 +3723,10 @@ fun WorldScreen(
                                     .heightIn(max = effectiveDockMaxHeight)
                                     .navigationBarsPadding()
                                     .imePadding()
+                                    .predictiveBackSheetPreview(
+                                        progress = worldBackPreviewState.progress,
+                                        reducedMotion = worldReducedMotion,
+                                    )
                                     .testTag("world_docked_tool_host"),
                             ) {
                                 Column(
@@ -4383,7 +4404,11 @@ fun WorldScreen(
                                     .fillMaxWidth()
                                     .navigationBarsPadding()
                                     .imePadding()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .predictiveBackSheetPreview(
+                                        progress = worldBackPreviewState.progress,
+                                        reducedMotion = worldReducedMotion,
+                                    ),
                             ) {
                                 CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
                                     when (activeTool) {
@@ -4820,6 +4845,16 @@ fun WorldScreen(
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                             .widthIn(max = 680.dp)
+                            .then(
+                                if (chatMiniFeedExpanded) {
+                                    Modifier.predictiveBackSheetPreview(
+                                        progress = worldBackPreviewState.progress,
+                                        reducedMotion = worldReducedMotion,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                     )
                 }
