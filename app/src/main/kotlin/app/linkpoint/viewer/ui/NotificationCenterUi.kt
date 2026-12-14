@@ -37,6 +37,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DoNotDisturbOn
@@ -83,9 +85,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationOfferSubtype
@@ -97,6 +101,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -378,6 +383,12 @@ fun AlertToastHost(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         toasts.forEach { item ->
+            val isGroupNotice = item.kind == NotificationKind.GROUP_NOTICE
+            val toastClickLabel = if (isGroupNotice) {
+                stringResource(R.string.shell_notification_center_notifications)
+            } else {
+                stringResource(R.string.shell_notification_center_dismiss)
+            }
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainer.copy(alpha = 0.95f),
@@ -390,8 +401,15 @@ fun AlertToastHost(
                         .alertToastLiveRegion(item)
                         .clickable(
                             role = Role.Button,
-                            onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
-                            onClick = { host.dismissAlertToast(item.id) },
+                            onClickLabel = toastClickLabel,
+                            onClick = {
+                                if (isGroupNotice) {
+                                    host.dismissAlertToast(item.id, markRead = false)
+                                    host.openNotificationDrawer()
+                                } else {
+                                    host.dismissAlertToast(item.id)
+                                }
+                            },
                         )
                         .testTag("alert_toast_card_${item.id}")
                 },
@@ -404,7 +422,7 @@ fun AlertToastHost(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Notifications,
+                        imageVector = if (isGroupNotice) Icons.Filled.Campaign else Icons.Filled.Notifications,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier
@@ -805,6 +823,7 @@ fun NotificationCenterDrawer(
     val livePermissions by host.session.scriptPermissions.collectAsState()
     val liveOffers by host.session.offers.collectAsState()
     val liveDialogs by host.session.dialogs.collectAsState()
+    val liveGroupNotices by host.session.groupNotices.collectAsState()
     var selectedFilter by rememberSaveable { mutableStateOf(NotificationFilterTab.ALL) }
 
     val filtered = remember(notifications, selectedFilter) {
@@ -1042,6 +1061,7 @@ fun NotificationCenterDrawer(
                                 livePermissions = livePermissions,
                                 liveOffers = liveOffers,
                                 liveDialogs = liveDialogs,
+                                liveGroupNotices = liveGroupNotices,
                             )
                         }
                     }
@@ -1059,6 +1079,7 @@ private fun NotificationCard(
     livePermissions: List<ScriptPermissionPrompt>,
     liveOffers: List<PendingOffer>,
     liveDialogs: List<app.linkpoint.core.model.ScriptDialog>,
+    liveGroupNotices: List<GroupNotice>,
 ) {
     val cs = MaterialTheme.colorScheme
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
@@ -1095,6 +1116,13 @@ private fun NotificationCard(
             null
         }
     }
+    val liveGroupNotice = remember(item.referenceId, liveGroupNotices) {
+        if (item.kind == NotificationKind.GROUP_NOTICE && item.referenceId != null) {
+            liveGroupNotices.firstOrNull { it.id.toString() == item.referenceId }
+        } else {
+            null
+        }
+    }
 
     val isUnread = item.status == NotificationStatus.UNREAD
     Surface(
@@ -1125,6 +1153,7 @@ private fun NotificationCard(
                 NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
                 NotificationKind.SIMULATOR_ALERT -> Icons.Filled.Warning
                 NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
+                NotificationKind.GROUP_NOTICE -> Icons.Filled.Campaign
             }
             val iconTint = when {
                 isCautionCard -> cs.error
@@ -1179,15 +1208,113 @@ private fun NotificationCard(
                 }
 
                 if (item.body.isNotBlank()) {
-                    Text(
-                        text = item.body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = when {
-                            isCautionCard && item.isActive -> cs.onErrorContainer
-                            !item.isActive -> cs.onSurfaceVariant
-                            else -> cs.onSurface
-                        },
-                    )
+                    if (item.kind == NotificationKind.GROUP_NOTICE) {
+                        LinkifiedMessageText(
+                            messageId = item.id,
+                            rawText = item.body,
+                            onLinkClick = { uri ->
+                                host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { "Group Notice" })
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,
+                            resolveAgentName = { host.session.knownName(it) },
+                            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                        )
+                    } else {
+                        Text(
+                            text = item.body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = when {
+                                isCautionCard && item.isActive -> cs.onErrorContainer
+                                !item.isActive -> cs.onSurfaceVariant
+                                else -> cs.onSurface
+                            },
+                        )
+                    }
+                }
+
+                val showGroupAttachmentBox = item.kind == NotificationKind.GROUP_NOTICE &&
+                    (liveGroupNotice?.hasAttachment == true || item.hasAttachment)
+                val showGroupAttachmentActions = item.isActive &&
+                    liveGroupNotice != null &&
+                    liveGroupNotice.hasAttachment &&
+                    liveGroupNotice.attachmentState == NoticeAttachmentState.AVAILABLE
+                if (showGroupAttachmentBox) {
+                    val attachmentTitle = liveGroupNotice?.attachmentName
+                        ?: item.attachmentName
+                        ?: liveGroupNotice?.attachmentTypeLabel
+                        ?: item.attachmentTypeLabel
+                        ?: "Attachment"
+                    val attachmentType = liveGroupNotice?.attachmentTypeLabel
+                        ?: item.attachmentTypeLabel
+                        ?: "Item"
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceContainerHighest,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AttachFile,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "$attachmentTitle ($attachmentType)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (showGroupAttachmentActions) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedButton(
+                                        onClick = { host.session.acceptGroupNoticeAttachment(liveGroupNotice) },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_group_notice_save_${item.id}"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.social_info_save_attachment),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    ThemedButton(
+                                        onClick = { host.session.declineGroupNoticeAttachment(liveGroupNotice) },
+                                        shape = CircleShape,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_group_notice_decline_${item.id}"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.shell_notification_center_decline),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 val itemUrl = item.url
@@ -1464,6 +1591,12 @@ private fun NotificationCard(
                                     }
                                 }
                             } else {
+                                DismissActionRow { host.session.dismissNotification(item.id) }
+                            }
+                        }
+
+                        NotificationKind.GROUP_NOTICE -> {
+                            if (!showGroupAttachmentActions) {
                                 DismissActionRow { host.session.dismissNotification(item.id) }
                             }
                         }

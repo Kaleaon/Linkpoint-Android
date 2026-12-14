@@ -282,6 +282,24 @@ class TextureFetcher(
     ) {
         compressionProfile = profile
         activeBlockCompressor = compressor
+        val effectiveProfile = if (compressor != null) profile else TextureCompressionProfile.UNCOMPRESSED
+        for ((id, deferred) in fullCache.entries.toList()) {
+            val data = deferred.completedValueOrNull() ?: continue
+            if (data.pixelFormat != effectiveProfile.formatFor(data.hasAlpha)) {
+                if (fullCache.remove(id, deferred)) {
+                    untrackFullDecoded(id)
+                    val _ = requestedTargets.remove(id)
+                }
+            }
+        }
+        for ((id, deferred) in mipCache.entries.toList()) {
+            val data = deferred.completedValueOrNull() ?: continue
+            if (data.pixelFormat != effectiveProfile.formatFor(data.hasAlpha)) {
+                if (mipCache.remove(id, deferred)) {
+                    untrackMipDecoded(id)
+                }
+            }
+        }
     }
     private val diskGate = Semaphore(DISK_CONCURRENCY)
     private val httpGate = Semaphore((maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent).coerceAtLeast(DEFAULT_HTTP_CONCURRENCY))
@@ -472,6 +490,7 @@ class TextureFetcher(
                 var isPartialTarget = false
                 var retainedForMemPromotion: ByteArray? = null
                 val data = if (cachedCompressed != null) {
+                    isPartialTarget = cachedCompressed.isPreviewMip
                     cachedCompressed
                 } else {
                     var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
@@ -500,7 +519,7 @@ class TextureFetcher(
                             }
                             buildTextureData(
                                 img = img,
-                                isPreviewMip = false,
+                                isPreviewMip = isPartialTarget,
                                 targetMaxDimension = clampedTarget,
                                 profile = profile,
                                 compressor = compressor,

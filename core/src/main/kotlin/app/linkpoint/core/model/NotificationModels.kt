@@ -24,6 +24,7 @@ enum class NotificationKind {
     SCRIPT_DIALOG,
     SIMULATOR_ALERT,
     MISSED_VOICE_CALL,
+    GROUP_NOTICE,
 }
 
 /** Specific offer subtype for [NotificationKind.OFFER] records so resolved/dismissed history cards retain their icon. */
@@ -84,6 +85,14 @@ data class NotificationRecord(
     val voiceSessionId: String? = null,
     /** Whether a [NotificationKind.MISSED_VOICE_CALL] record was a group voice call (true) or P2P call (false). */
     val voiceIsGroupCall: Boolean = false,
+    /** Optional group UUID string for [NotificationKind.GROUP_NOTICE] entries. */
+    val groupId: String? = null,
+    /** Whether a [NotificationKind.GROUP_NOTICE] entry carries an inventory attachment. */
+    val hasAttachment: Boolean = false,
+    /** Optional attachment display name for [NotificationKind.GROUP_NOTICE] entries. */
+    val attachmentName: String? = null,
+    /** Optional attachment asset type label (e.g. "Object", "Landmark") for [NotificationKind.GROUP_NOTICE] entries. */
+    val attachmentTypeLabel: String? = null,
 ) {
     val isActive: Boolean get() = status == NotificationStatus.UNREAD || status == NotificationStatus.READ
     val isHistory: Boolean get() = !isActive
