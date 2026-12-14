@@ -18,8 +18,8 @@ import kotlin.math.abs
 class UiSoundPolicyTest {
 
     @Test
-    fun allElevenUiSoundEffectsSynthesizeNonEmptyAudibleStereoPcm() {
-        assertEquals(11, UiSoundEffect.entries.size)
+    fun allTenUiSoundEffectsSynthesizeNonEmptyAudibleStereoPcm() {
+        assertEquals(10, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
         val engine = LocalUiSounds(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
@@ -47,23 +47,23 @@ class UiSoundPolicyTest {
     }
 
     @Test
-    fun audioSettingsEffectiveCategoryVolumeRespectsMasterGlobalAndCategoryFlags() {
+    fun audioSettingsEffectiveCategoryVolumeRespectsGlobalAndCategoryFlagsIndependentlyOfWorldMaster() {
         val base = AudioSettings(masterVolume = 0.8f, uiSoundsVolume = 0.5f)
         for (category in UiSoundCategory.entries) {
             assertTrue("Category $category must default to enabled", base.isCategoryEnabled(category))
-            assertEquals(0.4f, base.effectiveCategoryVolume(category), 0.0001f)
+            assertEquals(0.5f, base.effectiveCategoryVolume(category), 0.0001f)
         }
 
         val chatMuted = base.withCategoryEnabled(UiSoundCategory.CHAT, false)
         assertEquals(0f, chatMuted.effectiveCategoryVolume(UiSoundCategory.CHAT), 0.0001f)
-        assertEquals(0.4f, chatMuted.effectiveCategoryVolume(UiSoundCategory.IM_AND_GROUPS), 0.0001f)
-        assertEquals(0.4f, chatMuted.effectiveCategoryVolume(UiSoundCategory.INVENTORY_AND_COMMERCE), 0.0001f)
-        assertEquals(0.4f, chatMuted.effectiveCategoryVolume(UiSoundCategory.WORLD_EVENTS), 0.0001f)
-        assertEquals(0.4f, chatMuted.effectiveCategoryVolume(UiSoundCategory.CAMERA_AND_UI), 0.0001f)
+        assertEquals(0.5f, chatMuted.effectiveCategoryVolume(UiSoundCategory.IM_AND_GROUPS), 0.0001f)
+        assertEquals(0.5f, chatMuted.effectiveCategoryVolume(UiSoundCategory.INVENTORY_AND_COMMERCE), 0.0001f)
+        assertEquals(0.5f, chatMuted.effectiveCategoryVolume(UiSoundCategory.WORLD_EVENTS), 0.0001f)
+        assertEquals(0.5f, chatMuted.effectiveCategoryVolume(UiSoundCategory.CAMERA_AND_UI), 0.0001f)
 
         val masterMuted = base.copy(masterMuted = true)
         for (category in UiSoundCategory.entries) {
-            assertEquals(0f, masterMuted.effectiveCategoryVolume(category), 0.0001f)
+            assertEquals(0.5f, masterMuted.effectiveCategoryVolume(category), 0.0001f)
         }
 
         val uiOff = base.copy(uiSoundsOn = false)
@@ -73,7 +73,7 @@ class UiSoundPolicyTest {
     }
 
     @Test
-    fun policyGatesMasterMuteGlobalSwitchAndCategoryMutesIndependently() {
+    fun policyGatesGlobalSwitchAndCategoryMutesIndependentlyOfWorldMaster() {
         var now = 10_000L
         val policy = UiSoundPolicy(clockMs = { now })
 
@@ -85,7 +85,8 @@ class UiSoundPolicyTest {
         assertTrue(policy.shouldPlay(UiSoundEffect.SNAPSHOT_SHUTTER, chatMuted))
 
         now += 5_000L
-        assertFalse(policy.shouldPlay(UiSoundEffect.IM_RECEIVED, AudioSettings(masterMuted = true)))
+        assertTrue(policy.shouldPlay(UiSoundEffect.IM_RECEIVED, AudioSettings(masterMuted = true)))
+        now += 5_000L
         assertFalse(policy.shouldPlay(UiSoundEffect.IM_RECEIVED, AudioSettings(uiSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.GROUP_NOTICE, AudioSettings(imAndGroupSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.PAYMENT, AudioSettings(inventoryAndCommerceSoundsOn = false)))

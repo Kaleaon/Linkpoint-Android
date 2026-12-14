@@ -402,7 +402,7 @@ class UiLocalizationCoverageTest {
                     "string" -> {
                         totalStrings++
                         val text = node.textContent ?: ""
-                        if (fileName != "strings.xml" && node.getAttribute("formatted") != "false") {
+                        if (node.getAttribute("formatted") != "false") {
                             assertFalse(
                                 "Unnumbered format specifier in $fileName/$name: \"$text\"",
                                 unnumberedFormatRegex.containsMatchIn(text),
@@ -418,12 +418,10 @@ class UiLocalizationCoverageTest {
                             val item = items.item(j) as Element
                             quantities += item.getAttribute("quantity")
                             val text = item.textContent ?: ""
-                            if (fileName != "strings.xml") {
-                                assertFalse(
-                                    "Unnumbered format specifier in plurals $fileName/$name: \"$text\"",
-                                    unnumberedFormatRegex.containsMatchIn(text),
-                                )
-                            }
+                            assertFalse(
+                                "Unnumbered format specifier in plurals $fileName/$name: \"$text\"",
+                                unnumberedFormatRegex.containsMatchIn(text),
+                            )
                         }
                         assertTrue("Plurals $fileName/$name must define 'one' quantity", "one" in quantities)
                         assertTrue("Plurals $fileName/$name must define 'other' quantity", "other" in quantities)
@@ -434,6 +432,224 @@ class UiLocalizationCoverageTest {
 
         assertTrue("Expected >= 400 extracted strings across domain XML files (found $totalStrings)", totalStrings >= 400)
         assertTrue("Expected >= 5 plurals entries across XML files (found $totalPlurals)", totalPlurals >= 5)
+    }
+
+    @Test
+    fun tier1LocalePacksHaveFullKeyPluralAndPlaceholderParity() {
+        val gradleFile = resolveAppFile("build.gradle.kts")
+        assertTrue("Expected app/build.gradle.kts at ${gradleFile.path}", gradleFile.isFile)
+        val gradleText = gradleFile.readText()
+        assertTrue(
+            "app/build.gradle.kts must enable automatic per-app localeConfig generation (generateLocaleConfig = true)",
+            Regex("""generateLocaleConfig\s*=\s*true""").containsMatchIn(gradleText),
+        )
+
+        val resDir = resolveAppFile("src/main/res")
+        val resourcesProps = File(resDir, "resources.properties")
+        assertTrue("Expected app/src/main/res/resources.properties", resourcesProps.isFile)
+        assertTrue(
+            "app/src/main/res/resources.properties must declare unqualifiedResLocale=en",
+            resourcesProps.readLines().any { it.trim() == "unqualifiedResLocale=en" },
+        )
+
+        val xmlFiles = listOf(
+            "strings.xml",
+            "strings_shell.xml",
+            "strings_world.xml",
+            "strings_social.xml",
+            "strings_settings.xml",
+            "strings_commerce.xml",
+        )
+
+        val tier1Locales = linkedMapOf(
+            "values-es" to setOf("one", "many", "other"),
+            "values-pt-rBR" to setOf("one", "many", "other"),
+            "values-fr" to setOf("one", "many", "other"),
+            "values-de" to setOf("one", "other"),
+            "values-ja" to setOf("other"),
+            "values-ko" to setOf("other"),
+            "values-zh-rCN" to setOf("other"),
+            "values-ar" to setOf("zero", "one", "two", "few", "many", "other"),
+        )
+
+        val unnumberedFormatRegex = Regex("""(?<!%)%(?!%|\d+\$)[sdfoxegacSDX]""")
+        val positionalFormatRegex = Regex("""(?<!%)%(\d+)\$(?:[-+# 0,(]*(?:\d+)?(?:\.\d+)?)?([sdfoxegacSDX])""")
+
+        fun extractPlaceholders(text: String): Map<Int, String> {
+            val result = mutableMapOf<Int, String>()
+            for (match in positionalFormatRegex.findAll(text)) {
+                val index = match.groupValues[1].toInt()
+                val type = match.groupValues[2].lowercase()
+                result[index] = type
+            }
+            return result
+        }
+
+        val factory = DocumentBuilderFactory.newInstance()
+        val baseDir = File(resDir, "values")
+
+        data class BaseStringEntry(
+            val translatable: Boolean,
+            val formatted: Boolean,
+            val placeholders: Map<Int, String>,
+        )
+
+        data class BasePluralEntry(
+            val placeholders: Map<Int, String>,
+        )
+
+        val baseStringsByFile = mutableMapOf<String, Map<String, BaseStringEntry>>()
+        val basePluralsByFile = mutableMapOf<String, Map<String, BasePluralEntry>>()
+
+        for (fileName in xmlFiles) {
+            val baseFile = File(baseDir, fileName)
+            assertTrue("Expected base XML file: ${baseFile.path}", baseFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(baseFile)
+            val strings = linkedMapOf<String, BaseStringEntry>()
+            val plurals = linkedMapOf<String, BasePluralEntry>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                val name = node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> {
+                        val translatable = node.getAttribute("translatable") != "false"
+                        val formatted = node.getAttribute("formatted") != "false"
+                        val text = node.textContent ?: ""
+                        strings[name] = BaseStringEntry(
+                            translatable = translatable,
+                            formatted = formatted,
+                            placeholders = if (formatted) extractPlaceholders(text) else emptyMap(),
+                        )
+                    }
+
+                    "plurals" -> {
+                        val items = node.getElementsByTagName("item")
+                        var otherPlaceholders = emptyMap<Int, String>()
+                        for (j in 0 until items.length) {
+                            val item = items.item(j) as Element
+                            if (item.getAttribute("quantity") == "other") {
+                                otherPlaceholders = extractPlaceholders(item.textContent ?: "")
+                            }
+                        }
+                        plurals[name] = BasePluralEntry(placeholders = otherPlaceholders)
+                    }
+                }
+            }
+            baseStringsByFile[fileName] = strings
+            basePluralsByFile[fileName] = plurals
+        }
+
+        for ((localeDirName, expectedQuantities) in tier1Locales) {
+            val localeDir = File(resDir, localeDirName)
+            assertTrue("Missing Tier-1 locale directory: ${localeDir.path}", localeDir.isDirectory)
+
+            for (fileName in xmlFiles) {
+                val localeFile = File(localeDir, fileName)
+                assertTrue("Missing translated catalog: ${localeFile.path}", localeFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(localeFile)
+                val baseStrings = baseStringsByFile.getValue(fileName)
+                val basePlurals = basePluralsByFile.getValue(fileName)
+
+                val expectedTranslatableStrings = baseStrings.filterValues { it.translatable }.keys
+                val nonTranslatableStrings = baseStrings.filterValues { !it.translatable }.keys
+                val foundStrings = mutableSetOf<String>()
+                val foundPlurals = mutableSetOf<String>()
+
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    val name = node.getAttribute("name")
+                    when (node.tagName) {
+                        "string" -> {
+                            assertFalse(
+                                "Non-translatable string $name must be omitted from $localeDirName/$fileName",
+                                name in nonTranslatableStrings,
+                            )
+                            val base = baseStrings[name]
+                            assertTrue(
+                                "Extra string $name in $localeDirName/$fileName not present in values/$fileName",
+                                base != null && base.translatable,
+                            )
+                            assertTrue(
+                                "Duplicate string $name in $localeDirName/$fileName",
+                                foundStrings.add(name),
+                            )
+                            val text = node.textContent ?: ""
+                            assertTrue(
+                                "Blank translation for $name in $localeDirName/$fileName",
+                                text.isNotBlank(),
+                            )
+                            if (base!!.formatted) {
+                                assertFalse(
+                                    "Unnumbered format specifier in $localeDirName/$fileName/$name: \"$text\"",
+                                    unnumberedFormatRegex.containsMatchIn(text),
+                                )
+                                val actualPlaceholders = extractPlaceholders(text)
+                                assertTrue(
+                                    "Placeholder mismatch in $localeDirName/$fileName/$name: " +
+                                        "expected=${base.placeholders} actual=$actualPlaceholders text=\"$text\"",
+                                    actualPlaceholders == base.placeholders,
+                                )
+                            }
+                        }
+
+                        "plurals" -> {
+                            val base = basePlurals[name]
+                            assertTrue(
+                                "Extra plurals $name in $localeDirName/$fileName not present in values/$fileName",
+                                base != null,
+                            )
+                            assertTrue(
+                                "Duplicate plurals $name in $localeDirName/$fileName",
+                                foundPlurals.add(name),
+                            )
+                            val items = node.getElementsByTagName("item")
+                            val actualQuantities = mutableSetOf<String>()
+                            for (j in 0 until items.length) {
+                                val item = items.item(j) as Element
+                                val q = item.getAttribute("quantity")
+                                assertTrue(
+                                    "Duplicate quantity '$q' in $localeDirName/$fileName/$name",
+                                    actualQuantities.add(q),
+                                )
+                                val text = item.textContent ?: ""
+                                assertTrue(
+                                    "Blank plural '$q' for $name in $localeDirName/$fileName",
+                                    text.isNotBlank(),
+                                )
+                                assertFalse(
+                                    "Unnumbered format specifier in $localeDirName/$fileName/$name[$q]: \"$text\"",
+                                    unnumberedFormatRegex.containsMatchIn(text),
+                                )
+                                val actualPlaceholders = extractPlaceholders(text)
+                                assertTrue(
+                                    "Placeholder mismatch in $localeDirName/$fileName/$name[$q]: " +
+                                        "expected=${base!!.placeholders} actual=$actualPlaceholders text=\"$text\"",
+                                    actualPlaceholders == base.placeholders,
+                                )
+                            }
+                            assertTrue(
+                                "CLDR plural quantity mismatch in $localeDirName/$fileName/$name: " +
+                                    "expected=$expectedQuantities actual=$actualQuantities",
+                                actualQuantities == expectedQuantities,
+                            )
+                        }
+                    }
+                }
+
+                val missingStrings = expectedTranslatableStrings - foundStrings
+                assertTrue(
+                    "Missing strings in $localeDirName/$fileName (${missingStrings.size}): ${missingStrings.take(10)}",
+                    missingStrings.isEmpty(),
+                )
+                val missingPlurals = basePlurals.keys - foundPlurals
+                assertTrue(
+                    "Missing plurals in $localeDirName/$fileName (${missingPlurals.size}): ${missingPlurals.take(10)}",
+                    missingPlurals.isEmpty(),
+                )
+            }
+        }
     }
 
     @Test

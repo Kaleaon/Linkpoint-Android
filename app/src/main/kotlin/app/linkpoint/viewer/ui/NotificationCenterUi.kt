@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
@@ -1151,10 +1152,12 @@ private fun NotificationCard(
                 NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
                 NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
                 NotificationKind.SIMULATOR_ALERT -> Icons.Filled.Warning
+                NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
                 NotificationKind.GROUP_NOTICE -> Icons.Filled.Campaign
             }
             val iconTint = when {
                 isCautionCard -> cs.error
+                item.kind == NotificationKind.MISSED_VOICE_CALL -> cs.error
                 item.kind == NotificationKind.SIMULATOR_ALERT -> cs.tertiary
                 else -> cs.primary
             }
@@ -1424,7 +1427,13 @@ private fun NotificationCard(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 ThemedButton(
-                                    onClick = { host.session.acceptOffer(liveOffer) },
+                                    onClick = {
+                                        host.session.acceptOffer(liveOffer)
+                                        if (liveOffer is PendingOffer.ConferenceInvitation) {
+                                            host.conferenceTarget.value = liveOffer.sessionId to liveOffer.sessionName
+                                            host.closeNotificationDrawer()
+                                        }
+                                    },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_accept), maxLines = 1)
@@ -1554,6 +1563,44 @@ private fun NotificationCard(
                             }
                         }
 
+                        NotificationKind.MISSED_VOICE_CALL -> {
+                            val sessionUuid = item.voiceSessionId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            val callerUuid = item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            if (sessionUuid != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedButton(
+                                        onClick = {
+                                            host.callBackMissedVoiceCall(
+                                                sessionId = sessionUuid,
+                                                label = item.title,
+                                                isGroupCall = item.voiceIsGroupCall,
+                                                targetAgentId = callerUuid,
+                                                notificationId = item.id,
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_missed_call_callback"),
+                                    ) {
+                                        Text(stringResource(R.string.shell_notification_center_call_back))
+                                    }
+                                    ThemedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.shell_notification_center_dismiss))
+                                    }
+                                }
+                            } else {
+                                DismissActionRow { host.session.dismissNotification(item.id) }
+                            }
+                        }
+
                         NotificationKind.GROUP_NOTICE -> {
                             if (!showGroupAttachmentActions) {
                                 DismissActionRow { host.session.dismissNotification(item.id) }
@@ -1592,7 +1639,15 @@ internal fun offerNotificationIcon(
     liveOffer is PendingOffer.InventoryOffer || (liveOffer == null && offerSubtype == NotificationOfferSubtype.INVENTORY) ->
         Icons.Filled.Inventory2
 
-    liveOffer is PendingOffer.GroupInvitation || (liveOffer == null && offerSubtype == NotificationOfferSubtype.GROUP_INVITATION) ->
+    liveOffer is PendingOffer.GroupInvitation ||
+        liveOffer is PendingOffer.ConferenceInvitation ||
+        (
+            liveOffer == null &&
+                (
+                    offerSubtype == NotificationOfferSubtype.GROUP_INVITATION ||
+                        offerSubtype == NotificationOfferSubtype.CONFERENCE_INVITATION
+                    )
+            ) ->
         Icons.Filled.Groups
 
     else -> Icons.Filled.FlightTakeoff

@@ -675,7 +675,7 @@ open class ViewerService : Service() {
         lastMasterMuted = masterMuted
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
-            lastUnreadImCount = h.session.chatUnreadState.value.imTotal
+            lastUnreadImCount = h.session.chatUnreadState.value.messagesTotal
             lastPresenceStatus = h.session.presenceConfig.value.status
         }
 
@@ -995,7 +995,7 @@ open class ViewerService : Service() {
             } else {
                 android.R.drawable.ic_lock_silent_mode
             }
-            val muteActionLabel = if (masterMuted) "Unmute audio" else "Mute audio"
+            val muteActionLabel = if (masterMuted) "Unmute world audio" else "Mute world audio"
             val openPending = PendingIntent.getActivity(
                 context,
                 REQ_RETURN,

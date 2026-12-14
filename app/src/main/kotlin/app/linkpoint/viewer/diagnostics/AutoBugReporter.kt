@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -97,6 +98,8 @@ class AutoBugReporter(
     private val autoExportedReportIds = HashSet<String>()
 
     @Volatile private var authRejectedDuringSession = false
+
+    private val previousExitInspected = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val _reports = MutableStateFlow<List<BugReport>>(emptyList())
     val reports: StateFlow<List<BugReport>> = _reports.asStateFlow()
@@ -786,8 +789,8 @@ class AutoBugReporter(
      * prefs leave auto-upload on against the production endpoint — without this guard every
      * synthetic crash a test captures is POSTed to the production bug-report endpoint.
      */
-    private fun shouldAutoUpload(): Boolean = context != null &&
-        !isRunningInTestEnvironment() &&
+    private fun shouldAutoUpload(): Boolean = (context != null || reportUploader != null) &&
+        (reportUploader != null || !isRunningInTestEnvironment()) &&
         autoUploadEnabled.value &&
         isValidEndpoint(uploadEndpoint.value) &&
         appKey.isNotBlank()
@@ -811,6 +814,47 @@ class AutoBugReporter(
         if (authRejectedDuringSession && reason != "manual") return
         scope.launch {
             flushPendingInternal(isManual = false)
+        }
+    }
+
+    /**
+     * Startup flush that cannot lose the race against a repeat pre-UI death
+     * (issue #577): loads persisted reports and previous-exit records, then —
+     * only when something is actually pending — waits a bounded time for the
+     * upload before the caller proceeds into heavy native/host init. A launch
+     * that dies the same way every time would otherwise starve the async
+     * launch upload forever and no report would ever leave the device.
+     * No-op (beyond the small disk load) when nothing is pending, auto-upload
+     * is off, or the endpoint/key is unconfigured. Never throws.
+     */
+    fun flushPendingReportsBlocking(timeoutMs: Long = STARTUP_FLUSH_TIMEOUT_MS) {
+        try {
+            val _ = reportsDir.mkdirs()
+            loadFromDisk()
+            inspectPreviousProcessExitReasons()
+            if (!shouldAutoUpload()) return
+            val currentVersion = currentAppVersionLabel()
+            val hasPending = _reports.value.any { r ->
+                r.status == BugReportStatus.PENDING ||
+                    (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
+            }
+            if (!hasPending) return
+            // Blocking socket IO ignores coroutine cancellation, so bound the
+            // wait with a daemon thread join instead: on timeout the upload
+            // keeps running in the background and startup proceeds.
+            val flushThread = Thread {
+                runBlocking { flushPendingInternal(isManual = false) }
+            }.apply {
+                isDaemon = true
+                name = "bug-report-startup-flush"
+            }
+            flushThread.start()
+            flushThread.join(timeoutMs)
+            if (flushThread.isAlive) {
+                Log.w(TAG, "Startup bug-report flush still running after ${timeoutMs}ms; continuing startup")
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Startup bug-report flush failed; reports remain queued", t)
         }
     }
 
@@ -1534,6 +1578,9 @@ class AutoBugReporter(
         val ctx = context ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         if (!autoCaptureEnabled.value) return
+        // The blocking startup flush and the async init coroutine can both reach
+        // here; ingest each launch's exit history exactly once.
+        if (!previousExitInspected.compareAndSet(false, true)) return
         try {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
             val reasons = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 5)
@@ -1893,6 +1940,9 @@ class AutoBugReporter(
         private const val TAG = "AutoBugReporter"
         private const val MAX_BREADCRUMBS = 60
         private const val MAX_STORED_REPORTS = 50
+
+        /** Bounded wait for the pre-init startup flush; only paid when a report is pending. */
+        private const val STARTUP_FLUSH_TIMEOUT_MS = 4_000L
 
         /** Repeats of an uploaded fingerprint inside this window do not re-upload. */
         private const val REPEAT_UPLOAD_WINDOW_MS = 6L * 60L * 60L * 1000L

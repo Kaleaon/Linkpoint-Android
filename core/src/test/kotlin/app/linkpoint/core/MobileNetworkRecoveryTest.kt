@@ -1094,4 +1094,338 @@ class MobileNetworkRecoveryTest {
             }
         }
     }
+
+    @Test
+    fun concurrentHandoverAndWatchdogSerializeWithoutResettingActiveProbeOrDisconnecting(): Unit = runBlocking {
+        FakeSim("CoordinatedRecoverySim").use { sim ->
+            val sc = scope()
+            val fakeMono = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    monotonicClock = fakeMono::get,
+                    silenceTimeoutMs = 400L,
+                    watchdogIntervalMs = 40L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 1_500L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = collectNotices(s, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertEquals(1, sim.distinctClients)
+
+                // Advance clock past silenceTimeoutMs so watchdog triggers concurrently with handover.
+                fakeMono.addAndGet(600L)
+                val handoverJob = sc.launch { s.probeOrReconnectAfterHandover() }
+                val manualJob = sc.launch { s.requestTransportRecovery(TransportRecoveryTrigger.MANUAL) }
+
+                withTimeout(5_000) {
+                    handoverJob.join()
+                    manualJob.join()
+                }
+                delay(150)
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue(
+                    "Expected no spurious Disconnected notice during serialized recovery: $notices",
+                    notices.filterIsInstance<ViewerNotice.Disconnected>().isEmpty(),
+                )
+                assertTrue(
+                    "Expected simulator reply stamped on current socket",
+                    s.currentCircuit!!.lastReceivedOnCurrentSocketAt != 0L,
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun transportRecoveryCoordinatorSerializesWatchdogWithoutResettingActiveHandoverProbe(): Unit = runBlocking {
+        val coordinator = TransportRecoveryCoordinator()
+        val sc = scope()
+        val activeCycles = AtomicInteger(0)
+        val maxConcurrentCycles = AtomicInteger(0)
+        val startedTriggers = CopyOnWriteArrayList<TransportRecoveryTrigger>()
+        val probeEntered = CompletableDeferred<Unit>()
+        val allowProbeComplete = CompletableDeferred<Unit>()
+
+        try {
+            val handoverJob =
+                sc.launch {
+                    coordinator.requestRecovery(TransportRecoveryTrigger.HANDOVER) { trigger, _ ->
+                        val concurrent = activeCycles.incrementAndGet()
+                        maxConcurrentCycles.updateAndGet { maxOf(it, concurrent) }
+                        startedTriggers += trigger
+                        try {
+                            probeEntered.complete(Unit)
+                            allowProbeComplete.await()
+                            assertFalse(
+                                "Watchdog trigger must not interrupt an active handover probe",
+                                coordinator.shouldInterruptActiveProbe(),
+                            )
+                            TransportRecoveryCycleResult.RECOVERED
+                        } finally {
+                            activeCycles.decrementAndGet()
+                        }
+                    }
+                }
+
+            withTimeout(2_000) { probeEntered.await() }
+
+            // Overlapping watchdog trigger during active handover probe must coalesce without
+            // running concurrently or interrupting the active probe.
+            coordinator.requestRecovery(TransportRecoveryTrigger.WATCHDOG) { trigger, _ ->
+                startedTriggers += trigger
+                TransportRecoveryCycleResult.RECOVERED
+            }
+            assertFalse(coordinator.shouldInterruptActiveProbe())
+
+            allowProbeComplete.complete(Unit)
+            withTimeout(2_000) { handoverJob.join() }
+
+            assertEquals("Only one recovery cycle may run at a time", 1, maxConcurrentCycles.get())
+            assertEquals(
+                "Stale watchdog trigger coalesced during a succeeding handover must not trigger a redundant rebind",
+                listOf(TransportRecoveryTrigger.HANDOVER),
+                startedTriggers.toList(),
+            )
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun rebindActiveTransportCancelsAndRestartsInFlightInitialSeedFetch(): Unit = runBlocking {
+        FakeSim("InitialSeedRebindSim").use { sim ->
+            val sc = scope()
+            val seedFetches = AtomicInteger(0)
+            val firstSeedStarted = CompletableDeferred<Unit>()
+            val firstSeedCancelled = CompletableDeferred<Unit>()
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            if (seedFetches.incrementAndGet() == 1) {
+                                firstSeedStarted.complete(Unit)
+                                try {
+                                    CompletableDeferred<Unit>().await()
+                                } catch (ce: kotlinx.coroutines.CancellationException) {
+                                    firstSeedCancelled.complete(Unit)
+                                    throw ce
+                                }
+                                HttpResponse(500, ByteArray(0))
+                            } else {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                )
+                            }
+                        }
+
+                        url.endsWith("/eq") -> {
+                            delay(40)
+                            HttpResponse(499, ByteArray(0))
+                        }
+
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+                }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = http,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 200L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                withTimeout(3_000) { firstSeedStarted.await() }
+                assertTrue("Initial capabilities must still be empty while seed fetch hangs", s.capabilities.value.isEmpty())
+
+                // Rebind while initial seed fetch is hung and unconsumed -> must cancel and restart capsJob.
+                assertTrue(s.rebindActiveTransport())
+                withTimeout(3_000) { firstSeedCancelled.await() }
+                eventually(timeoutMs = 5_000) { s.capabilities.value["EventQueueGet"] }
+                assertEquals(2, seedFetches.get())
+
+                // Subsequent rebind after seed is consumed must NOT re-POST the single-use seed URL.
+                assertTrue(s.rebindActiveTransport())
+                delay(120)
+                assertEquals("Consumed seed must not be re-POSTed after initial recovery", 2, seedFetches.get())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun cancellingCapsJobDuringCrossedRegionDoesNotAbortCrossingHandoff(): Unit = runBlocking {
+        FakeSim("OriginCrossSim", 1000, 1000).use { origin ->
+            FakeSim("NeighborCrossSim", 1001, 1000).use { neighbor ->
+                val sc = scope()
+                val crossingDelivered = CompletableDeferred<Unit>()
+                val sentCrossing = java.util.concurrent.atomic.AtomicBoolean(false)
+                val http =
+                    FakeHttp { url, _ ->
+                        when {
+                            url.endsWith("/origin/seed") -> {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/origin/eq")).toByteArray(),
+                                )
+                            }
+
+                            url.endsWith("/origin/eq") -> {
+                                if (sentCrossing.compareAndSet(false, true)) {
+                                    crossingDelivered.complete(Unit)
+                                    HttpResponse(
+                                        200,
+                                        Llsd
+                                            .toXml(
+                                                mapOf(
+                                                    "id" to 1,
+                                                    "events" to
+                                                        listOf(
+                                                            mapOf(
+                                                                "message" to "CrossedRegion",
+                                                                "body" to
+                                                                    mapOf(
+                                                                        "RegionData" to
+                                                                            listOf(
+                                                                                mapOf(
+                                                                                    "SimIP" to byteArrayOf(127, 0, 0, 1),
+                                                                                    "SimPort" to neighbor.socket.localPort,
+                                                                                    "SeedCapability" to "",
+                                                                                ),
+                                                                            ),
+                                                                        "Info" to
+                                                                            listOf(
+                                                                                mapOf(
+                                                                                    "Position" to listOf(10.0, 20.0, 30.0),
+                                                                                    "LookAt" to listOf(1.0, 0.0, 0.0),
+                                                                                ),
+                                                                            ),
+                                                                    ),
+                                                            ),
+                                                        ),
+                                                ),
+                                            ).toByteArray(),
+                                    )
+                                } else {
+                                    delay(40)
+                                    HttpResponse(499, ByteArray(0))
+                                }
+                            }
+
+                            else -> {
+                                HttpResponse(404, ByteArray(0))
+                            }
+                        }
+                    }
+                val s =
+                    ViewerSession(
+                        http = http,
+                        scope = sc,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                try {
+                    s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/origin/seed"))
+                    withTimeout(3_000) { crossingDelivered.await() }
+
+                    // Cancel capsJob immediately as the CrossedRegion event is processed.
+                    s.cancelCapsJobForTesting()
+
+                    eventually(timeoutMs = 5_000) {
+                        s.region.value?.takeIf { it.name == "NeighborCrossSim" }
+                    }
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                    assertEquals(neighbor.socket.localPort, s.currentCircuit?.remote?.port)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun cancellingEnterSimulatorClosesFreshSocketAndRestoresPreviousCircuit(): Unit = runBlocking {
+        FakeSim("OriginRollbackSim", 1000, 1000).use { origin ->
+            FakeSim("HungNeighborSim", 1001, 1000).use { hungNeighbor ->
+                // Ignore all packets so enterSimulator() suspends awaiting handshake completion.
+                hungNeighbor.ignoreFirstClients = 10
+                val sc = scope()
+                val s =
+                    ViewerSession(
+                        http = noHttp,
+                        scope = sc,
+                        handshakeTimeoutMs = 10_000L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                try {
+                    s.connect(login(origin.socket.localPort, origin.agent))
+                    eventually { s.region.value?.takeIf { it.name == "OriginRollbackSim" } }
+                    val previousCircuit = s.currentCircuit!!
+
+                    // Start a region crossing to the unresponsive neighbor simulator.
+                    s.onEvent(
+                        SimEvent(
+                            message = "CrossedRegion",
+                            body =
+                            mapOf(
+                                "RegionData" to
+                                    listOf(
+                                        mapOf(
+                                            "SimIP" to byteArrayOf(127, 0, 0, 1),
+                                            "SimPort" to hungNeighbor.socket.localPort,
+                                            "SeedCapability" to "",
+                                        ),
+                                    ),
+                            ),
+                        ),
+                    )
+
+                    // Wait until enterSimulator() has created the fresh circuit and sent packets to hungNeighbor.
+                    eventually(timeoutMs = 3_000) {
+                        hungNeighbor.distinctClients.takeIf { it >= 1 }
+                    }
+                    val freshCircuit = s.currentCircuit!!
+                    assertNotEquals("Expected enterSimulator to create a fresh circuit", previousCircuit, freshCircuit)
+
+                    // Cancel the in-flight crossing handoff.
+                    s.cancelRegionCrossingForTesting()
+
+                    eventually(timeoutMs = 3_000) {
+                        s.currentCircuit.takeIf { it === previousCircuit }
+                    }
+                    assertFalse("Fresh circuit must be closed on cancellation", freshCircuit.rebind())
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                    // Verify previous circuit and its message collectors remain functional.
+                    s.sendChat("rolled back cleanly")
+                    eventually(timeoutMs = 3_000) {
+                        origin.chatSeen.firstOrNull { it == "rolled back cleanly" }
+                    }
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
 }

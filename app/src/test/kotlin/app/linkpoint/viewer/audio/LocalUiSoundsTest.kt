@@ -20,7 +20,6 @@ import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.abs
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalUiSoundsTest {
@@ -167,34 +166,6 @@ class LocalUiSoundsTest {
     }
 
     @Test
-    fun `STEREO_TEST pans cleanly from left through center to right`() {
-        val pcm = LocalUiSounds.synthesize(UiSoundEffect.STEREO_TEST)
-        val totalFrames = pcm.size / 2
-        assertTrue(totalFrames > 10_000)
-
-        fun channelEnergy(startFrame: Int, endFrame: Int): Pair<Double, Double> {
-            var leftSum = 0.0
-            var rightSum = 0.0
-            for (f in startFrame until endFrame) {
-                leftSum += abs(pcm[f * 2].toDouble())
-                rightSum += abs(pcm[f * 2 + 1].toDouble())
-            }
-            return leftSum to rightSum
-        }
-
-        val (earlyL, earlyR) = channelEnergy(totalFrames / 20, totalFrames / 5)
-        val (midL, midR) = channelEnergy((totalFrames * 9) / 20, (totalFrames * 11) / 20)
-        val (lateL, lateR) = channelEnergy((totalFrames * 4) / 5, (totalFrames * 19) / 20)
-
-        assertTrue("Early segment should be left-dominant ($earlyL vs $earlyR)", earlyL > earlyR * 3.0)
-        assertTrue(
-            "Middle segment should be roughly balanced ($midL vs $midR)",
-            abs(midL - midR) < maxOf(midL, midR) * 0.15,
-        )
-        assertTrue("Late segment should be right-dominant ($lateL vs $lateR)", lateR > lateL * 3.0)
-    }
-
-    @Test
     fun `per-effect cooldown drops rapid duplicates and allows playback once elapsed`() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
@@ -262,7 +233,7 @@ class LocalUiSoundsTest {
             UiSoundEffect.CHAT_MESSAGE, // 45 ms
             UiSoundEffect.ALERT, // 160 ms
             UiSoundEffect.TELEPORT, // 420 ms
-            UiSoundEffect.STEREO_TEST, // 700 ms
+            UiSoundEffect.IM_RECEIVED, // 290 ms
         )
         for (effect in effects) {
             sounds.play(effect)
@@ -279,12 +250,12 @@ class LocalUiSoundsTest {
 
         // Before shortest stream (CHAT_MESSAGE = 45 ms) finishes -> still capped.
         clock.advance(44L)
-        sounds.play(UiSoundEffect.STEREO_TEST)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
         assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
 
-        // At 45 ms CHAT_MESSAGE ends -> slot opens and STEREO_TEST plays.
+        // At 45 ms CHAT_MESSAGE ends -> slot opens and IM_RECEIVED plays.
         clock.advance(1L)
-        sounds.play(UiSoundEffect.STEREO_TEST)
+        sounds.play(UiSoundEffect.IM_RECEIVED)
         assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
         sounds.release()
     }
@@ -321,16 +292,16 @@ class LocalUiSoundsTest {
         pool.completeLoad(pool.loadedSampleIds[0], status = 0)
         assertEquals(1, pool.playCalls.size)
 
-        // Mute while TELEPORT is loading -> pending playback is cancelled on load complete.
+        // Mute UI sounds while TELEPORT is loading -> pending playback is cancelled on load complete.
         sounds.play(UiSoundEffect.TELEPORT)
         testScope.advanceUntilIdle()
         assertEquals(2, pool.loadedSampleIds.size)
-        settings.value = settings.value.copy(masterMuted = true)
+        settings.value = settings.value.copy(uiSoundsOn = false)
         pool.completeLoad(pool.loadedSampleIds[1], status = 0)
         assertEquals(1, pool.playCalls.size)
 
-        // Unmute and release while ALERT is loading -> pending playback is cancelled.
-        settings.value = settings.value.copy(masterMuted = false)
+        // Re-enable UI sounds and release while ALERT is loading -> pending playback is cancelled.
+        settings.value = settings.value.copy(uiSoundsOn = true)
         sounds.play(UiSoundEffect.ALERT)
         testScope.advanceUntilIdle()
         assertEquals(3, pool.loadedSampleIds.size)
@@ -343,7 +314,7 @@ class LocalUiSoundsTest {
     fun `volume changes scale SoundPool playback without re-synthesizing and mute drops calls`() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
-        val settings = MutableStateFlow(AudioSettings(masterVolume = 0.5f, uiSoundsVolume = 0.8f))
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 0.5f, uiSoundsVolume = 0.4f))
         val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
         val clock = FakeClock(1_000L)
         val synthCount = AtomicInteger(0)
@@ -367,25 +338,29 @@ class LocalUiSoundsTest {
         assertEquals(0.4f, pool.playCalls[0].leftVolume, 0.001f)
         assertEquals(0.4f, pool.playCalls[0].rightVolume, 0.001f)
 
-        // Change volume without re-synthesizing.
+        // Change UI volume without re-synthesizing (independent of masterVolume).
         clock.advance(500L)
-        settings.value = AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.9f)
+        settings.value = AudioSettings(masterVolume = 0.2f, uiSoundsVolume = 0.9f)
         sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
         assertEquals(1, synthCount.get())
         assertEquals(2, pool.playCalls.size)
         assertEquals(0.9f, pool.playCalls[1].leftVolume, 0.001f)
         assertEquals(0.9f, pool.playCalls[1].rightVolume, 0.001f)
 
-        // Mute via masterMuted, uiSoundsOn = false, and zero volume.
+        // Mute via uiSoundsOn = false and zero UI volume drops calls; world masterMuted does not.
         clock.advance(500L)
-        settings.value = settings.value.copy(masterMuted = true)
-        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
         settings.value = settings.value.copy(masterMuted = false, uiSoundsOn = false)
         sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
         settings.value = settings.value.copy(uiSoundsOn = true, uiSoundsVolume = 0f)
         sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
-
         assertEquals(2, pool.playCalls.size)
+
+        clock.advance(500L)
+        settings.value = settings.value.copy(masterMuted = true, uiSoundsOn = true, uiSoundsVolume = 0.6f)
+        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertEquals(3, pool.playCalls.size)
+        assertEquals(0.6f, pool.playCalls[2].leftVolume, 0.001f)
+        assertEquals(0.6f, pool.playCalls[2].rightVolume, 0.001f)
         sounds.release()
     }
 

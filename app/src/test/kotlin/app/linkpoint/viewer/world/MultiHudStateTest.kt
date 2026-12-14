@@ -231,7 +231,7 @@ class MultiHudStateTest {
         assertTrue(worldScreen.contains("renderer.hideAllHuds()"))
         assertTrue(worldScreen.contains("renderer.toggleHudVisibility(option.localId)"))
         assertTrue(worldScreen.contains("renderer.startEditingHud(option.localId)"))
-        assertTrue(worldScreen.contains("host.session.detachWornObject("))
+        assertTrue(worldScreen.contains("host.session.detachWornObjectResult("))
 
         assertTrue(sharedControls.contains("session.beginTouchObject("))
         assertTrue(sharedControls.contains("session.updateTouchObject("))

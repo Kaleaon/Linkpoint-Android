@@ -143,7 +143,7 @@ class UiAudioPolicyCoordinatorTest {
             sounds.play(UiSoundEffect.FRIEND_ONLINE)
             sounds.play(UiSoundEffect.ALERT)
             sounds.play(UiSoundEffect.TELEPORT)
-            sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)
+            sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
             advanceUntilIdle()
 
             assertEquals(0, pool.loadedPaths.size)
@@ -238,7 +238,7 @@ class UiAudioPolicyCoordinatorTest {
 
             // In-app WebRTC voice CONNECTING / CONNECTED.
             sounds.play(UiSoundEffect.IM_RECEIVED)
-            sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)
+            sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true)
             advanceUntilIdle()
             assertEquals(0, pool.playedStreamIds.size)
             assertEquals(0, bridge.focusRequestCount)
@@ -252,7 +252,7 @@ class UiAudioPolicyCoordinatorTest {
             )) {
                 bridge.currentAudioMode = blockedMode
                 sounds.play(UiSoundEffect.ALERT)
-                sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)
+                sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
             }
             advanceUntilIdle()
             assertEquals(0, pool.playedStreamIds.size)
@@ -269,7 +269,7 @@ class UiAudioPolicyCoordinatorTest {
     }
 
     @Test
-    fun soundEffectsDisabledBlocksPassiveChimesButAllowsUserInitiatedStereoTest() = withTempDir { dir ->
+    fun soundEffectsDisabledBlocksPassiveChimesButAllowsUserInitiatedPreview() = withTempDir { dir ->
         runTest {
             val bridge = FakeSystemAudioBridge().apply {
                 soundEffectsEnabled = false
@@ -293,16 +293,16 @@ class UiAudioPolicyCoordinatorTest {
                 ioDispatcher = dispatcher,
             )
 
-            // Passive cues and non-user-initiated stereo test are suppressed.
+            // Passive cues are suppressed when system sound effects are disabled.
             sounds.play(UiSoundEffect.IM_RECEIVED)
             sounds.play(UiSoundEffect.TELEPORT)
-            sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = false)
+            sounds.play(UiSoundEffect.ALERT, userInitiated = false)
             advanceUntilIdle()
             assertEquals(0, pool.playedStreamIds.size)
             assertEquals(0, bridge.focusRequestCount)
 
-            // Explicit user-initiated STEREO_TEST plays when foregrounded and not in a call.
-            sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)
+            // Explicit user-initiated preview plays when foregrounded and not in a call.
+            sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
             assertEquals(1, bridge.focusRequestCount)
@@ -310,10 +310,10 @@ class UiAudioPolicyCoordinatorTest {
 
             // Still blocked during a call or in background even when userInitiated = true.
             voiceActive = true
-            sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)
+            sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
             voiceActive = false
             inForeground = false
-            sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)
+            sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
             assertEquals(1, bridge.focusRequestCount)
@@ -321,7 +321,7 @@ class UiAudioPolicyCoordinatorTest {
     }
 
     @Test
-    fun respectsVolumeThresholdAndMasterMute() = withTempDir { dir ->
+    fun respectsVolumeThresholdAndUiMuteIndependentlyOfWorldMasterMute() = withTempDir { dir ->
         runTest {
             val bridge = FakeSystemAudioBridge()
             val coordinator = UiAudioPolicyCoordinator(
@@ -343,14 +343,23 @@ class UiAudioPolicyCoordinatorTest {
             )
 
             // At threshold (<= 0.001f) -> suppressed.
-            sounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)
-            // Master muted -> suppressed.
-            settings.value = AudioSettings(masterMuted = true, uiSoundsOn = true, uiSoundsVolume = 0.8f)
+            sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true)
+            // UI sounds disabled -> suppressed.
+            settings.value = AudioSettings(masterMuted = false, uiSoundsOn = false, uiSoundsVolume = 0.8f)
             sounds.play(UiSoundEffect.IM_RECEIVED)
             advanceUntilIdle()
 
             assertEquals(0, pool.playedStreamIds.size)
             assertEquals(0, bridge.focusRequestCount)
+
+            // World master muted with UI sounds enabled -> UI chimes stay active.
+            settings.value = AudioSettings(masterMuted = true, uiSoundsOn = true, uiSoundsVolume = 0.8f)
+            sounds.play(UiSoundEffect.IM_RECEIVED)
+            advanceUntilIdle()
+
+            assertEquals(1, pool.playedStreamIds.size)
+            assertEquals(1, bridge.focusRequestCount)
+            assertEquals(1, bridge.focusAbandonCount)
         }
     }
 
@@ -544,6 +553,7 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("uiSounds.play(effect)"))
 
         val soundScreenSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
-        assertTrue(soundScreenSrc.contains("host.uiSounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)"))
+        assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
+        assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.TELEPORT)"))
     }
 }

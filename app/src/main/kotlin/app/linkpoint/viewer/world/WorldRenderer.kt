@@ -3758,7 +3758,7 @@ class WorldRenderer(
                     )?.let { return it to "prim_unlit_skinned" }
             }
         }
-        val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else null
+        val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else LEGACY_PRIM_PBR
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
@@ -6454,6 +6454,7 @@ class WorldRenderer(
             textures = emptyMap(),
             transforms = emptyMap(),
         )
+        val LEGACY_PRIM_PBR = LitMaterial.LEGACY_PRIM_PBR
     }
 }
 
