@@ -74,8 +74,16 @@ class OpenSimLiveSessionTest {
     }
 
     private suspend fun Live.finish() {
+        val leftNonHomeRegion = s.region.value?.name?.let { it != home } ?: false
         val _ = runCatching { s.logout() }
         scope.cancel()
+        if (leftNonHomeRegion) {
+            // OpenSim 0.9.3.0 dispatches CloseAgent to neighbouring regions asynchronously after
+            // LogoutReply. Wait briefly so the stale child presence in Test Isle is torn down
+            // before the next test logs back into Test Isle (otherwise Scene.AddNewAgent can fail
+            // with ArgumentNullException while reusing the half-closed child presence).
+            delay(2_000)
+        }
     }
 
     /** Skips the test unless live.py (or the caller) says the second region exists: OPENSIM_NEIGHBOUR=<region name>. */

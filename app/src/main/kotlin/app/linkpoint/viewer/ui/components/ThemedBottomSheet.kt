@@ -21,6 +21,12 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -210,12 +216,38 @@ fun ThemedBottomSheet(
     scrollableBody: Boolean = false,
     showDragHandle: Boolean = true,
     paneTitleText: String? = title,
+    playTransitionSound: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
+    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (playTransitionSound && !openCueEmitted) {
+            openCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+        }
+    }
+    var closeCueEmitted by remember { mutableStateOf(false) }
+    val emitCloseOnce: () -> Unit = {
+        if (playTransitionSound && !closeCueEmitted) {
+            closeCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+    }
+    val handleDismissRequest: () -> Unit = {
+        emitCloseOnce()
+        onDismissRequest()
+    }
+    val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
+        {
+            emitCloseOnce()
+            closeAction()
+        }
+    }
     val tokens = modalChromeTokens(
         pack = pack,
         accentColor = accentColor,
@@ -228,7 +260,7 @@ fun ThemedBottomSheet(
     val dragHandleStyle = sheetDragHandleStyleFor(pack)
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         sheetState = sheetState,
         shape = RectangleShape,
         containerColor = Color.Transparent,
@@ -291,7 +323,8 @@ fun ThemedBottomSheet(
                         title = title,
                         subtitle = subtitle,
                         accentColor = accentColor,
-                        onClose = onClose,
+                        onClose = handleClose,
+                        playCloseSound = !playTransitionSound,
                         closeTestTag = closeTestTag,
                         closeContentDescription = closeContentDescription,
                         headerActions = headerActions,
