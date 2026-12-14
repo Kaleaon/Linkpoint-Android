@@ -476,11 +476,10 @@ end
 pr_rule = rules.find { |r| r["type"] == "pull_request" }
 if pr_rule
   pr_params = pr_rule["parameters"] || {}
-  unless pr_params["required_review_thread_resolution"] == true
-    errors << "main-protection.json: pull_request.required_review_thread_resolution must be true"
-  end
-  unless pr_params["dismiss_stale_reviews_on_push"] == true
-    errors << "main-protection.json: pull_request.dismiss_stale_reviews_on_push must be true"
+  %w[require_code_owner_review dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
+    unless pr_params[flag] == true
+      errors << "main-protection.json: pull_request.#{flag} must be true (got #{pr_params[flag].inspect})"
+    end
   end
 end
 
@@ -536,6 +535,7 @@ if rsc
   end
 
   expected_contexts = [
+    "verify / Sensitive Path Gate",
     "verify / Verify Gate",
     "OpenSim Live Gate"
   ]
@@ -624,6 +624,142 @@ shared_branch_patterns.each do |pattern|
   end
 end
 
+# 2e. Validate .github/sensitive-paths.json schema and .github/CODEOWNERS parity
+sensitive_policy_path = File.join(repo_root, ".github", "sensitive-paths.json")
+codeowners_path = File.join(repo_root, ".github", "CODEOWNERS")
+owner_re = /\A@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?\z/
+expected_codeowners = {}
+
+if !File.exist?(sensitive_policy_path)
+  errors << "sensitive-paths.json: required file .github/sensitive-paths.json is missing"
+else
+  begin
+    policy = JSON.parse(File.read(sensitive_policy_path, encoding: "UTF-8"))
+  rescue JSON::ParserError => e
+    errors << "sensitive-paths.json: invalid JSON (#{e.message})"
+    policy = nil
+  end
+
+  if policy && !policy.is_a?(Hash)
+    errors << "sensitive-paths.json: root must be a JSON object"
+  elsif policy
+    unless policy["version"] == 1
+      errors << "sensitive-paths.json: version must be 1 (got #{policy["version"].inspect})"
+    end
+
+    default_owners = policy["default_owners"]
+    unless default_owners.is_a?(Array) && !default_owners.empty? && default_owners.all? { |o| o.is_a?(String) && o.match?(owner_re) }
+      errors << "sensitive-paths.json: default_owners must be a non-empty array of GitHub @owner handles"
+    end
+
+    categories = policy["categories"]
+    if !categories.is_a?(Hash) || categories.empty?
+      errors << "sensitive-paths.json: categories must be a non-empty object"
+    else
+      %w[core_protocol filament_rendering security].each do |req_cat|
+        unless categories.key?(req_cat)
+          errors << "sensitive-paths.json: missing required category #{req_cat.inspect}"
+        end
+      end
+
+      categories.each do |cat_name, cfg|
+        unless cfg.is_a?(Hash)
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must be an object"
+          next
+        end
+        desc = cfg["description"]
+        unless desc.is_a?(String) && !desc.strip.empty?
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must have a non-empty description"
+        end
+        owners = cfg["owners"]
+        unless owners.is_a?(Array) && !owners.empty? && owners.all? { |o| o.is_a?(String) && o.match?(owner_re) }
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must define valid GitHub @owner handles"
+        end
+        paths = cfg["paths"]
+        if !paths.is_a?(Array) || paths.empty?
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must define a non-empty paths array"
+        else
+          seen_in_cat = {}
+          paths.each do |p|
+            if !p.is_a?(String) || p.strip.empty? || p != p.strip || p.start_with?("/") || p.match?(/\s/)
+              errors << "sensitive-paths.json: category #{cat_name.inspect} has invalid path pattern #{p.inspect}"
+              next
+            end
+            if seen_in_cat[p]
+              errors << "sensitive-paths.json: category #{cat_name.inspect} has duplicate path pattern #{p.inspect}"
+              next
+            end
+            seen_in_cat[p] = true
+            co_pattern = p.start_with?("**/") ? p : "/#{p}"
+            expected_codeowners[co_pattern] ||= []
+            (owners.is_a?(Array) ? owners : []).each do |o|
+              expected_codeowners[co_pattern] << o unless expected_codeowners[co_pattern].include?(o)
+            end
+          end
+        end
+      end
+
+      sec_paths = categories.dig("security", "paths")
+      if sec_paths.is_a?(Array)
+        %w[
+          .github/workflows/
+          .github/rulesets/
+          tools/ci/
+          gradle/verification-metadata.xml
+          .github/CODEOWNERS
+          .github/sensitive-paths.json
+        ].each do |req_sec_path|
+          unless sec_paths.include?(req_sec_path)
+            errors << "sensitive-paths.json: security category must protect #{req_sec_path.inspect}"
+          end
+        end
+      end
+    end
+  end
+end
+
+if !File.exist?(codeowners_path)
+  errors << "CODEOWNERS: required file .github/CODEOWNERS is missing"
+else
+  actual_codeowners = {}
+  File.readlines(codeowners_path, chomp: true, encoding: "UTF-8").each_with_index do |raw_line, idx|
+    line_no = idx + 1
+    stripped = raw_line.strip
+    next if stripped.empty? || stripped.start_with?("#")
+
+    tokens = stripped.split(/\s+/)
+    if tokens.length < 2
+      errors << "CODEOWNERS:#{line_no}: entry must specify a path pattern and at least one @owner (got #{stripped.inspect})"
+      next
+    end
+    pattern = tokens[0]
+    owners = tokens[1..]
+    invalid_owners = owners.reject { |o| o.match?(owner_re) }
+    unless invalid_owners.empty?
+      errors << "CODEOWNERS:#{line_no}: invalid owner handle(s) #{invalid_owners.inspect} for pattern #{pattern.inspect}"
+    end
+    if actual_codeowners.key?(pattern)
+      errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
+    else
+      actual_codeowners[pattern] = owners
+    end
+  end
+
+  unless expected_codeowners.empty?
+    expected_codeowners.each do |pattern, exp_owners|
+      if !actual_codeowners.key?(pattern)
+        errors << "CODEOWNERS: missing pattern #{pattern.inspect} required by .github/sensitive-paths.json"
+      elsif actual_codeowners[pattern] != exp_owners
+        errors << "CODEOWNERS: owners mismatch for #{pattern.inspect} (expected #{exp_owners.inspect}, got #{actual_codeowners[pattern].inspect})"
+      end
+    end
+    actual_codeowners.each_key do |pattern|
+      unless expected_codeowners.key?(pattern)
+        errors << "CODEOWNERS: unexpected pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
+      end
+    end
+  end
+end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
 expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-v2"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
@@ -830,7 +966,7 @@ end
 
 pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
 pre_commit_uncommented = pre_commit_text.lines.reject { |line| line.lstrip.start_with?("#") }.join
-if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P\b|\s--perl-regexp\b)/)
+if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s--perl-regexp\b)/)
   errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 
@@ -1135,6 +1271,88 @@ if cache_shas.empty?
 elsif cache_shas.keys.length > 1
   details = cache_shas.map { |sha, locs| "#{sha} (#{locs.join(", ")})" }.join("; ")
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
+end
+
+# 9. Validate checkReleaseBuilds parity in AGENTS.md, app-build task parity in docs/AUTO-PUBLISH.md,
+#    and omit dead lint-results uploads from non-lint build jobs when checkReleaseBuilds is false.
+app_gradle_path = File.join(repo_root, "app", "build.gradle.kts")
+check_release_builds = nil
+if !File.exist?(app_gradle_path)
+  errors << "app/build.gradle.kts: required file not found"
+else
+  app_gradle_text = File.read(app_gradle_path, encoding: "UTF-8")
+  lint_block_match = app_gradle_text.match(/\blint\s*\{(.*?)\n\s*\}/m)
+  lint_block = lint_block_match ? lint_block_match[1] : ""
+  crb_matches = lint_block.scan(/\bcheckReleaseBuilds\s*=\s*(true|false)\b/).flatten
+  if crb_matches.length != 1
+    errors << "app/build.gradle.kts: expected exactly one checkReleaseBuilds = <true|false> setting in lint { ... } (found #{crb_matches.inspect})"
+  else
+    check_release_builds = crb_matches.first
+    agents_crb_matches = agents_text.scan(/\bcheckReleaseBuilds\s*=\s*(true|false)\b/).flatten.uniq
+    unless agents_crb_matches == [check_release_builds]
+      errors << "AGENTS.md: must document checkReleaseBuilds = #{check_release_builds} matching app/build.gradle.kts (found #{agents_crb_matches.inspect})"
+    end
+    if check_release_builds == "false" && agents_text.match?(/\bvital\s+lint\b/i)
+      errors << "AGENTS.md: must not claim vital lint runs during :app:assembleRelease when app/build.gradle.kts sets checkReleaseBuilds = false"
+    end
+  end
+end
+
+app_build_job = reusable_jobs["app-build"]
+if app_build_job.is_a?(Hash) && app_build_job["steps"].is_a?(Array)
+  app_build_tasks = app_build_job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] unless run_script.match?(/\.\/gradlew\b/)
+
+    run_script.scan(/(?:^|\s)(:[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)+)(?=\s|$)/).flatten
+  end
+  app_build_job_name = app_build_job["name"].to_s
+  auto_publish_app_build_lines = auto_publish_text.lines.select do |line|
+    line.include?("verify / #{app_build_job_name}")
+  end
+  if auto_publish_app_build_lines.empty?
+    errors << "docs/AUTO-PUBLISH.md: missing documentation line for \"verify / #{app_build_job_name}\""
+  else
+    doc_cmd = auto_publish_app_build_lines.map { |l| l[/`([^`]*\.\/gradlew\b[^`]*)`/, 1] }.compact.first
+    if doc_cmd.nil?
+      errors << "docs/AUTO-PUBLISH.md: missing ./gradlew command for \"verify / #{app_build_job_name}\""
+    else
+      doc_tasks = doc_cmd.scan(/(?:^|\s)(:[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)+)(?=\s|$)/).flatten
+      unless doc_tasks == app_build_tasks
+        errors << "docs/AUTO-PUBLISH.md: Gradle tasks for \"verify / #{app_build_job_name}\" (#{doc_tasks.inspect}) must match reusable-verify.yml job app-build (#{app_build_tasks.inspect})"
+      end
+    end
+  end
+end
+
+if check_release_builds == "false"
+  [
+    ["reusable-verify.yml", reusable_jobs],
+    ["publish.yml", publish_wf.is_a?(Hash) && publish_wf["jobs"].is_a?(Hash) ? publish_wf["jobs"] : {}]
+  ].each do |wf_name, jobs_map|
+    jobs_map.each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      runs_lint = job["steps"].any? do |step|
+        step.is_a?(Hash) && step["run"].to_s.match?(/(?:^|\s):[A-Za-z0-9_-]+:lint[A-Za-z0-9_-]*(?=\s|$)/)
+      end
+      next if runs_lint
+
+      job["steps"].each_with_index do |step, idx|
+        next unless step.is_a?(Hash)
+        next unless step["uses"].to_s.start_with?("actions/upload-artifact@")
+
+        with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+        upload_path = with_cfg["path"].to_s
+        if upload_path.include?("app/build/reports/lint-results-*.*")
+          step_label = step["name"] || "step ##{idx + 1}"
+          errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false"
+        end
+      end
+    end
+  end
 end
 
 unless errors.empty?

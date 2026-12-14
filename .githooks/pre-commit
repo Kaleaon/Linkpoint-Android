@@ -53,11 +53,23 @@ if ! command -v python3 >/dev/null 2>&1; then
     exit 1
 fi
 echo "[pre-commit] Running tools/ci and tools/opensim Python unit tests..."
-if ! python3 -m unittest discover -s tools/ci; then
+if ! (
+    git_env_vars="$(git rev-parse --local-env-vars)"
+    while IFS= read -r git_var; do
+        [ -n "$git_var" ] && unset "$git_var"
+    done <<< "$git_env_vars"
+    python3 -m unittest discover -s tools/ci
+); then
     echo "[pre-commit] tools/ci Python unit tests failed." >&2
     exit 1
 fi
-if ! python3 -m unittest discover -s tools/opensim; then
+if ! (
+    git_env_vars="$(git rev-parse --local-env-vars)"
+    while IFS= read -r git_var; do
+        [ -n "$git_var" ] && unset "$git_var"
+    done <<< "$git_env_vars"
+    python3 -m unittest discover -s tools/opensim
+); then
     echo "[pre-commit] tools/opensim Python unit tests failed." >&2
     exit 1
 fi

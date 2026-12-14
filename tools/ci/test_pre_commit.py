@@ -141,11 +141,14 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         *,
         path_override: str | None = None,
         path_prepend: Path | None = None,
+        extra_env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
         env.pop("MATC", None)
         env.pop("ANDROID_HOME", None)
         env.pop("ANDROID_SDK_ROOT", None)
+        if extra_env is not None:
+            env.update(extra_env)
 
         if path_override is not None:
             env["PATH"] = path_override
@@ -340,6 +343,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("python3", result.stderr)
+        self.assertIn("inspect staged J2K PNM fixtures", result.stderr)
 
     def test_pnm_guard_fails_closed_when_git_show_fails(self) -> None:
         repo = self._create_git_fixture()
@@ -460,6 +464,63 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         ):
             self.assertIn(expected, main_args)
         self.assertIn(":mockgrid:runOar", gradle_calls[1].split())
+
+    def test_python_tests_unset_git_local_env_vars_without_affecting_later_hook_steps(self) -> None:
+        repo = self._create_git_fixture()
+        for suite, rel_path in (
+            ("tools/ci", "tools/ci/test_stub.py"),
+            ("tools/opensim", "tools/opensim/test_stub.py"),
+        ):
+            (repo / rel_path).write_text(
+                (
+                    "import os\n"
+                    "import unittest\n"
+                    "from pathlib import Path\n\n"
+                    "class EnvIsolationTest(unittest.TestCase):\n"
+                    "    def test_git_local_env_vars_unset(self) -> None:\n"
+                    '        for var in ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE"):\n'
+                    "            self.assertNotIn(var, os.environ)\n"
+                    '        log = Path(__file__).resolve().parents[2] / ".python-test-runs.log"\n'
+                    '        with log.open("a", encoding="utf-8") as fh:\n'
+                    f'            fh.write("{suite}\\n")\n'
+                ),
+                encoding="utf-8",
+            )
+
+        # Stage a filament version bump in a temporary alternate Git index (matching `git commit -o`)
+        # so Step 5's `git show :gradle/libs.versions.toml` must still see the parent's GIT_INDEX_FILE.
+        alt_index = Path(self.enterContext(tempfile.TemporaryDirectory())) / "alt.index"
+        shutil.copy2(repo / ".git/index", alt_index)
+        catalog_path = repo / "gradle/libs.versions.toml"
+        original_catalog = catalog_path.read_text(encoding="utf-8")
+        updated_catalog = original_catalog.replace('filament = "', 'filament = "99.', 1)
+        self.assertNotEqual(original_catalog, updated_catalog)
+        catalog_path.write_text(updated_catalog, encoding="utf-8")
+        alt_env = dict(os.environ)
+        alt_env["GIT_INDEX_FILE"] = str(alt_index)
+        subprocess.run(
+            ["git", "add", "gradle/libs.versions.toml"],
+            cwd=repo,
+            env=alt_env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        result = self._run_pre_commit_without_matc(
+            repo,
+            extra_env={
+                "GIT_INDEX_FILE": str(alt_index),
+                "GIT_DIR": str(repo / ".git"),
+                "GIT_WORK_TREE": str(repo),
+            },
+        )
+        # Both Python suites must have run with Git local env vars unset...
+        runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(runs, ["tools/ci", "tools/opensim"])
+        # ...and Step 5 must still have used the parent's GIT_INDEX_FILE to detect the staged filament bump.
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Filament 'matc' binary not found", result.stderr)
 
 
 if __name__ == "__main__":
