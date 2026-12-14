@@ -1384,6 +1384,220 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
+    fun `drawn retention policy keeps existing meshes when maxCreatePerSync cap overflows`() {
+        val drawn = HashMap<Long, String>()
+        val keep = HashSet<Long>()
+        val destroyed = ArrayList<String>()
+        drawn[1L] = "mesh_high_1"
+        drawn[2L] = "mesh_high_2"
+        var created = 1
+        val maxCreatePerSync = 1
+        var forceSync = false
+        var buildCalls = 0
+
+        // Existing object with signature mismatch under cap overflow must stay rendered without teardown.
+        val retained =
+            DrawnRetentionPolicy.resolveDrawn(
+                existing = drawn[1L],
+                signatureMatches = false,
+                created = created,
+                maxCreatePerSync = maxCreatePerSync,
+                onCapDeferred = { forceSync = true },
+                buildReplacement = {
+                    buildCalls++
+                    "mesh_medium_1"
+                },
+                onReplace = { old, replacement ->
+                    if (old != null) destroyed += old
+                    drawn[1L] = replacement
+                    created++
+                },
+            )
+        assertEquals("mesh_high_1", retained)
+        assertEquals("mesh_high_1", drawn[1L])
+        assertTrue("Cap overflow must schedule a follow-up sync pass", forceSync)
+        assertEquals(0, buildCalls)
+        assertTrue("Cap overflow must never destroy the existing drawn object", destroyed.isEmpty())
+        if (retained != null) keep += 1L
+        assertTrue(1L in keep)
+
+        // First-time creation (existing == null) still respects maxCreatePerSync and returns null.
+        forceSync = false
+        val firstTime =
+            DrawnRetentionPolicy.resolveDrawn(
+                existing = drawn[3L],
+                signatureMatches = false,
+                created = created,
+                maxCreatePerSync = maxCreatePerSync,
+                onCapDeferred = { forceSync = true },
+                buildReplacement = {
+                    buildCalls++
+                    "mesh_medium_3"
+                },
+                onReplace = { old, replacement ->
+                    if (old != null) destroyed += old
+                    drawn[3L] = replacement
+                    created++
+                },
+            )
+        assertNull(firstTime)
+        assertNull(drawn[3L])
+        assertTrue(forceSync)
+        assertEquals(0, buildCalls)
+        assertTrue(destroyed.isEmpty())
+    }
+
+    @Test
+    fun `drawn retention policy retains existing mesh while async LOD decode is pending`() {
+        val drawn = HashMap<Long, String>()
+        val keep = HashSet<Long>()
+        val destroyed = ArrayList<String>()
+        drawn[10L] = "mesh_high_10"
+        var created = 0
+        var pending = 0
+        var mutated = false
+
+        val active =
+            DrawnRetentionPolicy.resolveDrawn(
+                existing = drawn[10L],
+                signatureMatches = false,
+                created = created,
+                maxCreatePerSync = 8,
+                onCapDeferred = { error("Should not cap-defer when created < maxCreatePerSync") },
+                buildReplacement = {
+                    pending++
+                    null
+                },
+                onReplace = { old, replacement ->
+                    if (old != null) destroyed += old
+                    drawn[10L] = replacement
+                    created++
+                    mutated = true
+                },
+            )
+
+        assertEquals("mesh_high_10", active)
+        assertEquals("mesh_high_10", drawn[10L])
+        assertEquals(1, pending)
+        assertEquals(0, created)
+        assertFalse(mutated)
+        assertTrue("Pending async decode must not destroy the active mesh", destroyed.isEmpty())
+        if (active != null) keep += 10L
+        assertTrue(10L in keep)
+    }
+
+    @Test
+    fun `drawn retention policy destroys old mesh exactly once after replacement builds`() {
+        val drawn = HashMap<Long, String>()
+        val destroyed = ArrayList<String>()
+        val indexOps = ArrayList<String>()
+        drawn[20L] = "mesh_high_20"
+        var created = 0
+        var mutated = false
+
+        val swapped =
+            DrawnRetentionPolicy.resolveDrawn(
+                existing = drawn[20L],
+                signatureMatches = false,
+                created = created,
+                maxCreatePerSync = 8,
+                onCapDeferred = { error("Should not cap-defer when created < maxCreatePerSync") },
+                buildReplacement = { "mesh_medium_20" },
+                onReplace = { old, replacement ->
+                    drawn[20L] = replacement
+                    if (old != null) {
+                        destroyed += old
+                        indexOps += "remove:$old"
+                    }
+                    indexOps += "register:$replacement"
+                    created++
+                    mutated = true
+                },
+            )
+
+        assertEquals("mesh_medium_20", swapped)
+        assertEquals("mesh_medium_20", drawn[20L])
+        assertEquals(listOf("mesh_high_20"), destroyed)
+        assertEquals(listOf("remove:mesh_high_20", "register:mesh_medium_20"), indexOps)
+        assertEquals(1, created)
+        assertTrue(mutated)
+
+        // Subsequent matching signature reuses replacement with zero builds and zero teardowns.
+        val reused =
+            DrawnRetentionPolicy.resolveDrawn(
+                existing = drawn[20L],
+                signatureMatches = true,
+                created = created,
+                maxCreatePerSync = 8,
+                onCapDeferred = { error("Should not cap-defer when signature matches") },
+                buildReplacement = { error("Should not rebuild when signature matches") },
+                onReplace = { _, _ -> error("Should not replace when signature matches") },
+            )
+        assertEquals("mesh_medium_20", reused)
+        assertEquals(listOf("mesh_high_20"), destroyed)
+    }
+
+    @Test
+    fun `static instancing LOD fallback preserves active LOD and keeps existing drawn object when cache misses`() {
+        var pending = 0
+        var resolvedLod = "medium_lod"
+        var keptExisting = false
+
+        // Case 1: requested medium_lod is pending decode, but current high_lod faces are cached.
+        val fallbackFaces =
+            DrawnRetentionPolicy.resolveStaticInstancingFaces(
+                requestedFaces = null,
+                requestedMeshLod = "medium_lod",
+                currentMeshLod = "high_lod",
+                hasExistingDrawn = false,
+                onRequestedMissing = { pending++ },
+                facesForFallbackLod = { lod -> if (lod == "high_lod") listOf("high_face_0") else null },
+                onFallbackResolved = { lod -> resolvedLod = lod },
+                onKeepExistingDrawn = { keptExisting = true },
+            )
+        assertEquals(listOf("high_face_0"), fallbackFaces)
+        assertEquals("high_lod", resolvedLod)
+        assertEquals(1, pending)
+        assertFalse(keptExisting)
+
+        // Case 2: both requested and fallback faces are unavailable, but drawn[localId] exists -> keep it.
+        val unavailableWithDrawn =
+            DrawnRetentionPolicy.resolveStaticInstancingFaces<List<String>>(
+                requestedFaces = null,
+                requestedMeshLod = "medium_lod",
+                currentMeshLod = "high_lod",
+                hasExistingDrawn = true,
+                onRequestedMissing = { pending++ },
+                facesForFallbackLod = { null },
+                onFallbackResolved = { error("Should not resolve fallback when faces are unavailable") },
+                onKeepExistingDrawn = { keptExisting = true },
+            )
+        assertNull(unavailableWithDrawn)
+        assertEquals(2, pending)
+        assertTrue("Existing drawn entity must be added to keep when fallback faces are unavailable", keptExisting)
+
+        // Case 3: verify both renderers wire object swaps through DrawnRetentionPolicy.
+        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertTrue(filamentSource.contains("DrawnRetentionPolicy.resolveStaticInstancingFaces("))
+        assertTrue(filamentSource.contains("DrawnRetentionPolicy.resolveDrawn("))
+        assertFalse(
+            "WorldRenderer must not tear down drawn objects before checking maxCreatePerSync",
+            filamentSource.contains("if (d != null && d.signature != sig) {\n                destroyDrawn(d)"),
+        )
+        assertFalse(
+            "WorldRenderer staticSingletons must not tear down drawn objects before checking maxCreatePerSync",
+            filamentSource.contains("if (d != null && d.signature != item.sig) {\n                destroyDrawn(d)"),
+        )
+
+        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertTrue(glesSource.contains("DrawnRetentionPolicy.resolveDrawn("))
+        assertFalse(
+            "GlesWorldRenderer must not tear down drawn objects before checking maxCreatePerSync",
+            glesSource.contains("if (d != null && d.signature != sig) {\n                d.destroy()"),
+        )
+    }
+
+    @Test
     fun `static instancing policy excludes prims with non-zero kinematics`() {
         val staticPrim =
             SimObject(
