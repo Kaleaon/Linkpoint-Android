@@ -129,8 +129,10 @@ import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
+import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
@@ -826,7 +828,10 @@ class ViewerHost(
         session.updateVoiceProcessingSettings(settings)
     }
 
-    /** Centralized Android audio focus arbitration between WebRTC voice and parcel audio streams. */
+    /** Shared Android OS audio policy gate (audio mode, ringer mode, DND, sound effects). */
+    val systemAudioPolicyGate = SystemAudioPolicyGate(app)
+
+    /** Centralized Android audio focus arbitration across voice, ringtone, previews, UI chimes, and parcel media. */
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
@@ -867,10 +872,9 @@ class ViewerHost(
         settings = audioSettings,
         cacheDir = File(app.cacheDir, "ui_sounds"),
         isAppInForeground = { appInForeground.value },
-        isVoiceActive = {
-            val vs = session.voice.state.value
-            vs == VoiceSessionState.CONNECTING || vs == VoiceSessionState.CONNECTED
-        },
+        isVoiceActive = ::isVoiceOrRingingActive,
+        policyGate = systemAudioPolicyGate,
+        audioFocusCoordinator = audioFocusCoordinator,
     )
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
@@ -1146,10 +1150,40 @@ class ViewerHost(
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
 
     /** Loops the user's device ringtone for foreground incoming voice calls while ducking parcel media. */
-    val incomingCallRingtone = IncomingCallRingtoneController(app, scope, audioFocusCoordinator)
+    val incomingCallRingtone = IncomingCallRingtoneController(
+        context = app,
+        scope = scope,
+        audioFocusCoordinator = audioFocusCoordinator,
+        policyGate = systemAudioPolicyGate,
+    )
 
     /** True while the foreground incoming-call ringtone is actively playing. */
     val isIncomingCallRinging: StateFlow<Boolean> = incomingCallRingtone.isRinging
+
+    /** True when WebRTC voice is connecting/connected or an incoming call ringtone/focus is active. */
+    internal fun isVoiceOrRingingActive(): Boolean {
+        val vs = session.voice.state.value
+        return vs == VoiceSessionState.CONNECTING ||
+            vs == VoiceSessionState.CONNECTED ||
+            incomingCallRingtone.isRinging.value ||
+            audioFocusCoordinator.isRingtoneFocusActive
+    }
+
+    /** Host-owned notification tone preview controller enforcing OS policy, voice/ringing suppression, and audio focus. */
+    val notificationTonePreview = NotificationTonePreviewController(
+        context = app,
+        scope = scope,
+        policyGate = systemAudioPolicyGate,
+        audioFocusCoordinator = audioFocusCoordinator,
+        isAppInForeground = { appInForeground.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
+    )
+
+    /** Previews the configured notification tone for [channel] under OS policy and focus arbitration. */
+    fun previewNotificationTone(channel: BackgroundNotificationChannel): Boolean = notificationTonePreview.preview(notificationToneUris.value[channel])
+
+    /** Stops any active notification tone preview and releases its transient focus lease. */
+    fun stopNotificationTonePreview() = notificationTonePreview.stop()
 
     private val silencedIncomingCallId = MutableStateFlow<String?>(null)
 
@@ -1259,6 +1293,7 @@ class ViewerHost(
         syncPowerWifiLock()
         if (!inForeground) {
             uiSounds.onAppBackgrounded()
+            notificationTonePreview.stop()
         }
         if (inForeground) {
             backgroundNotifications.onAppForegrounded()
@@ -1663,6 +1698,7 @@ class ViewerHost(
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             uiSounds.release()
+            notificationTonePreview.release()
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -2420,6 +2456,9 @@ class ViewerHost(
                     "voice",
                     "Voice=${snap.voiceState.name} Continuity=${snap.voiceContinuityActive} Muted=${snap.microphoneMuted} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
                 )
+                if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
+                    notificationTonePreview.stop()
+                }
                 val state = session.state.value
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
                     val voiceActive = snap.voiceState == VoiceSessionState.CONNECTED ||
@@ -2479,6 +2518,7 @@ class ViewerHost(
                         IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
                             VoiceCallNotifications.dismissIncomingCall(app)
                             if (incoming != null) {
+                                notificationTonePreview.stop()
                                 incomingCallRingtone.start(incoming.callId)
                             }
                         }

@@ -119,6 +119,8 @@ class LocalUiSounds internal constructor(
         cacheDir: File = File(context.cacheDir, "ui_sounds"),
         isAppInForeground: () -> Boolean,
         isVoiceActive: () -> Boolean,
+        policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
+        audioFocusCoordinator: AppAudioFocusCoordinator = AppAudioFocusCoordinator(context),
     ) : this(
         scope = scope,
         settings = settings,
@@ -127,6 +129,8 @@ class LocalUiSounds internal constructor(
             context = context,
             isAppInForeground = isAppInForeground,
             isVoiceActive = isVoiceActive,
+            policyGate = policyGate,
+            audioFocusCoordinator = audioFocusCoordinator,
         ),
         poolFactory = ::createAndroidUiSoundPool,
         clockMs = SystemClock::elapsedRealtime,

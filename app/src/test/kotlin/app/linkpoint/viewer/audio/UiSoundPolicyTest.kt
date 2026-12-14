@@ -25,14 +25,22 @@ class UiSoundPolicyTest {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             settings = MutableStateFlow(AudioSettings()),
             policyCoordinator = UiAudioPolicyCoordinator(
-                bridge = object : UiAudioPolicyCoordinator.SystemAudioBridge {
-                    override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
-                    override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
-                    override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
-                    override fun isSoundEffectsEnabled(): Boolean = true
-                    override fun requestTransientFocus(): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                    override fun abandonTransientFocus() = Unit
-                },
+                policyGate = SystemAudioPolicyGate(
+                    object : SystemAudioPolicyGate.PolicyBridge {
+                        override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
+                        override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                        override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                        override fun isSoundEffectsEnabled(): Boolean = true
+                    },
+                ),
+                audioFocusCoordinator = AppAudioFocusCoordinator(
+                    object : AppAudioFocusCoordinator.FocusBridge {
+                        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                        override fun abandonVoiceFocus() = Unit
+                        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                        override fun abandonMediaFocus() = Unit
+                    },
+                ),
                 isAppInForeground = { true },
                 isVoiceActive = { false },
             ),
