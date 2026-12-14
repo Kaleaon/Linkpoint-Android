@@ -175,4 +175,44 @@ class MoreNavigationAndConsolidationTest {
         assertTrue("AreaSearchPanel must support standUp", areaSrc.contains("session.standUp()") && areaSrc.contains("area_search_stand_"))
         assertTrue("AreaSearchPanel must open ObjectDetailsDialog", areaSrc.contains("ObjectDetailsDialog(") && areaSrc.contains("area_search_inspect_"))
     }
+
+    @Test
+    fun areaSearchResultRowUsesEventSeatForSitStandAndOverflowMenuForSecondaryActions() {
+        val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
+        val rowStart = areaSrc.indexOf("private fun AreaSearchResultRow(")
+        assertTrue("AreaSearchResultRow must exist in AreaSearchPanel.kt", rowStart >= 0)
+        val rowSrc = areaSrc.substring(rowStart)
+
+        assertTrue(
+            "AreaSearchResultRow must use Icons.Filled.EventSeat for sit and stand controls",
+            rowSrc.contains("Icons.Filled.EventSeat") &&
+                rowSrc.indexOf("Icons.Filled.EventSeat") != rowSrc.lastIndexOf("Icons.Filled.EventSeat"),
+        )
+        assertTrue(
+            "AreaSearchResultRow must render DropdownMenu with Icons.Filled.MoreVert for secondary actions",
+            rowSrc.contains("Icons.Filled.MoreVert") &&
+                rowSrc.contains("DropdownMenu(") &&
+                rowSrc.contains("DropdownMenuItem(") &&
+                rowSrc.contains("area_search_more_"),
+        )
+        assertTrue(
+            "AreaSearchResultRow must render primary actions as labeled 48dp ThemedHudChip controls",
+            rowSrc.contains("ThemedHudChip(") && rowSrc.contains("minHeight = 48.dp"),
+        )
+        for (tag in listOf(
+            "area_search_row_",
+            "area_search_touch_",
+            "area_search_sit_",
+            "area_search_stand_",
+            "area_search_inspect_",
+            "area_search_profile_btn",
+            "area_search_more_",
+        )) {
+            assertTrue("AreaSearchResultRow must preserve testTag $tag", rowSrc.contains(tag))
+        }
+        assertTrue(
+            "AreaSearchResultRow must hide overflow trigger when no secondary actions exist",
+            rowSrc.contains("hasOverflowActions"),
+        )
+    }
 }

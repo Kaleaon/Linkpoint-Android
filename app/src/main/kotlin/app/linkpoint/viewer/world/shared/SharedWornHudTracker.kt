@@ -50,8 +50,11 @@ class SharedWornHudTracker(
     ) {
         if (ownLocalId == null) {
             onWornHudsChanged(emptyList())
-            multiHudState.clearWornTracking()
+            val cleared = multiHudState.clearWornTracking()
             lastWornHudIds = emptySet()
+            if (cleared) {
+                onVisibilityChanged()
+            }
             return
         }
         val list = discoverWornHuds(ownLocalId)

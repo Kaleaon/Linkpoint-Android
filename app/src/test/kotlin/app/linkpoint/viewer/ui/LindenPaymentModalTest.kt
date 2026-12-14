@@ -124,11 +124,36 @@ class LindenPaymentModalTest {
     }
 
     @Test
+    fun shouldOfferBuyLindenRequiresInsufficientBalanceAndValidatedUrl() {
+        val validUrl = "https://secondlife.com/my/lindex/buy.php"
+        val shortfall = PaymentValidationResult.InsufficientBalance(available = 50, requested = 250)
+
+        assertTrue(LindenPaymentModalDefaults.shouldOfferBuyLinden(shortfall, validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(shortfall, null))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(shortfall, ""))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(shortfall, "   "))
+
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(PaymentValidationResult.Valid(50), validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(PaymentValidationResult.EmptyAmount, validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(PaymentValidationResult.InvalidAmount, validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(PaymentValidationResult.BalanceUnavailable, validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(PaymentValidationResult.SelfTransferNotAllowed, validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(PaymentValidationResult.CustomAmountHidden, validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(PaymentValidationResult.ObjectNotPayable, validUrl))
+        assertFalse(LindenPaymentModalDefaults.shouldOfferBuyLinden(null, validUrl))
+    }
+
+    @Test
     fun entryPointsTopBarPillAndThemeGuardrailsAreWiredAcrossAllSixShells() {
         val modalSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt").readText()
         assertTrue("Modal must use branded LinkpointLoadingState", modalSrc.contains("LinkpointLoadingState"))
         assertTrue("Modal must use theme-adaptive ThemedToolPanel", modalSrc.contains("ThemedToolPanel"))
         assertFalse("Modal must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(modalSrc))
+        assertTrue("Modal must resolve validated Buy L$ URL", modalSrc.contains("BuyLandModalDefaults.validatedHttpsUrl("))
+        assertTrue("Modal must check shouldOfferBuyLinden", modalSrc.contains("LindenPaymentModalDefaults.shouldOfferBuyLinden("))
+        assertTrue("Modal must expose entry Buy L$ shortfall button", modalSrc.contains("payment_entry_buy_l_button"))
+        assertTrue("Modal must expose confirm Buy L$ shortfall button", modalSrc.contains("payment_confirm_buy_l_button"))
+        assertTrue("Modal must launch validated Buy L$ URL", modalSrc.contains("launchValidatedHttpsUrl("))
 
         val worldSheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt").readText()
         assertFalse("WorldActionSheet must not send unconfirmed single-tap payObject", worldSheetSrc.contains("session.payObject("))

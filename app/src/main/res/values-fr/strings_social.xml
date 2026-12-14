@@ -477,4 +477,6 @@
     <string name="social_alt_switch_biometric_subtitle">Vérifiez votre identité pour vous connecter en tant que %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Déverrouillage biométrique annulé. Changement de compte annulé.</string>
     <string name="social_alt_switch_biometric_failed">Échec du déverrouillage biométrique : %1$s</string>
+    <string name="notif_channel_keyword_alerts_name">Alertes de mots-clés</string>
+    <string name="notif_channel_keyword_alerts_desc">Alertes haute priorité lorsque des mots-clés personnalisés apparaissent dans les canaux de discussion surveillés en arrière-plan</string>
 </resources>

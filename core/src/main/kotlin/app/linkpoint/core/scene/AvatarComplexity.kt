@@ -104,7 +104,7 @@ object AvatarComplexity {
         return floatArrayOf(r, g, b, 0.92f)
     }
 
-    private fun defaultTriangleEstimate(obj: SimObject): Int = when (obj.sculpt?.kind) {
+    fun defaultTriangleEstimate(obj: SimObject): Int = when (obj.sculpt?.kind) {
         SculptKind.MESH -> 1_800
         SculptKind.SCULPT -> 2_048
         else -> 108

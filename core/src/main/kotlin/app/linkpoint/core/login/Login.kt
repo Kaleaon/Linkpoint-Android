@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponseTooLargeException
+import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.util.XmlSupport
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -264,6 +265,36 @@ data class LoginResult(
     val raw: Map<String, Any?>,
 ) {
     val fullName: String get() = "$firstName $lastName"
+}
+
+/**
+ * Pure-JVM classifier mapping grid login failure codes to auto-reconnect retry decisions.
+ *
+ * Permanent refusal codes (invalid credentials, ToS, required viewer update, grid critical message,
+ * disabled account, or MFA challenges/failures) abort background retries immediately, whereas
+ * `already_logged_in` and transient transport errors remain retryable.
+ */
+object LoginRetryClassifier {
+    val PERMANENT_FAILURE_CODES: Set<String> = setOf(
+        "bad_credentials",
+        "terms",
+        "update_required",
+        "critical_message",
+        "account_disabled",
+        "mfa_required",
+        "mfa_failed",
+    )
+
+    fun classify(code: String?): ReconnectAttemptResult {
+        val normalized = code?.trim()?.lowercase()
+        return if (normalized != null && normalized in PERMANENT_FAILURE_CODES) {
+            ReconnectAttemptResult.ABORT
+        } else {
+            ReconnectAttemptResult.RETRY
+        }
+    }
+
+    fun isPermanentFailure(code: String?): Boolean = classify(code) == ReconnectAttemptResult.ABORT
 }
 
 object LoginClient {
