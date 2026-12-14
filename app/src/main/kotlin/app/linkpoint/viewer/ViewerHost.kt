@@ -1395,6 +1395,12 @@ class ViewerHost(
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
+    val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
+
+    /** Disconnected launcher shortcut action (Teleport Home / Favorite Landmark) queued until login. */
+    val pendingShortcutAction = MutableStateFlow<PendingShortcutAction?>(null)
+
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
 
@@ -1667,6 +1673,7 @@ class ViewerHost(
                     )
                     evaluateAoNow()
                     syncForegroundService()
+                    flushPendingInboundActionsOnConnect()
                     chatHydrationJob?.cancel()
                     if (chatLogsEnabled.value && selfId != null) {
                         val accountKey = activeAccountKey()
@@ -2173,6 +2180,18 @@ class ViewerHost(
                     voiceMuted = controls.voiceMuted,
                     presenceStatus = controls.presenceStatus,
                 )
+            }
+        }
+        // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
+        // synchronized whenever savedAccounts or favoriteLandmarks change.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                savedAccounts,
+                session.favoriteLandmarks,
+            ) { accounts, landmarks ->
+                accounts to landmarks
+            }.collect { (accounts, landmarks) ->
+                LauncherShortcutPublisher.publish(app, accounts, landmarks)
             }
         }
     }
@@ -3146,6 +3165,128 @@ class ViewerHost(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /** Routes a staged inbound `ACTION_SEND` image to `AssetUploadScreen` (or queues until login). */
+    fun handleInboundSharedImage(
+        filePath: String,
+        displayName: String,
+        sourceAppLabel: String? = null,
+    ) {
+        bugReporter.recordBreadcrumb("share", "Inbound shared image queued: $displayName")
+        pendingInboundUpload.value =
+            PendingInboundUpload.StagedImage(
+                filePath = filePath,
+                displayName = displayName,
+                sourceAppLabel = sourceAppLabel,
+            )
+        if (session.state.value == ConnectionState.CONNECTED) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+    }
+
+    /** Routes non-SLURL inbound `ACTION_SEND` text into `AssetUploadScreen` in Notecard mode. */
+    fun handleInboundSharedText(
+        text: String,
+        subject: String? = null,
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Inbound shared text queued for Notecard upload")
+        pendingInboundUpload.value =
+            PendingInboundUpload.SharedText(
+                text = clean,
+                subject = subject,
+            )
+        if (session.state.value == ConnectionState.CONNECTED) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+    }
+
+    /** Handles static and dynamic Android launcher shortcut intents with safe disconnected queuing. */
+    fun handleLauncherShortcut(action: LauncherShortcutAction) {
+        when (action) {
+            LauncherShortcutAction.TeleportHome -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Teleport Home")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.teleportHome()
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    prefs.startLocation = "home"
+                    pendingShortcutAction.value = PendingShortcutAction.TeleportHome
+                }
+            }
+
+            LauncherShortcutAction.UploadTexture -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Upload Texture")
+                pendingInboundUpload.value = PendingInboundUpload.OpenTextureMode
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+                }
+            }
+
+            is LauncherShortcutAction.SwitchAccount -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Switch Account (${action.gridKey})")
+                val matched =
+                    savedAccounts.value.firstOrNull { profile ->
+                        profile.gridKey.equals(action.gridKey, ignoreCase = true) &&
+                            profile.residentName.equals(action.residentName, ignoreCase = true)
+                    }
+                if (matched != null) {
+                    switchToSavedAccount(matched)
+                }
+            }
+
+            is LauncherShortcutAction.TeleportLandmark -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Teleport Landmark (${action.landmarkName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.teleportToLandmark(action.assetId, action.landmarkName)
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.TeleportLandmark(
+                            assetId = action.assetId,
+                            landmarkName = action.landmarkName,
+                        )
+                }
+            }
+        }
+    }
+
+    fun consumePendingInboundUpload(): PendingInboundUpload? {
+        val current = pendingInboundUpload.value
+        if (current != null) {
+            pendingInboundUpload.value = null
+        }
+        return current
+    }
+
+    fun dismissPendingInboundActions() {
+        val currentUpload = pendingInboundUpload.value
+        if (currentUpload is PendingInboundUpload.StagedImage) {
+            val _ = runCatching { java.io.File(currentUpload.filePath).delete() }
+        }
+        pendingInboundUpload.value = null
+        pendingShortcutAction.value = null
+    }
+
+    private fun flushPendingInboundActionsOnConnect() {
+        if (pendingInboundUpload.value != null) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+        val shortcut = pendingShortcutAction.value ?: return
+        pendingShortcutAction.value = null
+        when (shortcut) {
+            PendingShortcutAction.TeleportHome -> {
+                // Login startLocation was already set to "home" when queued disconnected.
+                requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.TeleportLandmark -> {
+                session.teleportToLandmark(shortcut.assetId, shortcut.landmarkName)
+                requestAppNavigation(tab = "WORLD")
+            }
+        }
+    }
 
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
