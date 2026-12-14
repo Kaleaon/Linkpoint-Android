@@ -22,14 +22,13 @@ fragment {
 //!include pbr_lit_helpers.glsl
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
 //!include pbr_lit_base_sample.glsl
         // Premultiply diffuse RGB by alpha for Filament transparent blending while
         // preserving Fresnel specular / IBL reflections on translucent surfaces.
         material.baseColor = vec4(c.rgb * c.a, c.a);
 //!include pbr_lit_channels.glsl
         emissive += c.rgb * c.a * materialParams.uGlow;
-        material.emissive = vec4(emissive, 1.0);
+        material.emissive = vec4(emissive, 0.0);
 //!include pbr_lit_normal_and_post.glsl
     }
 

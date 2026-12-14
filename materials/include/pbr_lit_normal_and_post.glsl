@@ -1,10 +1,3 @@
-        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
-        // * 2.0 - 1.0, tangent space). Without the map material.normal stays at
-        // the geometric normal.
-        if (materialParams.uUseNormalMap > 0.5) {
-            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
-        }
         // Spot-light projector postLighting term (design §6, E-3 material
         // pass, session 246; pinned spotLightF.glsl + deferredUtil.glsl at
         // cf58687). Added as Filament's postLightingColor after the lit BRDF
