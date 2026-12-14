@@ -81,7 +81,10 @@ class SharedPredictivePreloadCoordinator(
         warmPreviewMip: (UUID) -> Boolean,
         isResident: (UUID) -> Boolean,
     ): Int {
-        if (!enabled) { bgPrepWorker.clearQueuedPreloadIds(); return 0 }
+        if (!enabled) {
+            bgPrepWorker.clearQueuedPreloadIds()
+            return 0
+        }
         scheduleAsync(nowNanos, allowed, enabled, pose, aspect, fovDegrees, drawDistanceMeters, batterySaver, isResidentFull)
         for (id in bgPrepWorker.drainQueuedPreloadIds()) {
             if (predictiveWarmQueue.size >= maxWarmQueueSize) predictiveWarmQueue.removeFirst()
@@ -97,8 +100,11 @@ class SharedPredictivePreloadCoordinator(
                 inspected++
                 val id = predictiveWarmQueue.removeFirst()
                 if (isResidentFull(id)) continue
-                if (warmPreviewMip(id)) warmQueueWarmed++
-                else if ((sharedPool.streamState(id) != null || textureFetcher.hasAny(id)) && !isResident(id)) predictiveWarmQueue.addLast(id)
+                if (warmPreviewMip(id)) {
+                    warmQueueWarmed++
+                } else if ((sharedPool.streamState(id) != null || textureFetcher.hasAny(id)) && !isResident(id)) {
+                    predictiveWarmQueue.addLast(id)
+                }
             }
         }
         return streamerWarmed + warmQueueWarmed
