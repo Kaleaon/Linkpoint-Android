@@ -25,7 +25,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +38,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Conformance, pre-flight validation, and end-to-end session tests for L$ payments:
@@ -49,15 +49,6 @@ import org.junit.Test
  */
 class LindenPaymentTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 8_000, what: String = "condition", f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what after ${timeoutMs}ms")
-    }
 
     @Test
     fun requestPayPriceAndPayPriceReplyFollowMasterMessageTemplate() {
@@ -339,7 +330,7 @@ class LindenPaymentTest {
                     true,
                 ),
             )
-            eventually(what = "balance 100") { s.balance.value?.takeIf { it == 100 } }
+            val _ = s.balance.awaitState(what = "balance 100") { it == 100 }
 
             // Reject 0, negative, over-balance (101), and self-payment locally
             assertEquals(
@@ -389,14 +380,14 @@ class LindenPaymentTest {
             val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login)
             assertEquals(ConnectionState.CONNECTED, s.state.value)
-            eventually(what = "initial balance") { s.balance.value?.takeIf { it == 1234 } }
+            val _ = s.balance.awaitState(what = "initial balance") { it == 1234 }
 
             // 1. Query PayPriceReply + ObjectPropertiesFamily + owner UUIDNameReply
             val payPrice = s.requestObjectPayPrice(vendorId)
             assertNotNull(payPrice)
             assertFalse(payPrice!!.allowCustomAmount)
             assertEquals(listOf(25, 50, 100), payPrice.visiblePresetButtons)
-            eventually(what = "vendor & owner names") {
+            val _ = s.knownNames.awaitStateValue(what = "vendor & owner names") {
                 val objName = s.knownName(vendorId)
                 val ownerName = s.knownObjectOwnerName(vendorId)
                 if (objName == "Neon Synth Vendor" && ownerName == "Friendly Pal") objName to ownerName else null
@@ -423,14 +414,14 @@ class LindenPaymentTest {
                 usingCustomInput = false,
             )
             assertTrue(vendorSent is PaymentSubmissionResult.Sent)
-            eventually(what = "balance after vendor payment") { s.balance.value?.takeIf { it == 1184 } }
+            val _ = s.balance.awaitState(what = "balance after vendor payment") { it == 1184 }
             assertEquals(1, grid.moneyTransfers.size)
             assertEquals(PaymentValidator.TRANS_PAY_OBJECT, grid.moneyTransfers[0].transactionType)
             assertEquals(50, grid.moneyTransfers[0].amount)
             assertEquals(vendorId, grid.moneyTransfers[0].destId)
 
-            val confirmedVendorNotice = eventually(what = "confirmed vendor notice") {
-                s.paymentNotices.value.firstOrNull {
+            val confirmedVendorNotice = s.paymentNotices.awaitStateValue(what = "confirmed vendor notice") { list ->
+                list.firstOrNull {
                     it.targetId == vendorId && it.status == PaymentStatus.CONFIRMED
                 }
             }
@@ -450,7 +441,7 @@ class LindenPaymentTest {
                 usingCustomInput = true,
             )
             assertTrue(giftSent is PaymentSubmissionResult.Sent)
-            eventually(what = "balance after gift payment") { s.balance.value?.takeIf { it == 1100 } }
+            val _ = s.balance.awaitState(what = "balance after gift payment") { it == 1100 }
             assertEquals(2, grid.moneyTransfers.size)
             assertEquals(PaymentValidator.TRANS_GIFT, grid.moneyTransfers[1].transactionType)
             assertEquals("Thanks for the synth!", grid.moneyTransfers[1].description)
@@ -458,7 +449,7 @@ class LindenPaymentTest {
             // 4. Refreshing balance explicitly via MoneyBalanceRequest updates balance when grid balance changes
             grid.currentBalance = 1500
             s.refreshBalance()
-            eventually(what = "refreshed balance 1500") { s.balance.value?.takeIf { it == 1500 } }
+            val _ = s.balance.awaitState(what = "refreshed balance 1500") { it == 1500 }
 
             s.logout()
             scope.cancel()
@@ -509,9 +500,9 @@ class LindenPaymentTest {
                 .str1("Supports region tier")
                 .toByteArray()
             sim.inject(Outgoing(Msg.ObjectPropertiesFamily, famBody, true))
-            eventually(what = "fallback group-owned label") {
-                s.knownObjectOwnerName(vendorId)?.takeIf { it == "Group-owned" }
-            }
+            val _ = s.objectOwners.awaitState(what = "objectOwners populated") { vendorId in it }
+            val _ = s.groupOwnedObjects.awaitState(what = "groupOwnedObjects populated") { vendorId in it }
+            assertEquals("Group-owned", s.knownObjectOwnerName(vendorId))
 
             // Once UUIDGroupNameReply arrives, knownObjectOwnerName resolves "<Group Name> (Group)"
             val groupReply = WireWriter()
@@ -520,9 +511,17 @@ class LindenPaymentTest {
                 .str1("Creators Guild")
                 .toByteArray()
             sim.inject(Outgoing(Msg.UUIDGroupNameReply, groupReply, true))
-            eventually(what = "resolved group owner name") {
-                s.knownObjectOwnerName(vendorId)?.takeIf { it == "Creators Guild (Group)" }
-            }
+            // Follow with an ordered UUIDNameReply barrier so knownNames emits once UUIDGroupNameReply is processed.
+            val barrierId = UUID.randomUUID()
+            val barrierReply = WireWriter()
+                .u8(1)
+                .uuid(barrierId)
+                .str1("Sync")
+                .str1("Barrier")
+                .toByteArray()
+            sim.inject(Outgoing(Msg.UUIDNameReply, barrierReply, true))
+            val _ = s.knownNames.awaitState(what = "UUIDGroupNameReply barrier") { barrierId in it }
+            assertEquals("Creators Guild (Group)", s.knownObjectOwnerName(vendorId))
             assertEquals("Guild Donation Box", s.knownNames.value[vendorId])
 
             s.logout()
@@ -549,6 +548,7 @@ class LindenPaymentTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/cap/upload" -> HttpResponse(
                     200,
                     Llsd.toXml(
@@ -562,6 +562,7 @@ class LindenPaymentTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/cap/uploader/once" -> if (uploaderStatus == 200) {
                     HttpResponse(
                         200,
@@ -575,6 +576,7 @@ class LindenPaymentTest {
                 } else {
                     HttpResponse(uploaderStatus, ByteArray(0))
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -602,7 +604,7 @@ class LindenPaymentTest {
                     raw = emptyMap(),
                 ),
             )
-            eventually(what = "upload capability loaded") { s.hasUploadCapability().takeIf { it } }
+            val _ = s.capabilities.awaitState(what = "upload capability loaded") { s.hasUploadCapability() }
 
             // 1. Dynamic mesh fee quote (L$27) does NOT upload bytes yet and does NOT hardcode 10
             val meshBytes = byteArrayOf(1, 2, 3, 4, 5)

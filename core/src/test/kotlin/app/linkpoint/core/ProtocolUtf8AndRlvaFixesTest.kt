@@ -51,6 +51,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val agent: UUID = UUID.randomUUID()
         val receivedIds = CopyOnWriteArrayList<Int>()
         val receivedPackets = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
+        val activitySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -71,6 +72,7 @@ class ProtocolUtf8AndRlvaFixesTest {
                 val p = PacketCodec.decode(buf, dp.length)
                 receivedIds += p.messageId
                 receivedPackets += p.messageId to p.body
+                activitySignal.signal()
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
@@ -166,13 +168,6 @@ class ProtocolUtf8AndRlvaFixesTest {
         return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
     }
 
-    private suspend fun waitUntil(timeoutMs: Long = 2_000, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!predicate() && System.currentTimeMillis() < deadline) {
-            delay(20)
-        }
-    }
-
     @Test
     fun `truncateUtf8Bytes preserves code points and surrogate pairs within 254 bytes`() {
         val cjk254 = "漢".repeat(254) // 762 UTF-8 bytes
@@ -213,7 +208,7 @@ class ProtocolUtf8AndRlvaFixesTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
-                waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
+                sim.activitySignal.awaitCondition(what = "AgentWearablesRequest") { Msg.AgentWearablesRequest in sim.receivedIds }
                 assertTrue("Login must send AgentWearablesRequest", Msg.AgentWearablesRequest in sim.receivedIds)
 
                 // Before Incoming.AgentWearablesUpdate arrives, wearItem must NOT transmit AgentIsNowWearing.
@@ -248,11 +243,11 @@ class ProtocolUtf8AndRlvaFixesTest {
                         ),
                     ),
                 )
-                waitUntil { session.wornWearables.value.size == 2 }
+                val _ = session.wornWearables.awaitState(what = "2 worn wearables") { it.size == 2 }
 
                 // Now wearItem succeeds, keeps existing body parts intact, and sends ONLY AgentIsNowWearing.
                 assertTrue(session.wearItem(shirt))
-                waitUntil { Msg.AgentIsNowWearing in sim.receivedIds }
+                sim.activitySignal.awaitCondition(what = "AgentIsNowWearing") { Msg.AgentIsNowWearing in sim.receivedIds }
                 assertFalse(
                     "Client must never send outbound AgentWearablesUpdate",
                     Msg.AgentWearablesUpdate in sim.receivedIds,
@@ -380,7 +375,8 @@ class ProtocolUtf8AndRlvaFixesTest {
                 session.rlva.processCommand(worldLockerFullId, "World Locker", "@sit=n")
                 assertFalse(session.rlva.canSit())
 
-                // Inject KillObject packet for worldLockerLocalId.
+                // Inject KillObject packet for worldLockerLocalId followed by an ordered UUIDNameReply barrier
+                // so we wake strictly after onMessage finishes both scene removal and RLVa release.
                 sim.inject(
                     Outgoing(
                         Msg.KillObject,
@@ -388,7 +384,15 @@ class ProtocolUtf8AndRlvaFixesTest {
                         true,
                     ),
                 )
-                waitUntil { session.rlva.canSit() }
+                val barrierId = UUID.randomUUID()
+                sim.inject(
+                    Outgoing(
+                        Msg.UUIDNameReply,
+                        WireWriter().u8(1).uuid(barrierId).str1("Sync").str1("Barrier").toByteArray(),
+                        true,
+                    ),
+                )
+                val _ = session.knownNames.awaitState(what = "KillObject barrier processed") { barrierId in it }
                 assertTrue("KillObject must release RLVa restrictions owned by killed object", session.rlva.canSit())
             } finally {
                 session.logout()

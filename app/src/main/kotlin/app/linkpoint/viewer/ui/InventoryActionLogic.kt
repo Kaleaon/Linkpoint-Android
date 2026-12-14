@@ -6,6 +6,7 @@ import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitLinkDiff
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import java.util.UUID
@@ -109,8 +110,6 @@ data class InventoryActionCapabilities(
     val canRename: Boolean,
     val canMove: Boolean,
     val canCopy: Boolean,
-    val canGive: Boolean,
-    val isNoCopy: Boolean,
     val canCreateLink: Boolean,
     val canRestoreFromTrash: Boolean,
     val canMoveToTrash: Boolean,
@@ -157,7 +156,7 @@ data class InventorySelectionState(
 
     fun selectAll(visibleIds: Collection<UUID>): InventorySelectionState = copy(
         isMultiSelectMode = true,
-        selectedIds = selectedIds + visibleIds,
+        selectedIds = visibleIds.toSet(),
     )
 
     fun clearSelection(): InventorySelectionState = copy(
@@ -177,6 +176,8 @@ data class InventoryBulkCapabilities(
     val selectedCount: Int = 0,
     val canMove: Boolean = false,
     val canMoveToTrash: Boolean = false,
+    val canRestoreFromTrash: Boolean = false,
+    val canDeletePermanently: Boolean = false,
     val canWearOrAdd: Boolean = false,
     val canDetach: Boolean = false,
     val canShare: Boolean = false,
@@ -184,7 +185,13 @@ data class InventoryBulkCapabilities(
     val hasProtectedSelection: Boolean = false,
 ) {
     val hasAnyAction: Boolean
-        get() = canMove || canMoveToTrash || canWearOrAdd || canDetach || canShare
+        get() = canMove ||
+            canMoveToTrash ||
+            canRestoreFromTrash ||
+            canDeletePermanently ||
+            canWearOrAdd ||
+            canDetach ||
+            canShare
 }
 
 /**
@@ -310,6 +317,24 @@ object InventoryActionLogic {
             ?: "Item is not currently worn."
 
         is OutfitActionResult.Failed -> result.reason.ifBlank { "Outfit action failed." }
+    }
+
+    /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
+    fun formatSaveOutfitResult(result: SaveOutfitResult): String = when (result) {
+        is SaveOutfitResult.Success -> {
+            val count = result.linkedItemCount
+            val itemWord = if (count == 1) "item" else "items"
+            "Saved outfit \"${result.outfitName}\" ($count $itemWord)"
+        }
+
+        is SaveOutfitResult.PartialFailure -> {
+            val detail = result.reason?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            "Warning: saved \"${result.outfitName}\" with ${result.linkedItemCount} linked and ${result.failedItemCount} failed; active outfit unchanged$detail"
+        }
+
+        is SaveOutfitResult.Failed -> result.reason.ifBlank { "Could not save outfit." }
+
+        SaveOutfitResult.NotConnected -> "Not connected to Second Life. Connect first to save an outfit."
     }
 
     /**
@@ -754,6 +779,25 @@ object InventoryActionLogic {
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
+                var hasUnshareableDescendant = false
+                var hasNoCopyDescendant = false
+                if (!protected && !inTrash && !isTrashRoot) {
+                    val subtreeIds = state.subtreeFolderIds(folder.id)
+                    for (fid in subtreeIds) {
+                        val folderItems = state.items[fid] ?: continue
+                        for (item in folderItems) {
+                            if (item.isLink || !item.canOwnerTransfer) {
+                                hasUnshareableDescendant = true
+                                break
+                            }
+                            if (!item.canOwnerCopy) {
+                                hasNoCopyDescendant = true
+                            }
+                        }
+                        if (hasUnshareableDescendant) break
+                    }
+                }
+                val canShareFolder = !protected && !inTrash && !isTrashRoot && !hasUnshareableDescendant
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
@@ -761,15 +805,13 @@ object InventoryActionLogic {
                     canRename = !protected,
                     canMove = !protected,
                     canCopy = false,
-                    canGive = false,
-                    isNoCopy = false,
                     canCreateLink = false,
                     canRestoreFromTrash = !protected && inTrash,
                     canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
-                    canShare = !protected && !inTrash && !isTrashRoot,
-                    requiresNoCopyTransferConfirm = false,
+                    canShare = canShareFolder,
+                    requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     canViewProperties = false,
                     canUseItemActions = false,
                 )
@@ -786,8 +828,6 @@ object InventoryActionLogic {
                     canRename = true,
                     canMove = true,
                     canCopy = !inTrash && !item.isLink && item.canOwnerCopy,
-                    canGive = !inTrash && !item.isLink && item.canTransfer,
-                    isNoCopy = !item.canCopy,
                     canCreateLink = !inTrash && !item.isLink,
                     canRestoreFromTrash = inTrash,
                     canMoveToTrash = trashId != null && !inTrash,
@@ -863,6 +903,8 @@ object InventoryActionLogic {
 
         var canMove = true
         var canMoveToTrash = true
+        var canRestoreFromTrash = true
+        var canDeletePermanently = true
         var canWearOrAdd = true
         var canDetach = true
         var canShare = true
@@ -878,10 +920,14 @@ object InventoryActionLogic {
                 hasProtected = true
                 canMove = false
                 canMoveToTrash = false
+                canRestoreFromTrash = false
+                canDeletePermanently = false
                 canShare = false
             }
             if (!caps.canMove) canMove = false
             if (!caps.canMoveToTrash) canMoveToTrash = false
+            if (!caps.canRestoreFromTrash) canRestoreFromTrash = false
+            if (!caps.canDeletePermanentlyWithConfirm) canDeletePermanently = false
             if (!caps.canShare) canShare = false
             if (caps.requiresNoCopyTransferConfirm) requiresNoCopy = true
 
@@ -911,6 +957,8 @@ object InventoryActionLogic {
             selectedCount = targets.size,
             canMove = canMove,
             canMoveToTrash = canMoveToTrash,
+            canRestoreFromTrash = canRestoreFromTrash,
+            canDeletePermanently = canDeletePermanently,
             canWearOrAdd = canWearOrAdd,
             canDetach = canDetach,
             canShare = canShare,

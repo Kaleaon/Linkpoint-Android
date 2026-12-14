@@ -269,6 +269,55 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun multiLayerEditorStateIsolatesDraftsLoadStatesAndDirtyFlagsPerLayer() {
+        val layer1Id = UUID.fromString("11111111-1111-4111-8111-111111111101")
+        val layer2Id = UUID.fromString("11111111-1111-4111-8111-111111111102")
+        val copiedLayer1Id = UUID.fromString("11111111-1111-4111-8111-111111111199")
+        val tex1 = UUID.fromString("22222222-2222-4222-8222-222222222201")
+        val tex2 = UUID.fromString("22222222-2222-4222-8222-222222222202")
+
+        val layer1 = LLWearable.createDefault(WearableType.TATTOO, "Base Rose Ink")
+        val layer2 = LLWearable.createDefault(WearableType.TATTOO, "Sleeve Tribal")
+
+        var state = BodyShapeEditorState.initial(null)
+        state = state.onWearableLoading(WearableType.TATTOO, layer1Id)
+        assertTrue(state.loadStateFor(WearableType.TATTOO, layer1Id) is WearableLoadState.Loading)
+        assertEquals(null, state.loadStateFor(WearableType.TATTOO, layer2Id))
+
+        state = state.onWearableLoaded(WearableType.TATTOO, layer1, layer1Id)
+        state = state.onWearableLoaded(WearableType.TATTOO, layer2, layer2Id)
+        assertEquals("Base Rose Ink", state.activeWearableFor(WearableType.TATTOO, layer1Id)?.name)
+        assertEquals("Sleeve Tribal", state.activeWearableFor(WearableType.TATTOO, layer2Id)?.name)
+
+        // Editing layer 1 marks only layer 1 dirty; layer 2 stays clean and untouched.
+        val editedLayer1 = layer1.withTexture(AvatarTextureSlots.UPPER_TATTOO, tex1)
+        state = state.onWearableEdited(WearableType.TATTOO, editedLayer1, state.params, layer1Id)
+        assertTrue(state.isSlotDirty(WearableType.TATTOO, layer1Id))
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, layer2Id))
+        assertTrue(state.hasDirtyLayerInSlot(WearableType.TATTOO))
+        assertEquals(tex1, state.activeWearableFor(WearableType.TATTOO, layer1Id)?.textures?.get(AvatarTextureSlots.UPPER_TATTOO))
+        assertEquals(null, state.activeWearableFor(WearableType.TATTOO, layer2Id)?.textures?.get(AvatarTextureSlots.UPPER_TATTOO))
+
+        // Editing and then discarding layer 2 preserves layer 1's unsaved draft.
+        val editedLayer2 = layer2.withTexture(AvatarTextureSlots.UPPER_TATTOO, tex2)
+        state = state.onWearableEdited(WearableType.TATTOO, editedLayer2, state.params, layer2Id)
+        assertTrue(state.isSlotDirty(WearableType.TATTOO, layer2Id))
+        state = state.onWearableDiscarded(WearableType.TATTOO, layer2Id)
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, layer2Id))
+        assertTrue("Discarding layer 2 must preserve layer 1 dirty flag", state.isSlotDirty(WearableType.TATTOO, layer1Id))
+        assertEquals(tex1, state.activeWearableFor(WearableType.TATTOO, layer1Id)?.textures?.get(AvatarTextureSlots.UPPER_TATTOO))
+
+        // Saving layer 1 as copy transitions saved/loaded state to copiedLayer1Id and clears dirty.
+        val savedCopy = editedLayer1.copy(name = "Base Rose Ink (Copy)")
+        state = state.onWearableSaved(WearableType.TATTOO, savedCopy, itemId = layer1Id, newItemId = copiedLayer1Id)
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, layer1Id))
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, copiedLayer1Id))
+        assertFalse(state.hasDirtyLayerInSlot(WearableType.TATTOO))
+        assertEquals("Base Rose Ink (Copy)", state.activeWearableFor(WearableType.TATTOO, copiedLayer1Id)?.name)
+        assertEquals("Sleeve Tribal", state.activeWearableFor(WearableType.TATTOO, layer2Id)?.name)
+    }
+
+    @Test
     fun visibleSlidersUpdatesWhenSwitchingSlotsAndFiltersByAvatarSex() {
         val skinSliders =
             BodyShapeEditorLogic.visibleSliders(
@@ -403,6 +452,189 @@ class BodyShapeStudioTest {
         assertFalse("BodyShapeStudio must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(studioSrc))
         assertFalse("OutfitsAppearanceScreen must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(outfitsSrc))
         assertFalse("BuyLandModal must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(buyLandSrc))
+    }
+
+    @Test
+    fun discardResetNeutralAndUndoPreserveActiveGridHoverHeightInSceneStore() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val initialParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 180.toByte() }
+        scene.applyAvatarAppearance(
+            avatarId = selfId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = initialParams,
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3(0f, 0f, 0.25f),
+        )
+        scene.setAvatarHoverHeight(selfId, 0.25f)
+
+        // User edits Height slider while +0.25m Grid Hover Offset is active.
+        val editedParams = VisualParams.writeSlider(initialParams, heightSpec, 0.90f)
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = editedParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = heightSpec,
+        )
+        assertEquals(0.25f, scene.avatarAppearance(selfId)!!.hoverHeight.z, 1e-4f)
+
+        // Reset Neutral (editedSpec = null, neutral params) must preserve active +0.25m Grid Hover Offset.
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = VisualParams.defaultParams(),
+            activeGridHoverZ = 0.25f,
+            editedSpec = null,
+        )
+        assertEquals(
+            "Reset Neutral must preserve active AgentPreferences hover offset",
+            0.25f,
+            scene.avatarAppearance(selfId)!!.hoverHeight.z,
+            1e-4f,
+        )
+
+        // Undo (editedSpec = null, previous params) must preserve active +0.25m Grid Hover Offset.
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = editedParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = null,
+        )
+        assertEquals(
+            "Undo must preserve active AgentPreferences hover offset",
+            0.25f,
+            scene.avatarAppearance(selfId)!!.hoverHeight.z,
+            1e-4f,
+        )
+
+        // Discard (editedSpec = null, baseline params) must preserve active +0.25m Grid Hover Offset.
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = initialParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = null,
+        )
+        assertEquals(
+            "Discard must preserve active AgentPreferences hover offset",
+            0.25f,
+            scene.avatarAppearance(selfId)!!.hoverHeight.z,
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun multiSlotSaveAndDiscardIsolatePerWearableParameters() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555563")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val skinParamIdx = skinSpec.paramIndex
+
+        val serverParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 120.toByte()
+            it[skinParamIdx] = 90.toByte()
+        }
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Base Shape")
+            .withSliderNormalized(heightSpec, 120f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Base Skin")
+            .withSliderNormalized(skinSpec, 90f / 255f)
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L),
+        )
+        state = state.onWearableLoaded(WearableType.SHAPE, baseShape)
+        state = state.onWearableLoaded(WearableType.SKIN, baseSkin)
+        val originalSkinByte = state.baselineParams!![skinParamIdx]
+
+        // Edit both Shape and Skin.
+        val editedShape = baseShape.withSliderNormalized(heightSpec, 0.90f)
+        val afterShapeParams = VisualParams.writeSlider(state.params, heightSpec, 0.90f)
+        state = state.onWearableEdited(WearableType.SHAPE, editedShape, afterShapeParams)
+        val savedHeightByte = state.params[VisualParams.IDX_HEIGHT]
+
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.95f)
+        val afterSkinParams = VisualParams.writeSlider(state.params, skinSpec, 0.95f)
+        state = state.onWearableEdited(WearableType.SKIN, editedSkin, afterSkinParams)
+        val editedSkinByte = state.params[skinParamIdx]
+
+        assertEquals(setOf(WearableType.SHAPE to null, WearableType.SKIN to null), state.dirtySlots)
+
+        // Save Shape -> updates only Shape bytes in baselineParams and keeps Skin dirty.
+        state = state.onWearableSaved(WearableType.SHAPE, editedShape)
+        assertEquals(setOf(WearableType.SKIN to null), state.dirtySlots)
+        assertTrue("Skin must remain dirty after saving Shape", state.hasAnyDirty)
+        assertEquals(savedHeightByte, state.baselineParams!![VisualParams.IDX_HEIGHT])
+        assertEquals(
+            "Saving Shape must NOT copy unsaved Skin bytes into baselineParams",
+            originalSkinByte,
+            state.baselineParams[skinParamIdx],
+        )
+        assertEquals(
+            "Saving Shape must preserve unsaved Skin live preview bytes",
+            editedSkinByte,
+            state.params[skinParamIdx],
+        )
+
+        // Discard Skin -> restores only Skin bytes and preserves the saved Shape.
+        state = state.onWearableDiscarded(WearableType.SKIN)
+        assertTrue("Discarding last dirty slot must clear dirtySlots", state.dirtySlots.isEmpty())
+        assertFalse("Discarding last dirty slot must clear hasAnyDirty", state.hasAnyDirty)
+        assertEquals(
+            "Discarding Skin must restore Skin bytes to baseline",
+            originalSkinByte,
+            state.params[skinParamIdx],
+        )
+        assertEquals(
+            "Discarding Skin must preserve saved Shape bytes",
+            savedHeightByte,
+            state.params[VisualParams.IDX_HEIGHT],
+        )
+    }
+
+    @Test
+    fun hoverHeightUiControlsSupportFullTwoMeterRangeAndAuthoritativeSync() {
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val prefsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
+        val stringsSrc = readAppSource("src/main/res/values/strings.xml")
+
+        // OutfitsAppearanceScreen: Grid Hover Offset card (-2.00m..+2.00m), +/-0.01m steppers, Wearable Shape Hover label.
+        assertTrue("strings.xml must define Grid Hover Offset title", stringsSrc.contains(">Grid Hover Offset<"))
+        assertTrue("strings.xml must define Wearable Shape Hover label", stringsSrc.contains(">Wearable Shape Hover<"))
+        assertTrue("OutfitsAppearanceScreen must use -2.0f..2.0f hover slider range", outfitsSrc.contains("valueRange = -2.0f..2.0f"))
+        assertTrue("OutfitsAppearanceScreen must expose shape_hover_minus stepper", outfitsSrc.contains("\"shape_hover_minus\""))
+        assertTrue("OutfitsAppearanceScreen must expose shape_hover_plus stepper", outfitsSrc.contains("\"shape_hover_plus\""))
+        assertTrue("OutfitsAppearanceScreen must differentiate PARAM_ID_HOVER", outfitsSrc.contains("VisualParams.PARAM_ID_HOVER"))
+
+        // WorldScreen: widened -2.0f..2.0f hover slider range.
+        assertTrue("WorldScreen must use -2.0f..2.0f hover slider range", worldSrc.contains("valueRange = -2.0f..2.0f"))
+        assertFalse("WorldScreen must not clamp hover slider to -0.5f..0.5f", worldSrc.contains("localHoverHeight.coerceIn(-0.5f, 0.5f)"))
+
+        // Prefs & ViewerHost: -2.0f..2.0f clamp, skip near-zero connect override, sync authoritative self hover height.
+        assertTrue("Prefs must clamp avatarHoverHeight to -2.0f..2.0f", prefsSrc.contains("coerceIn(-2.0f, 2.0f)"))
+        assertTrue("ViewerHost must skip setLocalHoverHeight on connect when savedHover is near zero", hostSrc.contains("if (kotlin.math.abs(savedHover) > 0.005f)"))
+        assertTrue("ViewerHost must collect session.authoritativeSelfHoverHeight", hostSrc.contains("session.authoritativeSelfHoverHeight.collect"))
+    }
+
+    @Test
+    fun saveAsNewAndFailedBakeContractsAreWired() {
+        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+
+        assertTrue("BodyShapeStudio must expose shape_error_save_as_new", studioSrc.contains("\"shape_error_save_as_new\""))
+        assertTrue("BodyShapeStudio must wire SaveShapeAsDialog", studioSrc.contains("SaveShapeAsDialog("))
+        assertTrue("BodyShapeStudio must check requiresSaveAsNew", studioSrc.contains("requiresSaveAsNew"))
+
+        assertTrue(
+            "OutfitsAppearanceScreen must check AppearanceSyncState.Failed after wearable saves",
+            outfitsSrc.contains("host.session.appearanceSyncState.value") &&
+                outfitsSrc.contains("is AppearanceSyncState.Failed"),
+        )
     }
 
     @Test

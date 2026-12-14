@@ -42,8 +42,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,11 +50,11 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -69,8 +67,6 @@ import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -106,12 +102,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -120,11 +117,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,7 +127,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.voice.VoiceSessionState
@@ -166,14 +160,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
@@ -202,6 +192,7 @@ fun LinkpointApp(host: ViewerHost) {
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+    val windowPosture = rememberWindowPosture()
     val activePack = LayoutPacks.byKey(layoutKey)
     val uiAudioFeedback = remember(host, activePack.navChrome) {
         { sound: UiInteractionSound ->
@@ -212,6 +203,7 @@ fun LinkpointApp(host: ViewerHost) {
         LocalHapticsEnabled provides hapticsEnabled,
         LocalUiAudioFeedback provides uiAudioFeedback,
         LocalReduceMotionPreference provides reduceMotionEnabled,
+        LocalWindowPosture provides windowPosture,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -342,12 +334,14 @@ private fun Main(
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
+    val windowPosture = LocalWindowPosture.current
     val windowWidthDp =
         with(LocalDensity.current) {
             LocalWindowInfo.current.containerSize.width
                 .toDp()
         }
-    val initialSplitEligible = windowWidthDp >= 840.dp
+    val initialSplitEligible =
+        resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     val tab = destination.toCompatTab()
     var returnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
@@ -382,6 +376,22 @@ private fun Main(
     val groupTarget by host.groupTarget.collectAsState()
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
+            val nav =
+                resolveDeepLinkNavigation(
+                    currentDestination = destination,
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable),
+                )
+            destination = nav.destination
+            if (nav.enableSplitCockpit) {
+                splitCockpitEnabled = true
+                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
+            }
+            if (nav.exitZenMode) zenMode = false
+        }
+    }
+    val conferenceTarget by host.conferenceTarget.collectAsState()
+    LaunchedEffect(conferenceTarget) {
+        if (conferenceTarget != null) {
             val nav =
                 resolveDeepLinkNavigation(
                     currentDestination = destination,
@@ -572,25 +582,198 @@ private fun Main(
                                 screenKey = shellSubViewKey,
                             )
                         }
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                            val availWidth = maxWidth
-                            val canSplit = availWidth >= 840.dp
+                        var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+                        BoxWithConstraints(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coords ->
+                                    containerOriginInWindow = coords.positionInWindow()
+                                },
+                        ) {
+                            val density = LocalDensity.current
+                            val currentPosture = LocalWindowPosture.current
+                            val currentWindowWidthDp =
+                                with(density) {
+                                    LocalWindowInfo.current.containerSize.width
+                                        .toDp()
+                                }
+                            val splitMode = resolveSplitCockpitMode(currentWindowWidthDp.value, currentPosture)
+                            val canSplit = splitMode != SplitCockpitMode.NONE || isSplitCockpitEligible(currentWindowWidthDp)
+                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentTab == Tab.WORLD && !isZen && canSplit && splitCockpitEnabled
                             val keepWorldReady = keepWorldInBackground && worldVisited
                             if (useSplitCockpit) {
-                                Row(Modifier.fillMaxSize()) {
-                                    Box(Modifier.weight(0.64f).fillMaxHeight()) {
-                                        worldViewport(true, false, toggleZen) { splitPaneTab = SplitCockpitPane.CHAT }
+                                val expandFullScreen: (() -> Unit)? =
+                                    when {
+                                        splitPaneTab.toDockedNavDestination() != null -> {
+                                            val targetDest = splitPaneTab.toDockedNavDestination()!!
+                                            { destination = targetDest }
+                                        }
+
+                                        splitPaneTab.toMoreSubscreenKey() != null -> {
+                                            val moreKey = splitPaneTab.toMoreSubscreenKey()!!
+                                            {
+                                                returnTab = Tab.WORLD
+                                                host.requestAppNavigation(moreScreen = moreKey)
+                                                destination = NavDestination.MORE
+                                            }
+                                        }
+
+                                        else -> null
                                     }
-                                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    AdaptiveSplitCockpitPane(
-                                        host = host,
-                                        selected = splitPaneTab,
-                                        onSelect = { splitPaneTab = it },
-                                        onCollapse = { splitCockpitEnabled = false },
-                                        modifier = Modifier.weight(0.36f).fillMaxHeight(),
-                                    )
+                                when (splitMode) {
+                                    SplitCockpitMode.TABLETOP -> {
+                                        val hingeBounds = currentPosture.hingeBoundsPx
+                                        val geometry =
+                                            hingeBounds?.let { bounds ->
+                                                with(density) {
+                                                    computeHingeSplitGeometry(
+                                                        containerOriginPx = containerOriginInWindow.y,
+                                                        containerSizePx = constraints.maxHeight.toFloat(),
+                                                        hingeStartPx = bounds.top.toFloat(),
+                                                        hingeEndPx = bounds.bottom.toFloat(),
+                                                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
+                                                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                                                    )
+                                                }
+                                            }
+                                        val hingeGapDp =
+                                            with(density) {
+                                                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+                                            }
+                                        Column(Modifier.fillMaxSize()) {
+                                            val topModifier =
+                                                if (geometry != null) {
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .height(with(density) { geometry.leadingSizePx.toDp() })
+                                                } else {
+                                                    Modifier.fillMaxWidth().weight(0.5f)
+                                                }
+                                            Box(topModifier) {
+                                                worldViewport(true, false, toggleZen) {
+                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                }
+                                            }
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(hingeGapDp)
+                                                    .background(MaterialTheme.colorScheme.background)
+                                                    .testTag("posture_hinge_spacer"),
+                                            ) {
+                                                HorizontalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                                    modifier = Modifier.align(Alignment.TopCenter),
+                                                )
+                                                HorizontalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                                )
+                                            }
+                                            AdaptiveSplitCockpitPane(
+                                                host = host,
+                                                selected = splitPaneTab,
+                                                onSelect = { splitPaneTab = it },
+                                                onCollapse = { splitCockpitEnabled = false },
+                                                onExpandFullScreen = expandFullScreen,
+                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+
+                                    SplitCockpitMode.BOOK -> {
+                                        val hingeBounds = currentPosture.hingeBoundsPx
+                                        val geometry =
+                                            hingeBounds?.let { bounds ->
+                                                with(density) {
+                                                    computeHingeSplitGeometry(
+                                                        containerOriginPx = containerOriginInWindow.x,
+                                                        containerSizePx = constraints.maxWidth.toFloat(),
+                                                        hingeStartPx = bounds.left.toFloat(),
+                                                        hingeEndPx = bounds.right.toFloat(),
+                                                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
+                                                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                                                    )
+                                                }
+                                            }
+                                        val hingeGapDp =
+                                            with(density) {
+                                                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+                                            }
+                                        Row(Modifier.fillMaxSize()) {
+                                            val leadingModifier =
+                                                if (geometry != null) {
+                                                    Modifier
+                                                        .width(with(density) { geometry.leadingSizePx.toDp() })
+                                                        .fillMaxHeight()
+                                                } else {
+                                                    Modifier.weight(0.5f).fillMaxHeight()
+                                                }
+                                            Box(leadingModifier) {
+                                                worldViewport(true, false, toggleZen) {
+                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                }
+                                            }
+                                            Box(
+                                                Modifier
+                                                    .width(hingeGapDp)
+                                                    .fillMaxHeight()
+                                                    .background(MaterialTheme.colorScheme.background)
+                                                    .testTag("posture_hinge_spacer"),
+                                            ) {
+                                                VerticalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                                    modifier = Modifier.align(Alignment.CenterStart),
+                                                )
+                                                VerticalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                                )
+                                            }
+                                            AdaptiveSplitCockpitPane(
+                                                host = host,
+                                                selected = splitPaneTab,
+                                                onSelect = { splitPaneTab = it },
+                                                onCollapse = { splitCockpitEnabled = false },
+                                                onExpandFullScreen = expandFullScreen,
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            )
+                                        }
+                                    }
+
+                                    SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
+                                        val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
+                                        Row(Modifier.fillMaxSize()) {
+                                            Box(
+                                                if (isWideTablet) {
+                                                    Modifier.weight(0.64f).fillMaxHeight()
+                                                } else {
+                                                    Modifier.weight(worldWeight).fillMaxHeight()
+                                                },
+                                            ) {
+                                                worldViewport(true, false, toggleZen) {
+                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                }
+                                            }
+                                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            AdaptiveSplitCockpitPane(
+                                                host = host,
+                                                selected = splitPaneTab,
+                                                onSelect = { splitPaneTab = it },
+                                                onCollapse = { splitCockpitEnabled = false },
+                                                onExpandFullScreen = expandFullScreen,
+                                                modifier =
+                                                if (isWideTablet) {
+                                                    Modifier.weight(0.36f).fillMaxHeight()
+                                                } else {
+                                                    Modifier.weight(dockedWeight).fillMaxHeight()
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             } else {
                                 Box(Modifier.fillMaxSize()) {
@@ -616,18 +799,34 @@ private fun Main(
 
                                         NavDestination.WORLD -> {
                                             worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
-                                            if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
+                                            if (!isZen && canSplit && !splitCockpitEnabled) {
+                                                val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
                                                 ThemedHudChip(
                                                     label = stringResource(R.string.shell_root_split_cockpit_label),
-                                                    icon = Icons.AutoMirrored.Filled.ViewSidebar,
+                                                    icon =
+                                                    if (isTabletopSplit) {
+                                                        Icons.Filled.KeyboardArrowUp
+                                                    } else {
+                                                        Icons.AutoMirrored.Filled.ViewSidebar
+                                                    },
                                                     onClick = { splitCockpitEnabled = true },
                                                     accessibilityLabel =
                                                     stringResource(
-                                                        R.string.shell_root_open_split_cockpit,
+                                                        if (isTabletopSplit) {
+                                                            R.string.shell_root_open_bottom_cockpit
+                                                        } else {
+                                                            R.string.shell_root_open_split_cockpit
+                                                        },
                                                     ),
                                                     modifier =
                                                     Modifier
-                                                        .align(Alignment.CenterEnd)
+                                                        .align(
+                                                            if (isTabletopSplit) {
+                                                                Alignment.BottomCenter
+                                                            } else {
+                                                                Alignment.CenterEnd
+                                                            },
+                                                        )
                                                         .padding(8.dp)
                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                         .testTag("split_cockpit_expand"),
@@ -760,6 +959,25 @@ private fun Main(
                         showBalanceDialog = true
                     }
                     val performUiAudio = rememberUiAudioPerformer()
+                    val isSplitCockpitOpen =
+                        destination == NavDestination.WORLD &&
+                            !zenMode &&
+                            splitCockpitAvailable &&
+                            splitCockpitEnabled
+                    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
+                        val resolved =
+                            resolveShellDestinationSelection(
+                                tapped = tapped,
+                                currentDestination = destination,
+                                currentSplitPane = splitPaneTab,
+                                isSplitCockpitOpen = isSplitCockpitOpen,
+                            )
+                        if (resolved.destination != destination || resolved.splitPaneTab != splitPaneTab) {
+                            performUiAudio(UiInteractionSound.TAB_SWITCH)
+                        }
+                        destination = resolved.destination
+                        splitPaneTab = resolved.splitPaneTab
+                    }
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -770,24 +988,14 @@ private fun Main(
                             snack = snack,
                             host = host,
                             tabBadges = tabBadges,
-                            onSelectTab = { nextTab ->
-                                val nextDest = NavDestination.fromCompatTab(nextTab)
-                                if (nextDest != destination) {
-                                    performUiAudio(UiInteractionSound.TAB_SWITCH)
-                                }
-                                destination = nextDest
-                            },
+                            onSelectTab = { handleSelectDestination(NavDestination.fromCompatTab(it)) },
                             onOpenBalance = onOpenBalancePill,
                             onOpenMyProfile = host::openOwnProfile,
                             onOpenAppearance = { showAppearanceSheet = true },
                             onLogout = host::logout,
                             selectedDestination = destination,
-                            onSelectDestination = { nextDest ->
-                                if (nextDest != destination) {
-                                    performUiAudio(UiInteractionSound.TAB_SWITCH)
-                                }
-                                destination = nextDest
-                            },
+                            onSelectDestination = handleSelectDestination,
+                            dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                         )
                     val shellBody: @Composable () -> Unit = {
                         activeContent(destination, false) { zenMode = !zenMode }
@@ -2092,7 +2300,7 @@ private fun PolishedGlassShell(
                 ) {
                     Spacer(Modifier.height(8.dp))
                     for (dest in NavDestination.ALL_ITEMS) {
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
                         NavigationRailItem(
                             selected = active,
@@ -2258,7 +2466,7 @@ private fun TerminalWireframeShell(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                     Row(
@@ -2585,7 +2793,8 @@ private fun LcarsSplitFrameShell(
                     val activeWorldToolName by host.activeWorldToolName.collectAsState()
                     val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
                     NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
-                        val active = state.selectedDestination == dest
+                        val isPrimaryActive = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
                         val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
@@ -2643,7 +2852,7 @@ private fun LcarsSplitFrameShell(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (active) {
+                        if (isPrimaryActive) {
                             val subViewKey = resolveSubViewKey(
                                 destination = dest,
                                 activeMoreSubscreen = activeMoreSubscreen,
@@ -2823,7 +3032,7 @@ private fun MetroPivotShell(
                     scrollHorizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) { dest, itemModifier, _ ->
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
@@ -2938,7 +3147,7 @@ private fun RuleAndRailShell(
             )
             Spacer(Modifier.height(10.dp))
             for (dest in NavDestination.ALL_ITEMS) {
-                val active = state.selectedDestination == dest
+                val active = state.isDestinationActive(dest)
                 val badgeCount = state.badgeCount(dest)
                 Row(
                     modifier =
@@ -3049,7 +3258,7 @@ private fun PressEditorialShell(
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier =
@@ -3202,7 +3411,7 @@ private fun OrbitalHudShell(
                         .background(cs.primary),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
@@ -3374,7 +3583,7 @@ private fun CompactDockShell(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
@@ -3491,191 +3700,6 @@ private fun CompactDockShell(
 }
 
 /**
- * The front of the script-dialog queue (llDialog / llTextBox): object name, owner, prompt,
- * up to twelve choice buttons or a text box, plus Block/Unblock actions for the scripted
- * object and its owner.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ScriptDialogCard(host: ViewerHost) {
-    val session = host.session
-    val dialogs by session.dialogs.collectAsState()
-    val dialog = dialogs.firstOrNull() ?: return
-    val mutedIds by session.mutedIds.collectAsState()
-    val muteList by session.muteList.collectAsState()
-    var typed by remember(dialog) { mutableStateOf("") }
-    val headerFocusRequester = remember { FocusRequester() }
-    val objectLabel = dialog.objectName.ifBlank { "Object" }
-    val dialogAnnouncement =
-        remember(dialog) {
-            buildString {
-                append("Script dialog from ")
-                append(objectLabel)
-                if (dialog.message.isNotBlank()) {
-                    append(": ")
-                    append(dialog.message)
-                }
-            }
-        }
-    LaunchedEffect(dialog) {
-        val _ = runCatching { headerFocusRequester.requestFocus() }
-    }
-
-    val objectMuted =
-        dialog.objectId in mutedIds ||
-            muteList.any { it.type == MuteType.BY_NAME && it.name.equals(dialog.objectName, ignoreCase = true) }
-    val ownerId = dialog.ownerId?.takeIf { it != java.util.UUID(0, 0) && it != session.selfId }
-    val ownerMuted = ownerId != null && ownerId in mutedIds
-
-    Card(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .semantics { paneTitle = "Script dialog from $objectLabel" }
-            .testTag("script_dialog_card"),
-        shape = LocalLinkpointLook.current.cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                modifier =
-                Modifier
-                    .size(1.dp)
-                    .linkpointPoliteStatus(announcement = dialogAnnouncement)
-                    .testTag("script_dialog_live_status"),
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    objectLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
-                )
-                if (dialogs.size > 1) {
-                    Text(
-                        stringResource(R.string.shell_root_1_of, dialogs.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (dialog.ownerName.isNotBlank()) {
-                Text(
-                    stringResource(R.string.shell_root_by, dialog.ownerName),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (dialog.message.isNotBlank()) {
-                Text(dialog.message, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (dialog.isTextBox) {
-                ThemedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    label = { Text(stringResource(R.string.shell_notification_center_response)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions =
-                    KeyboardActions(
-                        onSend = {
-                            if (typed.isNotEmpty() && session.answerDialogText(dialog, typed)) {
-                                typed = ""
-                            }
-                        },
-                    ),
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("script_dialog_textbox_input"),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemedButton(
-                        onClick = { if (session.answerDialogText(dialog, typed)) typed = "" },
-                        enabled = typed.isNotEmpty(),
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("script_dialog_textbox_submit"),
-                    ) {
-                        Text(stringResource(R.string.shell_notification_center_submit))
-                    }
-                }
-            } else {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    dialog.visibleButtons.forEachIndexed { i, label ->
-                        ThemedButton(
-                            onClick = { session.answerDialog(dialog, i) },
-                            variant = ThemedButtonVariant.TONAL,
-                        ) { Text(label) }
-                    }
-                }
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (objectMuted) {
-                            session.unmuteEntity(dialog.objectId, dialog.objectName)
-                        } else {
-                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { "Object" }, isObject = true)
-                        }
-                    },
-                    modifier = Modifier.testTag("script_dialog_block_object"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(
-                            if (objectMuted) R.string.shell_root_unblock_object else R.string.shell_root_block_object,
-                        ),
-                    )
-                }
-                if (ownerId != null) {
-                    ThemedButton(
-                        onClick = {
-                            if (ownerMuted) {
-                                session.unmuteEntity(ownerId, dialog.ownerName)
-                            } else {
-                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { "Resident" }, isObject = false)
-                            }
-                        },
-                        modifier = Modifier.testTag("script_dialog_block_owner"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            stringResource(
-                                if (ownerMuted) R.string.shell_root_unblock_owner else R.string.shell_root_block_owner,
-                            ),
-                        )
-                    }
-                }
-                ThemedButton(
-                    onClick = { session.dismissDialog(dialog) },
-                    modifier = Modifier.testTag("script_dialog_ignore"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.shell_root_ignore))
-                }
-            }
-        }
-    }
-}
-
-/**
  * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
  * Only renders when [screenKey] is in [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] so screens with
  * local tabs or single-list layouts never display inert or duplicate bars.
@@ -3701,7 +3725,7 @@ internal fun SubViewBarHost(
         val chatUnread by host.session.chatUnreadState.collectAsState()
         val unreadNotices by host.session.unreadNoticeCount.collectAsState()
         unreadLocal = chatUnread.localCount
-        unreadImTotal = chatUnread.imTotal
+        unreadImTotal = chatUnread.messagesTotal
         unreadGroupTotal = chatUnread.groupTotal + unreadNotices
     } else {
         unreadLocal = 0

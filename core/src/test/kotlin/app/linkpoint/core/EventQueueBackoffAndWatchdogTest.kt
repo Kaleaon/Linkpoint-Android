@@ -13,9 +13,9 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,21 +58,6 @@ class EventQueueBackoffAndWatchdogTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 8_000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
-    private fun collectNotices(s: ViewerSession, sc: CoroutineScope): CopyOnWriteArrayList<ViewerNotice> {
-        val list = CopyOnWriteArrayList<ViewerNotice>()
-        sc.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { list += it } }
-        return list
-    }
 
     // ---- AC 1: Immediate 499/502 and all 503/504 apply backoff and exit MAX_FAILURES --------
 
@@ -230,10 +215,12 @@ class EventQueueBackoffAndWatchdogTest {
             val seedAttempts = AtomicInteger(0)
             val firstSeedAttemptAt = AtomicLong(0L)
             val eqPolls = AtomicInteger(0)
+            val httpSignal = TestSignal()
             val http = FakeHttp { url, _ ->
                 when {
                     url.endsWith("/seed") -> {
                         val attempt = seedAttempts.incrementAndGet()
+                        httpSignal.signal()
                         val now = System.nanoTime() / 1_000_000L
                         firstSeedAttemptAt.compareAndSet(0L, now)
                         // Fail for more than 7 seconds (and more than the old 3-attempt ErrorRecoveryManager cap).
@@ -248,7 +235,9 @@ class EventQueueBackoffAndWatchdogTest {
                     }
 
                     url.endsWith("/eq") -> {
-                        if (eqPolls.incrementAndGet() == 1) {
+                        val poll = eqPolls.incrementAndGet()
+                        httpSignal.signal()
+                        if (poll == 1) {
                             HttpResponse(
                                 200,
                                 Llsd.toXml(
@@ -264,8 +253,7 @@ class EventQueueBackoffAndWatchdogTest {
                                 ).toByteArray(),
                             )
                         } else {
-                            delay(50)
-                            HttpResponse(499, ByteArray(0))
+                            awaitCancellation()
                         }
                     }
 
@@ -286,10 +274,10 @@ class EventQueueBackoffAndWatchdogTest {
             )
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
-                eventually(timeoutMs = 15_000L) {
-                    s.capabilities.value["EventQueueGet"]?.takeIf { it == "http://caps.test/eq" }
+                val _ = s.capabilities.awaitStateValue(timeoutMs = 15_000L, what = "EventQueueGet capability") {
+                    it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/eq" }
                 }
-                eventually(timeoutMs = 5_000L) { eqPolls.get().takeIf { it >= 1 } }
+                val _ = httpSignal.awaitValue(timeoutMs = 5_000L, what = "first EQ poll") { eqPolls.get().takeIf { it >= 1 } }
                 val elapsed = System.nanoTime() / 1_000_000L - firstSeedAttemptAt.get()
                 assertTrue("Expected recovery after >7s of transient seed failures (elapsed=${elapsed}ms)", elapsed >= 7_000L)
                 assertTrue("Expected >4 seed attempts before recovery, got ${seedAttempts.get()}", seedAttempts.get() >= 5)
@@ -314,10 +302,12 @@ class EventQueueBackoffAndWatchdogTest {
             val seedAttempts = AtomicInteger(0)
             val allowSeedSuccess = AtomicBoolean(false)
             val eqPolls = AtomicInteger(0)
+            val httpSignal = TestSignal()
             val http = FakeHttp { url, _ ->
                 when {
                     url.endsWith("/seed") -> {
                         val n = seedAttempts.incrementAndGet()
+                        httpSignal.signal()
                         if (n == 1) {
                             monitor.setOnlineStatus(false)
                             HttpResponse(503, ByteArray(0))
@@ -333,8 +323,8 @@ class EventQueueBackoffAndWatchdogTest {
 
                     url.endsWith("/eq") -> {
                         eqPolls.incrementAndGet()
-                        delay(50)
-                        HttpResponse(499, ByteArray(0))
+                        httpSignal.signal()
+                        awaitCancellation()
                     }
 
                     else -> HttpResponse(404, ByteArray(0))
@@ -351,15 +341,15 @@ class EventQueueBackoffAndWatchdogTest {
             )
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
-                eventually { seedAttempts.get().takeIf { it == 1 } }
+                val _ = httpSignal.awaitValue(what = "first seed attempt") { seedAttempts.get().takeIf { it == 1 } }
                 // Stay offline for 200ms; no additional retries should fire while offline.
                 delay(200)
                 assertEquals("Must not retry seed capability while offline", 1, seedAttempts.get())
 
                 allowSeedSuccess.set(true)
                 monitor.setOnlineStatus(true)
-                eventually { s.capabilities.value["EventQueueGet"] }
-                eventually { eqPolls.get().takeIf { it >= 1 } }
+                val _ = s.capabilities.awaitStateValue(what = "EventQueueGet capability") { it["EventQueueGet"] }
+                val _ = httpSignal.awaitValue(what = "first EQ poll") { eqPolls.get().takeIf { it >= 1 } }
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
             } finally {
                 s.logout()
@@ -391,14 +381,14 @@ class EventQueueBackoffAndWatchdogTest {
                 eventQueueBaseBackoffMs = 5L,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
-                val disconnected = eventually(timeoutMs = 5_000L) {
-                    notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                 }
-                eventually(timeoutMs = 5_000L) {
-                    s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+                val _ = s.state.awaitState(timeoutMs = 5_000L, what = "DISCONNECTED state") {
+                    it == ConnectionState.DISCONNECTED
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("403"))
                 assertEquals("Permanent 403 seed error must not be retried", 1, seedAttempts.get())
@@ -424,6 +414,7 @@ class EventQueueBackoffAndWatchdogTest {
             val seenAcks = CopyOnWriteArrayList<Any?>()
             val firstPollComplete = CompletableDeferred<Unit>()
             val deliverAfterRestart = AtomicBoolean(false)
+            val eqSignal = TestSignal()
 
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -448,6 +439,7 @@ class EventQueueBackoffAndWatchdogTest {
                         val parsed = Llsd.parseXml(body) as? Map<*, *>
                         seenAcks += parsed?.get("ack")
                         val n = eqPolls.incrementAndGet()
+                        eqSignal.signal()
                         if (n == 1) {
                             firstPollComplete.complete(Unit)
                             HttpResponse(200, Llsd.toXml(mapOf("id" to 55, "events" to emptyList<Any>())).toByteArray())
@@ -474,8 +466,7 @@ class EventQueueBackoffAndWatchdogTest {
                                 ).toByteArray(),
                             )
                         } else {
-                            delay(50)
-                            HttpResponse(499, ByteArray(0))
+                            awaitCancellation()
                         }
                     }
 
@@ -495,28 +486,28 @@ class EventQueueBackoffAndWatchdogTest {
                 eventQueueMinHeldPollMs = 30L,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
                 withTimeout(5_000L) { firstPollComplete.await() }
-                eventually { eqPolls.get().takeIf { it >= 2 } }
+                val _ = eqSignal.awaitValue(what = "second EQ poll") { eqPolls.get().takeIf { it >= 2 } }
 
                 // Simulate capsJob dying unexpectedly while UDP stays CONNECTED.
                 deliverAfterRestart.set(true)
                 s.cancelCapsJobForTesting()
 
-                val notice = eventually(timeoutMs = 5_000L) {
-                    notices.filterIsInstance<ViewerNotice.Error>()
+                val notice = notices.awaitStateValue(timeoutMs = 5_000L, what = "watchdog recovery notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
                         .firstOrNull { it.text.contains("Recovered via watchdog") }
                 }
                 assertTrue(notice.text.contains("Recovered via watchdog"))
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 assertEquals("Single-use seed must not be re-POSTed by watchdog", 1, seedFetches.get())
                 assertTrue("Watchdog restart must preserve ack=55: $seenAcks", seenAcks.last() == 55 || seenAcks.contains(55))
-                assertTrue(
-                    "Expected EVENT_QUEUE_WATCHDOG_RECOVERY telemetry",
-                    recovery.telemetryLogs.value.any { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" },
-                )
+                val _ = recovery.telemetryLogs.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "EVENT_QUEUE_WATCHDOG_RECOVERY telemetry",
+                ) { logs -> logs.any { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" } }
             } finally {
                 s.logout()
                 sc.cancel()
@@ -591,10 +582,7 @@ class EventQueueBackoffAndWatchdogTest {
                                 ).toByteArray(),
                             )
 
-                            else -> {
-                                delay(50)
-                                HttpResponse(499, ByteArray(0))
-                            }
+                            else -> awaitCancellation()
                         }
                     }
 
@@ -615,13 +603,13 @@ class EventQueueBackoffAndWatchdogTest {
                 eventQueueStaleTimeoutMs = 250L,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
                 withTimeout(5_000L) { stalledPollStarted.await() }
 
-                val notice = eventually(timeoutMs = 5_000L) {
-                    notices.filterIsInstance<ViewerNotice.Error>()
+                val notice = notices.awaitStateValue(timeoutMs = 5_000L, what = "stall recovery notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
                         .firstOrNull { it.text.contains("Recovered after stall") }
                 }
                 assertTrue(notice.text.contains("Recovered after stall"))
@@ -688,14 +676,14 @@ class EventQueueBackoffAndWatchdogTest {
                 maxEventQueueWatchdogRecoveries = 2,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
-                val disconnected = eventually(timeoutMs = 5_000L) {
-                    notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                 }
-                eventually(timeoutMs = 5_000L) {
-                    s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+                val _ = s.state.awaitState(timeoutMs = 5_000L, what = "DISCONNECTED state") {
+                    it == ConnectionState.DISCONNECTED
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
                 assertEquals("Consumed seed must never be re-POSTed on watchdog escalation", 1, seedFetches.get())
@@ -769,9 +757,10 @@ class EventQueueBackoffAndWatchdogTest {
     fun socketTimeoutWhileOfflinePausesWithoutConsumingTransientFailureBudget(): Unit = runBlocking {
         val online = MutableStateFlow(true)
         val calls = AtomicInteger(0)
+        val callSignal = TestSignal()
         val transientFailures = CopyOnWriteArrayList<Int>()
         val http = FakeHttp { _, _ ->
-            when (calls.incrementAndGet()) {
+            when (calls.incrementAndGet().also { callSignal.signal() }) {
                 1 -> {
                     online.value = false
                     throw SocketTimeoutException("Read timed out")
@@ -799,7 +788,7 @@ class EventQueueBackoffAndWatchdogTest {
                 )
                 exitJob.complete(exit)
             }
-            eventually { calls.get().takeIf { it == 1 } }
+            val _ = callSignal.awaitValue(what = "first offline EQ poll") { calls.get().takeIf { it == 1 } }
             delay(100L)
             assertEquals("Must remain paused while offline", 1, calls.get())
             assertTrue("Offline timeout must not burn transient failure budget", transientFailures.isEmpty())
@@ -904,17 +893,17 @@ class EventQueueBackoffAndWatchdogTest {
                 maxEventQueueWatchdogRecoveries = 2,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
                 // Wait until the watchdog fires at least one recovery after repeated read timeouts.
-                eventually(timeoutMs = 5_000L) {
-                    recovery.telemetryLogs.value.firstOrNull { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
+                val _ = recovery.telemetryLogs.awaitStateValue(timeoutMs = 5_000L, what = "EVENT_QUEUE_WATCHDOG_RECOVERY") { logs ->
+                    logs.firstOrNull { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
                 }
                 watchdogTriggered.set(true)
 
-                val notice = eventually(timeoutMs = 5_000L) {
-                    notices.filterIsInstance<ViewerNotice.Error>()
+                val notice = notices.awaitStateValue(timeoutMs = 5_000L, what = "Recovered after read timeouts notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
                         .firstOrNull { it.text.contains("Recovered after read timeouts") }
                 }
                 assertTrue(notice.text.contains("Recovered after read timeouts"))
@@ -977,14 +966,14 @@ class EventQueueBackoffAndWatchdogTest {
                 maxEventQueueWatchdogRecoveries = ViewerSession.DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim, "http://caps.test/seed"))
-                val disconnected = eventually(timeoutMs = 5_000L) {
-                    notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                 }
-                eventually(timeoutMs = 5_000L) {
-                    s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+                val _ = s.state.awaitState(timeoutMs = 5_000L, what = "DISCONNECTED state") {
+                    it == ConnectionState.DISCONNECTED
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
                 assertEquals("Consumed seed must never be re-POSTed on read-timeout escalation", 1, seedFetches.get())

@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -173,18 +172,9 @@ class WornItemResolutionFailClosedTest {
         )
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, block: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            block()?.let { return it }
-            delay(15)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
     private fun launchUdpUploadResponder(sim: FakeSim, scope: CoroutineScope, secureId: UUID) = scope.launch {
-        val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
-        val r = WireReader(req.second)
+        val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+        val r = WireReader(reqBody)
         val txId = r.uuid()
         val assetType = r.u8()
         val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
@@ -329,7 +319,7 @@ class WornItemResolutionFailClosedTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
 
                 // Inject both a worn shape and a worn shirt without loading their inventory folders.
                 sim.inject(
@@ -350,8 +340,8 @@ class WornItemResolutionFailClosedTest {
                         true,
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull() }
-                eventually { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull() }
+                val _ = session.wornWearables.awaitStateValue(what = "worn SHAPE") { it[WearableType.SHAPE]?.firstOrNull() }
+                val _ = session.wornWearables.awaitStateValue(what = "worn SHIRT") { it[WearableType.SHIRT]?.firstOrNull() }
 
                 // Fail closed while unloaded — zero FetchInventory2 calls during AgentWearablesUpdate.
                 assertEquals(0, fetchCalls.get())
@@ -466,9 +456,9 @@ class WornItemResolutionFailClosedTest {
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 try {
                     session.connect(buildLogin(sim, secureId))
-                    eventually { session.capabilities.value["FetchInventory2"] }
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                     injectWornWearable(sim, targetType, targetItemId, targetAssetId)
-                    eventually { session.wornWearables.value[targetType]?.firstOrNull() }
+                    val _ = session.wornWearables.awaitStateValue(what = "worn $targetType") { it[targetType]?.firstOrNull() }
                     assertNull("Item must start unloaded for $mode", session.inventory.value.findItem(targetItemId))
 
                     val responder = launchUdpUploadResponder(sim, scope, secureId)
@@ -492,8 +482,8 @@ class WornItemResolutionFailClosedTest {
                     responder.join()
 
                     assertEquals("Expected FetchInventory2 call for $mode", 1, fetchCalls.get())
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    val parsed = parseUpdateInventoryItem(updatePkt.second)
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val parsed = parseUpdateInventoryItem(updateBody)
                     assertEquals("$mode: itemId", targetItemId, parsed.itemId)
                     assertEquals("$mode: parentId must not be reparented to root", customSubfolderId, parsed.parentId)
                     assertEquals("$mode: description", expectedDesc, parsed.description)
@@ -619,7 +609,7 @@ class WornItemResolutionFailClosedTest {
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 try {
                     session.connect(buildLogin(sim))
-                    eventually { session.capabilities.value["FetchInventory2"] }
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                     sim.inject(
                         Outgoing(
                             Msg.AgentWearablesUpdate,
@@ -638,8 +628,8 @@ class WornItemResolutionFailClosedTest {
                             true,
                         ),
                     )
-                    eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull() }
-                    eventually { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull() }
+                    val _ = session.wornWearables.awaitStateValue(what = "worn SHAPE") { it[WearableType.SHAPE]?.firstOrNull() }
+                    val _ = session.wornWearables.awaitStateValue(what = "worn SHIRT") { it[WearableType.SHIRT]?.firstOrNull() }
 
                     // 1. saveAndSyncShape rejects
                     val syncOk = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
@@ -732,9 +722,9 @@ class WornItemResolutionFailClosedTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                 injectWornWearable(sim, WearableType.SHAPE, shapeItemId, shapeAssetId)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull() }
+                val _ = session.wornWearables.awaitStateValue(what = "worn SHAPE") { it[WearableType.SHAPE]?.firstOrNull() }
 
                 // 1. saveAndSyncShape(saveAsNew = false) fails closed with requiresSaveAsNew = true
                 val syncOk = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
@@ -856,9 +846,9 @@ class WornItemResolutionFailClosedTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, secureId))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                 injectWornWearable(sim, WearableType.SHIRT, linkItemId, shirtAssetId)
-                eventually { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull() }
+                val _ = session.wornWearables.awaitStateValue(what = "worn SHIRT") { it[WearableType.SHIRT]?.firstOrNull() }
 
                 assertFalse(session.canModifyWearable(WearableType.SHIRT))
                 val responder = launchUdpUploadResponder(sim, scope, secureId)
@@ -871,8 +861,8 @@ class WornItemResolutionFailClosedTest {
                 assertTrue("Must fetch link item first", linkItemId in fetchedIds)
                 assertTrue("Must fetch link target via ensureLinkTargetsLoaded", shirtItemId in fetchedIds)
 
-                val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                val parsed = parseUpdateInventoryItem(updatePkt.second)
+                val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                val parsed = parseUpdateInventoryItem(updateBody)
                 assertEquals("UpdateInventoryItem must target the resolved real item", shirtItemId, parsed.itemId)
                 assertEquals("UpdateInventoryItem must preserve target parentId", customSubfolderId, parsed.parentId)
                 assertEquals("Real target shirt", parsed.description)

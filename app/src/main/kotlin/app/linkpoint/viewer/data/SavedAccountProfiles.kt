@@ -156,3 +156,91 @@ object RecentTeleportCodec {
         return app.linkpoint.core.model.TeleportHistoryFilter.mergeRecent(parsed, emptyList())
     }
 }
+
+/**
+ * Cached favorite landmark resolved during an active grid session for quick selection on LoginScreen.
+ */
+data class CachedFavoriteLandmark(
+    val name: String,
+    val regionName: String,
+    val x: Int,
+    val y: Int,
+    val z: Int,
+) {
+    /** Login `start` parameter format validated through [app.linkpoint.core.login.LoginClient.normalizeStart]. */
+    fun toStartLocationUri(): String = app.linkpoint.core.login.LoginClient.normalizeStart("uri:$regionName&$x&$y&$z")
+
+    fun coordinatesLabel(): String = "$regionName ($x, $y, $z)"
+}
+
+/** Dependency-free wire codec for persisting per-account [CachedFavoriteLandmark] lists in SharedPreferences. */
+object CachedFavoriteLandmarkCodec {
+    const val MAX_CACHED_FAVORITES = 64
+
+    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\r", "").replace("\n", "")
+
+    private fun unesc(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    '\\' -> sb.append('\\')
+                    'p' -> sb.append('|')
+                    else -> sb.append(s[i + 1])
+                }
+                i += 2
+            } else {
+                sb.append(ch)
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
+    fun encode(landmarks: List<CachedFavoriteLandmark>): String = landmarks
+        .asSequence()
+        .mapNotNull(::sanitize)
+        .distinctBy { dedupKey(it) }
+        .take(MAX_CACHED_FAVORITES)
+        .joinToString("\n") { lm ->
+            "${esc(lm.name)}|${esc(lm.regionName)}|${lm.x}|${lm.y}|${lm.z}"
+        }
+
+    fun decode(raw: String?): List<CachedFavoriteLandmark> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val out = ArrayList<CachedFavoriteLandmark>()
+        val seen = HashSet<String>()
+        for (line in raw.lineSequence()) {
+            if (line.isBlank()) continue
+            val parts = line.split('|')
+            if (parts.size < 5) continue
+            val name = unesc(parts[0]).trim()
+            val region = unesc(parts[1]).trim()
+            val x = parts[2].toIntOrNull() ?: continue
+            val y = parts[3].toIntOrNull() ?: continue
+            val z = parts[4].toIntOrNull() ?: continue
+            val sanitized = sanitize(CachedFavoriteLandmark(name, region, x, y, z)) ?: continue
+            if (seen.add(dedupKey(sanitized))) {
+                out += sanitized
+                if (out.size >= MAX_CACHED_FAVORITES) break
+            }
+        }
+        return out
+    }
+
+    private fun sanitize(entry: CachedFavoriteLandmark): CachedFavoriteLandmark? {
+        val name = entry.name.trim()
+        val region = entry.regionName.trim()
+        if (name.isEmpty() || region.isEmpty()) return null
+        val x = entry.x.coerceIn(app.linkpoint.core.tools.SlurlParser.MIN_XY, app.linkpoint.core.tools.SlurlParser.MAX_XY)
+        val y = entry.y.coerceIn(app.linkpoint.core.tools.SlurlParser.MIN_XY, app.linkpoint.core.tools.SlurlParser.MAX_XY)
+        val z = entry.z.coerceIn(app.linkpoint.core.tools.SlurlParser.MIN_Z, app.linkpoint.core.tools.SlurlParser.MAX_Z)
+        val candidate = CachedFavoriteLandmark(name = name, regionName = region, x = x, y = y, z = z)
+        if (runCatching { candidate.toStartLocationUri() }.isFailure) return null
+        return candidate
+    }
+
+    private fun dedupKey(entry: CachedFavoriteLandmark): String = "${entry.name.lowercase(Locale.US)}|${entry.regionName.lowercase(Locale.US)}|${entry.x}|${entry.y}|${entry.z}"
+}
