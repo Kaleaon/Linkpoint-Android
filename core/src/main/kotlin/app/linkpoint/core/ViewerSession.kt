@@ -574,22 +574,10 @@ class ViewerSession(
     private var folderIndexDirty = true
 
     @Volatile private var folderSkeletonVersion = 0L
-    private val landmarkIndexLock = Any()
-
-    @Volatile private var lastLandmarkSyncedInventory: InventoryState? = null
-    private var lastLandmarkFolders: Map<UUID, InventoryFolder> = emptyMap()
-    private var lastLandmarkItems: Map<UUID, List<InventoryItem>> = emptyMap()
-    private var lastFavFolderId: UUID? = null
-    private var lastTrashFolderId: UUID? = null
-    private val landmarksByFolder = HashMap<UUID, List<InventoryItem>>()
     private val _favoriteLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
 
     /** Reactive list of landmark items inside the resident's `Favorites` system folder (`typeDefault == 23`). */
-    val favoriteLandmarks: StateFlow<List<InventoryItem>>
-        get() {
-            syncLandmarksIncremental(_inventory.value)
-            return _favoriteLandmarks
-        }
+    val favoriteLandmarks: StateFlow<List<InventoryItem>> = _favoriteLandmarks
     private val _resolvedFavoriteLandmarks = MutableStateFlow(ResolvedFavoritesSnapshot())
 
     /**
@@ -604,17 +592,48 @@ class ViewerSession(
     private val _allLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
 
     /** Reactive list of non-Trash landmark items across loaded inventory folders (preferring `Landmarks`, `typeDefault == 3`). */
-    val allLandmarks: StateFlow<List<InventoryItem>>
-        get() {
-            syncLandmarksIncremental(_inventory.value)
-            return _allLandmarks
-        }
+    val allLandmarks: StateFlow<List<InventoryItem>> = _allLandmarks
+
+    private val landmarkPublishLock = Any()
+    private var lastPublishedLandmarkState: InventoryState? = null
+    private var lastPublishedLandmarkIndex: InventoryLandmarkIndex? = null
+    private var lastPublishedFoldersRef: Map<UUID, InventoryFolder>? = null
+    private var lastPublishedFavoritesFolderId: UUID? = null
+    private var lastPublishedTrashFolderId: UUID? = null
 
     init {
-        scope.launch(Dispatchers.Default) {
-            _inventory.collect { inv ->
-                syncLandmarksIncremental(inv)
+        scope.launch(Dispatchers.Unconfined) {
+            _inventory.collect {
+                // Updates originating from updateInventoryState() publish derived landmarks
+                // immediately after releasing inventoryLock so lock hold time never includes
+                // landmark extraction or downstream StateFlow emission.
+                if (!Thread.holdsLock(inventoryLock)) {
+                    publishDerivedLandmarks()
+                }
             }
+        }
+    }
+
+    private fun publishDerivedLandmarks() {
+        synchronized(landmarkPublishLock) {
+            val effective = _inventory.value
+            if (effective === lastPublishedLandmarkState) return
+            val nextIndex = effective.landmarkIndex
+            val sameFoldersRef = effective.folders === lastPublishedFoldersRef
+            val nextFavId = if (sameFoldersRef) lastPublishedFavoritesFolderId else effective.favoritesFolderId()
+            val nextTrashId = if (sameFoldersRef) lastPublishedTrashFolderId else effective.trashFolderId()
+            val indexUnchanged = lastPublishedLandmarkIndex != null &&
+                nextIndex === lastPublishedLandmarkIndex &&
+                nextFavId == lastPublishedFavoritesFolderId &&
+                nextTrashId == lastPublishedTrashFolderId
+            lastPublishedLandmarkState = effective
+            lastPublishedFoldersRef = effective.folders
+            lastPublishedFavoritesFolderId = nextFavId
+            lastPublishedTrashFolderId = nextTrashId
+            if (indexUnchanged) return
+            lastPublishedLandmarkIndex = nextIndex
+            _favoriteLandmarks.value = extractFavoriteLandmarks(effective)
+            _allLandmarks.value = extractAllLandmarks(effective)
         }
     }
     private val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -625,93 +644,6 @@ class ViewerSession(
     private val knownInventoryIds = LinkedHashSet<UUID>()
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
     private val localInventoryTransactions = LinkedHashSet<UUID>()
-
-    private fun resetLandmarkIndex() {
-        synchronized(landmarkIndexLock) {
-            lastLandmarkSyncedInventory = _inventory.value
-            lastLandmarkFolders = emptyMap()
-            lastLandmarkItems = emptyMap()
-            lastFavFolderId = null
-            lastTrashFolderId = null
-            landmarksByFolder.clear()
-            _favoriteLandmarks.value = emptyList()
-            _allLandmarks.value = emptyList()
-        }
-    }
-
-    private fun syncLandmarksIncremental(inv: InventoryState) {
-        if (inv === lastLandmarkSyncedInventory) return
-        synchronized(landmarkIndexLock) {
-            if (inv === lastLandmarkSyncedInventory) return
-            val foldersChanged = inv.folders !== lastLandmarkFolders
-            val favId = if (foldersChanged) {
-                inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
-            } else {
-                lastFavFolderId
-            }
-            val trashId = if (foldersChanged) {
-                inv.trashFolderId()
-            } else {
-                lastTrashFolderId
-            }
-            var favChanged = favId != lastFavFolderId
-            var anyLandmarkChanged = favChanged || trashId != lastTrashFolderId
-
-            if (inv.items !== lastLandmarkItems) {
-                if (inv.items.isEmpty()) {
-                    if (landmarksByFolder.isNotEmpty()) {
-                        landmarksByFolder.clear()
-                        favChanged = true
-                        anyLandmarkChanged = true
-                    }
-                } else {
-                    val removedKeys = ArrayList<UUID>()
-                    for (fid in landmarksByFolder.keys) {
-                        if (fid !in inv.items) {
-                            removedKeys.add(fid)
-                        }
-                    }
-                    for (fid in removedKeys) {
-                        val _ = landmarksByFolder.remove(fid)
-                        anyLandmarkChanged = true
-                        if (fid == favId || fid == lastFavFolderId) favChanged = true
-                    }
-
-                    for ((fid, list) in inv.items) {
-                        if (lastLandmarkItems[fid] === list) continue
-                        val extracted = extractFolderLandmarks(list)
-                        if (extracted.isEmpty()) {
-                            if (landmarksByFolder.remove(fid) != null) {
-                                anyLandmarkChanged = true
-                                if (fid == favId) favChanged = true
-                            }
-                        } else {
-                            val previous = landmarksByFolder.put(fid, extracted)
-                            if (previous != extracted) {
-                                anyLandmarkChanged = true
-                                if (fid == favId) favChanged = true
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (favChanged) {
-                _favoriteLandmarks.value = landmarksByFolder[favId]
-                    .orEmpty()
-                    .sortedBy { it.name.lowercase() }
-            }
-            if (anyLandmarkChanged) {
-                _allLandmarks.value = buildAllLandmarksFromIndex(inv, trashId, favId, landmarksByFolder)
-            }
-
-            lastLandmarkFolders = inv.folders
-            lastLandmarkItems = inv.items
-            lastFavFolderId = favId
-            lastTrashFolderId = trashId
-            lastLandmarkSyncedInventory = inv
-        }
-    }
 
     private fun touchFolderAccessLocked(folderId: UUID) {
         val _ = folderAccessOrder.remove(folderId)
@@ -842,23 +774,37 @@ class ViewerSession(
             addAll(st.loaded)
             val _ = removeAll(evictedFolders)
         }
-        return st.copy(
+        return st.copyWithFolderItemsDelta(
             items = nextItems,
             loaded = nextLoaded,
+            removedFolderIds = evictedFolders,
         ) to evictedFolders.size
     }
     private inline fun updateInventoryState(
         folderIndexMaintained: Boolean = false,
         transform: (InventoryState, HashMap<UUID, UUID>) -> InventoryState,
     ) {
+        var changed = false
         synchronized(inventoryLock) {
             val prev = _inventory.value
-            val next = transform(prev, itemParentIndex)
-            if (!folderIndexMaintained && next.folders !== prev.folders) {
-                folderIndexDirty = true
-                folderSkeletonVersion++
+            val transformed = transform(prev, itemParentIndex)
+            if (transformed !== prev) {
+                val next = if (transformed.items === prev.items && transformed.landmarkIndexIfInitialized() == null) {
+                    val prevIndex = prev.landmarkIndexIfInitialized()
+                    if (prevIndex != null) transformed.withLandmarkIndex(prevIndex) else transformed
+                } else {
+                    transformed
+                }
+                if (!folderIndexMaintained && next.folders !== prev.folders) {
+                    folderIndexDirty = true
+                    folderSkeletonVersion++
+                }
+                _inventory.value = next
+                changed = true
             }
-            _inventory.value = next
+        }
+        if (changed) {
+            publishDerivedLandmarks()
         }
     }
 
@@ -1105,10 +1051,17 @@ class ViewerSession(
 
     /** Count of unread notifications in [notifications]. */
     val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount
+
+    @Volatile
+    private var manualDoNotDisturb: Boolean = false
     private val _doNotDisturb = MutableStateFlow(false)
 
     /** Aurora-style Do Not Disturb mode: suppresses non-caution popup banners while still queuing into the Notification Center. */
     val doNotDisturb: StateFlow<Boolean> = _doNotDisturb
+
+    private fun syncEffectiveDoNotDisturb() {
+        _doNotDisturb.value = manualDoNotDisturb || _presenceConfig.value.status == PresenceStatus.BUSY
+    }
     private val _typingPeers = MutableStateFlow<Set<UUID>>(emptySet())
 
     /** Resident UUIDs currently typing in 1-to-1 IM (`ImDialog.TYPING_START` / `TYPING_STOP`). */
@@ -1591,7 +1544,6 @@ class ViewerSession(
             folderIndexDirty = true
             InventoryState()
         }
-        resetLandmarkIndex()
         _friends.value = emptyList()
         _groups.value = emptyList()
         names.clear()
@@ -6390,15 +6342,21 @@ class ViewerSession(
             null
         }
         updateInventoryState { st, index ->
-            val existing = st.items[folderId].orEmpty()
+            val updatedFolderItems = st.items[folderId].orEmpty() + syntheticItem
             index[syntheticItem.id] = folderId
-            var nextItems = st.items + (folderId to (existing + syntheticItem))
+            val updatedFolders = LinkedHashMap<UUID, List<InventoryItem>>(2)
+            updatedFolders[folderId] = updatedFolderItems
+            var nextItems = st.items + (folderId to updatedFolderItems)
             if (favFolderId != null && favItem != null) {
-                val existingFav = nextItems[favFolderId].orEmpty()
+                val updatedFavItems = nextItems[favFolderId].orEmpty() + favItem
                 index[favItem.id] = favFolderId
-                nextItems = nextItems + (favFolderId to (existingFav + favItem))
+                updatedFolders[favFolderId] = updatedFavItems
+                nextItems = nextItems + (favFolderId to updatedFavItems)
             }
-            st.copy(items = nextItems)
+            st.copyWithFolderItemsDelta(
+                items = nextItems,
+                updatedFolders = updatedFolders,
+            )
         }
         circuit!!.send(
             Messages.createInventoryItem(
@@ -15711,6 +15669,7 @@ class ViewerSession(
         val prev = _presenceConfig.value.status
         if (prev == status) return
         _presenceConfig.update { it.copy(status = status) }
+        syncEffectiveDoNotDisturb()
         if (status == PresenceStatus.ONLINE) {
             presenceAutoReplyPolicy.clearHistory()
         }
@@ -15730,6 +15689,9 @@ class ViewerSession(
     fun updatePresenceConfig(config: PresenceConfig) {
         val prevStatus = _presenceConfig.value.status
         _presenceConfig.value = config
+        if (prevStatus != config.status) {
+            syncEffectiveDoNotDisturb()
+        }
         if (prevStatus != config.status && _state.value == ConnectionState.CONNECTED) {
             val anims = ArrayList<Pair<UUID, Boolean>>(2)
             if (prevStatus == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to false)
@@ -15825,7 +15787,12 @@ class ViewerSession(
     // ---- Persistent Notification Center & LoadURL ---------------------------------------------
 
     fun setDoNotDisturb(enabled: Boolean) {
-        _doNotDisturb.value = enabled
+        manualDoNotDisturb = enabled
+        if (!enabled && _presenceConfig.value.status == PresenceStatus.BUSY) {
+            setPresence(PresenceStatus.ONLINE)
+        } else {
+            syncEffectiveDoNotDisturb()
+        }
         persistNotifications()
     }
 
@@ -16282,7 +16249,8 @@ class ViewerSession(
         if (stored == null) {
             _notifications.value = emptyList()
             _unreadNotificationCount.value = 0
-            _doNotDisturb.value = false
+            manualDoNotDisturb = false
+            syncEffectiveDoNotDisturb()
             return
         }
         var changed = false
@@ -16297,7 +16265,8 @@ class ViewerSession(
                 item
             }
         }
-        _doNotDisturb.value = stored.doNotDisturb
+        manualDoNotDisturb = stored.doNotDisturb
+        syncEffectiveDoNotDisturb()
         _notifications.value = normalized
         _unreadNotificationCount.value = normalized.count { it.status == NotificationStatus.UNREAD }
         if (changed) persistNotifications()
@@ -16322,6 +16291,7 @@ class ViewerSession(
         notificationsAgentId = null
         _notifications.value = emptyList()
         _unreadNotificationCount.value = 0
+        manualDoNotDisturb = false
         _doNotDisturb.value = false
     }
 
@@ -16331,7 +16301,7 @@ class ViewerSession(
             targetId,
             PersistedNotifications(
                 items = _notifications.value.take(NotificationCodec.MAX_HISTORY),
-                doNotDisturb = _doNotDisturb.value,
+                doNotDisturb = manualDoNotDisturb,
             ),
         )
     }
@@ -18600,7 +18570,7 @@ class ViewerSession(
      */
     fun resolveLandmarksForMap(forceRefresh: Boolean = false) {
         if (_state.value != ConnectionState.CONNECTED) return
-        syncLandmarksIncremental(_inventory.value)
+        publishDerivedLandmarks()
         val favs = _favoriteLandmarks.value
         val all = _allLandmarks.value
         val favIds = favs.map { it.id }.toHashSet()
@@ -20184,20 +20154,28 @@ class ViewerSession(
         if (fetched.isNotEmpty()) {
             updateInventoryState { st, index ->
                 val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
+                val updatedFolders = LinkedHashMap<UUID, List<InventoryItem>>()
                 for (item in fetched) {
                     if (item.id == Messages.NULL_UUID) continue
                     val priorFolder = index[item.id]
                     if (priorFolder != null && priorFolder != item.parentId) {
                         nextItems[priorFolder]?.let { priorList ->
-                            nextItems[priorFolder] = priorList.filterNot { it.id == item.id }
+                            val filtered = priorList.filterNot { it.id == item.id }
+                            nextItems[priorFolder] = filtered
+                            updatedFolders[priorFolder] = filtered
                         }
                     }
                     val existing = nextItems[item.parentId].orEmpty()
-                    nextItems[item.parentId] = (existing.filterNot { it.id == item.id } + item)
+                    val updatedList = (existing.filterNot { it.id == item.id } + item)
                         .sortedBy { it.name.lowercase() }
+                    nextItems[item.parentId] = updatedList
+                    updatedFolders[item.parentId] = updatedList
                     index[item.id] = item.parentId
                 }
-                st.copy(items = nextItems)
+                st.copyWithFolderItemsDelta(
+                    items = nextItems,
+                    updatedFolders = updatedFolders,
+                )
             }
         }
         return fetched
@@ -20926,10 +20904,12 @@ class ViewerSession(
                 touchFolderAccessLocked(fid)
             }
 
-            val updatedState = st.copy(
+            val updatedState = st.copyWithFolderItemsDelta(
                 folders = nextFolders,
                 items = nextItems,
                 loaded = nextLoaded,
+                removedFolderIds = removedFolders,
+                updatedFolders = combinedNewItems,
             )
             if (index.size > inventoryMaxLoadedItems || nextLoaded.size > inventoryMaxLoadedFolders) {
                 val (evictedState, evicted) = evictColdFoldersLocked(
@@ -21421,9 +21401,10 @@ class ViewerSession(
             } else {
                 st.items
             }
-            st.copy(
+            st.copyWithFolderItemsDelta(
                 folders = nextFolders,
                 items = nextItems,
+                updatedFolders = mutableLists,
             )
         }
         _inventoryDeliveries.tryEmit(
@@ -23734,107 +23715,17 @@ class ViewerSession(
         }
 
         /**
-         * Fast check identifying direct landmarks (`assetType == 3`) or `AT_LINK` items whose
-         * `invType` indicates a landmark (`invType == 3` or unknown `< 0`), skipping non-landmark
-         * links (such as `Current Outfit` wearables/attachments) without triggering `itemById`.
-         */
-        internal fun isPotentialLandmarkItem(item: InventoryItem): Boolean = item.assetType == FT_LANDMARK || (item.assetType == AT_LINK && (item.invType == FT_LANDMARK || item.invType < 0))
-
-        private fun extractFolderLandmarks(items: List<InventoryItem>): List<InventoryItem> {
-            if (items.isEmpty()) return emptyList()
-            var result: ArrayList<InventoryItem>? = null
-            for (item in items) {
-                if (isPotentialLandmarkItem(item)) {
-                    if (result == null) result = ArrayList()
-                    result.add(item)
-                }
-            }
-            return result ?: emptyList()
-        }
-
-        private fun resolveLandmarkAssetId(
-            item: InventoryItem,
-            landmarkById: Map<UUID, InventoryItem>,
-        ): UUID? {
-            if (item.assetType != AT_LINK) return item.assetId
-            var cur = item
-            val visited = HashSet<UUID>()
-            while (cur.assetType == AT_LINK && visited.add(cur.id)) {
-                val targetId = cur.assetId ?: break
-                cur = landmarkById[targetId] ?: break
-            }
-            return cur.assetId
-        }
-
-        private fun buildAllLandmarksFromIndex(
-            inv: InventoryState,
-            trashId: UUID?,
-            favId: UUID?,
-            landmarksByFolder: Map<UUID, List<InventoryItem>>,
-        ): List<InventoryItem> {
-            if (landmarksByFolder.isEmpty()) return emptyList()
-            val primary = ArrayList<InventoryItem>()
-            val landmarkById = HashMap<UUID, InventoryItem>()
-            for ((folderId, items) in landmarksByFolder) {
-                if (folderId == trashId || inv.isFolderInTrash(folderId)) continue
-                for (item in items) {
-                    landmarkById.putIfAbsent(item.id, item)
-                }
-            }
-            val seenAssetIds = HashSet<UUID>()
-            val seenNameDesc = HashSet<Pair<String, String>>()
-            for ((folderId, items) in landmarksByFolder) {
-                if (folderId == trashId || folderId == favId || inv.isFolderInTrash(folderId)) continue
-                for (item in items) {
-                    primary += item
-                    resolveLandmarkAssetId(item, landmarkById)?.let { seenAssetIds += it }
-                    seenNameDesc += item.name.lowercase() to item.description.lowercase()
-                }
-            }
-            if (favId != null) {
-                for (item in landmarksByFolder[favId].orEmpty()) {
-                    val resolvedAsset = resolveLandmarkAssetId(item, landmarkById)
-                    val alreadyPresent = (resolvedAsset != null && resolvedAsset in seenAssetIds) ||
-                        (item.name.lowercase() to item.description.lowercase()) in seenNameDesc
-                    if (!alreadyPresent) {
-                        primary += item
-                    }
-                }
-            }
-            primary.sortBy { it.name.lowercase() }
-            return primary
-        }
-
-        /**
          * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
          * preserving `AT_LINK` landmarks and sorting alphabetically.
          */
-        fun extractFavoriteLandmarks(inv: InventoryState): List<InventoryItem> {
-            val favFolderId = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
-                ?: return emptyList()
-            return inv.items[favFolderId].orEmpty()
-                .filter { isPotentialLandmarkItem(it) && (it.assetType == FT_LANDMARK || it.invType == FT_LANDMARK || inv.effectiveAssetType(it) == FT_LANDMARK) }
-                .sortedBy { it.name.lowercase() }
-        }
+        fun extractFavoriteLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractFavoriteLandmarks()
 
         /**
          * Extract all non-Trash landmarks across loaded inventory folders, preferring entries
          * outside `Favorites` (`typeDefault == 23`) to avoid duplicating pinned copies while
          * still including landmarks that only live inside `Favorites`.
          */
-        fun extractAllLandmarks(inv: InventoryState): List<InventoryItem> {
-            val trashId = inv.trashFolderId()
-            val favId = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
-            val byFolder = HashMap<UUID, List<InventoryItem>>()
-            for ((folderId, items) in inv.items) {
-                if (folderId == trashId || inv.isFolderInTrash(folderId)) continue
-                val extracted = extractFolderLandmarks(items)
-                if (extracted.isNotEmpty()) {
-                    byFolder[folderId] = extracted
-                }
-            }
-            return buildAllLandmarksFromIndex(inv, trashId, favId, byFolder)
-        }
+        fun extractAllLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks()
 
         /** Sort region search matches: exact match first, prefix match second, then alphabetical. */
         fun sortRegionSearchResults(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> {

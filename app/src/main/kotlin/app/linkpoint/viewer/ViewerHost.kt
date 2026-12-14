@@ -141,6 +141,7 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
@@ -929,7 +930,11 @@ class ViewerHost(
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
-    val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
+    val voiceEngine = AndroidWebRtcVoiceEngine(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+    )
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(
@@ -983,6 +988,7 @@ class ViewerHost(
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
         channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -995,6 +1001,7 @@ class ViewerHost(
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
                 mutedIds = session.mutedIds.value,
+                cooldownBucket = cooldownBucket,
             )
         ) {
             val played = if (channel != null) {
@@ -1003,7 +1010,7 @@ class ViewerHost(
                 uiSounds.play(effect)
             }
             if (played) {
-                uiSoundPolicy.recordPlayed(effect.category)
+                uiSoundPolicy.recordPlayed(cooldownBucket)
             }
         }
     }
@@ -1019,12 +1026,13 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
                 channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
@@ -1459,6 +1467,7 @@ class ViewerHost(
     )
 
     private val _notificationPermissionVersion = MutableStateFlow(0)
+    private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
     /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
     val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
@@ -1583,10 +1592,13 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             notificationTonePreview.stop()
         }
         if (inForeground) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
@@ -2002,9 +2014,12 @@ class ViewerHost(
 
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
         }
+        systemAudioPolicyGate.startObserving()
+        systemAudioPolicyGate.warmUpAsync()
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -2723,7 +2738,8 @@ class ViewerHost(
             kotlinx.coroutines.flow.combine(
                 parcelAudio.mediaNotificationState,
                 audioSettings,
-            ) { mediaState, audio ->
+                parcelAudioLocaleRefresh,
+            ) { mediaState, audio, _ ->
                 mediaState to audio.masterMuted
             }.collect { (mediaState, masterMuted) ->
                 withContext(Dispatchers.Main) {
@@ -4439,6 +4455,11 @@ class ViewerHost(
 
     internal fun syncAppLanguageTagFromPlatform(tag: String) {
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
+    }
+
+    fun refreshParcelAudioLocale() {
+        parcelAudio.refreshLocale()
+        parcelAudioLocaleRefresh.value += 1
     }
 
     fun setDynamicSkyIbl(on: Boolean) {

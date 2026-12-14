@@ -157,12 +157,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         "flags" to flags,
     )
 
-    private fun isItemByIdInitialized(state: InventoryState): Boolean {
-        val delegateField = InventoryState::class.java.getDeclaredField("itemById\$delegate")
-        delegateField.isAccessible = true
-        val lazy = delegateField.get(state) as Lazy<*>
-        return lazy.isInitialized()
-    }
+    private fun isItemByIdInitialized(state: InventoryState): Boolean = state.isItemByIdInitialized()
 
     @Suppress("UNCHECKED_CAST")
     private fun itemParentIndexOf(session: ViewerSession): HashMap<UUID, UUID> {
