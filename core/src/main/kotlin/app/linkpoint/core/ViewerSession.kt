@@ -2284,6 +2284,7 @@ class ViewerSession(
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
         appearanceBakeCoordinator.onRegionChanging()
+        lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         // Release RLVa restrictions from non-attached scene objects before wiping the old region,
         // while preserving worn attachment restrictions across region crossings and teleports.
         var releasedRlvaOnRegionChange = false
@@ -2592,6 +2593,7 @@ class ViewerSession(
             regionEnvironment = RegionEnvironment.FALLBACK
             environmentBaseUrl = null
             appearanceBakeCoordinator.onRegionChanging()
+            lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
@@ -10554,8 +10556,9 @@ class ViewerSession(
                 textureEntryBytes = ByteArray(0),
                 visualParams = visualParams.copyOf(),
                 appearanceVersion = prev?.appearanceVersion ?: 1,
-                cofVersion = prev?.cofVersion ?: 1,
+                cofVersion = prev?.cofVersion ?: 0,
                 hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                authoritative = false,
             )
         }
 
@@ -10855,8 +10858,9 @@ class ViewerSession(
                     textureEntryBytes = ByteArray(0),
                     visualParams = visualParams.copyOf(),
                     appearanceVersion = prev?.appearanceVersion ?: 1,
-                    cofVersion = prev?.cofVersion ?: 1,
+                    cofVersion = prev?.cofVersion ?: 0,
                     hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                    authoritative = false,
                 )
             }
             sendAgentSetAppearance(visualParams)
@@ -11028,8 +11032,9 @@ class ViewerSession(
             textureEntryBytes = ByteArray(0),
             visualParams = visualParams.copyOf(),
             appearanceVersion = prev?.appearanceVersion ?: 1,
-            cofVersion = prev?.cofVersion ?: 1,
+            cofVersion = prev?.cofVersion ?: 0,
             hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+            authoritative = false,
         )
     }
 
