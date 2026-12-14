@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
@@ -1311,7 +1310,7 @@ class ViewerHost(
                 }
             }
         scope.launch(Dispatchers.Main) {
-            runCatching { ContextCompat.startForegroundService(app, intent) }
+            runCatching { app.startForegroundService(intent) }
                 .onFailure { t ->
                     bugReporter.recordBreadcrumb("service", "Foreground service sync skipped: ${t.message ?: t::class.simpleName}")
                 }
@@ -4165,7 +4164,7 @@ class ViewerHost(
             .putExtra(McpBridgeService.EXTRA_PORT, mcpPort.value)
         if (enabled) {
             try {
-                ContextCompat.startForegroundService(app, intent)
+                app.startForegroundService(intent)
             } catch (e: Exception) {
                 prefs.mcpEnabled = false
                 McpRuntime.updateStatus(
@@ -4395,7 +4394,7 @@ class ViewerHost(
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
         try {
-            ContextCompat.startForegroundService(app, intent)
+            app.startForegroundService(intent)
         } catch (e: Exception) {
             prefs.localGridEnabled = false
             LocalGridRuntime.update(
