@@ -1287,6 +1287,10 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
+
+                    // Intentionally snapshot current altitude without collecting 60Hz agentPosition
+                    // in MapScreen root (enforced by MapScreenRecompositionTest).
+                    @Suppress("StateFlowValueCalledInComposition")
                     val defaultSelectedZ = if (sel != null) {
                         MapScreenAccessibility.resolveLandingAltitude(
                             isSameRegion = selIsSameRegion,

@@ -420,11 +420,9 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(-1.10f, syncToGrid = true)
             assertEquals(-1.10f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            val deadline1 = System.currentTimeMillis() + 5_000L
-            while (sim.packets.count { it.first == Msg.AgentSetAppearance } <= beforeCount && System.currentTimeMillis() < deadline1) {
-                delay(20)
+            val pkt1 = sim.awaitState(timeoutMs = 5_000L, what = "AgentSetAppearance #1") { s ->
+                s.packets.filter { it.first == Msg.AgentSetAppearance }.takeIf { it.size > beforeCount }?.last()
             }
-            val pkt1 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(-1.10f, readHoverZFromAppearancePacket(pkt1.second), 1e-4f)
 
             // Values beyond [-2.0f, +2.0f] must clamp to +2.0f in both SceneStore and AppearanceHover.
@@ -432,11 +430,9 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(3.25f, syncToGrid = true)
             assertEquals(2.0f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            val deadline2 = System.currentTimeMillis() + 5_000L
-            while (sim.packets.count { it.first == Msg.AgentSetAppearance } <= beforeCount2 && System.currentTimeMillis() < deadline2) {
-                delay(20)
+            val pkt2 = sim.awaitState(timeoutMs = 5_000L, what = "AgentSetAppearance #2") { s ->
+                s.packets.filter { it.first == Msg.AgentSetAppearance }.takeIf { it.size > beforeCount2 }?.last()
             }
-            val pkt2 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(2.0f, readHoverZFromAppearancePacket(pkt2.second), 1e-4f)
         } finally {
             session.logout()
@@ -559,10 +555,7 @@ class TeleportSessionLifecycleTest {
                 .u32(0)
                 .toByteArray()
             sim.inject(Outgoing(Msg.TeleportFinish, tpFinishBody, true))
-            val d6 = System.currentTimeMillis() + 5_000L
-            while (session.hasPendingHoverHeightOverride && System.currentTimeMillis() < d6) {
-                delay(20)
-            }
+            val _ = sim2.awaitPacket(Msg.CompleteAgentMovement, timeoutMs = 5_000L)
             assertFalse("enterSimulator must clear pending localHoverHeightOverride on region change", session.hasPendingHoverHeightOverride)
         } finally {
             session.logout()

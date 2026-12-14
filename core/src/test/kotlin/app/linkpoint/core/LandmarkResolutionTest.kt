@@ -184,11 +184,10 @@ class LandmarkResolutionTest {
                 ),
             )
 
-            val deadline1 = System.currentTimeMillis() + 3_000L
-            while (System.currentTimeMillis() < deadline1 && session.resolvedFavoriteLandmarks.value.items.size != 1) {
-                delay(20)
-            }
-            val snap1 = session.resolvedFavoriteLandmarks.value
+            val snap1 = session.resolvedFavoriteLandmarks.awaitState(
+                timeoutMs = 3_000L,
+                what = "1 resolved favorite landmark",
+            ) { it.items.size == 1 }
             assertTrue(snap1.loaded)
             assertEquals(1, snap1.items.size)
             assertEquals("Ahern Welcome Hub", snap1.items[0].name)
@@ -210,11 +209,10 @@ class LandmarkResolutionTest {
                     loaded = setOf(rootId, favId),
                 ),
             )
-            val deadline2 = System.currentTimeMillis() + 3_000L
-            while (System.currentTimeMillis() < deadline2 && session.resolvedFavoriteLandmarks.value.items.size != 2) {
-                delay(20)
-            }
-            val snap2 = session.resolvedFavoriteLandmarks.value
+            val snap2 = session.resolvedFavoriteLandmarks.awaitState(
+                timeoutMs = 3_000L,
+                what = "2 resolved favorite landmarks",
+            ) { it.items.size == 2 }
             assertTrue(snap2.loaded)
             assertEquals(listOf("Ahern Plaza", "Sandbox Cordova"), snap2.items.map { it.name })
             assertEquals("uri:Cordova&110&120&26", snap2.items[1].toStartLocationUri())
@@ -229,11 +227,10 @@ class LandmarkResolutionTest {
                     loaded = setOf(rootId, favId),
                 ),
             )
-            val deadline3 = System.currentTimeMillis() + 3_000L
-            while (System.currentTimeMillis() < deadline3 && session.resolvedFavoriteLandmarks.value.items.isNotEmpty()) {
-                delay(20)
-            }
-            val snap3 = session.resolvedFavoriteLandmarks.value
+            val snap3 = session.resolvedFavoriteLandmarks.awaitState(
+                timeoutMs = 3_000L,
+                what = "empty favorite landmarks",
+            ) { it.items.isEmpty() }
             assertTrue(snap3.loaded)
             assertTrue(snap3.items.isEmpty())
 
@@ -293,11 +290,10 @@ class LandmarkResolutionTest {
 
             // Once ViewerAsset arrives, the good landmark resolves while the 404 landmark is skipped cleanly.
             setSessionCapabilities(session, mapOf("ViewerAsset" to "https://sim.example/cap/viewer_asset"))
-            val deadline = System.currentTimeMillis() + 3_000L
-            while (System.currentTimeMillis() < deadline && session.resolvedFavoriteLandmarks.value.items.isEmpty()) {
-                delay(20)
-            }
-            val snap = session.resolvedFavoriteLandmarks.value
+            val snap = session.resolvedFavoriteLandmarks.awaitState(
+                timeoutMs = 3_000L,
+                what = "resolved good landmark",
+            ) { it.items.isNotEmpty() }
             assertTrue(snap.loaded)
             assertEquals(1, snap.items.size)
             assertEquals("Good Spot", snap.items[0].name)
