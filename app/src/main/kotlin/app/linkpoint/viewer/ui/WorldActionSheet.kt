@@ -495,7 +495,7 @@ fun WorldActionSheet(
                 }
             } else {
                 val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
-                val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
+                val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)
 
                 if (mediaFace != null) {
                     val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
@@ -581,7 +581,7 @@ fun WorldActionSheet(
                     )
                     if (isSeated) {
                         ThemedHudChip(
-                            label = "Stand",
+                            label = stringResource(R.string.world_world_action_stand),
                             icon = Icons.Filled.EventSeat,
                             active = true,
                             accent = cs.tertiary,
@@ -596,7 +596,8 @@ fun WorldActionSheet(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
                         )
-                    } else if (targetId != null) {
+                    }
+                    if (targetId != null) {
                         ThemedHudChip(
                             label = sitLabel,
                             icon = Icons.Filled.EventSeat,
@@ -1364,7 +1365,8 @@ fun ObjectDetailsDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_stand)) }
-                } else if (targetId != null) {
+                }
+                if (targetId != null) {
                     ThemedButton(
                         onClick = {
                             val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
@@ -1373,7 +1375,7 @@ fun ObjectDetailsDialog(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
+                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
                 }
 
                 if (props?.isForSale == true) {

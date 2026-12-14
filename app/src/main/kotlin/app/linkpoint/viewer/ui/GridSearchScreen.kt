@@ -43,6 +43,7 @@ import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
@@ -74,6 +75,10 @@ import java.util.UUID
 fun GridSearchScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val accountMaturity by host.session.accountMaturity.collectAsState()
+    val activeMaturityLimit = accountMaturity.current
+    val moderateAllowed = activeMaturityLimit?.allows(MaturityRating.MODERATE) ?: true
+    val adultAllowed = activeMaturityLimit?.allows(MaturityRating.ADULT) ?: true
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val searchState by host.session.gridSearch.collectAsState()
     val myGroups by host.session.groups.collectAsState()
@@ -122,6 +127,8 @@ fun GridSearchScreen(host: ViewerHost) {
         includeGeneral,
         includeModerate,
         includeAdult,
+        moderateAllowed,
+        adultAllowed,
         placeCategory,
         eventCategory,
         classifiedCategory,
@@ -132,8 +139,8 @@ fun GridSearchScreen(host: ViewerHost) {
     ) {
         GridSearchFilter(
             includeGeneral = includeGeneral,
-            includeModerate = includeModerate,
-            includeAdult = includeAdult,
+            includeModerate = includeModerate && moderateAllowed,
+            includeAdult = includeAdult && adultAllowed,
             placeCategory = placeCategory,
             eventCategory = eventCategory,
             classifiedCategory = classifiedCategory,
@@ -159,6 +166,21 @@ fun GridSearchScreen(host: ViewerHost) {
         }
     }
 
+    LaunchedEffect(moderateAllowed, adultAllowed) {
+        val clampedModerate = includeModerate && moderateAllowed
+        val clampedAdult = includeAdult && adultAllowed
+        if (clampedModerate != includeModerate || clampedAdult != includeAdult) {
+            val normalized = currentFilter.withMaturity(
+                general = includeGeneral,
+                moderate = clampedModerate,
+                adult = clampedAdult,
+            )
+            includeGeneral = normalized.includeGeneral
+            includeModerate = normalized.includeModerate
+            includeAdult = normalized.includeAdult
+        }
+    }
+
     fun submitSearch(
         targetTab: GridSearchTab = tab,
         targetQueryStart: Int = 0,
@@ -178,8 +200,8 @@ fun GridSearchScreen(host: ViewerHost) {
         statusIsError = true
         val effectiveFilter = currentFilter.copy(
             includeGeneral = general,
-            includeModerate = moderate,
-            includeAdult = adult,
+            includeModerate = moderate && moderateAllowed,
+            includeAdult = adult && adultAllowed,
             placeCategory = placesCat,
             eventCategory = eventsCat,
             classifiedCategory = classifiedsCat,
@@ -211,7 +233,11 @@ fun GridSearchScreen(host: ViewerHost) {
     }
 
     fun updateMaturity(general: Boolean, moderate: Boolean, adult: Boolean): GridSearchFilter {
-        val normalized = currentFilter.withMaturity(general = general, moderate = moderate, adult = adult)
+        val normalized = currentFilter.withMaturity(
+            general = general,
+            moderate = moderate && moderateAllowed,
+            adult = adult && adultAllowed,
+        )
         includeGeneral = normalized.includeGeneral
         includeModerate = normalized.includeModerate
         includeAdult = normalized.includeAdult
@@ -505,7 +531,8 @@ fun GridSearchScreen(host: ViewerHost) {
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_grid_search_maturity_m_short),
-                        checked = includeModerate,
+                        checked = includeModerate && moderateAllowed,
+                        enabled = moderateAllowed,
                         accessibilityLabel = stringResource(R.string.commerce_grid_search_maturity_moderate),
                         onClick = {
                             val next = updateMaturity(includeGeneral, !includeModerate, includeAdult)
@@ -524,7 +551,8 @@ fun GridSearchScreen(host: ViewerHost) {
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_grid_search_maturity_a_short),
-                        checked = includeAdult,
+                        checked = includeAdult && adultAllowed,
+                        enabled = adultAllowed,
                         accessibilityLabel = stringResource(R.string.commerce_grid_search_maturity_adult),
                         onClick = {
                             val next = updateMaturity(includeGeneral, includeModerate, !includeAdult)

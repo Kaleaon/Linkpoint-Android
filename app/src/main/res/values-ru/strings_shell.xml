@@ -613,4 +613,22 @@
     <string name="shell_root_teleport_saved_recent">Сохранено</string>
     <string name="shell_root_teleport_blocked_disconnected">Телепортация недоступна при отключении или переподключении.</string>
     <string name="shell_root_teleport_blocked_rlva">Телепортация заблокирована активными ограничениями RLVa.</string>
+    <string name="more_help_grid_status_label">Справка и статус грида</string>
+    <string name="more_help_grid_status_subtitle">Статус грида в реальном времени, ссылки поддержки и сведения о системе</string>
+    <string name="shell_help_live_grid_status_title">Статус грида в реальном времени</string>
+    <string name="shell_help_active_incidents_title">Активные уведомления и инциденты грида</string>
+    <string name="shell_help_support_links_title">Ссылки поддержки и грида</string>
+    <string name="shell_help_link_status_page">Страница статуса грида</string>
+    <string name="shell_help_link_terms">Условия использования</string>
+    <string name="shell_help_link_splash">Начальная страница</string>
+    <string name="shell_help_link_destinations">Гид по направлениям</string>
+    <string name="shell_help_no_support_links">Этот грид не публикует внешние ссылки поддержки.</string>
+    <string name="shell_help_about_system_info_title">О программе и сведения о системе</string>
+    <string name="shell_help_no_region">Нет региона</string>
+    <string name="shell_help_grid_label">Грид: %1$s</string>
+    <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
+    <string name="shell_help_copy_system_info">Копировать сведения о системе</string>
+    <string name="shell_help_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
+    <string name="shell_help_open_diagnostics">Открыть диагностику и отчёты об ошибках</string>
+    <string name="shell_help_capabilities_count">Загружено возможностей: %1$d</string>
 </resources>

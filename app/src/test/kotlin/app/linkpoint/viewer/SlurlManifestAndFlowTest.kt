@@ -52,10 +52,12 @@ class SlurlManifestAndFlowTest {
                             "action" -> if (attrs.getNamedItem("android:name")?.nodeValue == "android.intent.action.VIEW") {
                                 hasView = true
                             }
+
                             "category" -> when (attrs.getNamedItem("android:name")?.nodeValue) {
                                 "android.intent.category.DEFAULT" -> hasDefault = true
                                 "android.intent.category.BROWSABLE" -> hasBrowsable = true
                             }
+
                             "data" -> {
                                 attrs.getNamedItem("android:scheme")?.nodeValue?.let { filterSchemes += it }
                                 attrs.getNamedItem("android:host")?.nodeValue?.let { filterHosts += it }
