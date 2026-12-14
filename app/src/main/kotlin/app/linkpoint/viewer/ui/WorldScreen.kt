@@ -545,36 +545,6 @@ fun WorldScreen(
             xrManager.onHeadPose = null
         }
     }
-    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val gyroController = remember(ctx) { GyroCameraController(ctx) }
-    val gyroLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(gyroController, renderer, gyroLifecycleOwner, isActive, handheldGyroEnabled, stereoEnabled) {
-        val shouldTrack = isActive && handheldGyroEnabled && !stereoEnabled
-        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
-            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
-        }
-        fun syncGyroTracking(resumed: Boolean) {
-            if (shouldTrack && resumed) {
-                gyroController.startTracking()
-            } else {
-                gyroController.stopTracking()
-            }
-        }
-        syncGyroTracking(gyroLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
-                else -> Unit
-            }
-        }
-        gyroLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            gyroLifecycleOwner.lifecycle.removeObserver(observer)
-            gyroController.stopTracking()
-            gyroController.onGyroDelta = null
-        }
-    }
     val activeBeacon by host.activeBeacon.collectAsState()
     LaunchedEffect(renderer, activeBeacon) { renderer.activeBeacon = activeBeacon }
 
@@ -1236,6 +1206,40 @@ fun WorldScreen(
             gyroViewfinder.stopTracking()
             gyroViewfinder.onCameraDelta = null
             renderer.cameraRig.endGyroViewfinder()
+        }
+    }
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
+    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val phototoolsGyroViewfinderActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+        gyroViewfinderState.enabled
+    val shouldTrackHandheldGyro = isActive && handheldGyroEnabled && !stereoEnabled &&
+        !phototoolsGyroViewfinderActive &&
+        !isInPip &&
+        !capturing360
+    DisposableEffect(gyroController, renderer, owner, shouldTrackHandheldGyro) {
+        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
+            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
+        }
+        fun syncGyroTracking(resumed: Boolean) {
+            if (shouldTrackHandheldGyro && resumed) {
+                gyroController.startTracking()
+            } else {
+                gyroController.stopTracking()
+            }
+        }
+        syncGyroTracking(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            gyroController.stopTracking()
+            gyroController.onGyroDelta = null
         }
     }
     val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
