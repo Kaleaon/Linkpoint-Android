@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.GridCacheKey
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -23,18 +24,24 @@ data class ChatLogRecord(
 
 /**
  * Zero-permission, app-private per-account chat & IM transcript store (`filesDir/chat_logs/`).
- * Stores UTF-8 tab-delimited lines so transcripts stay fast to append, search, filter, and export
- * via Android Share / SAF `CreateDocument` without requesting device storage permissions.
+ * Stores UTF-8 tab-delimited lines under `chat_logs/<gridCacheKey>/<accountHash>/transcript.log`
+ * so transcripts stay fast to append, search, filter, purge per grid, and export via Android Share
+ * / SAF `CreateDocument` without requesting device storage permissions.
  */
 class ChatLogStore(
     private val rootDir: File,
 ) {
     private val lock = Any()
 
-    fun append(accountKey: String, record: ChatLogRecord) {
+    fun append(
+        accountKey: String,
+        record: ChatLogRecord,
+        legacyAccountKey: String? = null,
+    ) {
         val cleanMsg = record.message.trim()
         if (cleanMsg.isEmpty()) return
         synchronized(lock) {
+            migrateLegacyIfNeeded(accountKey, legacyAccountKey)
             val file = fileForAccount(accountKey)
             file.parentFile?.mkdirs()
             val line = encodeRecord(record.copy(message = cleanMsg))
@@ -43,7 +50,11 @@ class ChatLogStore(
         }
     }
 
-    fun loadAll(accountKey: String): List<ChatLogRecord> = synchronized(lock) {
+    fun loadAll(
+        accountKey: String,
+        legacyAccountKey: String? = null,
+    ): List<ChatLogRecord> = synchronized(lock) {
+        migrateLegacyIfNeeded(accountKey, legacyAccountKey)
         val file = fileForAccount(accountKey)
         if (!file.exists()) return emptyList()
         runCatching {
@@ -64,9 +75,10 @@ class ChatLogStore(
         accountKey: String,
         maxPerChannel: Int = DEFAULT_HYDRATION_MAX_PER_CHANNEL,
         maxThreads: Int = DEFAULT_HYDRATION_MAX_THREADS,
+        legacyAccountKey: String? = null,
     ): Map<String, List<ChatLogRecord>> {
         if (maxPerChannel <= 0 || maxThreads <= 0) return emptyMap()
-        val all = loadAll(accountKey)
+        val all = loadAll(accountKey, legacyAccountKey)
         if (all.isEmpty()) return emptyMap()
 
         val perChannel = LinkedHashMap<String, ArrayDeque<ChatLogRecord>>()
@@ -107,16 +119,99 @@ class ChatLogStore(
         return result
     }
 
-    fun clear(accountKey: String) = synchronized(lock) {
+    fun clear(
+        accountKey: String,
+        legacyAccountKey: String? = null,
+    ) = synchronized(lock) {
         val file = fileForAccount(accountKey)
         if (file.exists()) {
             file.delete()
+            pruneEmptyParents(file.parentFile)
+        }
+        if (!legacyAccountKey.isNullOrBlank()) {
+            val legacyFile = legacyFileForAccount(legacyAccountKey)
+            if (legacyFile != file && legacyFile.exists()) {
+                legacyFile.delete()
+                pruneEmptyParents(legacyFile.parentFile)
+            }
         }
     }
 
-    private fun fileForAccount(accountKey: String): File {
+    /**
+     * Deletes all persisted chat transcripts belonging to a deleted grid, covering both the
+     * canonical `chat_logs/<gridCacheKey>/` hierarchy and any legacy flat `chat_logs/<grid>_*`
+     * directories.
+     */
+    fun clearGrid(gridCacheKey: String, legacyGridKey: String? = null) = synchronized(lock) {
+        if (gridCacheKey.isBlank()) return@synchronized
+        val safeCanonical = GridCacheKey.sanitize(gridCacheKey)
+        val canonicalDir = File(rootDir, safeCanonical)
+        if (canonicalDir.exists() && canonicalDir.parentFile == rootDir) {
+            canonicalDir.deleteRecursively()
+        }
+        val prefixes = buildSet {
+            add("${safeCanonical}_")
+            val cleanLegacy = legacyGridKey?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanLegacy != null) {
+                add("${sanitizeKey(cleanLegacy)}_")
+            }
+        }
+        rootDir.listFiles()?.forEach { child ->
+            if (child.isDirectory &&
+                File(child, "transcript.log").isFile &&
+                prefixes.any { child.name.startsWith(it) }
+            ) {
+                child.deleteRecursively()
+            }
+        }
+    }
+
+    internal fun fileForAccount(accountKey: String): File {
+        val parsed = parseCanonicalAccountScope(accountKey)
+        if (parsed != null) {
+            val (gridScope, accountHash) = parsed
+            return File(File(File(rootDir, gridScope), accountHash), "transcript.log")
+        }
         val safe = sanitizeKey(accountKey)
         return File(File(rootDir, safe), "transcript.log")
+    }
+
+    private fun legacyFileForAccount(legacyAccountKey: String): File {
+        val safe = sanitizeKey(legacyAccountKey)
+        return File(File(rootDir, safe), "transcript.log")
+    }
+
+    fun migrateLegacyAccountIfNeeded(accountKey: String, legacyAccountKey: String?) = synchronized(lock) {
+        migrateLegacyIfNeeded(accountKey, legacyAccountKey)
+    }
+
+    private fun migrateLegacyIfNeeded(accountKey: String, legacyAccountKey: String?) {
+        if (legacyAccountKey.isNullOrBlank()) return
+        val canonicalFile = fileForAccount(accountKey)
+        val legacyFile = legacyFileForAccount(legacyAccountKey)
+        if (legacyFile == canonicalFile || !legacyFile.exists()) return
+        if (canonicalFile.exists()) return
+        canonicalFile.parentFile?.mkdirs()
+        val moved = legacyFile.renameTo(canonicalFile)
+        if (!moved) {
+            try {
+                legacyFile.copyTo(canonicalFile, overwrite = false)
+                legacyFile.delete()
+            } catch (_: Exception) {
+                // Best-effort migration; leave legacy file intact if copy fails.
+            }
+        }
+        pruneEmptyParents(legacyFile.parentFile)
+    }
+
+    private fun pruneEmptyParents(dir: File?) {
+        var current = dir
+        while (current != null && current != rootDir) {
+            val children = current.listFiles()
+            if (children == null || children.isNotEmpty()) break
+            if (!current.delete()) break
+            current = current.parentFile
+        }
     }
 
     private fun trimIfOversized(file: File) {
@@ -248,7 +343,24 @@ class ChatLogStore(
         private val exportTimeFmt: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
 
+        private val CANONICAL_HASH_REGEX = Regex("^[0-9a-f]{64}$")
+
         fun sanitizeKey(raw: String): String = raw.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }
+
+        /**
+         * Splits a canonical `<gridCacheKey>_<64-hex-sha256>` account scope into
+         * `(gridCacheKey, accountHash)`, or returns `null` if [accountKey] is not in canonical form.
+         */
+        internal fun parseCanonicalAccountScope(accountKey: String): Pair<String, String>? {
+            val trimmed = accountKey.trim().lowercase(Locale.US)
+            val sepIdx = trimmed.lastIndexOf('_')
+            if (sepIdx <= 0 || sepIdx >= trimmed.length - 1) return null
+            val hashPart = trimmed.substring(sepIdx + 1)
+            if (!CANONICAL_HASH_REGEX.matches(hashPart)) return null
+            val gridPart = trimmed.substring(0, sepIdx)
+            val safeGrid = GridCacheKey.sanitize(gridPart)
+            return safeGrid to hashPart
+        }
 
         private fun esc(s: String): String = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
 

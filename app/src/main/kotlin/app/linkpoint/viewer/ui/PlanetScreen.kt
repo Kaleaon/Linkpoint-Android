@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -302,7 +303,8 @@ fun PlanetScreen(
         )
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
-    var rendererErrorDetail by remember { mutableStateOf<String?>(null) }
+    var retryNonce by remember(session) { mutableIntStateOf(0) }
+    var rendererErrorDetail by remember(session) { mutableStateOf<String?>(null) }
     var activeRenderer by remember { mutableStateOf<PlanetRenderSurface?>(null) }
 
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
@@ -525,19 +527,45 @@ fun PlanetScreen(
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
             ThemedCard(
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(20.dp),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 24.dp)
                     .testTag("planet_renderer_unavailable"),
             ) {
-                Text(
-                    text = stringResource(R.string.render_fallback_filament_init_failed, initErrorDetail),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = session.params.name,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.render_fallback_filament_init_failed, initErrorDetail),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                rendererErrorDetail = null
+                                retryNonce += 1
+                            },
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier.testTag("planet_retry"),
+                        ) { Text(stringResource(R.string.action_retry)) }
+                        ThemedButton(
+                            onClick = { requestLeaveConfirm() },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier.testTag("planet_fallback_leave"),
+                        ) { Text(stringResource(R.string.world_planet_leave)) }
+                    }
+                }
             }
         } else {
-            key(renderEngineBackend, filamentGraphicsApi) {
+            key(session, renderEngineBackend, filamentGraphicsApi, retryNonce) {
                 AndroidView(
                     factory = { ctx ->
                         SurfaceView(ctx).also { sv ->

@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.TextureSlot
@@ -92,10 +94,20 @@ fun BomLayerManagerTab(
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var selectedBakeSlot by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerTargetSlot by remember { mutableStateOf<WearableType?>(null) }
     var pickerCategory by remember { mutableStateOf(LayerManagerCategory.ALL) }
+
+    LaunchedEffect(host.session) {
+        host.session.notices.collect { notice ->
+            if (notice is ViewerNotice.Error) {
+                status = notice.text
+                statusIsError = true
+            }
+        }
+    }
 
     val cofId = host.session.currentOutfitFolderId()
     val cofItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -245,8 +257,10 @@ fun BomLayerManagerTab(
                                         val err = executeInventoryFolderFetch(context.getString(R.string.bom_layer_error_refresh_cof)) {
                                             host.session.fetchInventoryFolder(cofId)
                                         }
+                                        statusIsError = err != null
                                         status = err ?: context.getString(R.string.bom_layer_status_synced_cof)
                                     } else {
+                                        statusIsError = false
                                         status = context.getString(R.string.bom_layer_status_requested_wearables)
                                     }
                                 } catch (e: CancellationException) {
@@ -283,8 +297,12 @@ fun BomLayerManagerTab(
                         enabled = !isSyncActive,
                         onClick = {
                             status = null
+                            statusIsError = false
                             val _ = runCatching { host.session.rebakeAvatarTextures() }
-                                .onFailure { status = it.message ?: context.getString(R.string.bom_layer_error_rebake_unavailable) }
+                                .onFailure {
+                                    statusIsError = true
+                                    status = it.message ?: context.getString(R.string.bom_layer_error_rebake_unavailable)
+                                }
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
                     ) {
@@ -361,7 +379,7 @@ fun BomLayerManagerTab(
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = if (statusIsError) cs.error else cs.primary,
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
@@ -501,6 +519,7 @@ fun BomLayerManagerTab(
                                         it.message ?: context.getString(R.string.bom_layer_error_clear_slot, stack.wearableType.label),
                                     )
                                 }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 context.getString(R.string.bom_layer_status_cleared_slot, stack.wearableType.label)
                             }
@@ -512,6 +531,7 @@ fun BomLayerManagerTab(
                                         it.message ?: context.getString(R.string.bom_layer_error_reorder),
                                     )
                                 }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 context.getString(R.string.bom_layer_status_reordered, stack.wearableType.label)
                             }
@@ -523,6 +543,7 @@ fun BomLayerManagerTab(
                                         it.message ?: context.getString(R.string.bom_layer_error_remove, stack.wearableType.label),
                                     )
                                 }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 context.getString(R.string.bom_layer_status_took_off, layer.name.ifBlank { stack.wearableType.label })
                             }
@@ -594,6 +615,7 @@ fun BomLayerManagerTab(
                                     it.message ?: context.getString(R.string.bom_layer_error_detach, att.name),
                                 )
                             }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 context.getString(R.string.bom_layer_status_detached, att.name)
                             }
@@ -619,6 +641,7 @@ fun BomLayerManagerTab(
                         it.message ?: context.getString(R.string.bom_layer_error_equip, item.name),
                     )
                 }
+                statusIsError = !result.isSuccess
                 status = InventoryActionLogic.formatOutfitActionResult(result) {
                     if (replaceSlot) {
                         context.getString(R.string.bom_layer_status_equipped, item.name)

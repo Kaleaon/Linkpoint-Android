@@ -573,15 +573,7 @@ object AppLocaleController {
             config.setLayoutDirection(locale)
             return base.createConfigurationContext(config) ?: base
         }
-        val systemLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching {
-                val manager = base.getSystemService(LocaleManager::class.java)
-                val sys = manager?.systemLocales
-                if (sys != null && !sys.isEmpty) sys[0] else null
-            }.getOrNull()
-        } else {
-            null
-        } ?: readSystemResourcesLocale() ?: Locale.getDefault()
+        val systemLocale = resolveSystemLocale(base)
         val baseConfig = base.resources?.configuration ?: return base
         val config = Configuration(baseConfig)
         config.setLocale(systemLocale)

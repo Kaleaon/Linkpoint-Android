@@ -17,6 +17,7 @@ import app.linkpoint.viewer.world.gles.GlesVersionPolicy
 import app.linkpoint.viewer.world.gles.SHADER_TIME_WRAP_SECONDS
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.wrapGlesShaderTime
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -833,6 +834,80 @@ class GlesEngineTest {
         assertTrue(gles2.statusLine?.contains("OpenGL ES 2.0") == true)
         assertEquals(0, gles2.effectiveSelectedDetail(2))
         assertEquals(0, gles2.effectiveSelectedDetail(1))
+    }
+
+    @Test
+    fun glesTextureCachePropagatesHardwareLimitAndClampsOversizedUploads() {
+        val dummyHttp = object : app.linkpoint.core.net.Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        }
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+        try {
+            val fetcher = app.linkpoint.core.image.TextureFetcher(
+                http = dummyHttp,
+                scope = scope,
+                capability = { null },
+                maxDimension = 1024,
+            )
+            val cache = app.linkpoint.viewer.world.gles.GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = false,
+                sharedPool = null,
+                maxTextureSize = 256,
+            )
+            assertEquals(256, cache.maxTextureSize)
+            assertEquals(256, fetcher.hardwareMaxDimension)
+            assertEquals(256, fetcher.maxDimension)
+
+            // Oversized TextureData without mip levels must be downsampled to <= maxTextureSize.
+            val oversized = app.linkpoint.core.image.TextureData(
+                width = 512,
+                height = 256,
+                hasAlpha = true,
+                levels = listOf(ByteArray(512 * 256 * 4) { 0x40 }),
+                targetMaxDimension = 512,
+            )
+            val clamped = app.linkpoint.viewer.world.gles.clampTextureForUpload(oversized, maxTextureSize = 256)
+            assertTrue(clamped.width <= 256 && clamped.height <= 256)
+            assertEquals(256, clamped.width)
+            assertEquals(128, clamped.height)
+            assertEquals(256 * 128 * 4, clamped.rgba.size)
+
+            // Texture already within limit passes through untouched.
+            val small = app.linkpoint.core.image.TextureData(
+                width = 64,
+                height = 64,
+                hasAlpha = false,
+                levels = listOf(ByteArray(64 * 64 * 4) { 0x20 }),
+                targetMaxDimension = 64,
+            )
+            val passthrough = app.linkpoint.viewer.world.gles.clampTextureForUpload(small, maxTextureSize = 256)
+            assertEquals(64, passthrough.width)
+            assertEquals(64, passthrough.height)
+
+            // Guardrail: GlesWorldRenderer passes glContext.maxTextureSize into GlesTextureCache.
+            val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+            assertTrue(
+                "GlesWorldRenderer must pass glContext.maxTextureSize to GlesTextureCache",
+                rendererSrc.contains("maxTextureSize = glContext.maxTextureSize"),
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
