@@ -77,6 +77,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -171,6 +172,7 @@ private fun LslScriptEditorDialogContent(
 ) {
     val isTaskScript = objectId != null
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sessionState by host.session.state.collectAsState()
@@ -535,7 +537,7 @@ private fun LslScriptEditorDialogContent(
                                             fontSize = 13.sp,
                                             lineHeight = 19.sp,
                                             fontFeatureSettings = "tnum",
-                                            color = cs.onSurfaceVariant.copy(alpha = 0.55f),
+                                            color = lp.mutedOnSurface,
                                         ),
                                         modifier = Modifier
                                             .width(44.dp)

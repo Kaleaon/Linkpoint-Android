@@ -50,7 +50,7 @@ class ConferenceUiTest {
         var openedConference: Pair<UUID, String>? = null
         var openedIm: Pair<UUID, String>? = null
         var openedGroup: Pair<UUID, String>? = null
-        var openedChatTabCount = 0
+        var openedChatTabMode: Int? = null
 
         applyNotificationDeepLink(
             deepLink = NotificationDeepLink(
@@ -65,16 +65,16 @@ class ConferenceUiTest {
             openConferenceChat = { id, name -> openedConference = id to name },
             openGroupChat = { id, name, _ -> openedGroup = id to name },
             openLocalChat = {},
-            openChatTab = { openedChatTabCount++ },
+            openChatTab = { openedChatTabMode = it },
             openWorldAlerts = {},
         )
 
         assertEquals(confId to "Design Sync", openedConference)
         assertEquals(null, openedIm)
         assertEquals(null, openedGroup)
-        assertEquals(0, openedChatTabCount)
+        assertEquals(null, openedChatTabMode)
 
-        // When targetId is missing, falls back to opening the Chat tab.
+        // When targetId is missing, falls back to opening the Messages chat tab (mode 1).
         applyNotificationDeepLink(
             deepLink = NotificationDeepLink(
                 destination = NotificationDestination.CONFERENCE_CHAT,
@@ -87,10 +87,10 @@ class ConferenceUiTest {
             openConferenceChat = { _, _ -> },
             openGroupChat = { _, _, _ -> },
             openLocalChat = {},
-            openChatTab = { openedChatTabCount++ },
+            openChatTab = { openedChatTabMode = it },
             openWorldAlerts = {},
         )
-        assertEquals(1, openedChatTabCount)
+        assertEquals(1, openedChatTabMode)
     }
 
     @Test

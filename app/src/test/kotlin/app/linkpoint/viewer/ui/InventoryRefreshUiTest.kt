@@ -44,6 +44,20 @@ class InventoryRefreshUiTest {
     }
 
     @Test
+    fun inventoryFolderEffectsKeyOnLoadedMembershipToRefreshStaleOpenFolders() {
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+
+        assertTrue(
+            "Inventory browser LaunchedEffect must key on current in inv.loaded",
+            infoSrc.contains("LaunchedEffect(current, current in inv.loaded, inventoryLoadAttempt, forceRefreshNonce)"),
+        )
+        assertTrue(
+            "Inbox/Worn tab LaunchedEffect must key on inv.loaded membership",
+            infoSrc.contains("LaunchedEffect(filterState.tab, inv.folders, tabTargetFolderId != null && tabTargetFolderId in inv.loaded)"),
+        )
+    }
+
+    @Test
     fun forceRefreshingLoadedFolderUpdatesDisplayedItemsAndCounts() {
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
@@ -85,5 +99,43 @@ class InventoryRefreshUiTest {
         val afterVisible = InventoryActionLogic.resolveVisibleEntries(afterRefresh, objectsId, "")
         assertEquals(2, afterVisible.items.size)
         assertEquals(listOf("Existing Box", "Remote Scripted Gift"), afterVisible.items.map { it.name })
+    }
+
+    @Test
+    fun itemRowWiresAttachedStatusSubtitleTintingAndWornTabAttachments() {
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+
+        assertTrue(
+            "InventoryScreen must pass wornAttachmentIds into resolveVisibleEntries",
+            infoSrc.contains("wornAttachmentIds = wornAttachmentIds"),
+        )
+        assertTrue(
+            "InventoryScreen must pass isAttached to ItemRow via InventoryActionLogic.isItemAttached",
+            infoSrc.contains("isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds)"),
+        )
+        assertTrue(
+            "ItemRow must accept isAttached parameter",
+            infoSrc.contains("isAttached: Boolean = false"),
+        )
+        assertTrue(
+            "ItemRow must combine wornWearable and isAttached into isWorn",
+            infoSrc.contains("val isWorn = wornWearable != null || isAttached"),
+        )
+        assertTrue(
+            "ItemRow must include isAttached in subtitle remember keys",
+            infoSrc.contains("remember(item, inv, showLocation, relativeAge, wornWearable, isAttached)"),
+        )
+        assertTrue(
+            "ItemRow must format attached items with Attached subtitle prefix",
+            infoSrc.contains("append(\"Attached · \")"),
+        )
+        assertTrue(
+            "ItemRow must render compact Attached badge on attached rows",
+            infoSrc.contains("testTag(\"inventory_item_attached_badge\")"),
+        )
+        assertTrue(
+            "ItemRow must tint supporting text and leading icons using isWorn",
+            infoSrc.contains("if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant"),
+        )
     }
 }
