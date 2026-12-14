@@ -295,6 +295,38 @@ open class KeyedTextureLruTracker<K : Any> {
         }
     }
 
+    /**
+     * Evict oldest eligible entries from the LRU head until `bytesUsed <= targetBytes`
+     * or no eligible entries remain.
+     *
+     * When [allowEvictUsedThisFrame] is `false`, entries marked used in the current frame
+     * are preserved. When `true` (e.g. aggressive trim while backgrounded and stopped),
+     * even entries touched in the last rendered frame are eligible for eviction.
+     */
+    fun evictToBudget(
+        targetBytes: Long,
+        allowEvictUsedThisFrame: Boolean = false,
+        onEvict: (K) -> Unit,
+    ) {
+        val safeTarget = targetBytes.coerceAtLeast(0L)
+        lastEvictInspectedNodes = 0
+        if (bytesUsed <= safeTarget) return
+        var cursor = head
+        while (cursor != null && bytesUsed > safeTarget) {
+            val next = cursor.next
+            lastEvictInspectedNodes++
+            if (allowEvictUsedThisFrame || cursor.id !in usedThisFrame) {
+                val victimId = cursor.id
+                val _ = nodes.remove(victimId)
+                unlink(cursor)
+                usedThisFrame -= victimId
+                bytesUsed = (bytesUsed - cursor.bytes).coerceAtLeast(0L)
+                onEvict(victimId)
+            }
+            cursor = next
+        }
+    }
+
     private fun appendTail(node: Node<K>) {
         val oldTail = tail
         node.prev = oldTail
