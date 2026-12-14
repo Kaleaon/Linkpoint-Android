@@ -369,4 +369,159 @@ class TeleportSessionLifecycleTest {
         assertEquals(listOf(daBoom), TeleportHistoryFilter.filter(merged, "64/96/25"))
         assertTrue(TeleportHistoryFilter.filter(merged, "nonexistent").isEmpty())
     }
+
+    @Test
+    fun teleportFromHigherCofVersionRegionAcceptsLowerCofVersionSelfAppearance() = runBlocking {
+        val loopback = byteArrayOf(127, 0, 0, 1)
+        val queues = HashMap<String, java.util.concurrent.ConcurrentLinkedQueue<Map<String, Any?>>>()
+        fun queue(sim: String) = queues.getOrPut(sim) { java.util.concurrent.ConcurrentLinkedQueue() }
+        fun seed(sim: String) = "http://caps.test/$sim/seed"
+        fun eq(sim: String) = "http://caps.test/$sim/eq"
+        fun teleportFinishEvent(sim: FakeSim, seedUrl: String) = mapOf(
+            "message" to "TeleportFinish",
+            "body" to mapOf(
+                "Info" to listOf(
+                    mapOf("SimIP" to loopback, "SimPort" to sim.socket.localPort, "SeedCapability" to seedUrl),
+                ),
+            ),
+        )
+        fun minimalTextureEntry(textureId: UUID): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val bb = java.nio.ByteBuffer.allocate(16).order(java.nio.ByteOrder.BIG_ENDIAN)
+            bb.putLong(textureId.mostSignificantBits)
+            bb.putLong(textureId.leastSignificantBits)
+            out.write(bb.array())
+            out.write(0)
+            out.write(ByteArray(4))
+            out.write(0)
+            out.write(ByteArray(4))
+            out.write(0)
+            out.write(ByteArray(4))
+            out.write(0)
+            out.write(ByteArray(2))
+            out.write(0)
+            out.write(ByteArray(2))
+            out.write(0)
+            out.write(ByteArray(2))
+            repeat(7) { out.write(0) }
+            return out.toByteArray()
+        }
+        fun avatarAppearancePacket(avatarId: UUID, textureId: UUID, cofVersion: Int): Outgoing {
+            val out = java.io.ByteArrayOutputStream()
+            val sender = java.nio.ByteBuffer.allocate(17).order(java.nio.ByteOrder.BIG_ENDIAN)
+            sender.putLong(avatarId.mostSignificantBits)
+            sender.putLong(avatarId.leastSignificantBits)
+            sender.put(0)
+            out.write(sender.array())
+            val te = minimalTextureEntry(textureId)
+            out.write(java.nio.ByteBuffer.allocate(2).order(java.nio.ByteOrder.LITTLE_ENDIAN).putShort(te.size.toShort()).array())
+            out.write(te)
+            out.write(0) // VisualParam count = 0
+            out.write(1) // AppearanceData count = 1
+            val appData = java.nio.ByteBuffer.allocate(9).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            appData.put(1.toByte())
+            appData.putInt(cofVersion)
+            appData.putInt(0)
+            out.write(appData.array())
+            out.write(1) // AppearanceHover count = 1
+            out.write(ByteArray(12))
+            return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = false)
+        }
+        suspend fun <T> eventually(timeoutMs: Long = 8_000, check: () -> T?): T {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                check()?.let { return it }
+                delay(20)
+            }
+            throw AssertionError("Timed out waiting for condition")
+        }
+
+        val http = FakeHttp { url, _ ->
+            val simName = url.removePrefix("http://caps.test/").substringBefore('/')
+            when {
+                url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(simName))).toByteArray())
+
+                url.endsWith("/eq") -> {
+                    val events = generateSequence { queue(simName).poll() }.toList()
+                    if (events.isEmpty()) {
+                        delay(30)
+                        HttpResponse(499, ByteArray(0))
+                    } else {
+                        HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
+                    }
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("NonSsaDest", 2000, 2001).use { destZero ->
+                FakeSim("LowCofDest", 3000, 3001).use { destTwo ->
+                    val sharedAgent = origin.agent
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                    val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                    try {
+                        session.connect(
+                            LoginResult(
+                                agentId = sharedAgent.toString(),
+                                sessionId = UUID.randomUUID().toString(),
+                                secureSessionId = "",
+                                circuitCode = 77,
+                                simIp = "127.0.0.1",
+                                simPort = origin.socket.localPort,
+                                seedCapability = seed("origin"),
+                                firstName = "Cof",
+                                lastName = "Traveler",
+                                regionX = origin.gridX * 256,
+                                regionY = origin.gridY * 256,
+                                message = "",
+                                buddies = emptyList(),
+                                inventoryRootId = null,
+                                mfaHash = null,
+                                raw = emptyMap(),
+                            ),
+                        )
+                        eventually { session.capabilities.value["EventQueueGet"] }
+
+                        val originTex = UUID.fromString("10000000-0000-4000-8000-000000000010")
+                        origin.inject(avatarAppearancePacket(sharedAgent, originTex, cofVersion = 10))
+                        val originState = eventually {
+                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.cofVersion == 10 }
+                        }
+                        assertEquals(originTex, originState.textures?.default?.textureId)
+
+                        // Teleport to a region that sends cofVersion = 0.
+                        queue("origin").add(teleportFinishEvent(destZero, seed("destZero")))
+                        eventually { session.region.value?.takeIf { it.name == "NonSsaDest" } }
+
+                        val destZeroTex = UUID.fromString("20000000-0000-4000-8000-000000000000")
+                        destZero.inject(avatarAppearancePacket(sharedAgent, destZeroTex, cofVersion = 0))
+                        val destZeroState = eventually {
+                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.textures?.default?.textureId == destZeroTex }
+                        }
+                        assertEquals(0, destZeroState.cofVersion)
+
+                        // Bump COF version back up to 10, then teleport to a region that sends cofVersion = 2.
+                        val highTex = UUID.fromString("20000000-0000-4000-8000-000000000010")
+                        destZero.inject(avatarAppearancePacket(sharedAgent, highTex, cofVersion = 10))
+                        eventually { session.scene.avatarAppearance(sharedAgent)?.takeIf { it.cofVersion == 10 } }
+
+                        queue("destZero").add(teleportFinishEvent(destTwo, seed("destTwo")))
+                        eventually { session.region.value?.takeIf { it.name == "LowCofDest" } }
+
+                        val destTwoTex = UUID.fromString("30000000-0000-4000-8000-000000000002")
+                        destTwo.inject(avatarAppearancePacket(sharedAgent, destTwoTex, cofVersion = 2))
+                        val destTwoState = eventually {
+                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.textures?.default?.textureId == destTwoTex }
+                        }
+                        assertEquals(2, destTwoState.cofVersion)
+                    } finally {
+                        session.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
 }

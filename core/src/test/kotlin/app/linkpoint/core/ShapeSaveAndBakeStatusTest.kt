@@ -1,7 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.appearance.WearableAssetParser
-import app.linkpoint.core.appearance.WearableAssetSerializer
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
@@ -122,10 +120,10 @@ class ShapeSaveAndBakeStatusTest {
         assertEquals("https://sim.test/cap/new-file-agent-inv", caps["NewFileAgentInventory"])
     }
 
-    @Suppress("DEPRECATION")
     @Test
     fun wearableAssetSerializerRoundTripsVisualParamsAndPreservesMetadata() {
         val texId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val creatorId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
         val existingRaw = """
             LLWearable version 22
             Classic Tall
@@ -137,7 +135,7 @@ class ShapeSaveAndBakeStatusTest {
             		group_mask	00000000
             		everyone_mask	00000000
             		next_owner_mask	00082000
-            		creator_id	aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+            		creator_id	$creatorId
             		owner_id	bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
             		last_owner_id	00000000-0000-0000-0000-000000000000
             		group_id	00000000-0000-0000-0000-000000000000
@@ -156,12 +154,11 @@ class ShapeSaveAndBakeStatusTest {
             1 ${Messages.NULL_UUID}
         """.trimIndent()
 
-        val parsedExisting = WearableAssetParser.parse(existingRaw)
-        assertNotNull(parsedExisting)
-        assertEquals("Classic Tall", parsedExisting!!.name)
+        val parsedExisting = LLWearable.parse(existingRaw)
+        assertEquals("Classic Tall", parsedExisting.name)
         assertEquals(22, parsedExisting.version)
-        assertNotNull(parsedExisting.permissionsBlock)
-        assertNotNull(parsedExisting.saleInfoBlock)
+        assertEquals(creatorId, parsedExisting.permissions.creatorId)
+        assertEquals(25, parsedExisting.saleInfo.salePrice)
         assertEquals(Messages.NULL_UUID, parsedExisting.textures[1])
 
         val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
@@ -172,19 +169,15 @@ class ShapeSaveAndBakeStatusTest {
         params = VisualParams.writeSlider(params, shoulderSpec, 0.65f)
         params = VisualParams.writeSlider(params, hipSpec, 0.35f)
 
-        val serializedBytes = WearableAssetSerializer.serializeShape(
-            visualParams = params,
-            existingAsset = parsedExisting,
-        )
-        val serializedText = serializedBytes.toString(Charsets.UTF_8)
+        val serializedText = parsedExisting.withVisualParams(params).serialize()
+        val serializedBytes = serializedText.toByteArray(Charsets.UTF_8)
         assertFalse(
             "Canonical serializer must not emit an extra blank line before permissions",
             serializedText.contains("Custom tall description\n\n\tpermissions"),
         )
-        val reparsed = WearableAssetParser.parse(serializedBytes)
-        assertNotNull(reparsed)
-        assertEquals("Classic Tall", reparsed!!.name)
-        assertEquals(WearableType.SHAPE.code, reparsed.wearableTypeCode)
+        val reparsed = LLWearable.parse(serializedBytes)
+        assertEquals("Classic Tall", reparsed.name)
+        assertEquals(WearableType.SHAPE.code, reparsed.typeCode)
         assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.80f), reparsed.parameters[33]!!, 0.03f)
         assertEquals(VisualParams.normalizedToWearableFloat(shoulderSpec, 0.65f), reparsed.parameters[36]!!, 0.03f)
         assertEquals(VisualParams.normalizedToWearableFloat(hipSpec, 0.35f), reparsed.parameters[37]!!, 0.03f)
@@ -192,8 +185,10 @@ class ShapeSaveAndBakeStatusTest {
         assertEquals(0.77f, reparsed.parameters[999]!!, 0.001f)
         assertEquals(texId, reparsed.textures[0])
         assertEquals(Messages.NULL_UUID, reparsed.textures[1])
-        assertTrue(reparsed.permissionsBlock!!.contains("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
-        assertTrue(reparsed.saleInfoBlock!!.contains("sale_price\t25"))
+        assertEquals(creatorId, reparsed.permissions.creatorId)
+        assertEquals(25, reparsed.saleInfo.salePrice)
+        assertTrue(serializedText.contains("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
+        assertTrue(serializedText.contains("sale_price\t25"))
     }
 
     @Test

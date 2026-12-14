@@ -101,7 +101,7 @@ internal fun BodyShapeStudioContent(
     val wornWearables by host.session.wornWearables.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
     val isSyncInProgress = syncState.isActive
-    val editorState by host.appearanceEditor.state.collectAsState()
+    val editorState by host.appearanceDraft.state.collectAsState()
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -122,13 +122,17 @@ internal fun BodyShapeStudioContent(
     val resetMessage = stringResource(R.string.settings_outfits_appearance_reset_local_shape)
     val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
 
+    LaunchedEffect(selfId) {
+        host.appearanceDraft.bindSelfId(selfId, host.session.scene.avatarAppearance(selfId))
+    }
+
     LaunchedEffect(selfId, appearanceRevision) {
         val latest = host.session.scene.avatarAppearance(selfId)
-        host.appearanceEditor.ensureSessionAvatar(selfId, latest)
+        host.appearanceDraft.onAppearanceUpdate(selfId, latest)
     }
 
     LaunchedEffect(syncState) {
-        host.appearanceEditor.onSyncStateChanged(syncState)
+        host.appearanceDraft.onSyncStateChanged(syncState)
     }
 
     fun applyParamsToScene(next: ByteArray) {
@@ -136,18 +140,19 @@ internal fun BodyShapeStudioContent(
     }
 
     fun handleRevert() {
-        val nextState = host.appearanceEditor.onRevert()
+        val nextState = host.appearanceDraft.onRevert()
         applyParamsToScene(nextState.params)
         syncError = null
         localStatus = revertedMessage
     }
 
     fun handleResetNeutral() {
-        val previousState = editorState.copy(
-            baselineParams = editorState.baselineParams?.copyOf(),
-            params = editorState.params.copyOf(),
+        val currentState = host.appearanceDraft.state.value
+        val previousState = currentState.copy(
+            baselineParams = currentState.baselineParams?.copyOf(),
+            params = currentState.params.copyOf(),
         )
-        val nextState = host.appearanceEditor.onResetNeutral()
+        val nextState = host.appearanceDraft.onResetNeutral()
         applyParamsToScene(nextState.params)
         syncError = null
         localStatus = resetMessage
@@ -155,7 +160,7 @@ internal fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(R.string.shell_undo_action)
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                host.appearanceEditor.restoreSnapshot(previousState)
+                host.appearanceDraft.restoreStateSnapshot(previousState)
                 applyParamsToScene(previousState.params)
                 localStatus = revertedMessage
             }
@@ -166,10 +171,11 @@ internal fun BodyShapeStudioContent(
         saveAsNew: Boolean = false,
         newShapeName: String? = null,
     ) {
-        if (!canSyncBodyShapeToGrid(editorState.hydrated, isConnected, syncState)) return
+        val currentState = host.appearanceDraft.state.value
+        if (!canSyncBodyShapeToGrid(currentState.hydrated, isConnected, syncState)) return
         localStatus = null
         syncError = null
-        host.appearanceEditor.onSyncStarted()
+        host.appearanceDraft.onSyncStarted()
         host.session.clearAppearanceSyncStatus()
         scope.launch {
             val err = executeShapeSyncAction(
@@ -177,14 +183,14 @@ internal fun BodyShapeStudioContent(
                 disconnectedError = disconnectedMessage,
             ) {
                 host.session.saveAndSyncShape(
-                    visualParams = padVisualParams(host.appearanceEditor.state.value.params),
+                    visualParams = padVisualParams(host.appearanceDraft.state.value.params),
                     saveAsNew = saveAsNew,
                     newShapeName = newShapeName,
                 )
             }
             if (err != null) {
                 syncError = err
-                host.appearanceEditor.onSyncCanceled()
+                host.appearanceDraft.onSyncFinishedWithError()
             }
         }
     }
@@ -372,7 +378,7 @@ internal fun BodyShapeStudioContent(
                             label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                             value = value,
                             onValueChange = { nextVal ->
-                                val nextState = host.appearanceEditor.onSliderChanged(spec, nextVal)
+                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal)
                                 applyShapePreviewToScene(host, selfId, nextState.params, editedSpec = spec)
                             },
                             valueRange = 0f..1f,
