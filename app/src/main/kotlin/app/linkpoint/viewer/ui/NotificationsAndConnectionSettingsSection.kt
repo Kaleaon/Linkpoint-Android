@@ -39,8 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -58,14 +56,17 @@ internal const val SETTINGS_CONNECTION_PANEL_KEY = "settings_connection_panel"
 private const val TOTAL_NOTIFICATION_CHANNELS = 5
 
 /**
- * Top-level Notifications settings panel exposing alert preferences and Android notification
- * channel shortcuts for Incoming Voice Calls, Private IMs, Group Chat, Local Chat, and World Alerts.
+ * Compact Notification Alerts summary card in Settings showing how many of the five unified
+ * background notification categories are active, navigating directly to the
+ * Notification Alerts & Tones panel in [SoundScreen], and exposing Incoming Voice Call Alerts
+ * and Floating Chat Bubbles controls.
  */
 @Composable
 internal fun NotificationsSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
+    onOpenSoundNotifications: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -74,30 +75,20 @@ internal fun NotificationsSettingsPanel(
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
-    val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
+    val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsState()
 
-    val activeChannels = listOf(
-        notifyIncomingVoiceCalls,
-        notifyPrivateIm,
-        notifyGroupChat,
-        notifyLocalChat,
-        notifyWorldAlerts,
-    ).count { it }
+    val activeLabels = buildList {
+        if (notifyPrivateIm) add(stringResource(R.string.sound_notif_channel_private_im_title))
+        if (notifyGroupChat) add(stringResource(R.string.sound_notif_channel_group_chat_title))
+        if (notifyInventoryOffers) add(stringResource(R.string.sound_notif_channel_inventory_offers_title))
+        if (notifyWorldAlerts) add(stringResource(R.string.sound_notif_channel_world_alerts_title))
+        if (notifyLocalChat) add(stringResource(R.string.sound_notif_channel_local_chat_title))
+    }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
-
-    fun openChannelSettings(channel: BackgroundNotificationChannel) {
-        host.backgroundNotifications.ensureChannelsRegistered()
-        val _ = runCatching {
-            val intent = BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, channel)
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
-    }
 
     fun openIncomingVoiceCallChannelSettings() {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -118,12 +109,42 @@ internal fun NotificationsSettingsPanel(
         subtitle = pluralStringResource(
             R.plurals.settings_notifications_panel_subtitle,
             TOTAL_NOTIFICATION_CHANNELS,
-            activeChannels,
+            activeLabels.size,
             TOTAL_NOTIFICATION_CHANNELS,
         ),
         accentColor = panelAccent,
         modifier = modifier.testTag(SETTINGS_NOTIFICATIONS_PANEL_KEY),
     ) {
+        Text(
+            text = if (activeLabels.isNotEmpty()) {
+                stringResource(R.string.settings_notifications_summary_active, activeLabels.joinToString(", "))
+            } else {
+                stringResource(R.string.settings_notifications_summary_none)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.settings_notifications_summary_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedButton(
+            onClick = {
+                host.openSoundTargetKey.value = SOUND_NOTIFICATIONS_PANEL_KEY
+                onOpenSoundNotifications()
+            },
+            modifier = Modifier.testTag("settings_open_sound_notifications_button"),
+            variant = ThemedButtonVariant.TONAL,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Notifications,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(stringResource(R.string.settings_notifications_open_sound_button))
+        }
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -158,62 +179,6 @@ internal fun NotificationsSettingsPanel(
                 )
             }
         }
-        NotificationCategorySettingRow(
-            title = stringResource(R.string.settings_notify_private_im_title),
-            summary = if (notifyPrivateIm) {
-                stringResource(R.string.settings_notify_private_im_summary_on)
-            } else {
-                stringResource(R.string.settings_notify_private_im_summary_off)
-            },
-            checked = notifyPrivateIm,
-            onCheckedChange = { host.setNotifyPrivateIm(it) },
-            channel = BackgroundNotificationChannel.PRIVATE_IM,
-            onOpenChannelSettings = ::openChannelSettings,
-            toggleTag = "settings_notify_private_im_toggle",
-            channelButtonTag = "settings_notify_private_im_channel_button",
-        )
-        NotificationCategorySettingRow(
-            title = stringResource(R.string.settings_notify_group_chat_title),
-            summary = if (notifyGroupChat) {
-                stringResource(R.string.settings_notify_group_chat_summary_on)
-            } else {
-                stringResource(R.string.settings_notify_group_chat_summary_off)
-            },
-            checked = notifyGroupChat,
-            onCheckedChange = { host.setNotifyGroupChat(it) },
-            channel = BackgroundNotificationChannel.GROUP_CHAT,
-            onOpenChannelSettings = ::openChannelSettings,
-            toggleTag = "settings_notify_group_chat_toggle",
-            channelButtonTag = "settings_notify_group_chat_channel_button",
-        )
-        NotificationCategorySettingRow(
-            title = stringResource(R.string.settings_notify_local_chat_title),
-            summary = if (notifyLocalChat) {
-                stringResource(R.string.settings_notify_local_chat_summary_on)
-            } else {
-                stringResource(R.string.settings_notify_local_chat_summary_off)
-            },
-            checked = notifyLocalChat,
-            onCheckedChange = { host.setNotifyLocalChat(it) },
-            channel = BackgroundNotificationChannel.LOCAL_CHAT,
-            onOpenChannelSettings = ::openChannelSettings,
-            toggleTag = "settings_notify_local_chat_toggle",
-            channelButtonTag = "settings_notify_local_chat_channel_button",
-        )
-        NotificationCategorySettingRow(
-            title = stringResource(R.string.settings_notify_world_alerts_title),
-            summary = if (notifyWorldAlerts) {
-                stringResource(R.string.settings_notify_world_alerts_summary_on)
-            } else {
-                stringResource(R.string.settings_notify_world_alerts_summary_off)
-            },
-            checked = notifyWorldAlerts,
-            onCheckedChange = { host.setNotifyWorldAlerts(it) },
-            channel = BackgroundNotificationChannel.WORLD_ALERTS,
-            onOpenChannelSettings = ::openChannelSettings,
-            toggleTag = "settings_notify_world_alerts_toggle",
-            channelButtonTag = "settings_notify_world_alerts_channel_button",
-        )
         ThemedSwitchRow(
             title = stringResource(R.string.settings_notify_chat_bubbles_title),
             summary = if (notifyChatBubbles) {
@@ -362,44 +327,6 @@ internal fun ConnectionSettingsPanel(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun NotificationCategorySettingRow(
-    title: String,
-    summary: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    channel: BackgroundNotificationChannel,
-    onOpenChannelSettings: (BackgroundNotificationChannel) -> Unit,
-    toggleTag: String,
-    channelButtonTag: String,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        ThemedSwitchRow(
-            title = title,
-            summary = summary,
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(toggleTag),
-        )
-        ThemedButton(
-            onClick = { onOpenChannelSettings(channel) },
-            modifier = Modifier.testTag(channelButtonTag),
-            variant = ThemedButtonVariant.TEXT,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Notifications,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(stringResource(R.string.settings_notification_channel_shortcut, channel.displayName))
         }
     }
 }

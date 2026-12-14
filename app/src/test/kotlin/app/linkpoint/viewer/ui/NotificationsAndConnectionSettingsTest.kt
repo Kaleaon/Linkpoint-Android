@@ -21,18 +21,11 @@ class NotificationsAndConnectionSettingsTest {
         )
         val requiredTags = listOf(
             "settings_notifications_panel",
+            "settings_open_sound_notifications_button",
             "settings_connection_panel",
             "settings_auto_reconnect_toggle",
             "settings_notify_incoming_voice_calls_toggle",
             "settings_notify_incoming_voice_calls_channel_button",
-            "settings_notify_private_im_toggle",
-            "settings_notify_private_im_channel_button",
-            "settings_notify_group_chat_toggle",
-            "settings_notify_group_chat_channel_button",
-            "settings_notify_local_chat_toggle",
-            "settings_notify_local_chat_channel_button",
-            "settings_notify_world_alerts_toggle",
-            "settings_notify_world_alerts_channel_button",
             "settings_notify_chat_bubbles_toggle",
             "settings_keep_wifi_on_toggle",
             "settings_battery_optimization_row",
@@ -43,6 +36,7 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(src.contains("TOTAL_NOTIFICATION_CHANNELS = 5"))
         assertTrue(src.contains("VoiceCallNotifications.ensureChannels"))
         assertTrue(src.contains("VoiceCallNotifications.buildIncomingChannelSettingsIntent"))
+        assertTrue(src.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))
         assertTrue(src.contains("ThemedToolPanel"))
         assertTrue(src.contains("ThemedSwitchRow"))
         assertTrue(src.contains("ThemedButton"))
@@ -55,6 +49,25 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(voiceUiSrc.contains("social_voice_call_silence"))
         assertTrue(voiceUiSrc.contains("isRinging"))
         assertTrue(voiceUiSrc.contains("onSilence"))
+    }
+
+    @Test
+    fun soundScreenExposesUnifiedFiveChannelNotificationAlertsAndTonesPanel() {
+        val soundSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt")
+        assertTrue(soundSrc.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))
+        assertTrue(soundSrc.contains("NotificationAlertsAndTonesPanel"))
+        assertTrue(soundSrc.contains("RingtoneManager.ACTION_RINGTONE_PICKER"))
+        assertTrue(soundSrc.contains("BackgroundNotificationManager.buildChannelSettingsIntent"))
+        assertTrue(soundSrc.contains("BackgroundNotificationChannel.PRIVATE_IM"))
+        assertTrue(soundSrc.contains("BackgroundNotificationChannel.GROUP_CHAT"))
+        assertTrue(soundSrc.contains("BackgroundNotificationChannel.INVENTORY_OFFERS"))
+        assertTrue(soundSrc.contains("BackgroundNotificationChannel.WORLD_ALERTS"))
+        assertTrue(soundSrc.contains("BackgroundNotificationChannel.LOCAL_CHAT"))
+        assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_switch"))
+        assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_choose_tone"))
+        assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_preview"))
+        assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_os_settings"))
+        assertFalse("Must not hardcode Color(0x literals", soundSrc.contains("Color(0x"))
     }
 
     @Test
