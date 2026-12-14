@@ -468,6 +468,10 @@ class GlesEngineTest {
             )
             assertTrue("${program.name} ES3 must support KHR_texture_transform", es3Fs.contains("khrUv("))
             assertTrue(
+                "${program.name} ES3 khrUv must use glTF KHR_texture_transform rotation sign",
+                es3Fs.contains("return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;"),
+            )
+            assertTrue(
                 "${program.name} ES3 must sample PBR normal/ORM/emissive maps",
                 es3Fs.contains("uNormalMap") && es3Fs.contains("uMetallicRoughnessMap") &&
                     es3Fs.contains("uEmissiveMap"),

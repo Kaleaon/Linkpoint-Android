@@ -417,15 +417,25 @@ class ScreenSubViewRegistry(
 
         /**
          * Subset of [CSUB] keys whose active screens read `host.subViews.activeSubViews` and rely
-         * on shell-hosted or split-cockpit-hosted sub-view navigation. Screens with self-managed
-         * local tabs or single-list layouts are excluded so inert or duplicate bars are not shown.
+         * on shell-hosted or split-cockpit-hosted sub-view navigation. Self-managed overlays and
+         * non-shell-hosted keys (`WORLD`, `BUILD`, `PROFILE`, `NOTICES`, `CACHE`) are excluded.
          */
         val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
             SCREEN_CHAT,
             SCREEN_PEOPLE,
             SCREEN_RADAR,
+            SCREEN_GROUPS,
             SCREEN_MAP,
+            SCREEN_INVENTORY,
             SCREEN_OUTFITS,
+            SCREEN_OBJECTS,
+            SCREEN_PARCEL,
+            SCREEN_TRANSACTIONS,
+            SCREEN_MUTE_LIST,
+            SCREEN_SEARCH,
+            SCREEN_TELEPORT,
+            SCREEN_SETTINGS,
+            SCREEN_DIAGNOSTICS,
             SCREEN_OFFLINE_GRID,
             SCREEN_GRID_CONSOLE,
         )
@@ -461,6 +471,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
+                SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -499,16 +510,21 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "inspect", label = "Inspect", shortLabel = "INSPECT", code = "02"),
             ),
             SCREEN_PARCEL to listOf(
-                SubViewEntry(id = "general", label = "General", shortLabel = "GENERAL", code = "01"),
-                SubViewEntry(id = "media", label = "Media", shortLabel = "MEDIA", code = "02"),
+                SubViewEntry(id = "general", label = "General", shortLabel = "GEN", code = "01"),
+                SubViewEntry(id = "permissions", label = "Permissions", shortLabel = "PERM", code = "02"),
+                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
+                SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "04"),
+                SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "05"),
+                SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "06"),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
                 SubViewEntry(id = "payments", label = "Payments", shortLabel = "PAYMENTS", code = "02"),
             ),
             SCREEN_MUTE_LIST to listOf(
-                SubViewEntry(id = "avatars", label = "Avatars", shortLabel = "AVATARS", code = "01"),
-                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJECTS", code = "02"),
+                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
+                SubViewEntry(id = "residents", label = "Residents", shortLabel = "RES", code = "02"),
+                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
             ),
             SCREEN_OFFLINE_GRID to listOf(
                 SubViewEntry(id = "status", label = "Status", shortLabel = "STATUS", code = "01"),
@@ -522,9 +538,12 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "errors", label = "Errors", shortLabel = "ERRORS", code = "02"),
             ),
             SCREEN_SEARCH to listOf(
-                SubViewEntry(id = "friends", label = "Friends", shortLabel = "FRIENDS", code = "01"),
-                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "02"),
-                SubViewEntry(id = "search", label = "Search", shortLabel = "SEARCH", code = "03"),
+                SubViewEntry(id = "places", label = "Places", shortLabel = "PLC", code = "01"),
+                SubViewEntry(id = "land_sales", label = "Land Sales", shortLabel = "LAND", code = "02"),
+                SubViewEntry(id = "events", label = "Events", shortLabel = "EVT", code = "03"),
+                SubViewEntry(id = "groups", label = "Groups", shortLabel = "GRP", code = "04"),
+                SubViewEntry(id = "people", label = "People", shortLabel = "PPL", code = "05"),
+                SubViewEntry(id = "classifieds", label = "Classifieds", shortLabel = "ADS", code = "06"),
             ),
             SCREEN_BUILD to listOf(
                 SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
@@ -1129,6 +1148,25 @@ class ViewerHost(
             prefs.notificationChannelRevision(ch.channelId)
         },
     )
+
+    private val _notificationPermissionVersion = MutableStateFlow(0)
+
+    /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
+    val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
+
+    fun hasRequestedNotificationPermission(): Boolean = prefs.notificationPermissionRequested
+
+    fun markNotificationPermissionRequested() {
+        prefs.notificationPermissionRequested = true
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        prefs.notificationPermissionRequested = true
+        _notificationPermissionVersion.value += 1
+        if (granted) {
+            backgroundNotifications.ensureChannelsRegistered()
+        }
+    }
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -2382,15 +2420,30 @@ class ViewerHost(
                 }
             }
         }
-        // Post or dismiss high-priority incoming WebRTC voice call notifications (Accept / Reject).
+        // Post or dismiss high-priority incoming WebRTC voice call notifications (Accept / Reject),
+        // respecting Do Not Disturb so enabling DND suppresses new rings and dismisses active ones.
         scope.launch {
-            session.voice.incomingCall.collect { incoming ->
+            kotlinx.coroutines.flow.combine(
+                session.voice.incomingCall,
+                session.doNotDisturb,
+            ) { incoming, dnd ->
+                incoming to dnd
+            }.collect { (incoming, dnd) ->
                 withContext(Dispatchers.Main) {
-                    if (incoming != null) {
-                        VoiceCallNotifications.showIncomingCall(app, incoming)
+                    if (incoming != null && shouldShowIncomingVoiceCallNotification(incoming, dnd)) {
+                        val _ = VoiceCallNotifications.showIncomingCall(app, incoming)
                     } else {
                         VoiceCallNotifications.dismissIncomingCall(app)
                     }
+                }
+            }
+        }
+        // Collect voice lifecycle events even when VoiceUi is closed so timed-out incoming calls
+        // are always persisted in Notification Center and surface a missed-call notification.
+        scope.launch {
+            session.voice.events.collect { event ->
+                if (event is app.linkpoint.core.voice.VoiceEvent.IncomingCallTimedOut) {
+                    handleIncomingVoiceCallTimedOut(event.call)
                 }
             }
         }
@@ -2528,6 +2581,39 @@ class ViewerHost(
 
     fun openVoiceCallUi() {
         requestAppNavigation(tab = "WORLD", worldTool = "VOICE_MIXER")
+    }
+
+    internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
+        val _ = session.recordMissedVoiceCall(call)
+        withContext(Dispatchers.Main) {
+            VoiceCallNotifications.dismissIncomingCall(app)
+            if (shouldPostMissedVoiceCallNotification(session.doNotDisturb.value)) {
+                val _ = VoiceCallNotifications.showMissedCall(app, call)
+            }
+        }
+    }
+
+    /** Initiates a return P2P or group voice call from a missed-call card or notification. */
+    fun callBackMissedVoiceCall(
+        sessionId: UUID,
+        label: String,
+        isGroupCall: Boolean,
+        targetAgentId: UUID? = null,
+        notificationId: String? = null,
+    ) {
+        notificationId?.let { session.markNotificationRead(it) }
+        VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        openVoiceCallUi()
+        scope.launch {
+            val _ = runCatching {
+                session.startVoiceCall(
+                    sessionId = sessionId,
+                    label = label,
+                    isGroupCall = isGroupCall,
+                    targetAgentId = targetAgentId,
+                )
+            }
+        }
     }
 
     fun setVoicePttEnabled(enabled: Boolean) {
@@ -6253,6 +6339,15 @@ internal suspend fun awaitReconnectAttempt(
     onTimeoutCleanup()
     return ReconnectAttemptResult.RETRY
 }
+
+/** Returns true only when an incoming voice call is ringing and Do Not Disturb is off. */
+internal fun shouldShowIncomingVoiceCallNotification(
+    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    doNotDisturb: Boolean,
+): Boolean = incoming != null && !doNotDisturb
+
+/** Returns true when a missed voice call may post an Android notification (DND off). */
+internal fun shouldPostMissedVoiceCallNotification(doNotDisturb: Boolean): Boolean = !doNotDisturb
 
 internal fun upsertSavedLookPreset(
     existing: List<SavedLookPreset>,

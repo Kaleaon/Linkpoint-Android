@@ -2175,8 +2175,8 @@ class InventoryActionLogicTest {
             .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
         assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
         assertTrue(
-            "OPEN_LINKED_FOLDER must reset active tab to InventoryTab.ALL",
-            openLinkedBlock.contains("filterState = filterState.copy(tab = InventoryTab.ALL)"),
+            "OPEN_LINKED_FOLDER must reset active tab to InventoryTab.ALL via host.subViews",
+            openLinkedBlock.contains("host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, \"all\")"),
         )
         val sheetFolderLinkBlock = infoSrc.substringAfter("InventoryActionLogic.ASSET_LINK_FOLDER -> {")
             .substringBefore("InventoryActionLogic.ASSET_ANIMATION -> {")
