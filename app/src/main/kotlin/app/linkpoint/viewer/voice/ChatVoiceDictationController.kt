@@ -95,36 +95,191 @@ class VoiceControllerMicCoordinator(
     }
 }
 
+internal interface PlatformRecognitionListener {
+    fun onReadyForSpeech()
+    fun onPartialResults(matches: List<String>?)
+    fun onResults(matches: List<String>?)
+    fun onError(errorCode: Int)
+}
+
+internal interface PlatformSpeechRecognizer {
+    fun setListener(listener: PlatformRecognitionListener?)
+    fun startListening(languageTag: String)
+    fun stopListening()
+    fun cancel()
+    fun destroy()
+}
+
+internal interface PlatformRecognizerProvider {
+    fun isOnDeviceRecognitionAvailable(): Boolean
+    fun isStandardRecognitionAvailable(): Boolean
+    fun createOnDeviceRecognizer(): PlatformSpeechRecognizer?
+    fun createStandardRecognizer(): PlatformSpeechRecognizer
+}
+
+private class AndroidPlatformSpeechRecognizer(
+    private val appContext: Context,
+    private val delegate: SpeechRecognizer,
+) : PlatformSpeechRecognizer {
+    override fun setListener(listener: PlatformRecognitionListener?) {
+        if (listener == null) {
+            delegate.setRecognitionListener(null)
+            return
+        }
+        delegate.setRecognitionListener(
+            object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    listener.onReadyForSpeech()
+                }
+
+                override fun onBeginningOfSpeech() = Unit
+
+                override fun onRmsChanged(rmsdB: Float) = Unit
+
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+                override fun onEndOfSpeech() = Unit
+
+                override fun onError(error: Int) {
+                    listener.onError(error)
+                }
+
+                override fun onResults(results: Bundle?) {
+                    listener.onResults(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    listener.onPartialResults(partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
+                }
+
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            },
+        )
+    }
+
+    override fun startListening(languageTag: String) {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+        }
+        delegate.startListening(intent)
+    }
+
+    override fun stopListening() {
+        delegate.stopListening()
+    }
+
+    override fun cancel() {
+        delegate.cancel()
+    }
+
+    override fun destroy() {
+        delegate.destroy()
+    }
+}
+
+private class AndroidPlatformRecognizerProvider(
+    private val appContext: Context,
+) : PlatformRecognizerProvider {
+    override fun isOnDeviceRecognitionAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        return try {
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun isStandardRecognitionAvailable(): Boolean = try {
+        SpeechRecognizer.isRecognitionAvailable(appContext)
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    override fun createOnDeviceRecognizer(): PlatformSpeechRecognizer? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        return try {
+            AndroidPlatformSpeechRecognizer(
+                appContext = appContext,
+                delegate = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext),
+            )
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    override fun createStandardRecognizer(): PlatformSpeechRecognizer = AndroidPlatformSpeechRecognizer(
+        appContext = appContext,
+        delegate = SpeechRecognizer.createSpeechRecognizer(appContext),
+    )
+}
+
 /**
  * Android [SpeechRecognizer] client preferring on-device recognition on API 31+ with
- * automatic fallback to the standard system recognizer.
+ * automatic fallback to the standard system recognizer when the requested language is
+ * unavailable on-device.
  */
-class AndroidSpeechRecognizerClient(
-    private val context: Context,
+class AndroidSpeechRecognizerClient internal constructor(
+    private val provider: PlatformRecognizerProvider,
+    private val defaultLocaleProvider: () -> String = { Locale.getDefault().toLanguageTag() },
 ) : SpeechRecognizerClient {
-    private val appContext = context.applicationContext
-    private var recognizer: SpeechRecognizer? = null
-    private var callback: SpeechRecognitionCallback? = null
+    constructor(context: Context) : this(
+        provider = AndroidPlatformRecognizerProvider(context.applicationContext),
+    )
 
-    private val recognitionListener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {
+    private var recognizer: PlatformSpeechRecognizer? = null
+    private var recognizerIsOnDevice: Boolean = false
+    private var callback: SpeechRecognitionCallback? = null
+    private var activeLanguageTag: String? = null
+    private var fallbackAttemptedForSession: Boolean = false
+    private val onDeviceUnsupportedLocales = mutableSetOf<String>()
+
+    override fun setCallback(callback: SpeechRecognitionCallback?) {
+        this.callback = callback
+    }
+
+    override fun startListening(languageTag: String?) {
+        val resolvedLocale = languageTag?.takeIf { it.isNotBlank() } ?: defaultLocaleProvider()
+        activeLanguageTag = resolvedLocale
+        fallbackAttemptedForSession = false
+        val active = ensureRecognizer(resolvedLocale)
+        active.startListening(resolvedLocale)
+    }
+
+    override fun stopListening() {
+        recognizer?.stopListening()
+    }
+
+    override fun cancel() {
+        resetActiveSessionState()
+        recognizer?.cancel()
+    }
+
+    override fun destroy() {
+        resetActiveSessionState()
+        teardownRecognizer()
+    }
+
+    private fun createListener(instance: PlatformSpeechRecognizer): PlatformRecognitionListener = object : PlatformRecognitionListener {
+        override fun onReadyForSpeech() {
+            if (recognizer !== instance) return
             callback?.onReadyForSpeech()
         }
 
-        override fun onBeginningOfSpeech() = Unit
-
-        override fun onRmsChanged(rmsdB: Float) = Unit
-
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-        override fun onEndOfSpeech() = Unit
-
-        override fun onError(error: Int) {
-            callback?.onError(error)
+        override fun onPartialResults(matches: List<String>?) {
+            if (recognizer !== instance) return
+            val best = matches?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            if (best.isNotEmpty()) {
+                callback?.onPartialResults(best)
+            }
         }
 
-        override fun onResults(results: Bundle?) {
-            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+        override fun onResults(matches: List<String>?) {
+            if (recognizer !== instance) return
+            resetActiveSessionState()
             val best = matches?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
             if (best.isNotEmpty()) {
                 callback?.onResults(best)
@@ -133,46 +288,81 @@ class AndroidSpeechRecognizerClient(
             }
         }
 
-        override fun onPartialResults(partialResults: Bundle?) {
-            val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            val best = matches?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            if (best.isNotEmpty()) {
-                callback?.onPartialResults(best)
+        override fun onError(errorCode: Int) {
+            if (recognizer !== instance) return
+            if (shouldFallbackToStandard(errorCode) && attemptStandardFallback()) {
+                return
+            }
+            resetActiveSessionState()
+            callback?.onError(errorCode)
+        }
+    }
+
+    private fun isLanguageError(errorCode: Int): Boolean = when (errorCode) {
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+        -> true
+
+        else -> false
+    }
+
+    private fun shouldFallbackToStandard(errorCode: Int): Boolean = recognizerIsOnDevice && !fallbackAttemptedForSession && isLanguageError(errorCode)
+
+    private fun attemptStandardFallback(): Boolean {
+        fallbackAttemptedForSession = true
+        val locale = activeLanguageTag ?: return false
+        if (!provider.isStandardRecognitionAvailable()) return false
+        onDeviceUnsupportedLocales += locale
+        teardownRecognizer()
+        return try {
+            val standard = provider.createStandardRecognizer()
+            standard.setListener(createListener(standard))
+            recognizer = standard
+            recognizerIsOnDevice = false
+            standard.startListening(locale)
+            true
+        } catch (_: RuntimeException) {
+            teardownRecognizer()
+            false
+        }
+    }
+
+    private fun ensureRecognizer(locale: String): PlatformSpeechRecognizer {
+        val skipOnDevice = locale in onDeviceUnsupportedLocales && provider.isStandardRecognitionAvailable()
+        val current = recognizer
+        if (current != null) {
+            if (!recognizerIsOnDevice || !skipOnDevice) {
+                return current
+            }
+            teardownRecognizer()
+        }
+
+        if (!skipOnDevice && provider.isOnDeviceRecognitionAvailable()) {
+            val onDevice = provider.createOnDeviceRecognizer()
+            if (onDevice != null) {
+                onDevice.setListener(createListener(onDevice))
+                recognizer = onDevice
+                recognizerIsOnDevice = true
+                return onDevice
             }
         }
 
-        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        val standard = provider.createStandardRecognizer()
+        standard.setListener(createListener(standard))
+        recognizer = standard
+        recognizerIsOnDevice = false
+        return standard
     }
 
-    override fun setCallback(callback: SpeechRecognitionCallback?) {
-        this.callback = callback
-    }
-
-    override fun startListening(languageTag: String?) {
-        val active = ensureRecognizer()
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
-            val locale = languageTag?.takeIf { it.isNotBlank() } ?: Locale.getDefault().toLanguageTag()
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
-        }
-        active.startListening(intent)
-    }
-
-    override fun stopListening() {
-        recognizer?.stopListening()
-    }
-
-    override fun cancel() {
-        recognizer?.cancel()
-    }
-
-    override fun destroy() {
+    private fun teardownRecognizer() {
         val current = recognizer
         recognizer = null
+        recognizerIsOnDevice = false
         if (current != null) {
+            try {
+                current.setListener(null)
+            } catch (_: RuntimeException) {
+            }
             try {
                 current.cancel()
             } catch (_: RuntimeException) {
@@ -184,12 +374,9 @@ class AndroidSpeechRecognizerClient(
         }
     }
 
-    private fun ensureRecognizer(): SpeechRecognizer {
-        recognizer?.let { return it }
-        val created = createPlatformRecognizer(appContext)
-        created.setRecognitionListener(recognitionListener)
-        recognizer = created
-        return created
+    private fun resetActiveSessionState() {
+        activeLanguageTag = null
+        fallbackAttemptedForSession = false
     }
 
     companion object {
@@ -207,25 +394,6 @@ class AndroidSpeechRecognizerClient(
             } catch (_: RuntimeException) {
                 false
             }
-        }
-
-        private fun createPlatformRecognizer(context: Context): SpeechRecognizer {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val onDeviceAvailable = try {
-                    SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-                } catch (_: RuntimeException) {
-                    false
-                }
-                if (onDeviceAvailable) {
-                    val onDevice = try {
-                        SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-                    } catch (_: RuntimeException) {
-                        null
-                    }
-                    if (onDevice != null) return onDevice
-                }
-            }
-            return SpeechRecognizer.createSpeechRecognizer(context)
         }
     }
 }
