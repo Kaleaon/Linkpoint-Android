@@ -424,6 +424,8 @@
     <string name="shortcut_teleport_home_long">Teletransporte a casa</string>
     <string name="shortcut_upload_texture_short">Subir textura</string>
     <string name="shortcut_upload_texture_long">Subir textura</string>
+    <string name="shortcut_switch_account_long">Cambiar a %1$s (%2$s)</string>
+    <string name="shortcut_teleport_landmark_long">Teletransportarse a %1$s</string>
     <string name="inbound_share_banner_from_app">Compartido desde %1$s · Listo para JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Imagen compartida · Lista para JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">Texto compartido · Listo como tarjeta de notas (.txt)</string>
@@ -659,7 +661,6 @@
     <string name="transactions_buy_lindex_error">No se pudo abrir la página de facturación de LindeX.</string>
     <string name="transactions_no_matches">Ninguna transferencia coincide con el filtro actual.</string>
     <string name="diagnostics_live_telemetry_title">Telemetría en vivo del simulador</string>
-    <string name="diagnostics_live_telemetry_subtitle">SimStats UDP en tiempo real y salud del circuito (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">FPS del sim</string>
     <string name="diagnostics_time_dilation_label">Dilatación temporal</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
