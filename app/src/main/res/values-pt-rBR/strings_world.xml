@@ -667,27 +667,31 @@
     <string name="teleport_error_payment_info_required">O destino exige informações de pagamento cadastradas.</string>
     <string name="teleport_error_in_progress">Outro teletransporte já está em andamento.</string>
     <string name="teleport_error_cancelled">O teletransporte foi cancelado.</string>
-    <!-- My World (PlanetScreen) controls and telemetry -->
     <string name="world_planet_leave">Sair</string>
     <string name="world_planet_leave_confirm_title">Sair do mundo?</string>
     <string name="world_planet_leave_confirm_message">Sair de %1$s e voltar para a tela de login?</string>
-    <string name="world_planet_status_grounded">no chão</string>
-    <string name="world_planet_status_airborne">no ar</string>
-    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
-    <string name="world_planet_header_subtitle">%1$s · semente %2$d · %3$s</string>
-    <string name="world_planet_fly_active">Voar ✓</string>
-    <string name="world_planet_fly_state_on">Voo ativado</string>
-    <string name="world_planet_fly_state_off">Voo desativado</string>
-    <string name="world_planet_turn_left_cd">Virar à esquerda</string>
-    <string name="world_planet_turn_right_cd">Virar à direita</string>
-    <string name="world_planet_look_up_label">Olhar ↑</string>
-    <string name="world_planet_look_up_cd">Olhar para cima</string>
-    <string name="world_planet_look_down_label">Olhar ↓</string>
-    <string name="world_planet_look_down_cd">Olhar para baixo</string>
-    <string name="world_planet_strafe_left_cd">Mover para a esquerda</string>
-    <string name="world_planet_strafe_right_cd">Mover para a direita</string>
-    <string name="world_planet_move_forward_cd">Avançar</string>
-    <string name="world_planet_move_backward_cd">Recuar</string>
-    <string name="world_planet_pad_state_held">Pressionado</string>
-    <string name="world_planet_pad_state_released">Solto</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">No solo</string>
+    <string name="planet_readout_airborne">No ar</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Semente %2$d · %3$s</string>
+    <string name="planet_action_leave">Sair</string>
+    <string name="planet_action_look_up">Olhar ↑</string>
+    <string name="planet_action_look_up_cd">Olhar para cima</string>
+    <string name="planet_action_look_down">Olhar ↓</string>
+    <string name="planet_action_look_down_cd">Olhar para baixo</string>
+    <string name="planet_action_turn_left_cd">Girar para a esquerda</string>
+    <string name="planet_action_turn_right_cd">Girar para a direita</string>
+    <string name="planet_action_strafe_left_cd">Mover para a esquerda</string>
+    <string name="planet_action_strafe_right_cd">Mover para a direita</string>
+    <string name="planet_action_forward_cd">Avançar</string>
+    <string name="planet_action_backward_cd">Recuar</string>
+    <string name="planet_action_jump">Pular</string>
+    <string name="planet_action_fly">Voar</string>
+    <string name="planet_action_fly_active">Voar ✓</string>
+    <string name="planet_fly_state_on">Voando</string>
+    <string name="planet_fly_state_off">Andando</string>
+    <string name="planet_hold_state_held">Pressionado</string>
+    <string name="planet_hold_state_released">Solto</string>
 </resources>

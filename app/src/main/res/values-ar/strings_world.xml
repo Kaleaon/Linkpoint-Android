@@ -700,27 +700,31 @@
     <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
     <string name="teleport_error_in_progress">هناك انتقال فوري آخر قيد التنفيذ بالفعل.</string>
     <string name="teleport_error_cancelled">تم إلغاء الانتقال الفوري.</string>
-    <!-- My World (PlanetScreen) controls and telemetry -->
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
-    <string name="world_planet_status_grounded">على الأرض</string>
-    <string name="world_planet_status_airborne">في الجو</string>
-    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
-    <string name="world_planet_header_subtitle">%1$s · بذرة %2$d · %3$s</string>
-    <string name="world_planet_fly_active">طيران ✓</string>
-    <string name="world_planet_fly_state_on">الطيران قيد التشغيل</string>
-    <string name="world_planet_fly_state_off">الطيران متوقف</string>
-    <string name="world_planet_turn_left_cd">الالتفاف لليسار</string>
-    <string name="world_planet_turn_right_cd">الالتفاف لليمين</string>
-    <string name="world_planet_look_up_label">نظر ↑</string>
-    <string name="world_planet_look_up_cd">النظر للأعلى</string>
-    <string name="world_planet_look_down_label">نظر ↓</string>
-    <string name="world_planet_look_down_cd">النظر للأسفل</string>
-    <string name="world_planet_strafe_left_cd">التحرك جانبياً لليسار</string>
-    <string name="world_planet_strafe_right_cd">التحرك جانبياً لليمين</string>
-    <string name="world_planet_move_forward_cd">التحرك للأمام</string>
-    <string name="world_planet_move_backward_cd">التحرك للخلف</string>
-    <string name="world_planet_pad_state_held">مضغوط</string>
-    <string name="world_planet_pad_state_released">محرّر</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">على الأرض</string>
+    <string name="planet_readout_airborne">في الهواء</string>
+    <string name="planet_readout_position">%1$.1f، %2$.1f، %3$.1f م · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · البذرة %2$d · %3$s</string>
+    <string name="planet_action_leave">مغادرة</string>
+    <string name="planet_action_look_up">انظر ↑</string>
+    <string name="planet_action_look_up_cd">النظر للأعلى</string>
+    <string name="planet_action_look_down">انظر ↓</string>
+    <string name="planet_action_look_down_cd">النظر للأسفل</string>
+    <string name="planet_action_turn_left_cd">الالتفاف يساراً</string>
+    <string name="planet_action_turn_right_cd">الالتفاف يميناً</string>
+    <string name="planet_action_strafe_left_cd">التحرك جانبياً يساراً</string>
+    <string name="planet_action_strafe_right_cd">التحرك جانبياً يميناً</string>
+    <string name="planet_action_forward_cd">التحرك للأمام</string>
+    <string name="planet_action_backward_cd">التحرك للخلف</string>
+    <string name="planet_action_jump">قفز</string>
+    <string name="planet_action_fly">طيران</string>
+    <string name="planet_action_fly_active">طيران ✓</string>
+    <string name="planet_fly_state_on">وضع الطيران</string>
+    <string name="planet_fly_state_off">وضع المشي</string>
+    <string name="planet_hold_state_held">مضغوط</string>
+    <string name="planet_hold_state_released">محرّر</string>
 </resources>

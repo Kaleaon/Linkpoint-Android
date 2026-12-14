@@ -656,27 +656,31 @@
     <string name="teleport_error_payment_info_required">Für dieses Ziel müssen Zahlungsinformationen hinterlegt sein.</string>
     <string name="teleport_error_in_progress">Ein anderer Teleport ist bereits im Gange.</string>
     <string name="teleport_error_cancelled">Teleport wurde abgebrochen.</string>
-    <!-- My World (PlanetScreen) controls and telemetry -->
     <string name="world_planet_leave">Verlassen</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
-    <string name="world_planet_status_grounded">am Boden</string>
-    <string name="world_planet_status_airborne">in der Luft</string>
-    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
-    <string name="world_planet_header_subtitle">%1$s · Seed %2$d · %3$s</string>
-    <string name="world_planet_fly_active">Fliegen ✓</string>
-    <string name="world_planet_fly_state_on">Flugmodus ein</string>
-    <string name="world_planet_fly_state_off">Flugmodus aus</string>
-    <string name="world_planet_turn_left_cd">Nach links drehen</string>
-    <string name="world_planet_turn_right_cd">Nach rechts drehen</string>
-    <string name="world_planet_look_up_label">Blick ↑</string>
-    <string name="world_planet_look_up_cd">Nach oben schauen</string>
-    <string name="world_planet_look_down_label">Blick ↓</string>
-    <string name="world_planet_look_down_cd">Nach unten schauen</string>
-    <string name="world_planet_strafe_left_cd">Seitwärts links</string>
-    <string name="world_planet_strafe_right_cd">Seitwärts rechts</string>
-    <string name="world_planet_move_forward_cd">Vorwärts bewegen</string>
-    <string name="world_planet_move_backward_cd">Rückwärts bewegen</string>
-    <string name="world_planet_pad_state_held">Gedrückt</string>
-    <string name="world_planet_pad_state_released">Losgelassen</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">Am Boden</string>
+    <string name="planet_readout_airborne">In der Luft</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Seed %2$d · %3$s</string>
+    <string name="planet_action_leave">Verlassen</string>
+    <string name="planet_action_look_up">Blick ↑</string>
+    <string name="planet_action_look_up_cd">Nach oben schauen</string>
+    <string name="planet_action_look_down">Blick ↓</string>
+    <string name="planet_action_look_down_cd">Nach unten schauen</string>
+    <string name="planet_action_turn_left_cd">Nach links drehen</string>
+    <string name="planet_action_turn_right_cd">Nach rechts drehen</string>
+    <string name="planet_action_strafe_left_cd">Nach links seitwärts</string>
+    <string name="planet_action_strafe_right_cd">Nach rechts seitwärts</string>
+    <string name="planet_action_forward_cd">Vorwärts bewegen</string>
+    <string name="planet_action_backward_cd">Rückwärts bewegen</string>
+    <string name="planet_action_jump">Springen</string>
+    <string name="planet_action_fly">Fliegen</string>
+    <string name="planet_action_fly_active">Fliegen ✓</string>
+    <string name="planet_fly_state_on">Fliegend</string>
+    <string name="planet_fly_state_off">Gehend</string>
+    <string name="planet_hold_state_held">Gehalten</string>
+    <string name="planet_hold_state_released">Losgelassen</string>
 </resources>
