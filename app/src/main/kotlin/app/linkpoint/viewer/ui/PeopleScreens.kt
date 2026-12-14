@@ -78,6 +78,7 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchEngine
+import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -117,7 +118,9 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -1130,21 +1133,25 @@ fun RadarScreen(host: ViewerHost) {
             }
         }
     }
-    val selfAgentPos by host.session.agentPosition.collectAsState()
-    val refPos = selfAgentPos ?: Vec3(128f, 128f, 30f)
-    val nearbyObjects = remember(isObjectMode, objectTick, knownNames, refPos) {
-        if (!isObjectMode) {
+    val refPos by rememberQuantizedAgentPosition(host.session.agentPosition)
+    val nearbyObjects by produceState<List<AreaSearchItem>>(
+        initialValue = emptyList(),
+        keys = arrayOf(isObjectMode, objectTick, knownNames, refPos),
+    ) {
+        value = if (!isObjectMode) {
             emptyList()
         } else {
-            AreaSearchEngine.search(
-                scene = host.session.scene,
-                referencePos = refPos,
-                query = AreaSearchQuery(
-                    includeObjects = true,
-                    includeAvatars = false,
-                ),
-                nameLookup = { host.session.knownName(it) },
-            ).sortedBy { it.distanceMeters }
+            withContext(Dispatchers.Default) {
+                AreaSearchEngine.search(
+                    scene = host.session.scene,
+                    referencePos = refPos,
+                    query = AreaSearchQuery(
+                        includeObjects = true,
+                        includeAvatars = false,
+                    ),
+                    nameLookup = { host.session.knownName(it) },
+                )
+            }
         }
     }
     var selectedObjectLocalId by remember { mutableStateOf<Long?>(null) }

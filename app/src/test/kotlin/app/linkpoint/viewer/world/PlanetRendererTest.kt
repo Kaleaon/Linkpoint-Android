@@ -3,11 +3,17 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetMesh
 import app.linkpoint.core.worlds.PlanetParams
+import app.linkpoint.core.worlds.Quatd
+import app.linkpoint.core.worlds.Vec3d
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -355,5 +361,45 @@ class PlanetRendererTest {
         assertEquals(RenderEngineBackend.FILAMENT, healthyStatus.activeBackend)
         assertEquals(FilamentBackendApi.VULKAN, healthyStatus.activeFilamentApi)
         assertFalse(healthyStatus.fallbackOccurred)
+    }
+
+    @Test
+    fun `writeAvatarTransform writes column-major T times R and safely reuses buffer across frames`() {
+        val buf = FloatArray(16) { 99f }
+
+        // Frame 1: identity orientation with translation
+        writeAvatarTransform(
+            position = Vec3d(10.0, 20.0, -5.5),
+            orientation = Quatd(0.0, 0.0, 0.0, 1.0),
+            out = buf,
+        )
+        assertArrayEquals(
+            floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                10f, 20f, -5.5f, 1f,
+            ),
+            buf,
+            1e-6f,
+        )
+
+        // Frame 2: 90-degree rotation around Y axis reusing the same buffer
+        val halfAngle = PI / 4.0
+        writeAvatarTransform(
+            position = Vec3d(-3.25, 1.5, 42.0),
+            orientation = Quatd(0.0, sin(halfAngle), 0.0, cos(halfAngle)),
+            out = buf,
+        )
+        assertArrayEquals(
+            floatArrayOf(
+                0f, 0f, -1f, 0f,
+                0f, 1f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+                -3.25f, 1.5f, 42f, 1f,
+            ),
+            buf,
+            1e-6f,
+        )
     }
 }
