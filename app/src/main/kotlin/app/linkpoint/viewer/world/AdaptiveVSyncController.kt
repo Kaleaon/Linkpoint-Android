@@ -39,6 +39,29 @@ enum class VSyncMode(
 }
 
 /**
+ * Optional user-selected frame-rate ceiling decoupled from Battery Saver visual downgrades.
+ */
+enum class FrameRateCap(
+    val key: String,
+    /** Target FPS ceiling, or `null` for [AUTO] (no explicit user cap). */
+    val targetFps: Int?,
+    val shortLabel: String,
+) {
+    AUTO(key = "auto", targetFps = null, shortLabel = "Auto"),
+    FPS_24(key = "24", targetFps = 24, shortLabel = "24 FPS"),
+    FPS_30(key = "30", targetFps = 30, shortLabel = "30 FPS"),
+    FPS_45(key = "45", targetFps = 45, shortLabel = "45 FPS"),
+    FPS_60(key = "60", targetFps = 60, shortLabel = "60 FPS"),
+    ;
+
+    companion object {
+        val DEFAULT: FrameRateCap = AUTO
+
+        fun byKey(key: String?): FrameRateCap = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
  * Continuous thermal headroom tier derived from `PowerManager.getThermalHeadroom(10)` (API 30+)
  * and `PowerManager.currentThermalStatus` (API 29+).
  */
@@ -206,18 +229,19 @@ class AdaptiveVSyncController(
 
     /**
      * Resolves concrete Filament + Surface frame-pacing parameters for the active [mode],
-     * [displayRefreshHz], and [power] snapshot.
+     * [displayRefreshHz], [power] snapshot, and optional [userFrameRateCap].
      */
     fun resolve(
         mode: VSyncMode,
         displayRefreshHz: Float,
         power: DevicePowerState,
+        userFrameRateCap: FrameRateCap = FrameRateCap.AUTO,
     ): VSyncDecision {
         val refreshHz = sanitizeRefreshHz(displayRefreshHz)
 
         // Picture-in-Picture and explicit in-app Battery Saver both cap cleanly to 30 FPS
         // regardless of V-Sync mode to keep multitasking battery and thermal draw minimal.
-        if (power.inPictureInPicture || power.appBatterySaver) {
+        val baseDecision = if (power.inPictureInPicture || power.appBatterySaver) {
             val targetCapFps = if (power.inPictureInPicture) {
                 WorldRenderOptimization.PIP_TARGET_FPS.toFloat()
             } else {
@@ -226,7 +250,7 @@ class AdaptiveVSyncController(
             val ecoDivisor = divisorForTarget(refreshHz, targetCapFps)
             val ecoFps = (refreshHz / ecoDivisor).coerceAtMost(targetCapFps)
             val badgePrefix = if (power.inPictureInPicture) "PiP" else "Eco"
-            return VSyncDecision(
+            VSyncDecision(
                 mode = mode,
                 displayRefreshHz = refreshHz,
                 vsyncInterval = ecoDivisor,
@@ -239,39 +263,74 @@ class AdaptiveVSyncController(
                 steppedDownForLoad = false,
                 statusBadge = "$badgePrefix ${ecoFps.roundToInt()}Hz",
             )
+        } else {
+            when (mode) {
+                VSyncMode.STRICT -> VSyncDecision(
+                    mode = mode,
+                    displayRefreshHz = refreshHz,
+                    vsyncInterval = 1,
+                    targetFps = refreshHz,
+                    surfaceFrameRateHint = refreshHz,
+                    headRoomRatio = 0.15f,
+                    scaleRate = 0.125f,
+                    historySize = 15,
+                    fixedSourceCompatibility = true,
+                    steppedDownForLoad = false,
+                    statusBadge = "Strict ${refreshHz.roundToInt()}Hz",
+                )
+
+                VSyncMode.LOW_LATENCY -> VSyncDecision(
+                    mode = mode,
+                    displayRefreshHz = refreshHz,
+                    vsyncInterval = 1,
+                    targetFps = refreshHz,
+                    surfaceFrameRateHint = 0f,
+                    headRoomRatio = 0.0f,
+                    scaleRate = 0.20f,
+                    historySize = 5,
+                    fixedSourceCompatibility = false,
+                    steppedDownForLoad = false,
+                    statusBadge = "Low-Lat ${refreshHz.roundToInt()}Hz",
+                )
+
+                VSyncMode.ADAPTIVE -> resolveAdaptive(refreshHz, power)
+            }
         }
 
-        return when (mode) {
-            VSyncMode.STRICT -> VSyncDecision(
-                mode = mode,
-                displayRefreshHz = refreshHz,
-                vsyncInterval = 1,
-                targetFps = refreshHz,
-                surfaceFrameRateHint = refreshHz,
-                headRoomRatio = 0.15f,
-                scaleRate = 0.125f,
-                historySize = 15,
-                fixedSourceCompatibility = true,
-                steppedDownForLoad = false,
-                statusBadge = "Strict ${refreshHz.roundToInt()}Hz",
-            )
+        return applyUserFrameRateCap(baseDecision, power, userFrameRateCap)
+    }
 
-            VSyncMode.LOW_LATENCY -> VSyncDecision(
-                mode = mode,
-                displayRefreshHz = refreshHz,
-                vsyncInterval = 1,
-                targetFps = refreshHz,
-                surfaceFrameRateHint = 0f,
-                headRoomRatio = 0.0f,
-                scaleRate = 0.20f,
-                historySize = 5,
-                fixedSourceCompatibility = false,
-                steppedDownForLoad = false,
-                statusBadge = "Low-Lat ${refreshHz.roundToInt()}Hz",
-            )
+    private fun applyUserFrameRateCap(
+        baseDecision: VSyncDecision,
+        power: DevicePowerState,
+        userFrameRateCap: FrameRateCap,
+    ): VSyncDecision {
+        val capFps = userFrameRateCap.targetFps?.toFloat() ?: return baseDecision
+        if (capFps >= baseDecision.targetFps) return baseDecision
 
-            VSyncMode.ADAPTIVE -> resolveAdaptive(refreshHz, power)
+        val clampedInterval = maxOf(
+            baseDecision.vsyncInterval,
+            capDivisorForTarget(baseDecision.displayRefreshHz, capFps),
+        )
+        val clampedSurfaceHint = if (baseDecision.surfaceFrameRateHint > 0f) {
+            minOf(baseDecision.surfaceFrameRateHint, capFps)
+        } else {
+            capFps
         }
+        val badgePrefix = when {
+            power.inPictureInPicture -> "PiP"
+            power.appBatterySaver -> "Eco"
+            baseDecision.mode == VSyncMode.STRICT -> "Strict"
+            baseDecision.mode == VSyncMode.LOW_LATENCY -> "Low-Lat"
+            else -> "Adapt"
+        }
+        return baseDecision.copy(
+            vsyncInterval = clampedInterval,
+            targetFps = capFps,
+            surfaceFrameRateHint = clampedSurfaceHint,
+            fixedSourceCompatibility = true,
+            statusBadge = "$badgePrefix ${capFps.roundToInt()}Hz (cap)",
+        )
     }
 
     private fun resolveAdaptive(
@@ -409,6 +468,16 @@ class AdaptiveVSyncController(
         }
 
         /**
+         * Largest integer V-Sync divisor that does not pace slower than [targetFps], with a small
+         * tolerance for fractional refresh rates (e.g., 59.94 Hz / 30 FPS -> 2). Non-divisor caps
+         * like 45 FPS on 60 Hz keep divisor `1` and rely on [shouldRenderFrame] interval gating.
+         */
+        fun capDivisorForTarget(refreshHz: Float, targetFps: Float): Int {
+            if (targetFps <= 0f) return 1
+            return ((refreshHz / targetFps) + 0.05f).toInt().coerceIn(1, 8)
+        }
+
+        /**
          * Pure Choreographer frame gate honoring [decision.vsyncInterval] and [decision.targetFps]
          * across 60/90/120/144 Hz panels without causing double-skip judder.
          */
@@ -418,7 +487,12 @@ class AdaptiveVSyncController(
             decision: VSyncDecision,
             capturingCubemap: Boolean = false,
         ): Boolean {
-            if (capturingCubemap || lastRenderedFrameNanos == 0L || decision.vsyncInterval <= 1) {
+            if (capturingCubemap || lastRenderedFrameNanos == 0L) {
+                return true
+            }
+            val needsIntervalGating =
+                decision.vsyncInterval > 1 || decision.targetFps + 0.5f < decision.displayRefreshHz
+            if (!needsIntervalGating) {
                 return true
             }
             val elapsedNs = frameTimeNanos - lastRenderedFrameNanos

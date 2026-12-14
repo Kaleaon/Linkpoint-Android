@@ -9,6 +9,8 @@ import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesVersionPolicy
+import app.linkpoint.viewer.world.gles.SHADER_TIME_WRAP_SECONDS
+import app.linkpoint.viewer.world.gles.wrapGlesShaderTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -616,5 +618,211 @@ class GlesEngineTest {
         assertTrue(gles2.statusLine?.contains("OpenGL ES 2.0") == true)
         assertEquals(0, gles2.effectiveSelectedDetail(2))
         assertEquals(0, gles2.effectiveSelectedDetail(1))
+    }
+
+    @Test
+    fun shaderCatalogAppliesSelectiveHighpQualifiersWithEs2GuardAndMediumpDefault() {
+        for (id in GlesShaderProgramId.entries) {
+            val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+
+            // Default fragment precision remains mediump on both ES 3.0 and ES 2.0.
+            assertTrue("${id.name} ES3 FS must default to precision mediump float", es3Fs.contains("precision mediump float;"))
+            assertFalse("${id.name} ES3 FS must not set global precision highp float", es3Fs.contains("precision highp float;"))
+            assertTrue("${id.name} ES2 FS must default to precision mediump float", es2Fs.contains("precision mediump float;"))
+            assertFalse("${id.name} ES2 FS must not set global precision highp float", es2Fs.contains("precision highp float;"))
+
+            // ES 2.0 fragment shaders must never emit bare highp outside the GL_FRAGMENT_PRECISION_HIGH guard.
+            val bareHighpLines =
+                es2Fs
+                    .lineSequence()
+                    .filter { line ->
+                        line.contains("highp") && line.trim() != "#define HIGHP highp"
+                    }.toList()
+            assertTrue(
+                "${id.name} ES2 FS must not emit unguarded highp: $bareHighpLines",
+                bareHighpLines.isEmpty(),
+            )
+            if (es2Fs.contains("HIGHP")) {
+                assertTrue(
+                    "${id.name} ES2 FS must guard HIGHP with GL_FRAGMENT_PRECISION_HIGH",
+                    es2Fs.contains("#ifdef GL_FRAGMENT_PRECISION_HIGH") &&
+                        es2Fs.contains("#define HIGHP highp") &&
+                        es2Fs.contains("#define HIGHP mediump"),
+                )
+            }
+        }
+
+        // Depth sampling and linearization in POST_BLOOM.
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val label = if (useEs3) "ES3" else "ES2"
+            val postFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+            assertTrue("$label POST_BLOOM must qualify uDepthTex", postFs.contains("uniform $q sampler2D uDepthTex;"))
+            assertTrue("$label POST_BLOOM must qualify uCameraNearFar", postFs.contains("uniform $q vec2 uCameraNearFar;"))
+            assertTrue(
+                "$label POST_BLOOM must qualify uDofFocusDistance",
+                postFs.contains("uniform $q float uDofFocusDistance;"),
+            )
+            assertTrue(
+                "$label POST_BLOOM must qualify linearizeDepth",
+                postFs.contains("$q float linearizeDepth($q float rawDepth)"),
+            )
+            assertTrue(
+                "$label POST_BLOOM must qualify computeCoc depth intermediates",
+                postFs.contains("$q float rawDepth =") &&
+                    postFs.contains("$q float linearD = linearizeDepth(rawDepth);") &&
+                    postFs.contains("$q float distDelta = abs(linearD - uDofFocusDistance);"),
+            )
+            assertTrue(
+                "$label POST_BLOOM color grading must remain default mediump",
+                postFs.contains("vec3 applyCinematicGrade(vec3 hdr)"),
+            )
+        }
+
+        // World-space coordinates, FrameUniforms, tangent-frame derivatives, and shadow PCF in lit shaders.
+        assertEquals(108, GlesShaderCatalog.FRAME_UBO_FLOATS)
+        for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3Fs = GlesShaderCatalog.shaderPair(program, useEs3 = true).fragmentSource
+            val es2Fs = GlesShaderCatalog.shaderPair(program, useEs3 = false).fragmentSource
+
+            assertTrue("${program.name} ES3 must qualify vWorldPos", es3Fs.contains("in highp vec3 vWorldPos;"))
+            assertTrue(
+                "${program.name} ES3 FrameUniforms must qualify world-space fields",
+                es3Fs.contains("highp mat4 uViewProj;") &&
+                    es3Fs.contains("highp vec4 uCameraPosCount;") &&
+                    es3Fs.contains("highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+            )
+            assertTrue(
+                "${program.name} ES3 cotangentFrame must evaluate inputs and derivatives in highp",
+                es3Fs.contains("mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv)") &&
+                    es3Fs.contains("highp vec3 dp1 = dFdx(p);") &&
+                    es3Fs.contains("highp vec3 dp2 = dFdy(p);") &&
+                    es3Fs.contains("highp vec2 duv1 = dFdx(uv);") &&
+                    es3Fs.contains("highp vec2 duv2 = dFdy(uv);") &&
+                    es3Fs.contains("highp float invmax = inversesqrt("),
+            )
+            assertTrue(
+                "${program.name} ES3 shadows must qualify uniforms and sampleShadowPcf in highp",
+                es3Fs.contains("uniform highp sampler2D uShadowMap;") &&
+                    es3Fs.contains("uniform highp mat4 uLightViewProj;") &&
+                    es3Fs.contains("uniform highp vec4 uShadowParams;") &&
+                    es3Fs.contains("float sampleShadowPcf(highp vec3 worldPos, float ndl)") &&
+                    es3Fs.contains("highp vec4 lightClip = uLightViewProj * vec4(worldPos, 1.0);") &&
+                    es3Fs.contains("highp vec3 proj =") &&
+                    es3Fs.contains("highp float bias ="),
+            )
+            assertTrue(
+                "${program.name} ES3 PBR BRDF must remain default mediump",
+                es3Fs.contains("vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness)"),
+            )
+
+            assertTrue("${program.name} ES2 must qualify vWorldPos", es2Fs.contains("varying HIGHP vec3 vWorldPos;"))
+            assertTrue("${program.name} ES2 must qualify uCameraPos", es2Fs.contains("uniform HIGHP vec3 uCameraPos;"))
+            assertTrue(
+                "${program.name} ES2 must qualify uLightPosRange",
+                es2Fs.contains("uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+            )
+        }
+
+        // TERRAIN world-space coordinates and ES 3.0 shadows.
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val vIn = if (useEs3) "in" else "varying"
+            val label = if (useEs3) "ES3" else "ES2"
+            val terrainFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = useEs3).fragmentSource
+            assertTrue("$label TERRAIN must qualify vWorldPos", terrainFs.contains("$vIn $q vec3 vWorldPos;"))
+            assertTrue("$label TERRAIN must qualify uCameraPos", terrainFs.contains("uniform $q vec3 uCameraPos;"))
+            if (useEs3) {
+                assertTrue(
+                    "ES3 TERRAIN must qualify shadow uniforms and sampleShadowPcf in highp",
+                    terrainFs.contains("uniform highp mat4 uLightViewProj;") &&
+                        terrainFs.contains("uniform highp sampler2D uShadowMap;") &&
+                        terrainFs.contains("uniform highp vec4 uShadowParams;") &&
+                        terrainFs.contains("float sampleShadowPcf(highp vec3 worldPos, float ndl)"),
+                )
+            }
+        }
+
+        // PRIM_UNLIT and WEATHER_PRECIP world-space coordinates.
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val vIn = if (useEs3) "in" else "varying"
+            val label = if (useEs3) "ES3" else "ES2"
+
+            val unlitFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = useEs3).fragmentSource
+            assertTrue("$label PRIM_UNLIT must qualify vWorldPos", unlitFs.contains("$vIn $q vec3 vWorldPos;"))
+            if (useEs3) {
+                assertTrue("ES3 PRIM_UNLIT FrameUniforms must qualify uCameraPosCount", unlitFs.contains("highp vec4 uCameraPosCount;"))
+            } else {
+                assertTrue("ES2 PRIM_UNLIT must qualify uCameraPos", unlitFs.contains("uniform HIGHP vec3 uCameraPos;"))
+            }
+
+            val precipFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = useEs3).fragmentSource
+            assertTrue("$label WEATHER_PRECIP must qualify vWorldPos", precipFs.contains("$vIn $q vec3 vWorldPos;"))
+            assertTrue("$label WEATHER_PRECIP must qualify uCameraPos", precipFs.contains("uniform $q vec3 uCameraPos;"))
+        }
+
+        // Time-driven shaders: WATER, SKY, and GOD_RAYS.
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val vIn = if (useEs3) "in" else "varying"
+            val label = if (useEs3) "ES3" else "ES2"
+
+            val waterFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = useEs3).fragmentSource
+            assertTrue("$label WATER must qualify vWorldPos", waterFs.contains("$vIn $q vec3 vWorldPos;"))
+            assertTrue("$label WATER must qualify uCameraPos", waterFs.contains("uniform $q vec3 uCameraPos;"))
+            assertTrue("$label WATER must qualify uTime", waterFs.contains("uniform $q float uTime;"))
+            assertTrue(
+                "$label WATER must qualify wave coordinates",
+                waterFs.contains("$q vec2 p = vWorldPos.xy * 0.085;") &&
+                    waterFs.contains("$q vec2 uv1 =") &&
+                    waterFs.contains("$q vec2 uv2 ="),
+            )
+
+            val skyFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = useEs3).fragmentSource
+            assertTrue("$label SKY must qualify uTime", skyFs.contains("uniform $q float uTime;"))
+            assertTrue("$label SKY must qualify cloud UV phase", skyFs.contains("$q vec2 cuv ="))
+
+            val godRaysFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.GOD_RAYS, useEs3 = useEs3).fragmentSource
+            assertTrue("$label GOD_RAYS must qualify uTime", godRaysFs.contains("uniform $q float uTime;"))
+            assertTrue(
+                "$label GOD_RAYS must qualify shaft phase coordinates",
+                godRaysFs.contains("$q float phase1 =") &&
+                    godRaysFs.contains("$q float phase2 =") &&
+                    godRaysFs.contains("$q float phase3 ="),
+            )
+        }
+    }
+
+    @Test
+    fun shaderTimeWrappingBoundsGpuUniformsWithoutAlteringMonotonicElapsedSeconds() {
+        assertEquals(3600f, SHADER_TIME_WRAP_SECONDS, 0f)
+        assertEquals(0f, wrapGlesShaderTime(0f), 1e-5f)
+        assertEquals(123.5f, wrapGlesShaderTime(123.5f), 1e-5f)
+        assertEquals(0f, wrapGlesShaderTime(3600f), 1e-5f)
+        assertEquals(42.25f, wrapGlesShaderTime(3600f * 10f + 42.25f), 1e-3f)
+        assertEquals(3599f, wrapGlesShaderTime(-1f), 1e-5f)
+        assertEquals(0f, wrapGlesShaderTime(Float.NaN), 0f)
+        assertEquals(0f, wrapGlesShaderTime(Float.POSITIVE_INFINITY), 0f)
+
+        val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertTrue(
+            "GlesWorldRenderer must keep monotonic elapsedSeconds accumulation",
+            rendererSrc.contains("elapsedSeconds += dt"),
+        )
+        assertTrue(
+            "GlesWorldRenderer must keep monotonic elapsedSeconds for flexi-prim deformation",
+            rendererSrc.contains("flex.deformFace(baseFlex[i], elapsedSeconds)"),
+        )
+        assertTrue(
+            "GlesWorldRenderer must wrap elapsedSeconds for shader time uploads",
+            rendererSrc.contains("val shaderTimeSeconds = wrapGlesShaderTime(elapsedSeconds)"),
+        )
+        assertTrue(
+            "GlesWorldRenderer must pass bounded shaderTimeSeconds to sky, water, weather, and god rays",
+            rendererSrc.contains("timeSeconds = shaderTimeSeconds") &&
+                rendererSrc.contains("post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)"),
+        )
     }
 }

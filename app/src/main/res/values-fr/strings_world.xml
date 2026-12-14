@@ -609,7 +609,8 @@
     <string name="world_confirm_derender_perm_message">Masque définitivement \"%1$s\" de votre vue 3D et l\'ajoute à votre liste noire locale de ressources jusqu\'à sa suppression.</string>
     <string name="world_confirm_derender_perm_action">Masquer (Perm.)</string>
     <string name="world_quick_prefs_audio_section">Audio et signaux</string>
-    <string name="world_quick_prefs_audio_master_mute">Tout couper</string>
+    <string name="world_quick_prefs_audio_master_mute">Couper l\'audio du monde</string>
+    <string name="world_quick_prefs_audio_ui_chimes">Carillons de l\'interface</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI et groupes</string>
     <string name="world_quick_prefs_audio_offers">Offres</string>
