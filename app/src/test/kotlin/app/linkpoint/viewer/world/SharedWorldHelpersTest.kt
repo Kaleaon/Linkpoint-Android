@@ -522,6 +522,115 @@ class SharedWorldHelpersTest {
     }
 
     @Test
+    fun `SharedPredictivePreloadCoordinator propagates usage hints to recordPrefetchUsageHint and warmPreviewMipWithUsageHint`() {
+        val worker = BackgroundFramePrepWorker("test-shared-preload-hints")
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
+        val pool = SharedRenderResourcePool()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 64)
+        val scene = SceneStore()
+        val pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f)
+
+        val litTex = UUID.randomUUID()
+        val normalTex = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(-8f, 0f, 20f),
+                textures =
+                TextureEntry(
+                    default = FaceAppearance(litTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f, fullbright = false),
+                    faces = emptyMap(),
+                ),
+                materialIds = listOf(matId),
+            ),
+        )
+        val material = GltfMaterial(textures = mapOf(TextureSlot.NORMAL to normalTex))
+
+        val coordinator = SharedPredictivePreloadCoordinator(
+            bgPrepWorker = worker,
+            preloader = preloader,
+            scene = scene,
+            selfIdProvider = { null },
+            sharedPool = pool,
+            textureFetcher = fetcher,
+            peekMaterial = { id -> if (id == matId) material else null },
+            prepareTopDownSlab = false,
+            maxWarmQueueSize = 8,
+        )
+
+        try {
+            val recordedHints = HashMap<UUID, PredictiveTextureUsageHint>()
+            val warmedWithHints = HashMap<UUID, PredictiveTextureUsageHint>()
+
+            // Pass 1 schedules the background worker pass.
+            coordinator.scheduleAsync(
+                nowNanos = 1_000_000L,
+                allowed = true,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+            )
+            assertTrue(worker.awaitPredictivePreloadIdleForTest(3_000L))
+
+            // Pass 2 drains queued requests and passes hints to both recordPrefetchUsageHint and warmPreviewMipWithUsageHint.
+            val warmed = coordinator.run(
+                nowNanos = 2_000_000L,
+                allowed = false,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+                warmReadyPrefetches = { 0 },
+                warmPreviewMip = { false },
+                isResident = { false },
+                recordPrefetchUsageHint = { id, hint -> recordedHints[id] = hint },
+                warmPreviewMipWithUsageHint = { id, hint ->
+                    warmedWithHints[id] = hint
+                    true
+                },
+            )
+
+            assertEquals(2, warmed)
+            assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, recordedHints[litTex])
+            assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, recordedHints[normalTex])
+            assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, warmedWithHints[litTex])
+            assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, warmedWithHints[normalTex])
+        } finally {
+            coordinator.clearAll()
+            worker.shutdown()
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `SharedPredictivePreloadCoordinator propagates color hints for Filament and keeps LINEAR for GLES with zero duplicate uploads`() {
         data class FakeTex(val id: Int, val isPreview: Boolean, val dim: Int)
         val nextHandle = java.util.concurrent.atomic.AtomicInteger(1)

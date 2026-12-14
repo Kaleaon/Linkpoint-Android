@@ -3248,13 +3248,9 @@ class WorldRenderer(
             batterySaver = batterySaverEnabled,
             warmReadyPrefetches = { maxItems -> gpuTextures.warmReadyPrefetches(maxItems) },
             isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
-            recordPrefetchHint = { id, cs, allowCompactRgb565 ->
-                gpuTextures.recordPrefetchHint(id, cs, allowCompactRgb565)
-            },
-            warmPreviewMipWithHint = { id, cs, allowCompactRgb565 ->
-                gpuTextures.warmPreviewMip(id, cs, allowCompactRgb565)
-            },
             isResidentForColorSpace = { id, cs -> gpuTextures.peekResident(id, cs) != null },
+            recordPrefetchUsageHint = gpuTextures::recordPrefetchHint,
+            warmPreviewMipWithUsageHint = gpuTextures::warmPreviewMip,
         )
     }
 
