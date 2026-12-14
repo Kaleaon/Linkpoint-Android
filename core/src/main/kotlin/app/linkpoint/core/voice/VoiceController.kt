@@ -616,7 +616,7 @@ class VoiceController(
         val joinRegionGen = regionGeneration.get()
         val joinSessionGen = sessionGeneration.incrementAndGet()
         var currentIceRetryAttempt = iceRetryAttempt
-        var retriesExhausted = false
+        var continuityTerminated = false
         activeSpec = spec
         _isSpatialChannel.value = spec is VoiceChannelSpec.Local
         val s = VoiceChannelSession(
@@ -643,7 +643,7 @@ class VoiceController(
                 synchronized(sessionStateLock) {
                     if (session !== s) return@synchronized
                     _state.value = it
-                    if (!retriesExhausted && (it == VoiceSessionState.CONNECTING || it == VoiceSessionState.CONNECTED)) {
+                    if (!continuityTerminated && (it == VoiceSessionState.CONNECTING || it == VoiceSessionState.CONNECTED)) {
                         _voiceContinuityActive.value = true
                     }
                 }
@@ -791,7 +791,7 @@ class VoiceController(
                         }
                         synchronized(sessionStateLock) {
                             if (session === s) {
-                                retriesExhausted = true
+                                continuityTerminated = true
                                 _voiceContinuityActive.value = false
                             }
                         }
@@ -806,7 +806,7 @@ class VoiceController(
                 if (session === s) {
                     val joinedState = s.state.value
                     _state.value = joinedState
-                    if (!retriesExhausted && (joinedState == VoiceSessionState.CONNECTING || joinedState == VoiceSessionState.CONNECTED)) {
+                    if (!continuityTerminated && (joinedState == VoiceSessionState.CONNECTING || joinedState == VoiceSessionState.CONNECTED)) {
                         _voiceContinuityActive.value = true
                     }
                 }
@@ -830,10 +830,13 @@ class VoiceController(
         } catch (e: Exception) {
             // The session object stays reachable through the flows so the
             // app can read the failure; a later join replaces it.
-            if (session === s) {
-                val hasPendingOffline = synchronized(offlineRecoveryLock) { pendingOfflineRecovery != null }
-                if (!hasPendingOffline && iceRetryJob?.isActive != true) {
-                    _voiceContinuityActive.value = false
+            synchronized(sessionStateLock) {
+                if (session === s) {
+                    val hasPendingOffline = synchronized(offlineRecoveryLock) { pendingOfflineRecovery != null }
+                    if (!hasPendingOffline && iceRetryJob?.isActive != true) {
+                        continuityTerminated = true
+                        _voiceContinuityActive.value = false
+                    }
                 }
             }
             throw e
