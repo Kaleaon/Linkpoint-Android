@@ -695,4 +695,11 @@
     <string name="profile_picks_empty">Nenhum destaque carregado para este residente ainda.</string>
     <string name="settings_graphics_max_texture_res_title">Resolução máxima de texturas</string>
     <string name="settings_graphics_max_texture_res_summary">Limita o tamanho decodificado de texturas do mundo e avatares (ajustado aos limites da GPU) para equilibrar nitidez e memória</string>
+    <string name="frame_rate_cap_title">Limite de taxa de quadros</string>
+    <string name="frame_rate_cap_summary">Limita os FPS da visualização de forma independente da Economia de bateria sem reduzir a resolução ou os efeitos visuais. Limites de energia mais baixos continuam tendo prioridade.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

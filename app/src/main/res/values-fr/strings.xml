@@ -695,4 +695,11 @@
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
     <string name="settings_graphics_max_texture_res_title">Résolution maximale des textures</string>
     <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>
+    <string name="frame_rate_cap_title">Limite d\'images par seconde</string>
+    <string name="frame_rate_cap_summary">Plafonne les FPS de la vue indépendamment de l\'économiseur de batterie sans réduire la résolution ni les effets visuels. Les limites d\'énergie plus basses restent prioritaires.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

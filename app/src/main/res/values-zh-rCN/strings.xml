@@ -663,4 +663,11 @@
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
     <string name="settings_graphics_max_texture_res_title">最大纹理分辨率</string>
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
+    <string name="frame_rate_cap_title">帧率上限</string>
+    <string name="frame_rate_cap_summary">独立于省电模式限制视口 FPS，不降低渲染分辨率或视觉效果。更低的功耗限制仍优先适用。</string>
+    <string name="frame_rate_cap_auto">自动</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

@@ -686,5 +686,12 @@
     </plurals>
     <string name="settings_graphics_max_texture_res_title">Maximum Texture Resolution</string>
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
+    <string name="frame_rate_cap_title">Frame Rate Cap</string>
+    <string name="frame_rate_cap_summary">Caps viewport FPS independently of Battery Saver without reducing render resolution or visual effects. Lower power limits still take priority.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>
 

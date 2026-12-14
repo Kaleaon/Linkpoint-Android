@@ -63,6 +63,7 @@ import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -235,6 +236,7 @@ internal fun GraphicsSettingsPanel(
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
     val batterySaver by host.batterySaverEnabled.collectAsState()
     val vsyncMode by host.vsyncMode.collectAsState()
+    val frameRateCap by host.frameRateCap.collectAsState()
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsState()
@@ -259,11 +261,12 @@ internal fun GraphicsSettingsPanel(
         displayPowerMonitor.updateAppBatterySaver(batterySaver)
     }
     val displayTelemetry by displayPowerMonitor.telemetry.collectAsState()
-    val previewVSyncDecision = remember(vsyncMode, displayTelemetry) {
+    val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry) {
         AdaptiveVSyncController().resolve(
             mode = vsyncMode,
             displayRefreshHz = displayTelemetry.refreshRateHz,
             power = displayTelemetry.powerState,
+            userFrameRateCap = frameRateCap,
         )
     }
 
@@ -396,6 +399,34 @@ internal fun GraphicsSettingsPanel(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (cap in FrameRateCap.entries) {
+                    ThemedHudChip(
+                        label = stringResource(cap.labelRes()),
+                        selected = frameRateCap == cap,
+                        accent = panelAccent,
+                        role = Role.RadioButton,
+                        onClick = { host.setFrameRateCap(cap) },
+                        modifier = Modifier.testTag("settings_frame_rate_cap_${cap.key}"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.frame_rate_cap_summary),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_frame_rate_cap_summary"),
             )
         }
 
@@ -1109,7 +1140,7 @@ internal fun GraphicsSettingsPanel(
                 .testTag("settings_graphics_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, GraphicsPreset.RECOMMENDED.label))
+            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, host.recommendedGraphicsPreset.label))
         }
     }
 
@@ -1158,4 +1189,13 @@ internal fun GraphicsSettingsPanel(
             )
         }
     }
+}
+
+@androidx.annotation.StringRes
+internal fun FrameRateCap.labelRes(): Int = when (this) {
+    FrameRateCap.AUTO -> R.string.frame_rate_cap_auto
+    FrameRateCap.FPS_24 -> R.string.frame_rate_cap_24
+    FrameRateCap.FPS_30 -> R.string.frame_rate_cap_30
+    FrameRateCap.FPS_45 -> R.string.frame_rate_cap_45
+    FrameRateCap.FPS_60 -> R.string.frame_rate_cap_60
 }

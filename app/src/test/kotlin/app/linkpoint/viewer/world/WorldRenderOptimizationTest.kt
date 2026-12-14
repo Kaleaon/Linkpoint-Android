@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
@@ -1389,6 +1390,28 @@ class WorldRenderOptimizationTest {
             assertFalse(headroomConstrained.wideColorGamutEnabled)
             assertFalse(headroomConstrained.temporalDitheringEnabled)
         }
+
+        // CONSTRAINED hardware tier -> falls back to MEDIUM LUT and sRGB even on wide-gamut displays.
+        val constrainedDevice = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(ColorGradingLutQuality.MEDIUM, constrainedDevice.lutQuality)
+        assertEquals(DisplayOutputColorSpace.SRGB, constrainedDevice.outputColorSpace)
+        assertFalse(constrainedDevice.wideColorGamutEnabled)
+        assertFalse(constrainedDevice.temporalDitheringEnabled)
+
+        // HIGH_END hardware tier -> keeps ULTRA/HIGH LUT and Display P3 unchanged.
+        val highEndDevice = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = false,
+            displayWideColorGamut = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(ColorGradingLutQuality.HIGH, highEndDevice.lutQuality)
+        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, highEndDevice.outputColorSpace)
+        assertTrue(highEndDevice.wideColorGamutEnabled)
+        assertTrue(highEndDevice.temporalDitheringEnabled)
     }
 
     @Test
