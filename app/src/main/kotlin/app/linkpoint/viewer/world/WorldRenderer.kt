@@ -110,6 +110,10 @@ data class WorldStats(
     val frameTimeMs: Float = 0f,
     /** Human-readable active 3D backend badge (e.g., `Filament (Vulkan)`, `Filament (OpenGL ES)`, `GLES 3.0`, `GLES 2.0`). */
     val engineLabel: String = FilamentBackendApi.OPENGL_ES.engineLabel,
+    /** Background Filament shader variant warmups completed via `Material.compile`. */
+    val shaderVariantsWarmed: Int = 0,
+    /** Background Filament shader variant warmups scheduled via `Material.compile`. */
+    val shaderVariantsScheduled: Int = 0,
 )
 
 /**
@@ -564,6 +568,55 @@ class WorldRenderer(
             }
         }
         return true
+    }
+
+    /**
+     * Trigger background Filament shader variant warmup for an attached optional material.
+     * Safe to invoke after [destroy] (no-op returning `false`).
+     */
+    internal fun warmOptionalMaterialVariant(name: String): Boolean {
+        if (destroyed) return false
+        val scheduled = materials.warmOptionalVariant(
+            name = name,
+            handler = mainHandler,
+            onVariantWarmed = ::onShaderVariantWarmed,
+        )
+        if (scheduled) {
+            syncShaderWarmupStats()
+        }
+        return scheduled
+    }
+
+    /** Cancel any pending background shader variant warmup callbacks on cancellation or disposal. */
+    internal fun cancelPendingMaterialWarmups() {
+        materials.cancelPendingWarmups()
+    }
+
+    private fun warmCoreMaterialVariants() {
+        if (destroyed) return
+        val scheduled = materials.warmCoreVariants(
+            handler = mainHandler,
+            onVariantWarmed = ::onShaderVariantWarmed,
+        )
+        if (scheduled > 0) {
+            syncShaderWarmupStats()
+        }
+    }
+
+    private fun onShaderVariantWarmed(completed: Int, scheduled: Int) {
+        if (destroyed) return
+        stats = stats.copy(
+            shaderVariantsWarmed = completed,
+            shaderVariantsScheduled = scheduled,
+        )
+    }
+
+    private fun syncShaderWarmupStats() {
+        if (destroyed) return
+        stats = stats.copy(
+            shaderVariantsWarmed = materials.warmedVariantCount,
+            shaderVariantsScheduled = materials.scheduledWarmupCount,
+        )
     }
 
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
@@ -1198,6 +1251,7 @@ class WorldRenderer(
         syncVSyncAndDisplayInfo()
         syncGlow()
         syncQualityPostOptions()
+        warmCoreMaterialVariants()
     }
 
     private fun syncDynamicResolution() {
@@ -5799,6 +5853,8 @@ class WorldRenderer(
             godRaysActive = environmentRenderer.isGodRaysActive,
             godRaysStrength = environmentRenderer.activeGodRaysStrength,
             refractionPassActive = refractionPassActiveNow,
+            shaderVariantsWarmed = materials.warmedVariantCount,
+            shaderVariantsScheduled = materials.scheduledWarmupCount,
         )
         return SharedSceneDiagnostics.buildSnapshot(
             session = session,
@@ -5837,6 +5893,7 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        cancelPendingMaterialWarmups()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         viewportPicker.shutdown()
