@@ -1119,7 +1119,7 @@ class GlesWorldRenderer(
                 val dist = sqrt(dx * dx + dy * dy + dz * dz)
                 val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
                 val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
-                val desiredLod = MeshLod.selectLodName(dist, rad, effectiveLodFactor)
+                val desiredLod = MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = d.meshLod)
                 if (desiredLod != d.meshLod) {
                     forceSync = true
                     invalidateDrawCache = true
@@ -1190,6 +1190,7 @@ class GlesWorldRenderer(
         val culler = frustumCuller
         val sceneVersion = session.scene.structuralVersion
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
+        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(lastCameraPose)
         val keep = HashSet<Long>()
         val blacklist = assetBlacklist
         val blVer = blacklistVersion.get()
@@ -1204,6 +1205,7 @@ class GlesWorldRenderer(
                 filter = filter,
                 selfLocalId = selfLocalId,
                 blacklistVersion = blVer,
+                camForward = camForward,
             ) ?: SharedSceneCuller.collectCandidates(
                 scene = session.scene,
                 camX = camPos[0],
@@ -1236,6 +1238,7 @@ class GlesWorldRenderer(
             derenderedIds = derenderedIds,
             selfAvatarId = selfUuid,
             blacklistVersion = blVer,
+            camForward = camForward,
         )
         val candidates = culling.candidates
         val avatarsCount = culling.avatarsCount
@@ -1263,7 +1266,7 @@ class GlesWorldRenderer(
                 if (o.sculpt?.kind ==
                     SculptKind.MESH
                 ) {
-                    MeshLod.selectLodName(dist, rad, effectiveLodFactor)
+                    MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = drawn[o.localId]?.meshLod)
                 } else {
                     null
                 }

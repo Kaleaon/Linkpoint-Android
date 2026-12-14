@@ -45,10 +45,9 @@ class SpatialOctree(
         var children: Array<Node?>? = null
         var totalCount: Int = 0
 
-        fun containsSphere(cx: Float, cy: Float, cz: Float, r: Float): Boolean =
-            cx - r >= minX && cx + r <= maxX &&
-                cy - r >= minY && cy + r <= maxY &&
-                cz - r >= minZ && cz + r <= maxZ
+        fun containsSphere(cx: Float, cy: Float, cz: Float, r: Float): Boolean = cx - r >= minX && cx + r <= maxX &&
+            cy - r >= minY && cy + r <= maxY &&
+            cz - r >= minZ && cz + r <= maxZ
 
         fun minDistSqToPoint(px: Float, py: Float, pz: Float): Float {
             val dx = when {
@@ -101,10 +100,22 @@ class SpatialOctree(
     private val lock = ReentrantReadWriteLock()
     private val root = Node(minCoord, minCoord, minZ, maxCoord, maxCoord, maxZ, depth = 0)
     private val overflow = ArrayList<Entry>(16)
+    private var overflowMinX = Float.POSITIVE_INFINITY
+    private var overflowMinY = Float.POSITIVE_INFINITY
+    private var overflowMinZ = Float.POSITIVE_INFINITY
+    private var overflowMaxX = Float.NEGATIVE_INFINITY
+    private var overflowMaxY = Float.NEGATIVE_INFINITY
+    private var overflowMaxZ = Float.NEGATIVE_INFINITY
+
+    @Volatile
+    private var overflowBoundsDirty = false
     private val byId = HashMap<Long, Entry>(256)
 
     val size: Int
         get() = lock.read { byId.size }
+
+    internal val overflowCount: Int
+        get() = lock.read { overflow.size }
 
     fun upsert(id: Long, cx: Float, cy: Float, cz: Float, radius: Float) {
         if (!cx.isFinite() || !cy.isFinite() || !cz.isFinite()) return
@@ -154,6 +165,7 @@ class SpatialOctree(
         lock.write {
             byId.clear()
             overflow.clear()
+            resetOverflowBoundsLocked()
             root.entries.clear()
             root.children = null
             root.totalCount = 0
@@ -176,10 +188,44 @@ class SpatialOctree(
         onCulled: (Int) -> Unit = {},
     ) {
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
+        if (overflowBoundsDirty) {
+            lock.write {
+                if (overflowBoundsDirty) {
+                    recomputeOverflowBoundsLocked()
+                }
+            }
+        }
         lock.read {
-            for (i in 0 until overflow.size) {
-                val e = overflow[i]
-                testAndEmit(e, camX, camY, camZ, maxDistanceMeters, maxDistSq, culler, nearGuardDistSq, outIds, onCulled, excludeCuller)
+            if (overflow.isNotEmpty()) {
+                var scanOverflow = true
+                if (!overflowBoundsDirty) {
+                    val minDistSq = minDistSqToAabb(
+                        camX, camY, camZ,
+                        overflowMinX, overflowMinY, overflowMinZ,
+                        overflowMaxX, overflowMaxY, overflowMaxZ,
+                    )
+                    if (minDistSq > maxDistSq) {
+                        scanOverflow = false
+                    } else if (culler != null && minDistSq > nearGuardDistSq &&
+                        !culler.intersectsAabb(
+                            overflowMinX,
+                            overflowMinY,
+                            overflowMinZ,
+                            overflowMaxX,
+                            overflowMaxY,
+                            overflowMaxZ,
+                        )
+                    ) {
+                        onCulled(overflow.size)
+                        scanOverflow = false
+                    }
+                }
+                if (scanOverflow) {
+                    for (i in 0 until overflow.size) {
+                        val e = overflow[i]
+                        testAndEmit(e, camX, camY, camZ, maxDistanceMeters, maxDistSq, culler, nearGuardDistSq, outIds, onCulled, excludeCuller)
+                    }
+                }
             }
             if (root.totalCount > 0) {
                 queryNodeLocked(root, camX, camY, camZ, maxDistanceMeters, maxDistSq, culler, nearGuardDistSq, outIds, onCulled, excludeCuller)
@@ -255,6 +301,7 @@ class SpatialOctree(
         if (!root.containsSphere(entry.cx, entry.cy, entry.cz, entry.radius)) {
             entry.ownerNode = null
             overflow += entry
+            expandOverflowBoundsLocked(entry)
             return
         }
         var cur = root
@@ -297,7 +344,14 @@ class SpatialOctree(
         val owner = entry.ownerNode
         if (owner == null) {
             val idx = overflow.indexOf(entry)
-            if (idx >= 0) swapRemove(overflow, idx)
+            if (idx >= 0) {
+                swapRemove(overflow, idx)
+                if (overflow.isEmpty()) {
+                    resetOverflowBoundsLocked()
+                } else {
+                    overflowBoundsDirty = true
+                }
+            }
             return
         }
         val idx = owner.entries.indexOf(entry)
@@ -320,12 +374,90 @@ class SpatialOctree(
         list.removeAt(lastIdx)
     }
 
+    private fun resetOverflowBoundsLocked() {
+        overflowMinX = Float.POSITIVE_INFINITY
+        overflowMinY = Float.POSITIVE_INFINITY
+        overflowMinZ = Float.POSITIVE_INFINITY
+        overflowMaxX = Float.NEGATIVE_INFINITY
+        overflowMaxY = Float.NEGATIVE_INFINITY
+        overflowMaxZ = Float.NEGATIVE_INFINITY
+        overflowBoundsDirty = false
+    }
+
+    private fun expandOverflowBoundsLocked(entry: Entry) {
+        if (overflowBoundsDirty) return
+        overflowMinX = minOf(overflowMinX, entry.cx - entry.radius)
+        overflowMinY = minOf(overflowMinY, entry.cy - entry.radius)
+        overflowMinZ = minOf(overflowMinZ, entry.cz - entry.radius)
+        overflowMaxX = maxOf(overflowMaxX, entry.cx + entry.radius)
+        overflowMaxY = maxOf(overflowMaxY, entry.cy + entry.radius)
+        overflowMaxZ = maxOf(overflowMaxZ, entry.cz + entry.radius)
+    }
+
+    private fun recomputeOverflowBoundsLocked() {
+        if (overflow.isEmpty()) {
+            resetOverflowBoundsLocked()
+            return
+        }
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (i in 0 until overflow.size) {
+            val e = overflow[i]
+            minX = minOf(minX, e.cx - e.radius)
+            minY = minOf(minY, e.cy - e.radius)
+            minZ = minOf(minZ, e.cz - e.radius)
+            maxX = maxOf(maxX, e.cx + e.radius)
+            maxY = maxOf(maxY, e.cy + e.radius)
+            maxZ = maxOf(maxZ, e.cz + e.radius)
+        }
+        overflowMinX = minX
+        overflowMinY = minY
+        overflowMinZ = minZ
+        overflowMaxX = maxX
+        overflowMaxY = maxY
+        overflowMaxZ = maxZ
+        overflowBoundsDirty = false
+    }
+
+    private fun minDistSqToAabb(
+        px: Float,
+        py: Float,
+        pz: Float,
+        minX: Float,
+        minY: Float,
+        minZ: Float,
+        maxX: Float,
+        maxY: Float,
+        maxZ: Float,
+    ): Float {
+        val dx = when {
+            px < minX -> minX - px
+            px > maxX -> px - maxX
+            else -> 0f
+        }
+        val dy = when {
+            py < minY -> minY - py
+            py > maxY -> py - maxY
+            else -> 0f
+        }
+        val dz = when {
+            pz < minZ -> minZ - pz
+            pz > maxZ -> pz - maxZ
+            else -> 0f
+        }
+        return dx * dx + dy * dy + dz * dz
+    }
+
     companion object {
-        const val DEFAULT_MIN_COORD = -128f
-        const val DEFAULT_MAX_COORD = 384f
-        const val DEFAULT_MIN_Z = -64f
-        const val DEFAULT_MAX_Z = 4096f
-        const val MAX_DEPTH = 6
+        const val DEFAULT_MIN_COORD = -512f
+        const val DEFAULT_MAX_COORD = 768f
+        const val DEFAULT_MIN_Z = -512f
+        const val DEFAULT_MAX_Z = 4608f
+        const val MAX_DEPTH = 7
         const val MAX_NODE_ENTRIES = 16
         const val MIN_NODE_SPAN = 4f
         const val MIN_RADIUS = 0.25f
