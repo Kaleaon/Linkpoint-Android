@@ -87,6 +87,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -107,7 +108,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
@@ -1811,7 +1811,7 @@ private fun AppearanceEditorTab(
                                 text =
                                 stringResource(
                                     R.string.world_quick_prefs_hover_height,
-                                    String.format(Locale.US, "%+.2f m", hoverHeight),
+                                    LocaleFormatters.formatSignedMeters(hoverHeight),
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurface,
@@ -1837,7 +1837,7 @@ private fun AppearanceEditorTab(
                             },
                             valueRange = -0.50f..0.50f,
                             unit = SliderValueUnit.METERS,
-                            valueFormatter = { String.format(Locale.US, "%+.2f m", it) },
+                            valueFormatter = { LocaleFormatters.formatSignedMeters(it) },
                             showHeader = false,
                             sliderModifier = Modifier.testTag("shape_hover_slider"),
                         )
