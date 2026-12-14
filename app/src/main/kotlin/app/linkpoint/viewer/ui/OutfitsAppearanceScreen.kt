@@ -1022,7 +1022,7 @@ private fun OutfitsAndWornTab(
     val pendingStrip = confirmStripAction
     if (pendingStrip != null) {
         val isClothes = pendingStrip == QuickStripAction.REMOVE_ALL_CLOTHES
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmStripAction = null },
             title = {
                 Text(
