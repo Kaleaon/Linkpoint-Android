@@ -263,6 +263,7 @@ class SharedEffectsBudgetResolverTest {
                 "aa": "none",
                 "ssao": "off",
                 "ssr": false,
+                "maxTexDim": 256,
                 "bgScene": false,
                 "preloadTex": false,
                 "auroraGodRays": false,

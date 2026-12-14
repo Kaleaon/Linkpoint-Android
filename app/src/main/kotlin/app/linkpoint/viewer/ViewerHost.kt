@@ -870,6 +870,7 @@ class ViewerHost(
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
+        maxDimension = prefs.maxTextureDimension,
         diskCache = caches.textures,
         maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
         maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
@@ -929,7 +930,11 @@ class ViewerHost(
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
-    val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
+    val voiceEngine = AndroidWebRtcVoiceEngine(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+    )
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(
@@ -1288,6 +1293,9 @@ class ViewerHost(
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
 
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    val maxTextureDimension = MutableStateFlow(prefs.maxTextureDimension)
+
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
 
@@ -1587,10 +1595,13 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             notificationTonePreview.stop()
         }
         if (inForeground) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
@@ -2006,9 +2017,12 @@ class ViewerHost(
 
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
         }
+        systemAudioPolicyGate.startObserving()
+        systemAudioPolicyGate.warmUpAsync()
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -4607,6 +4621,15 @@ class ViewerHost(
         )
     }
 
+    fun setMaxTextureDimension(dimension: Int) {
+        prefs.maxTextureDimension = dimension
+        val clamped = prefs.maxTextureDimension
+        maxTextureDimension.value = clamped
+        val prev = textures.maxDimension
+        textures.updateMaxDimension(clamped)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
+    }
+
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
@@ -5470,6 +5493,7 @@ class ViewerHost(
         dynamicSkyIbl = dynamicSkyIbl.value,
         gpuSkinningEnabled = gpuSkinningEnabled.value,
         vramBudgetMb = vramBudgetMb.value,
+        maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
@@ -5494,6 +5518,7 @@ class ViewerHost(
         setDynamicSkyIbl(s.dynamicSkyIbl)
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
         setVramBudgetMb(s.vramBudgetMb)
+        setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
@@ -5756,6 +5781,10 @@ class ViewerHost(
             maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
             totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
         )
+        maxTextureDimension.value = prefs.maxTextureDimension
+        val prevTexDim = textures.maxDimension
+        textures.updateMaxDimension(prefs.maxTextureDimension)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, textures.maxDimension)
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
