@@ -444,6 +444,12 @@ sealed class ShapeSaveResult {
 }
 
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
+enum class WearableCategory(val label: String) {
+    BODY_PART("Body Part"),
+    CLOTHING("Clothing"),
+    BOM_COMPOSITE("Bakes on Mesh"),
+}
+
 enum class WearableType(
     val code: Int,
     val label: String,
@@ -469,6 +475,13 @@ enum class WearableType(
     ;
 
     val isBomLayer: Boolean get() = this == ALPHA || this == TATTOO || this == UNIVERSAL
+
+    val category: WearableCategory
+        get() = when {
+            isBodyPart -> WearableCategory.BODY_PART
+            isBomLayer -> WearableCategory.BOM_COMPOSITE
+            else -> WearableCategory.CLOTHING
+        }
 
     /** Mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) cannot be removed without a replacement. */
     val isMandatoryBodyPart: Boolean

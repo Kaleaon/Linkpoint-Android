@@ -386,7 +386,6 @@ fun TeleportModalSheetContent(
                     progress = animatedProgress,
                     fillColor = if (isFailed) errColor else cs.primary,
                     height = 6.dp,
-                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.semantics(
                         properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent),
                     ),

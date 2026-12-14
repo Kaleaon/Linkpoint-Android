@@ -210,7 +210,6 @@ private fun CacheStackedUsageChart(
                     )} used of ${AssetCacheManager.formatBytes(totalLimitBytes)}"
             }.testTag("settings_cache_stacked_chart"),
         height = 16.dp,
-        shape = MaterialTheme.shapes.small,
     )
 }
 
@@ -684,7 +683,6 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             progress = bucketRatio,
                             fillColor = bucketColor,
                             height = 6.dp,
-                            shape = MaterialTheme.shapes.extraSmall,
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
