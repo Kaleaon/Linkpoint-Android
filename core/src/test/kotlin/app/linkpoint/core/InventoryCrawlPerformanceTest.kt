@@ -12,7 +12,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -95,10 +94,10 @@ class InventoryCrawlPerformanceTest {
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         runBlocking {
             session.connect(login)
-            val deadline = System.currentTimeMillis() + 5_000L
-            while ("FetchInventoryDescendents2" !in session.capabilities.value && System.currentTimeMillis() < deadline) {
-                delay(10)
-            }
+            val _ = session.capabilities.awaitStateValue(
+                timeoutMs = 5_000L,
+                what = "FetchInventoryDescendents2",
+            ) { it["FetchInventoryDescendents2"] }
             assertTrue("FetchInventoryDescendents2 must be negotiated", "FetchInventoryDescendents2" in session.capabilities.value)
         }
         return session
@@ -190,13 +189,10 @@ class InventoryCrawlPerformanceTest {
                 // Batch size 1, concurrency 1 so exact single-folder visit order is deterministic.
                 session.startInventoryCrawl(batchSize = 1, maxConcurrentBatches = 1, batchDelayMs = 0L)
 
-                val deadline = System.currentTimeMillis() + 5_000L
-                while (
-                    (session.inventoryCrawlProgress.value.isCrawling || visitedOrder.size < 10) &&
-                    System.currentTimeMillis() < deadline
-                ) {
-                    delay(10)
-                }
+                val _ = session.inventoryCrawlProgress.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "inventory crawl completion",
+                ) { !it.isCrawling && visitedOrder.size >= 10 }
 
                 // Expected exact priority order:
                 // 0: Received Items (typeDefault == 50)
@@ -378,13 +374,10 @@ class InventoryCrawlPerformanceTest {
 
                 val crawlElapsedNs = measureNanoTime {
                     session.startInventoryCrawl(batchSize = 8, maxConcurrentBatches = 2, batchDelayMs = 0L)
-                    val deadline = System.currentTimeMillis() + 20_000L
-                    while (
-                        (session.inventoryCrawlProgress.value.isCrawling || session.inventory.value.loaded.size < folderCount) &&
-                        System.currentTimeMillis() < deadline
-                    ) {
-                        delay(5)
-                    }
+                    val _ = session.inventoryCrawlProgress.awaitState(
+                        timeoutMs = 20_000L,
+                        what = "5,000-folder crawl completion",
+                    ) { !it.isCrawling && session.inventory.value.loaded.size >= folderCount }
                 }
                 collectorJob.cancel()
 
