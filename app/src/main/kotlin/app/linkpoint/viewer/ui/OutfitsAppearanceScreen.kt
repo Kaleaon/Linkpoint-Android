@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -86,6 +87,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -106,7 +108,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
@@ -594,6 +595,51 @@ private fun OutfitsAndWornTab(
                 onOpenBodyShape = onOpenBodyShape,
                 onStatusMessage = { status = it },
             )
+        }
+
+        item(key = "avatar_health_shortcut") {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.HealthAndSafety,
+                        contentDescription = null,
+                        tint = cs.primary,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.world_avatar_health_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.outfits_avatar_health_card_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = {
+                            host.requestAppNavigation(
+                                tab = "WORLD",
+                                clearMoreScreen = true,
+                                worldTool = "AVATAR_HEALTH",
+                            )
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("outfits_open_avatar_health_button"),
+                    ) {
+                        Text(stringResource(R.string.outfits_avatar_health_open_button))
+                    }
+                }
+            }
         }
 
         item(key = "sec_saved_outfits") {
@@ -1314,10 +1360,30 @@ private fun AppearanceEditorTab(
     }
 
     fun discardCurrentSlot() {
-        val nextState = host.appearanceDraft.onWearableDiscarded(selectedSlot)
+        val slot = selectedSlot
+        val current = host.appearanceDraft.state.value
+        val previousWearable = current.activeWearableFor(slot)
+        val previousParams = current.params.copyOf()
+        val wasSlotDirty = current.isSlotDirty(slot)
+        val nextState = host.appearanceDraft.onWearableDiscarded(slot)
         statusMessage = "Discarded unsaved changes"
         errorMessage = null
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
+        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slot.label)
+        val undoLabel = ctx.getString(R.string.shell_undo_action)
+        scope.launch {
+            val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                val restored = host.appearanceDraft.restoreSlotSnapshot(
+                    slot = slot,
+                    previousWearable = previousWearable,
+                    previousParams = previousParams,
+                    wasSlotDirty = wasSlotDirty,
+                )
+                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slot.label)
+                errorMessage = null
+                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+            }
+        }
     }
 
     val groupedSliders =
@@ -1475,7 +1541,7 @@ private fun AppearanceEditorTab(
                                 )
                             }
                             ThemedButton(
-                                enabled = isSlotDirty && !savingWearable,
+                                enabled = isSlotDirty && !savingWearable && !isSyncActive,
                                 variant = ThemedButtonVariant.TEXT,
                                 onClick = { discardCurrentSlot() },
                                 modifier =
@@ -1824,7 +1890,7 @@ private fun AppearanceEditorTab(
                                 text =
                                 stringResource(
                                     R.string.world_quick_prefs_hover_height,
-                                    String.format(Locale.US, "%+.2f m", hoverHeight),
+                                    LocaleFormatters.formatSignedMeters(hoverHeight),
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurface,
@@ -1850,7 +1916,7 @@ private fun AppearanceEditorTab(
                             },
                             valueRange = -0.50f..0.50f,
                             unit = SliderValueUnit.METERS,
-                            valueFormatter = { String.format(Locale.US, "%+.2f m", it) },
+                            valueFormatter = { LocaleFormatters.formatSignedMeters(it) },
                             showHeader = false,
                             sliderModifier = Modifier.testTag("shape_hover_slider"),
                         )
@@ -1964,7 +2030,7 @@ private fun AppearanceEditorTab(
                                 val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
                                 val undoLabel = ctx.getString(R.string.shell_undo_action)
                                 scope.launch {
-                                    showUndoSnackbar(snack, msg, undoLabel) {
+                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
                                         val restored =
                                             host.appearanceDraft.restoreSlotSnapshot(
                                                 slot = WearableType.SHAPE,
