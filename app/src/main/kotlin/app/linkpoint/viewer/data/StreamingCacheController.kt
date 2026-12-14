@@ -12,6 +12,7 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -42,7 +43,14 @@ class StreamingCacheController(
     initialStreamingEnabled: Boolean = true,
     initialDownloadsEnabled: Boolean = true,
     initialMemoryCacheBytes: Long = DEFAULT_MEMORY_CACHE_BYTES,
+    private val isMediaSessionActive: () -> Boolean = { false },
 ) {
+    private data class DownloadsReclaimSnapshot(
+        val httpCache: Cache?,
+        val coilCache: CoilDiskCache?,
+        val httpDir: File,
+        val coilDir: File,
+    )
     private val lock = Any()
     private val dbProvider by lazy { StandaloneDatabaseProvider(context.applicationContext) }
 
@@ -185,6 +193,18 @@ class StreamingCacheController(
         }
     }
 
+    fun httpCacheLimitBytes(): Long = synchronized(lock) {
+        if (!downloadsEnabled) return 0L
+        val share = (downloadsLimitBytes / 3L).coerceAtLeast(0L)
+        if (share >= MIN_DOWNLOAD_CACHE_BYTES) share else 0L
+    }
+
+    fun coilCacheLimitBytes(): Long = synchronized(lock) {
+        if (!downloadsEnabled) return 0L
+        val share = (downloadsLimitBytes / 3L).coerceAtLeast(0L)
+        if (share >= MIN_DOWNLOAD_CACHE_BYTES) share else 0L
+    }
+
     fun streamingBytesUsed(): Long = synchronized(lock) {
         simpleCache?.cacheSpace ?: cachedStreamingFallbackBytes ?: directorySizeScanner(File(rootDir, STREAMING_DIR)).also {
             cachedStreamingFallbackBytes = it
@@ -197,6 +217,69 @@ class StreamingCacheController(
         val coilBytes = runCatching { coilDiskCache?.size ?: directorySizeScanner(File(rootDir, COIL_CACHE_DIR)) }
             .getOrElse { directorySizeScanner(File(rootDir, COIL_CACHE_DIR)) }
         httpBytes + coilBytes
+    }
+
+    /**
+     * Reclaim up to [bytesToFree] bytes from active OkHttp HTTP response cache and Coil disk cache
+     * (evicting oldest entries first) without holding [AssetCacheManager] locks.
+     */
+    fun reclaimDownloadsExtraBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val snapshot = synchronized(lock) {
+            DownloadsReclaimSnapshot(
+                httpCache = okHttpCache,
+                coilCache = coilDiskCache,
+                httpDir = File(rootDir, HTTP_CACHE_DIR),
+                coilDir = File(rootDir, COIL_CACHE_DIR),
+            )
+        }
+        var remaining = bytesToFree
+        var total = PurgeResult()
+
+        if (remaining > 0L) {
+            val httpRes = if (snapshot.httpCache != null) {
+                evictOldestFromOkHttpCache(snapshot.httpCache, remaining)
+            } else {
+                deleteOldestFilesInDirectory(snapshot.httpDir, remaining)
+            }
+            total += httpRes
+            remaining = (remaining - httpRes.bytesFreed).coerceAtLeast(0L)
+        }
+
+        if (remaining > 0L) {
+            val coilRes = if (snapshot.coilCache != null) {
+                evictFromCoilDiskCache(snapshot.coilCache, snapshot.coilDir)
+            } else {
+                deleteOldestFilesInDirectory(snapshot.coilDir, remaining)
+            }
+            total += coilRes
+        }
+        return total
+    }
+
+    /**
+     * Reclaim up to [bytesToFree] bytes from the streaming cache without disrupting active parcel
+     * audio streams. Uses key-level removal when [SimpleCache] is active, and trims oldest files in
+     * `streaming/` when [SimpleCache] is inactive and no media session is active.
+     */
+    fun reclaimStreamingBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val (activeCache, streamingDir) = synchronized(lock) {
+            simpleCache to File(rootDir, STREAMING_DIR)
+        }
+        if (activeCache != null) {
+            return evictOldestFromSimpleCache(activeCache, bytesToFree)
+        }
+        if (isMediaSessionActive()) {
+            return PurgeResult()
+        }
+        val result = deleteOldestFilesInDirectory(streamingDir, bytesToFree)
+        if (result.filesRemoved > 0) {
+            synchronized(lock) {
+                cachedStreamingFallbackBytes = null
+            }
+        }
+        return result
     }
 
     fun clearStreamingCache() {
@@ -288,6 +371,96 @@ class StreamingCacheController(
         cachingOkHttpClient = directOkHttpClient.newBuilder()
             .cache(okHttpCache)
             .build()
+    }
+
+    private fun evictOldestFromOkHttpCache(cache: Cache, bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return runCatching {
+            val initialSize = cache.size().coerceAtLeast(0L)
+            if (initialSize <= 0L) return PurgeResult()
+            val targetSize = (initialSize - bytesToFree).coerceAtLeast(0L)
+            var removed = 0
+            val it = cache.urls()
+            while (it.hasNext() && cache.size() > targetSize) {
+                val _ = it.next()
+                it.remove()
+                removed++
+            }
+            val finalSize = cache.size().coerceAtLeast(0L)
+            val freed = (initialSize - finalSize).coerceAtLeast(0L)
+            PurgeResult(filesRemoved = removed, bytesFreed = freed)
+        }.getOrDefault(PurgeResult())
+    }
+
+    private fun evictFromCoilDiskCache(cache: CoilDiskCache, coilDir: File): PurgeResult = runCatching {
+        val before = cache.size.coerceAtLeast(0L)
+        if (before <= 0L) return PurgeResult()
+        val filesBefore = countRegularFiles(coilDir)
+        cache.clear()
+        val after = cache.size.coerceAtLeast(0L)
+        val freed = (before - after).coerceAtLeast(0L)
+        val filesAfter = countRegularFiles(coilDir)
+        val removed = (filesBefore - filesAfter).coerceAtLeast(if (freed > 0L) 1 else 0)
+        PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }.getOrDefault(PurgeResult())
+
+    private fun evictOldestFromSimpleCache(cache: SimpleCache, bytesToFree: Long): PurgeResult = runCatching {
+        val keys = cache.keys.toList()
+        if (keys.isEmpty()) return PurgeResult()
+        val orderedKeys = keys.map { key ->
+            val spans = runCatching { cache.getCachedSpans(key) }.getOrNull().orEmpty()
+            val oldestTouch = spans.minOfOrNull { it.lastTouchTimestamp } ?: Long.MAX_VALUE
+            Triple(key, oldestTouch, spans.size)
+        }.sortedBy { it.second }
+
+        var remaining = bytesToFree
+        var removed = 0
+        var freed = 0L
+        for ((key, _, spanCount) in orderedKeys) {
+            if (remaining <= 0L) break
+            val before = cache.cacheSpace.coerceAtLeast(0L)
+            val _ = runCatching { cache.removeResource(key) }
+            val after = cache.cacheSpace.coerceAtLeast(0L)
+            val delta = (before - after).coerceAtLeast(0L)
+            if (delta > 0L) {
+                removed += spanCount.coerceAtLeast(1)
+                freed += delta
+                remaining = (remaining - delta).coerceAtLeast(0L)
+            }
+        }
+        PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }.getOrDefault(PurgeResult())
+
+    private fun deleteOldestFilesInDirectory(dir: File, bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L || !dir.exists()) return PurgeResult()
+        val files = ArrayList<File>()
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile) files.add(f)
+        }
+        if (files.isEmpty()) return PurgeResult()
+        files.sortBy { it.lastModified() }
+        var remaining = bytesToFree
+        var removed = 0
+        var freed = 0L
+        for (file in files) {
+            if (remaining <= 0L) break
+            val len = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                removed++
+                freed += len
+                remaining = (remaining - len).coerceAtLeast(0L)
+            }
+        }
+        return PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }
+
+    private fun countRegularFiles(dir: File): Int {
+        if (!dir.exists()) return 0
+        var count = 0
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile) count++
+        }
+        return count
     }
 
     private fun directorySizeBytes(dir: File): Long {

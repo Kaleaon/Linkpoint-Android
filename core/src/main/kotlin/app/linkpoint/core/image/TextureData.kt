@@ -252,17 +252,20 @@ class TextureFetcher(
     private val http: Http,
     private val scope: CoroutineScope,
     private val capability: () -> String?,
-    val maxDimension: Int = 512,
-    maxConcurrent: Int = 3,
+    val maxDimension: Int = DEFAULT_MAX_DIMENSION,
+    val maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     private val diskCache: DiskByteCache? = null,
-    maxPreloadConcurrent: Int = 2,
-    private val maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
-    private val maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
-    maxAvatarConcurrent: Int = 3,
+    val maxPreloadConcurrent: Int = DEFAULT_MAX_PRELOAD_CONCURRENT,
+    val maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
+    val maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
+    val maxAvatarConcurrent: Int = DEFAULT_MAX_AVATAR_CONCURRENT,
     private val generateCpuMipChain: Boolean = true,
     blockCompressor: TextureBlockCompressor? = null,
     initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
     maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
+    maxHttpConcurrent: Int = DEFAULT_HTTP_CONCURRENCY,
+    val maxResponseBytes: Int = MAX_TEXTURE_RESPONSE_BYTES,
+    val maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
 ) {
     private val maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
 
@@ -304,8 +307,13 @@ class TextureFetcher(
             }
         }
     }
+    val httpConcurrencyLimit: Int =
+        (maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent)
+            .coerceAtLeast(maxHttpConcurrent)
+            .coerceAtLeast(1)
+    private val effectiveMaxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
     private val diskGate = Semaphore(DISK_CONCURRENCY)
-    private val httpGate = Semaphore((maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent).coerceAtLeast(DEFAULT_HTTP_CONCURRENCY))
+    private val httpGate = Semaphore(httpConcurrencyLimit)
     private val preloadHttpGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
     private val worldDecodeGate = Semaphore(maxConcurrent.coerceAtLeast(1))
     private val avatarDecodeGate = Semaphore(maxAvatarConcurrent.coerceAtLeast(1))
@@ -516,7 +524,11 @@ class TextureFetcher(
                             val discard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
                             val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
                             isPartialTarget = clampedTarget < maxDimension && discard > fullDiscard
-                            val img = J2kDecoder.decode(bytesToDecode, discardLevels = discard)
+                            val img = J2kDecoder.decode(
+                                bytesToDecode,
+                                discardLevels = discard,
+                                maxSourcePixels = maxSourcePixels,
+                            )
                             if (isPartialTarget && diskCache == null) {
                                 retainedForMemPromotion = bytesToDecode
                             }
@@ -599,7 +611,11 @@ class TextureFetcher(
                 val rawBytes = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                 withContext(Dispatchers.Default) {
                     val discard = J2kHeader.discardLevelsFor(rawBytes, maxDimension)
-                    val img = J2kDecoder.decode(rawBytes, discardLevels = discard)
+                    val img = J2kDecoder.decode(
+                        rawBytes,
+                        discardLevels = discard,
+                        maxSourcePixels = maxSourcePixels,
+                    )
                     TextureOps.fromImage(
                         img = img,
                         isPreviewMip = false,
@@ -738,7 +754,11 @@ class TextureFetcher(
                             val mipDiscard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
                             val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
                             isPreview = mipDiscard > fullDiscard
-                            val img = J2kDecoder.decode(bytesToDecode, discardLevels = mipDiscard)
+                            val img = J2kDecoder.decode(
+                                bytesToDecode,
+                                discardLevels = mipDiscard,
+                                maxSourcePixels = maxSourcePixels,
+                            )
                             if (isPreview && diskCache == null) {
                                 retainedForMemPromotion = bytesToDecode
                             }
@@ -979,12 +999,12 @@ class TextureFetcher(
                     if (isPreload) {
                         preloadHttpGate.withPermit {
                             httpGate.withPermit {
-                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = MAX_TEXTURE_RESPONSE_BYTES)
+                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
                             }
                         }
                     } else {
                         httpGate.withPermit {
-                            http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = MAX_TEXTURE_RESPONSE_BYTES)
+                            http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
                         }
                     }
                 }
@@ -1052,11 +1072,15 @@ class TextureFetcher(
         const val MIN_PRELOAD_MIP_DIM: Int = 32
         const val DEFAULT_PRELOAD_MIP_DIM: Int = 64
         const val AVATAR_PRELOAD_MIP_DIM: Int = 128
+        const val DEFAULT_MAX_DIMENSION: Int = 512
+        const val DEFAULT_MAX_CONCURRENT: Int = 3
+        const val DEFAULT_MAX_PRELOAD_CONCURRENT: Int = 2
+        const val DEFAULT_MAX_AVATAR_CONCURRENT: Int = 3
         const val DEFAULT_MAX_DECODED_CACHE_BYTES: Long = 24L * 1024 * 1024
         const val MAX_TEXTURE_RESPONSE_BYTES: Int = 32 * 1024 * 1024
         const val DEFAULT_MAX_MIP_CACHE_BYTES: Long = 6L * 1024 * 1024
         private const val DISK_CONCURRENCY: Int = 4
-        private const val DEFAULT_HTTP_CONCURRENCY: Int = 8
+        const val DEFAULT_HTTP_CONCURRENCY: Int = 8
         private const val PRELOAD_DECODE_CONCURRENCY: Int = 1
         const val DEFAULT_MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
@@ -1064,6 +1088,35 @@ class TextureFetcher(
         private const val MAX_HTTP_ATTEMPTS: Int = 2
         private const val HTTP_RETRY_DELAY_MS: Long = 100L
         private val HEADERS = mapOf("Accept" to "image/x-j2c")
+
+        /** Construct a [TextureFetcher] configured with the limits of [tier]. */
+        fun forMemoryTier(
+            tier: TextureMemoryTier,
+            http: Http,
+            scope: CoroutineScope,
+            capability: () -> String?,
+            diskCache: DiskByteCache? = null,
+            generateCpuMipChain: Boolean = true,
+            blockCompressor: TextureBlockCompressor? = null,
+            initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
+        ): TextureFetcher = TextureFetcher(
+            http = http,
+            scope = scope,
+            capability = capability,
+            maxDimension = tier.maxDimension,
+            maxConcurrent = tier.maxConcurrent,
+            diskCache = diskCache,
+            maxPreloadConcurrent = tier.maxPreloadConcurrent,
+            maxDecodedCacheBytes = tier.maxDecodedCacheBytes,
+            maxMipCacheBytes = tier.maxMipCacheBytes,
+            maxAvatarConcurrent = tier.maxAvatarConcurrent,
+            generateCpuMipChain = generateCpuMipChain,
+            blockCompressor = blockCompressor,
+            initialCompressionProfile = initialCompressionProfile,
+            maxHttpConcurrent = tier.maxHttpConcurrent,
+            maxResponseBytes = tier.maxResponseBytes,
+            maxSourcePixels = tier.maxSourcePixels,
+        )
     }
 }
 

@@ -120,7 +120,7 @@ object CanonicalLayoutPacks {
         headerLetterSpacing = 0.1f,
         look = LayoutLook(
             head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
+            card = CardStyle.BEVEL,
             seg = SegStyle.FILL,
             chips = true,
             gap = 12.dp,
@@ -192,7 +192,7 @@ object CanonicalLayoutPacks {
         headerLetterSpacing = 0.2f,
         look = LayoutLook(
             head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
+            card = CardStyle.GLOSS,
             seg = SegStyle.FILL,
             chips = true,
             gap = 11.dp,
@@ -265,7 +265,7 @@ object CanonicalLayoutPacks {
         headerLetterSpacing = 0.15f,
         look = LayoutLook(
             head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
+            card = CardStyle.FROSTED,
             seg = SegStyle.FILL,
             chips = true,
             gap = 12.dp,
@@ -336,7 +336,7 @@ object CanonicalLayoutPacks {
         spacingUnit = 8.dp,
         headerLetterSpacing = 0.0f,
         look = LayoutLook(
-            head = HeadStyle.SWEEP,
+            head = HeadStyle.STACK,
             card = CardStyle.BOX,
             seg = SegStyle.FILL,
             chips = false,
@@ -372,5 +372,11 @@ object CanonicalLayoutPacks {
         "tiles" to "metro",
         "glass" to "frutiger_aero",
         "rules" to "rule_rail",
+        "retro-os" to "win95",
+        "frutiger-aero" to "frutiger_aero",
+        "art-deco" to "rule_rail",
+        "modern-glass" to "liquid_glass",
+        "windows-phone-metro" to "metro",
+        "ink-terminal-modern" to "terminal",
     )
 }

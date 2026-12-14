@@ -412,7 +412,12 @@ class PlanetRenderer(
     }
 }
 
+/**
+ * Writes the column-major `T * R` avatar transform matrix from f64 world state
+ * into a pre-allocated [FloatArray] without per-frame heap allocations.
+ */
 internal fun writeAvatarTransform(position: Vec3d, orientation: Quatd, out: FloatArray) {
+    require(out.size >= 16) { "Avatar transform buffer requires at least 16 floats (got ${out.size})" }
     val x = orientation.x
     val y = orientation.y
     val z = orientation.z

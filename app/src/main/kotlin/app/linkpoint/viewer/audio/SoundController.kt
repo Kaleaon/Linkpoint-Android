@@ -78,6 +78,10 @@ class SoundController(
 
     @Volatile private var avatarPos: Vec3? = null
 
+    fun trimMemory(aggressive: Boolean) {
+        backend.trimMemory(aggressive)
+    }
+
     /**
      * Updated by [app.linkpoint.viewer.world.WorldRenderer] / [app.linkpoint.viewer.world.gles.GlesWorldRenderer]
      * so Ears-at-Camera 3D object audio and WebRTC spatial voice track the active 3D view and avatar.

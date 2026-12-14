@@ -663,18 +663,26 @@ class AndroidSoundBackend private constructor(
     }
 
     /**
-     * Evict idle decoded PCM buffers from RAM under OS memory pressure without interrupting
+     * Evict idle decoded PCM buffers under Android memory pressure without interrupting
      * active channels or deleting staged `.ogg` files on disk.
+     * Holds [lock], preserves sounds referenced by active [channels] or [decodingPcm],
+     * and evicts least-recently-used idle entries down to the lower of 50% of current
+     * cached bytes and 50% of [maxPcmCacheBytesLimit] on normal trim, or all idle entries
+     * on aggressive trim.
      */
     fun trimMemory(aggressive: Boolean) {
         synchronized(lock) {
-            if (pcmCache.isEmpty()) return
+            if (released || pcmCache.isEmpty()) return
             val busy = HashSet<UUID>(channels.size + decodingPcm.size)
             for (c in channels.values) busy += c.soundId
             busy.addAll(decodingPcm)
-            val targetBytes = if (aggressive) 0L else (maxPcmCacheBytesLimit / 2L).coerceAtLeast(0L)
+            val targetBytes = if (aggressive) {
+                0L
+            } else {
+                minOf(pcmCacheBytes / 2L, (maxPcmCacheBytesLimit / 2L).coerceAtLeast(0L))
+            }
             val it = pcmCache.entries.iterator()
-            while ((aggressive || pcmCacheBytes > targetBytes) && it.hasNext()) {
+            while (it.hasNext() && (aggressive || pcmCacheBytes > targetBytes)) {
                 val (id, buf) = it.next()
                 if (id in busy) continue
                 pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
@@ -686,6 +694,14 @@ class AndroidSoundBackend private constructor(
     internal fun pcmCacheEntryCountForTesting(): Int = synchronized(lock) { pcmCache.size }
 
     internal fun pcmCacheBytesForTesting(): Long = synchronized(lock) { pcmCacheBytes }
+
+    internal val cachedPcmCount: Int
+        get() = synchronized(lock) { pcmCache.size }
+
+    internal val cachedPcmBytes: Long
+        get() = synchronized(lock) { pcmCacheBytes }
+
+    internal fun isPcmCached(soundId: UUID): Boolean = synchronized(lock) { pcmCache.containsKey(soundId) }
 
     private fun onBinauralChannelFinished(channel: Int) {
         val finished = synchronized(lock) {

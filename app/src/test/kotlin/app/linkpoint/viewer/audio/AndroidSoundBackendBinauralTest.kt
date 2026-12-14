@@ -151,6 +151,75 @@ class AndroidSoundBackendBinauralTest {
         assertFalse(resampled.any { !it.isFinite() })
     }
 
+    @Test
+    fun `trimMemory evicts idle pcmCache entries down to 50 percent on normal and all idle on aggressive while protecting playing and decoding sounds`() {
+        val decodeGate = CountDownLatch(1)
+        val decodeStarted = CountDownLatch(1)
+        val decodingId = UUID.randomUUID()
+        val harness = BinauralHarness(
+            beforeDecode = { id ->
+                if (id == decodingId) {
+                    decodeStarted.countDown()
+                    val _ = decodeGate.await(3, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            val clip = FloatArray(256) { 0.25f } // 1024 bytes each
+
+            // Populate 4 idle cached sounds by playing short one-shots to completion.
+            val idleIds = List(4) { UUID.randomUUID() }
+            idleIds.forEachIndexed { idx, id ->
+                harness.seedSound(id, fakeOggVorbis(), clip)
+                harness.backend.play(channel = 100 + idx, soundId = id, loop = false, left = 0.8f, right = 0.8f)
+                assertTrue("Expected idle sound $idx to finish", harness.waitForFinishedChannel(100 + idx))
+            }
+
+            // Start 1 actively playing looping sound.
+            val activeId = UUID.randomUUID()
+            harness.seedSound(activeId, fakeOggVorbis(), FloatArray(256) { 0.5f })
+            val blocksBeforeActive = harness.sink.writtenBlocks.get()
+            harness.backend.play(channel = 200, soundId = activeId, loop = true, left = 0.8f, right = 0.8f)
+            assertTrue(
+                "Expected active looping channel to decode and render",
+                harness.waitForBlocks(minBlocks = blocksBeforeActive + 2),
+            )
+            assertTrue("Expected active sound to be cached before trim", harness.backend.isPcmCached(activeId))
+            assertEquals(5, harness.backend.cachedPcmCount)
+
+            // Normal trim evicts oldest idle entries down to <= 50% of cached bytes while keeping activeId.
+            val bytesBeforeNormal = harness.backend.cachedPcmBytes
+            harness.backend.trimMemory(aggressive = false)
+            assertTrue(
+                "Expected normal trim to reduce cached bytes (${harness.backend.cachedPcmBytes}) to <= ${bytesBeforeNormal / 2L}",
+                harness.backend.cachedPcmBytes <= bytesBeforeNormal / 2L,
+            )
+            assertTrue("Active playing sound must remain cached", harness.backend.isPcmCached(activeId))
+            assertFalse("Eldest idle sound must be evicted first", harness.backend.isPcmCached(idleIds[0]))
+
+            // Start a sound that stays in decodingPcm while aggressive trim runs.
+            harness.seedSound(decodingId, fakeOggVorbis(), clip)
+            harness.backend.play(channel = 201, soundId = decodingId, loop = false, left = 0.8f, right = 0.8f)
+            assertTrue("Expected decoding sound to enter decoder", decodeStarted.await(3, TimeUnit.SECONDS))
+
+            // Aggressive trim evicts all remaining idle entries but keeps activeId intact and does not break decodingId.
+            harness.backend.trimMemory(aggressive = true)
+            assertTrue("Active playing sound must survive aggressive trim", harness.backend.isPcmCached(activeId))
+            for (idleId in idleIds) {
+                assertFalse("Idle sound $idleId must be evicted on aggressive trim", harness.backend.isPcmCached(idleId))
+            }
+
+            // Release the decoder gate and confirm decodingId completes cleanly.
+            decodeGate.countDown()
+            assertTrue("Expected decoding channel 201 to finish after trim", harness.waitForFinishedChannel(201))
+            assertTrue("Decoded sound should now be cached", harness.backend.isPcmCached(decodingId))
+        } finally {
+            decodeGate.countDown()
+            harness.close()
+        }
+    }
+
     // ---- Test doubles ----
 
     @Test
@@ -224,11 +293,13 @@ class AndroidSoundBackendBinauralTest {
 
     private class BinauralHarness(
         maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
+        private val beforeDecode: (UUID?) -> Unit = {},
     ) {
         val dir: File = Files.createTempDirectory("android-sound-binaural-test").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private val soundPayloads = HashMap<UUID, ByteArray>()
         private val decodedClips = HashMap<Int, FloatArray>()
+        private val payloadHashToId = HashMap<Int, UUID>()
         val decodeCount = AtomicInteger(0)
         val lastDecodeThread = AtomicReference<String?>(null)
 
@@ -281,6 +352,7 @@ class AndroidSoundBackendBinauralTest {
                 decodeCount.incrementAndGet()
                 lastDecodeThread.set(Thread.currentThread().name)
                 val key = bytes?.contentHashCode() ?: return@PcmDecoder null
+                beforeDecode(payloadHashToId[key])
                 decodedClips[key]
             },
             audioSinkFactory = { sink },
@@ -303,7 +375,9 @@ class AndroidSoundBackendBinauralTest {
             bb.putLong(id.mostSignificantBits)
             bb.putLong(id.leastSignificantBits)
             soundPayloads[id] = tagged
-            decodedClips[tagged.contentHashCode()] = decodedPcm
+            val hash = tagged.contentHashCode()
+            payloadHashToId[hash] = id
+            decodedClips[hash] = decodedPcm
             sounds.request(id)
             assertNotNull("Expected SoundFetcher to cache $id", sounds.peek(id))
         }

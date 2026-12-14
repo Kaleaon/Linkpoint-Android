@@ -7,6 +7,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.TextureUploadBudget
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -552,8 +553,15 @@ class SharedTextureCacheCoordinator<T : Any>(
         return true
     }
 
-    fun pruneMediaTextures(nowMs: Long) {
-        val stale = mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys
+    fun pruneMediaTextures(
+        nowMs: Long,
+        forceAll: Boolean = false,
+    ) {
+        val stale = if (forceAll) {
+            mediaTextures.keys.toList()
+        } else {
+            mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys
+        }
         for (id in stale) {
             mediaTextures.remove(id)?.let { backend.destroyPrunedMedia(id, it) }
             if (!hasAnyFullNonMediaResident(id)) {
@@ -563,6 +571,40 @@ class SharedTextureCacheCoordinator<T : Any>(
             val _ = mediaSizes.remove(id)
             val _ = mediaLastUsed.remove(id)
         }
+    }
+
+    /**
+     * Reclaim GPU texture memory according to [tier]:
+     * - [MemoryTrimTier.MODERATE]: evict down to 75% of [budgetBytes]
+     * - [MemoryTrimTier.NORMAL]: evict down to 50% of [budgetBytes]
+     * - [MemoryTrimTier.AGGRESSIVE]: evict down to 0 bytes (preserving active-frame entries only
+     *   when [protectActiveFrame] is true)
+     *
+     * Always invokes [TextureCacheBackend.destroyEvictedTexture] for every evicted texture and
+     * prunes stale media textures.
+     */
+    fun trimMemory(
+        tier: MemoryTrimTier,
+        protectActiveFrame: Boolean = true,
+    ) {
+        val safeBudget = budgetBytes.coerceAtLeast(0L)
+        val targetBytes = when (tier) {
+            MemoryTrimTier.MODERATE -> (safeBudget / 4L) * 3L
+            MemoryTrimTier.NORMAL -> safeBudget / 2L
+            MemoryTrimTier.AGGRESSIVE -> 0L
+        }
+        val allowEvictUsedThisFrame = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame
+        lru.evictToBudget(targetBytes, allowEvictUsedThisFrame = allowEvictUsedThisFrame) { victim ->
+            textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }
+            val _ = residentFullKeys.remove(victim)
+            if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
+                val _ = residentFullIds.remove(victim.id)
+            }
+        }
+        pruneMediaTextures(
+            nowMs = clockMs(),
+            forceAll = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame,
+        )
     }
 
     private fun hasAnyFullNonMediaResident(id: UUID): Boolean = residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.SRGB)) ||
