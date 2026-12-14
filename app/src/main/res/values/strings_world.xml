@@ -309,6 +309,13 @@
     <string name="world_sound_clear_sounds">Clear Sounds</string>
     <string name="world_sound_clear_streams">Clear Streams</string>
     <string name="world_sound_close_player">Close Player</string>
+    <string name="world_sound_head_tracked_spatial_audio">Head-Tracked Spatial Audio</string>
+    <string name="world_sound_spatial_status_unsupported">Requires Android 13+ with Spatial Audio support (stereo fallback active).</string>
+    <string name="world_sound_spatial_status_disabled">Off · Using constant-power stereo panning.</string>
+    <string name="world_sound_spatial_status_disabled_earbuds_ready">Off · Head-tracking earbuds detected; enable for 3D HRTF.</string>
+    <string name="world_sound_spatial_status_active">Active · Head-tracking earbuds connected (5.1 OS Spatializer).</string>
+    <string name="world_sound_spatial_status_system_disabled">Spatial Audio is off in Android system settings (stereo fallback active).</string>
+    <string name="world_sound_spatial_status_no_head_tracker">Waiting for head-tracking earbuds (stereo fallback active).</string>
     <string name="world_world_action_delete_title">Remove \"%1$s\"?</string>
     <string name="world_world_action_delete_desc">Move to Trash keeps a recoverable copy in your Trash folder. Delete Permanently removes the object without sending it to Trash.</string>
     <string name="world_world_action_move_to_trash">Move to Trash</string>
