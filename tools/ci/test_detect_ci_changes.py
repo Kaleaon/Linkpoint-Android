@@ -134,6 +134,42 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_app_cpp_test_only_runs_app_tests_and_skips_release_build_and_instrumentation(self) -> None:
+        flags = detector.classify_changed_files(["app/src/test/cpp/linkpoint_texcomp_test.cpp"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "spotless": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": True,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+            },
+        )
+
+    def test_app_main_cpp_runs_app_tests_release_build_and_instrumentation(self) -> None:
+        flags = detector.classify_changed_files(["app/src/main/cpp/linkpoint_texcomp.cpp"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "spotless": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": True,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": True,
+            },
+        )
+
     def test_app_android_test_only_runs_spotless_app_and_instrumentation_but_skips_release_build(self) -> None:
         flags = detector.classify_changed_files(["app/src/androidTest/kotlin/app/linkpoint/viewer/JniInstrumentedTest.kt"])
         self.assertEqual(
