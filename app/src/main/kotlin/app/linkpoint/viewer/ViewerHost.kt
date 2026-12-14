@@ -1106,6 +1106,7 @@ class ViewerHost(
         val pa = parcelAudio.state.value
         return VoiceServiceSyncSnapshot(
             voiceState = session.voice.state.value,
+            voiceContinuityActive = session.voice.voiceContinuityActive.value,
             microphoneMuted = session.voice.microphoneMuted.value,
             activeCallLabel = session.voice.activeCallLabel.value,
             musicName = pa.music.name,
@@ -1134,7 +1135,8 @@ class ViewerHost(
             },
             onSync = { statusText ->
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
-                    snapshot.voiceState == VoiceSessionState.CONNECTING
+                    snapshot.voiceState == VoiceSessionState.CONNECTING ||
+                    snapshot.voiceContinuityActive
                 scope.launch(Dispatchers.Main.immediate) {
                     ViewerService.syncMediaAndVoice(
                         context = app,
@@ -1162,7 +1164,9 @@ class ViewerHost(
         val st = session.state.value
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
-        val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
+        val voiceActive = vs == VoiceSessionState.CONNECTED ||
+            vs == VoiceSessionState.CONNECTING ||
+            session.voice.voiceContinuityActive.value
         val mediaActive = pa.isAnyStreamActive
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
@@ -1524,6 +1528,10 @@ class ViewerHost(
                 if (online && !wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity restored")
                     bugReporter.onConnectivityRestored()
+                    val st = session.state.value
+                    if (st == ConnectionState.CONNECTED || st == ConnectionState.RECONNECTING) {
+                        session.voice.onNetworkHandover()
+                    }
                 } else if (!online && wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity lost")
                 }
@@ -2029,17 +2037,29 @@ class ViewerHost(
         // Keep ViewerService notification, foreground type, active-call controls, and master mute
         // synchronized with live WebRTC voice (state, mute, call label), parcel media, and audio settings.
         scope.launch {
-            kotlinx.coroutines.flow.combine(
+            val voiceSyncFlow = kotlinx.coroutines.flow.combine(
                 session.voice.state,
+                session.voice.voiceContinuityActive,
                 session.voice.microphoneMuted,
                 session.voice.activeCallLabel,
-                parcelAudio.state,
-                audioSettings,
-            ) { vs, muted, callLabel, pa, audio ->
-                VoiceServiceSyncSnapshot(
+            ) { vs, continuityActive, muted, callLabel ->
+                VoiceStateSync(
                     voiceState = vs,
+                    voiceContinuityActive = continuityActive,
                     microphoneMuted = muted,
                     activeCallLabel = callLabel,
+                )
+            }
+            kotlinx.coroutines.flow.combine(
+                voiceSyncFlow,
+                parcelAudio.state,
+                audioSettings,
+            ) { voice, pa, audio ->
+                VoiceServiceSyncSnapshot(
+                    voiceState = voice.voiceState,
+                    voiceContinuityActive = voice.voiceContinuityActive,
+                    microphoneMuted = voice.microphoneMuted,
+                    activeCallLabel = voice.activeCallLabel,
                     musicName = pa.music.name,
                     mediaActive = pa.isAnyStreamActive,
                     nowPlayingBanner = pa.nowPlayingBanner,
@@ -2048,12 +2068,13 @@ class ViewerHost(
             }.collect { snap ->
                 bugReporter.recordBreadcrumb(
                     "voice",
-                    "Voice=${snap.voiceState.name} Muted=${snap.microphoneMuted} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
+                    "Voice=${snap.voiceState.name} Continuity=${snap.voiceContinuityActive} Muted=${snap.microphoneMuted} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
                 )
                 val state = session.state.value
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
                     val voiceActive = snap.voiceState == VoiceSessionState.CONNECTED ||
-                        snap.voiceState == VoiceSessionState.CONNECTING
+                        snap.voiceState == VoiceSessionState.CONNECTING ||
+                        snap.voiceContinuityActive
                     val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
                     withContext(Dispatchers.Main) {
                         ViewerService.syncMediaAndVoice(
@@ -2102,11 +2123,14 @@ class ViewerHost(
             }
             val controlsFlow = kotlinx.coroutines.flow.combine(
                 session.voice.state,
+                session.voice.voiceContinuityActive,
                 session.voice.microphoneMuted,
                 session.presenceConfig,
-            ) { voiceState, micMuted, presenceCfg ->
+            ) { voiceState, voiceContinuityActive, micMuted, presenceCfg ->
                 PresenceControlsState(
-                    voiceActive = voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING,
+                    voiceActive = voiceState == VoiceSessionState.CONNECTED ||
+                        voiceState == VoiceSessionState.CONNECTING ||
+                        voiceContinuityActive,
                     voiceMuted = micMuted,
                     presenceStatus = presenceCfg.status,
                 )
@@ -2141,8 +2165,16 @@ class ViewerHost(
         val presenceStatus: PresenceStatus,
     )
 
+    private data class VoiceStateSync(
+        val voiceState: VoiceSessionState,
+        val voiceContinuityActive: Boolean,
+        val microphoneMuted: Boolean,
+        val activeCallLabel: String?,
+    )
+
     private data class VoiceServiceSyncSnapshot(
         val voiceState: VoiceSessionState,
+        val voiceContinuityActive: Boolean,
         val microphoneMuted: Boolean,
         val activeCallLabel: String?,
         val musicName: String,
