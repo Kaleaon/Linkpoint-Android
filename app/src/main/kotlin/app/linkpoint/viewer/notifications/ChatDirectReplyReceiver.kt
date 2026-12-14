@@ -13,12 +13,14 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationChannelConfig
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.Prefs
 import java.util.UUID
 
 /** Typed conversation destination for an inline direct-reply notification action. */
@@ -82,9 +84,20 @@ sealed interface DirectReplyTarget {
 
         is GroupChat -> BackgroundNotificationManager.groupChatKey(groupId)
     }
+
+    fun toNotificationChannel(): BackgroundNotificationChannel = when (this) {
+        is PrivateIm -> BackgroundNotificationChannel.PRIVATE_IM
+        is GroupChat -> BackgroundNotificationChannel.GROUP_CHAT
+    }
 }
 
-/** Parsed inline direct-reply request extracted from a notification broadcast [Intent]. */
+/**
+ * Parsed inline direct-reply request extracted from a notification broadcast [Intent].
+ *
+ * [channelId] is informational metadata captured when the notification was posted; posting a
+ * direct-reply update or disconnect alert always resolves the live active versioned channel ID
+ * from [target].
+ */
 data class DirectReplyRequest(
     val target: DirectReplyTarget,
     val replyText: String,
@@ -205,10 +218,7 @@ object ChatDirectReply {
 
             else -> return null
         }
-        val resolvedChannel = channelId?.takeIf { it.isNotBlank() } ?: when (target) {
-            is DirectReplyTarget.PrivateIm -> BackgroundNotificationChannel.PRIVATE_IM.channelId
-            is DirectReplyTarget.GroupChat -> BackgroundNotificationChannel.GROUP_CHAT.channelId
-        }
+        val resolvedChannel = channelId?.trim().orEmpty()
         val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
             ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
         val resolvedNotifId = if (notificationId > 0) {
@@ -419,9 +429,16 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
         val localizedContext = LocalizedContextProvider.wrap(appContext)
         val app = appContext as? LinkpointApp
         val host = app?.let { runCatching { it.host }.getOrNull() }
+        val prefs = host?.prefs ?: Prefs(appContext)
         val poster = AndroidBackgroundNotificationPoster(
             context = localizedContext,
-            isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: true },
+            channelConfigProvider = { channel ->
+                BackgroundNotificationChannelConfig(
+                    revision = prefs.notificationChannelRevision(channel.channelId),
+                    toneUri = prefs.notificationToneUri(channel.channelId),
+                )
+            },
+            isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
         )
         val nowMs = System.currentTimeMillis()
         val selfName = localizedContext.getString(R.string.notif_direct_reply_you)
