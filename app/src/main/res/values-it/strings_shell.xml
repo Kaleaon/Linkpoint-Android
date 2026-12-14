@@ -468,6 +468,7 @@
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_world_seed">Mondo · seme %1$d</string>
     <string name="shell_login_delete_grid_cd">Elimina %1$s</string>
+    <string name="shell_login_remove_account_cd">Rimuovi account salvato %1$s</string>
     <string name="shell_login_world_display_name">Nome visualizzato</string>
     <string name="shell_login_world_offline_planet_desc">Il tuo pianeta offline personale, generato dal seme %1$d. Cammina tutto intorno — passando per entrambi i poli. Nessun account richiesto.</string>
     <string name="shell_login_world_enter">Entra nel mio mondo</string>

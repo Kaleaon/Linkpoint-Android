@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.FilamentRuntimeState
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -244,6 +245,7 @@ fun PlanetScreen(
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
     var rendererErrorDetail by remember {
+        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
         mutableStateOf(
             FilamentRuntimeState.initError?.let { err ->
                 err.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: err::class.java.simpleName

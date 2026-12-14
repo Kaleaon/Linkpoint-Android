@@ -209,6 +209,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -220,6 +221,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -742,6 +745,9 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
+    private val gridCacheMutex = Mutex()
+
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
         initialRootDir = caches.rootDirectory(),
@@ -1120,6 +1126,9 @@ class ViewerHost(
             params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
             displayName = displayName.trim().ifEmpty { "Traveller" },
         )
+        scope.launch {
+            switchActiveGridCache(grid, updateLindenSession = false)
+        }
     }
 
     fun leaveWorld() {
@@ -1142,7 +1151,19 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(app, prefs.appLanguageTag.ifBlank { prefs.appLocaleTags }),
+        AppLocaleController.readInitialTag(
+            context = app,
+            storedTag = prefs.appLanguageTag.ifBlank { prefs.appLocaleTags },
+            migratedToPlatform = prefs.appLocaleMigratedToPlatform,
+            onMigratedToPlatform = { prefs.appLocaleMigratedToPlatform = true },
+        ).also { resolved ->
+            if (prefs.appLanguageTag != resolved) {
+                prefs.appLanguageTag = resolved
+            }
+            if (prefs.appLocaleTags != resolved) {
+                prefs.appLocaleTags = resolved
+            }
+        },
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -1260,6 +1281,20 @@ class ViewerHost(
 
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
+
+    private val _worldTabActive = MutableStateFlow(false)
+
+    /** True while the user is actively viewing the 3D World tab (including Split Cockpit). */
+    val worldTabActive: StateFlow<Boolean> = _worldTabActive.asStateFlow()
+
+    fun setWorldTabActive(active: Boolean) {
+        _worldTabActive.value = active
+    }
+
+    private val _releaseParkedWorldSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented when aggressive memory pressure should unmount a parked World viewport. */
+    val releaseParkedWorldSignal: StateFlow<Long> = _releaseParkedWorldSignal.asStateFlow()
 
     /** Opt-in Android Picture-in-Picture toggle (Settings → Graphics, default off). */
     val pictureInPictureEnabled = MutableStateFlow(prefs.pictureInPictureEnabled)
@@ -1868,9 +1903,12 @@ class ViewerHost(
         session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
-        val avatarPrefetchEnabled = session.powerProfile
-            .map { it.avatarPrefetchEnabled }
-            .stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled)
+        val avatarPrefetchEnabled = combine(
+            session.powerProfile,
+            _worldTabActive,
+        ) { profile, worldActive ->
+            profile.avatarPrefetchEnabled && worldActive
+        }.stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled && _worldTabActive.value)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -2528,6 +2566,25 @@ class ViewerHost(
                 }
             }
         }
+        // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                parcelAudio.mediaNotificationState,
+                audioSettings,
+            ) { mediaState, audio ->
+                mediaState to audio.masterMuted
+            }.collect { (mediaState, masterMuted) ->
+                withContext(Dispatchers.Main) {
+                    ViewerService.syncMediaNotification(
+                        context = app,
+                        mediaSession = if (mediaState.active) mediaState.mediaSession else null,
+                        metadata = mediaState.metadata,
+                        isPlaying = mediaState.isPlaying,
+                        masterMuted = masterMuted,
+                    )
+                }
+            }
+        }
         // Route incoming WebRTC voice call alerts respecting Do Not Disturb, the Incoming Voice Calls
         // toggle, foreground/background state, and foreground Silence actions.
         scope.launch {
@@ -3063,11 +3120,25 @@ class ViewerHost(
      * Switch all disk and in-memory caches to [grid]'s isolated namespace before connecting to a
      * session on that grid, preventing cross-grid asset/UUID collisions and data leakage.
      */
-    private suspend fun switchActiveGridCache(grid: Grid) {
+    private suspend fun switchActiveGridCache(
+        grid: Grid,
+        updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+    ) {
+        gridCacheMutex.withLock {
+            switchActiveGridCacheLocked(grid, updateLindenSession = updateLindenSession)
+        }
+    }
+
+    private suspend fun switchActiveGridCacheLocked(
+        grid: Grid,
+        updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+    ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
         activeGridDisplayLabel.value = grid.label
-        session.setActiveGrid(grid)
+        if (updateLindenSession) {
+            session.setActiveGrid(grid)
+        }
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
             return
@@ -3506,6 +3577,16 @@ class ViewerHost(
         autoReconnectController.cancel()
         clearSessionTransientState(userInitiated = true)
         scope.launch {
+            withContext(Dispatchers.Main) {
+                parcelAudio.releaseMediaSession()
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = null,
+                    metadata = null,
+                    isPlaying = false,
+                    masterMuted = false,
+                )
+            }
             session.logout()
             stopSessionForegroundService()
         }
@@ -3990,6 +4071,9 @@ class ViewerHost(
 
     fun setAppLanguage(tag: String) {
         val normalized = AppLanguages.normalizeTag(tag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            prefs.appLocaleMigratedToPlatform = true
+        }
         prefs.appLanguageTag = normalized
         prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
@@ -5110,8 +5194,16 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
         scope.launch(Dispatchers.IO) {
-            caches.clearGrid(removedCacheKey)
-            cacheOverview.value = caches.overview()
+            gridCacheMutex.withLock {
+                val isActiveCache = removedCacheKey == caches.activeGridKey() ||
+                    removedCacheKey == activeGridCacheKey.value ||
+                    removedCacheKey == prefs.activeGridCacheKey
+                if (isActiveCache) {
+                    switchActiveGridCacheLocked(Grid.AGNI)
+                }
+                caches.clearGrid(removedCacheKey)
+                cacheOverview.value = caches.overview()
+            }
         }
     }
 
@@ -5788,6 +5880,9 @@ class ViewerHost(
      */
     fun trimMemory(tier: MemoryTrimTier) {
         val aggressive = tier.isAggressive
+        if (aggressive && !_worldTabActive.value) {
+            _releaseParkedWorldSignal.value += 1L
+        }
         streamingCache.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
