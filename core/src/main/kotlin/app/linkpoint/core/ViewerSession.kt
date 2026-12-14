@@ -11448,6 +11448,40 @@ class ViewerSession(
     fun takeOffWearableItem(itemId: UUID): Boolean = takeOffWearableItemResult(itemId).isSuccess
 
     /**
+     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
+     * (negative moves toward skin/base, positive moves toward outer/top).
+     */
+    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean {
+        if (delta == 0) return false
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return false
+        }
+        val current = _wornWearables.value
+        val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
+            val idx = layers.indexOfFirst { it.itemId == itemId }
+            if (idx >= 0) Triple(slot, layers, idx) else null
+        } ?: return false
+        val (slot, layers, index) = matched
+        if (!slot.allowsMultipleLayers || layers.size < 2) return false
+        val targetIndex = (index + delta).coerceIn(0, layers.lastIndex)
+        if (targetIndex == index) return false
+        if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
+            _notices.tryEmit(ViewerNotice.Error("Reordering ${slot.label} layers is restricted by RLVa"))
+            return false
+        }
+        val reordered = layers.toMutableList()
+        val moved = reordered.removeAt(index)
+        reordered.add(targetIndex, moved)
+        val updated = LinkedHashMap(current)
+        updated[slot] = reordered
+        _wornWearables.value = updated
+        transmitWornWearables(updated)
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {}
+        return true
+    }
+
+    /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
      * attachment (`DetachAttachmentIntoInv`) for [item], unwrapping `AT_LINK` items cleanly.
      * Refuses to remove mandatory base body parts without a replacement.
