@@ -178,6 +178,9 @@ private const val DEFAULT_MEAN_COLLISION_COOLDOWN_MS = 5_000L
 /** Coalescing window for high-frequency `ObjectPropertiesFamily` metadata StateFlow snapshots and owner name lookups. */
 internal const val OBJECT_METADATA_FLUSH_WINDOW_MS = 75L
 
+/** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
+internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
+
 internal const val MAX_OBJECT_PROPERTIES_ENTRIES = 4_096
 internal const val MAX_OBJECT_OWNERS_ENTRIES = 4_096
 internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = 4_096
@@ -341,6 +344,7 @@ class ViewerSession(
     private val teleportRetryDelayMs: Long = TELEPORT_RETRY_DELAY_MS,
     private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
     private val inventoryUpdateConfirmTimeoutMs: Long = DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS,
+    private val movementRetryIntervalMs: Long = DEFAULT_MOVEMENT_RETRY_INTERVAL_MS,
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -644,7 +648,10 @@ class ViewerSession(
     val appearanceSyncState: StateFlow<AppearanceSyncState> = _appearanceSyncState
     private val wearableSerial = AtomicLong(1L)
 
+    private val wearablesSyncLock = Any()
+
     @Volatile private var wearablesSyncedFromServer = false
+    private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
@@ -731,6 +738,7 @@ class ViewerSession(
         },
         onBakeState = { _appearanceSyncState.value = it },
         awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
+        onCancelLegacyBake = { appearanceBakeJob.getAndSet(null)?.cancel() },
     )
 
     @Volatile private var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
@@ -2010,7 +2018,8 @@ class ViewerSession(
     private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
-    private var movementDone: CompletableDeferred<Unit>? = null
+
+    @Volatile private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
     private class RegionNameSearchWait(
         val query: String,
@@ -2174,7 +2183,10 @@ class ViewerSession(
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
         clearOfferProvenance()
-        wearablesSyncedFromServer = false
+        synchronized(wearablesSyncLock) {
+            wearablesSyncedFromServer = false
+            initialWearablesSyncPending = false
+        }
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
@@ -2259,8 +2271,22 @@ class ViewerSession(
             rlvaSharedEffectsChannel = rlvCh
             jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
             requestMuteListFromServer()
-            if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+            val (sendWearablesRequest, triggerDeferredWearablesSync) = synchronized(wearablesSyncLock) {
+                when {
+                    !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true) -> true to false
+
+                    initialWearablesSyncPending -> {
+                        initialWearablesSyncPending = false
+                        false to true
+                    }
+
+                    else -> false to false
+                }
+            }
+            if (sendWearablesRequest) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            } else if (triggerDeferredWearablesSync) {
+                appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
             jobs += scope.launch { agentUpdateLoop() }
             jobs += scope.launch { watchdog() }
@@ -2530,7 +2556,11 @@ class ViewerSession(
      * resurrect a session [teardown] already cleared. Callers without an attempt id (message
      * handlers, timeouts) keep the legacy unguarded behaviour.
      */
-    fun failTeleportSession(reason: String, attemptId: Long? = null) {
+    fun failTeleportSession(
+        reason: String,
+        attemptId: Long? = null,
+        reasonCode: String? = null,
+    ) {
         val cur = _teleportSession.value
         if (attemptId != null && cur?.attemptId != attemptId) return
         _teleportSession.value = if (cur == null) {
@@ -2543,12 +2573,14 @@ class ViewerSession(
                 error = reason,
                 startedAt = clock(),
                 attemptId = nextTeleportAttemptId(),
+                reasonCode = reasonCode,
             )
         } else {
             cur.copy(
                 phase = TeleportPhase.FAILED,
                 statusText = "Teleport failed: $reason",
                 error = reason,
+                reasonCode = reasonCode,
             )
         }
     }
@@ -2823,11 +2855,23 @@ class ViewerSession(
             }
         }
         // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
-        promoted?.handshake?.let { onMessage(it) }
+        promoted?.handshake?.let { onMessage(it, allowMovementRetry = false) }
         if (promoted == null) fresh.send(Messages.useCircuitCode(code, sessionId, agentId))
         fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
+        val movementRetryJob = if (movementRetryIntervalMs > 0L) {
+            scope.launch {
+                while (isActive && !done.isCompleted) {
+                    delay(movementRetryIntervalMs)
+                    if (!done.isCompleted && circuit === fresh) {
+                        fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
+                    }
+                }
+            }
+        } else {
+            null
+        }
         try {
             withTimeout(timeoutMs) { done.await() }
         } catch (e: TimeoutCancellationException) {
@@ -2855,6 +2899,8 @@ class ViewerSession(
                 }
             }
             throw ce
+        } finally {
+            movementRetryJob?.cancel()
         }
         previous?.close()
         teleportAskedAt = 0
@@ -3639,12 +3685,23 @@ class ViewerSession(
             lastTeleportRequest = null
             teleportProtocolStage = TeleportProtocolStage.IDLE
             lastTeleportProgressMessage = ""
+            val classified = TeleportMessages.classifyFailure(reason)
             val activeAttempt = _teleportSession.value?.attemptId
             if (!teleportCancelled && activeAttempt != null) {
-                failTeleportSession(reason, attemptId = activeAttempt)
+                failTeleportSession(
+                    classified.message,
+                    attemptId = activeAttempt,
+                    reasonCode = classified.reasonCode,
+                )
             }
             if (!teleportCancelled) {
-                _notices.tryEmit(ViewerNotice.Error("Teleport failed: $reason"))
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Teleport failed: ${classified.message}",
+                        expectedUserError = classified.expectedUserError,
+                        reasonCode = classified.reasonCode,
+                    ),
+                )
             }
             processPendingChildren()
         }
@@ -3748,9 +3805,10 @@ class ViewerSession(
             "TeleportFailed" -> {
                 val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>)
                 val alert = (e.body["AlertInfo"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["AlertInfo"] as? Map<*, *>)
-                val reason = (info?.get("Reason") ?: alert?.get("Message") ?: e.body["Reason"])
-                    ?.toString()
-                    ?.takeIf { it.isNotBlank() }
+                val reason = listOfNotNull(info?.get("Reason"), alert?.get("Message"), e.body["Reason"])
+                    .asSequence()
+                    .map { it.toString().trim() }
+                    .firstOrNull { it.isNotEmpty() }
                     ?: "Teleport failed"
                 onTeleportFailed(reason)
             }
@@ -4110,7 +4168,7 @@ class ViewerSession(
         if (c.command == 8L) _parcelMedia.value = null
     }
 
-    private fun onMessage(rx: Received) {
+    private fun onMessage(rx: Received, allowMovementRetry: Boolean = true) {
         _raw.tryEmit(rx)
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
@@ -4278,6 +4336,10 @@ class ViewerSession(
                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
                 val code = currentCircuitCode.takeIf { it != 0 } ?: login!!.circuitCode
                 circuit?.send(Messages.agentThrottle(agentId, sessionId, code, activeThrottleBps()))
+                val pendingMovement = movementDone
+                if (allowMovementRetry && pendingMovement != null && !pendingMovement.isCompleted) {
+                    circuit?.send(Messages.completeAgentMovement(agentId, sessionId, code))
+                }
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager, m.regionId ?: it?.regionId)
@@ -4295,12 +4357,12 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
-                movementDone?.complete(Unit)
                 sendAgentUpdate()
                 if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
                 completeTeleportSession(_region.value?.name)
+                movementDone?.complete(Unit)
             }
 
             is Incoming.SimulatorViewerTime -> _viewerTime.value = ViewerTime(
@@ -4497,9 +4559,10 @@ class ViewerSession(
                 if (!teleportCancelled || _teleportSession.value != null) {
                     val currentPct = _teleportSession.value?.stepPercent ?: 40
                     val nextPct = if (currentPct < 65) 65 else currentPct
-                    val msg = m.message.ifBlank { "Preparing avatar transfer..." }
+                    val formatted = TeleportMessages.formatProgress(m.message)
+                    val msg = formatted.ifBlank { "Preparing avatar transfer..." }
                     updateTeleportProgress(TeleportPhase.PREPARING, nextPct, msg, requireActive = true)
-                    _notices.tryEmit(ViewerNotice.Teleport(m.message.ifBlank { "Teleporting…" }))
+                    _notices.tryEmit(ViewerNotice.Teleport(formatted.ifBlank { "Teleporting…" }))
                 }
             }
 
@@ -4704,7 +4767,6 @@ class ViewerSession(
 
             is Incoming.AgentWearablesUpdate -> {
                 if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
-                    wearablesSyncedFromServer = true
                     val nextSerial = m.serialNum + 1L
                     wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                     val existing = _wornWearables.value
@@ -4733,7 +4795,17 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
-                    if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                    val triggerLegacySync = synchronized(wearablesSyncLock) {
+                        wearablesSyncedFromServer = true
+                        if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                            initialWearablesSyncPending = false
+                            true
+                        } else {
+                            initialWearablesSyncPending = true
+                            false
+                        }
+                    }
+                    if (triggerLegacySync) {
                         appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
                     }
                 }
@@ -8695,7 +8767,7 @@ class ViewerSession(
             created = withTimeoutOrNull(1_500L) { replyDeferred.await() }
             // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
             if (created == null) {
-                repeat(4) { attempt ->
+                for (attempt in 0 until 4) {
                     if (replyDeferred.isCompleted) {
                         created = try {
                             replyDeferred.await()
@@ -8704,7 +8776,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     delay(if (attempt == 0) 450L else 600L)
                     if (replyDeferred.isCompleted) {
@@ -8715,7 +8787,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     try {
                         fetchInventoryFolder(folderId, force = true)
@@ -8728,7 +8800,7 @@ class ViewerSession(
                         .filter { it.assetType == 7 && it.id !in beforeIds }
                     created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
                         ?: candidates.firstOrNull()
-                    if (created != null) return@repeat
+                    if (created != null) break
                 }
             }
         } finally {
@@ -11530,6 +11602,40 @@ class ViewerSession(
     fun takeOffWearableItem(itemId: UUID): Boolean = takeOffWearableItemResult(itemId).isSuccess
 
     /**
+     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
+     * (negative moves toward skin/base, positive moves toward outer/top).
+     */
+    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean {
+        if (delta == 0) return false
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return false
+        }
+        val current = _wornWearables.value
+        val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
+            val idx = layers.indexOfFirst { it.itemId == itemId }
+            if (idx >= 0) Triple(slot, layers, idx) else null
+        } ?: return false
+        val (slot, layers, index) = matched
+        if (!slot.allowsMultipleLayers || layers.size < 2) return false
+        val targetIndex = (index + delta).coerceIn(0, layers.lastIndex)
+        if (targetIndex == index) return false
+        if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
+            _notices.tryEmit(ViewerNotice.Error("Reordering ${slot.label} layers is restricted by RLVa"))
+            return false
+        }
+        val reordered = layers.toMutableList()
+        val moved = reordered.removeAt(index)
+        reordered.add(targetIndex, moved)
+        val updated = LinkedHashMap(current)
+        updated[slot] = reordered
+        _wornWearables.value = updated
+        transmitWornWearables(updated)
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {}
+        return true
+    }
+
+    /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
      * attachment (`DetachAttachmentIntoInv`) for [item], unwrapping `AT_LINK` items cleanly.
      * Refuses to remove mandatory base body parts without a replacement.
@@ -12323,7 +12429,7 @@ class ViewerSession(
         try {
             created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
             if (created == null) {
-                repeat(udpInventoryFallbackPollAttempts) { attempt ->
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
                     if (replyDeferred.isCompleted) {
                         created = try {
                             replyDeferred.await()
@@ -12332,7 +12438,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
                     if (replyDeferred.isCompleted) {
@@ -12343,7 +12449,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     try {
                         fetchInventoryFolder(targetFolder, force = true)
@@ -12356,7 +12462,7 @@ class ViewerSession(
                         .filter { it.assetType == assetType && it.id !in beforeIds && it.id != Messages.NULL_UUID }
                     created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
                         ?: candidates.firstOrNull()
-                    if (created != null) return@repeat
+                    if (created != null) break
                 }
             }
         } finally {
@@ -12881,7 +12987,7 @@ class ViewerSession(
                 confirmed = refetched?.takeIf { it.assetId == uploaded.assetId }
             }
             if (confirmed == null && updatedItem.parentId != Messages.NULL_UUID) {
-                repeat(udpInventoryFallbackPollAttempts) { attempt ->
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
                     if (replyDeferred.isCompleted) {
                         confirmed = try {
                             replyDeferred.await()
@@ -12890,7 +12996,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (confirmed != null) return@repeat
+                        if (confirmed != null) break
                     }
                     delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
                     if (replyDeferred.isCompleted) {
@@ -12901,7 +13007,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (confirmed != null) return@repeat
+                        if (confirmed != null) break
                     }
                     try {
                         fetchInventoryFolder(updatedItem.parentId, force = true)
@@ -12913,7 +13019,7 @@ class ViewerSession(
                     val fetched = _inventory.value.findItem(updatedItem.id)
                     if (fetched != null && fetched.assetId == uploaded.assetId) {
                         confirmed = fetched
-                        return@repeat
+                        break
                     }
                 }
             }
@@ -21487,6 +21593,7 @@ class ViewerSession(
         withTimeoutOrNull(5_000) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
+            circuit?.flushAcksNow()
             teardown(preserveVoiceIntent = false)
         }
     }
@@ -21650,7 +21757,10 @@ class ViewerSession(
         cancelAllUdpDownloads()
         clearOfferProvenance()
         muteListSyncedFromServer = false
-        wearablesSyncedFromServer = false
+        synchronized(wearablesSyncLock) {
+            wearablesSyncedFromServer = false
+            initialWearablesSyncPending = false
+        }
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
         _appearanceSyncState.value = AppearanceSyncState.Idle
