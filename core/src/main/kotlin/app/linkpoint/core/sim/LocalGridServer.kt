@@ -152,6 +152,7 @@ class LocalGridServer(
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
+    private val activeHttpSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val sequence = AtomicInteger()
     private val httpWorkerIds = AtomicInteger()
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
@@ -273,17 +274,24 @@ class LocalGridServer(
         while (running) {
             try {
                 val client = http?.accept() ?: return
+                activeHttpSockets.add(client)
                 try {
                     workers.execute {
-                        client.use { socket ->
-                            try {
-                                handleHttp(socket)
-                            } catch (_: java.io.IOException) {
-                                // Client disconnected or timed out while reading/writing HTTP traffic.
+                        try {
+                            client.use { socket ->
+                                if (!running) return@use
+                                try {
+                                    handleHttp(socket)
+                                } catch (_: java.io.IOException) {
+                                    // Client disconnected or timed out while reading/writing HTTP traffic.
+                                }
                             }
+                        } finally {
+                            activeHttpSockets.remove(client)
                         }
                     }
                 } catch (_: RejectedExecutionException) {
+                    activeHttpSockets.remove(client)
                     client.use { rejected ->
                         if (running) {
                             try {
@@ -1460,20 +1468,62 @@ class LocalGridServer(
     }
 
     override fun close() {
+        val scheduler: ScheduledExecutorService?
+        val httpSocket: ServerSocket?
+        val udpSocket: DatagramSocket?
+        val accept: Thread?
+        val udpReader: Thread?
+        val openSockets: List<Socket>
         synchronized(this) {
             if (!running) return
             running = false
-            physicsScheduler?.shutdownNow()
+            scheduler = physicsScheduler
             physicsScheduler = null
+            httpSocket = http
+            http = null
+            udpSocket = udp
+            udp = null
+            accept = acceptThread
+            acceptThread = null
+            udpReader = udpThread
+            udpThread = null
+            openSockets = activeHttpSockets.toList()
+            activeHttpSockets.clear()
+            scheduler?.shutdownNow()
             try {
-                http?.close()
+                httpSocket?.close()
             } catch (_: java.io.IOException) { }
-            udp?.close()
+            udpSocket?.close()
+            for (socket in openSockets) {
+                try {
+                    socket.close()
+                } catch (_: java.io.IOException) { }
+            }
             workers.shutdownNow()
             peerByAgent.clear()
             peerByCircuit.clear()
             capabilityOwners.clear()
             loginFailures.clear()
+        }
+        val current = Thread.currentThread()
+        try {
+            if (accept != null && accept !== current) {
+                accept.join(2_000)
+            }
+            if (udpReader != null && udpReader !== current) {
+                udpReader.join(2_000)
+            }
+            // Close any HTTP client socket accepted just as httpSocket was closing.
+            for (socket in activeHttpSockets.toList()) {
+                activeHttpSockets.remove(socket)
+                try {
+                    socket.close()
+                } catch (_: java.io.IOException) { }
+            }
+            val _ = scheduler?.awaitTermination(2, TimeUnit.SECONDS)
+            val _ = workers.awaitTermination(2, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
     }
 
