@@ -111,6 +111,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.AoAnimEntry
+import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
@@ -217,6 +218,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -2290,23 +2292,51 @@ class ViewerHost(
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
-        // Drive built-in client-side Animation Overrider whenever locomotion or AO profile changes.
+        // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
+        session.typingAnimationOverrideProvider = {
+            val profile = aoProfile.value
+            if (profile.enabled && !aoRuntime.value.yieldedToHudAo) {
+                profile.activeSet().animationsFor(AoSlot.TYPING).firstOrNull()?.assetId
+            } else {
+                null
+            }
+        }
+        // Drive built-in client-side Animation Overrider whenever locomotion, region, HUD animation
+        // sources, or AO profile changes. On simulator handoffs (teleport / region crossing),
+        // invalidate stale simulator playback tracking without sending a stop packet to the old sim.
         scope.launch {
-            kotlinx.coroutines.flow.combine(
+            var lastRegionHandle: Long? = null
+            combine(
                 session.state,
                 session.locomotion,
                 aoProfile,
-            ) { st, _, _ -> st }.collect { st ->
+                session.region,
+                session.selfAnimationSources,
+            ) { st, _, _, region, _ -> st to region?.handle }.collect { (st, regionHandle) ->
                 if (st == ConnectionState.CONNECTED) {
+                    if (regionHandle != null && regionHandle != 0L && lastRegionHandle != null && regionHandle != lastRegionHandle) {
+                        aoController.invalidateSimulatorState()
+                    }
+                    if (regionHandle != null && regionHandle != 0L) {
+                        lastRegionHandle = regionHandle
+                    }
                     evaluateAoNow()
+                } else if (st == ConnectionState.DISCONNECTED) {
+                    lastRegionHandle = null
                 }
             }
         }
-        // Periodic 1s stand-cycling ticker for client-side AO when enabled & standing.
+        // Event-driven stand-cycling scheduler: wakes only when connected, foregrounded, enabled,
+        // standing, and configured with at least two stand animations.
         scope.launch {
-            runAoStandCycleLoop(
+            runAoStandCycleScheduler(
+                connectionState = session.state,
                 powerProfile = session.powerProfile,
-                intervalMs = 1_000L,
+                aoProfile = aoProfile,
+                locomotion = session.locomotion,
+                remainingDelayMs = {
+                    aoController.remainingStandCycleMs(aoProfile.value.activeSet(), System.currentTimeMillis())
+                },
             ) {
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
@@ -6216,11 +6246,21 @@ class ViewerHost(
     // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------
 
     private fun evaluateAoNow(forceNextStand: Boolean = false) {
+        val hudSources = session.scene.activeHudAnimationSources(session.selfId)
+        val hudConflict = hudSources.isNotEmpty()
+        val hudSourceName = hudSources.firstOrNull()?.let { hud ->
+            hud.attachItemId
+                ?.let { session.inventory.value.findItem(it)?.name }
+                ?.takeIf { it.isNotBlank() }
+                ?: "HUD AO"
+        }
         val (updates, runtime) = aoController.evaluate(
             profile = aoProfile.value,
             locomotion = session.locomotion.value,
             nowMs = System.currentTimeMillis(),
             forceNextStand = forceNextStand,
+            hudAoConflictDetected = hudConflict,
+            hudAoConflictSourceName = hudSourceName,
         )
         aoRuntime.value = runtime
         if (updates.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
@@ -6313,6 +6353,7 @@ class ViewerHost(
         standCycleSeconds: Int? = null,
         randomizeStands: Boolean? = null,
         overrideSits: Boolean? = null,
+        yieldToHudAo: Boolean? = null,
     ) = updateAoProfile { profile ->
         profile.copy(
             sets = profile.sets.map { set ->
@@ -6323,6 +6364,7 @@ class ViewerHost(
                         standCycleSeconds = standCycleSeconds?.coerceIn(5, 600) ?: set.standCycleSeconds,
                         randomizeStands = randomizeStands ?: set.randomizeStands,
                         overrideSits = overrideSits ?: set.overrideSits,
+                        yieldToHudAo = yieldToHudAo ?: set.yieldToHudAo,
                     )
                 }
             },
@@ -7148,24 +7190,59 @@ internal fun shouldReportSessionErrorNotice(
     notice: ViewerNotice.Error,
 ): Boolean = !shouldSuppressSessionErrorBugReport(notice, state) && !notice.expectedUserError
 
-/**
- * Power-aware ticker for client-side AO stand cycling.
- * Suspends with zero wakeups while [BackgroundPowerProfile.aoStandCycleEnabled] is `false`,
- * and resumes firing [onTick] every [intervalMs] once foreground resumes.
- */
-internal suspend fun runAoStandCycleLoop(
-    powerProfile: StateFlow<BackgroundPowerProfile>,
-    intervalMs: Long = 1_000L,
-    onTick: () -> Unit,
+internal data class AoStandCycleScheduleState(
+    val connected: Boolean,
+    val foregroundCycleEnabled: Boolean,
+    val aoEnabled: Boolean,
+    val isStanding: Boolean,
+    val standCount: Int,
+    val standCycleSeconds: Int,
 ) {
-    while (currentCoroutineContext().isActive) {
-        if (!powerProfile.value.aoStandCycleEnabled) {
-            val _ = powerProfile.first { it.aoStandCycleEnabled }
-        }
-        val pausedDuringWait = withTimeoutOrNull(intervalMs) {
-            powerProfile.first { !it.aoStandCycleEnabled }
-        } != null
-        if (pausedDuringWait) continue
-        onTick()
+    val shouldCycle: Boolean
+        get() = connected && foregroundCycleEnabled && aoEnabled && isStanding && standCount >= 2
+
+    val cycleIntervalMs: Long
+        get() = standCycleSeconds.coerceIn(5, 600) * 1_000L
+}
+
+/**
+ * Event-driven scheduler for client-side AO stand cycling.
+ * Suspends with zero wakeups whenever disconnected, backgrounded, AO-disabled, not standing,
+ * or configured with fewer than two stand animations. When all conditions hold, sleeps for the
+ * exact remaining `standCycleSeconds` duration before invoking [onCycle].
+ */
+internal suspend fun runAoStandCycleScheduler(
+    connectionState: StateFlow<ConnectionState>,
+    powerProfile: StateFlow<BackgroundPowerProfile>,
+    aoProfile: StateFlow<AoProfile>,
+    locomotion: StateFlow<AoLocomotionState>,
+    remainingDelayMs: (cycleIntervalMs: Long) -> Long = { it },
+    onCycle: () -> Unit,
+) {
+    combine(
+        connectionState,
+        powerProfile,
+        aoProfile,
+        locomotion,
+    ) { conn, power, profile, loco ->
+        val activeSet = profile.activeSet()
+        AoStandCycleScheduleState(
+            connected = conn == ConnectionState.CONNECTED,
+            foregroundCycleEnabled = power.aoStandCycleEnabled,
+            aoEnabled = profile.enabled,
+            isStanding = loco.detectSlot() == AoSlot.STAND,
+            standCount = activeSet.animationsFor(AoSlot.STAND).size,
+            standCycleSeconds = activeSet.standCycleSeconds,
+        )
     }
+        .distinctUntilChanged()
+        .collectLatest { schedule ->
+            if (!schedule.shouldCycle) return@collectLatest
+            val intervalMs = schedule.cycleIntervalMs
+            while (currentCoroutineContext().isActive) {
+                val waitMs = remainingDelayMs(intervalMs).coerceIn(1L, intervalMs)
+                delay(waitMs)
+                onCycle()
+            }
+        }
 }

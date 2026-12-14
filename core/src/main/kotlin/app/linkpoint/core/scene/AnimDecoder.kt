@@ -3,11 +3,13 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.Http
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sin
@@ -403,6 +405,8 @@ class AnimFetcher(
     diskCache: DiskByteCache? = null,
     maxCachedBytes: Long = DEFAULT_MAX_ANIM_CACHE_BYTES,
 ) {
+    private val bundledCache = ConcurrentHashMap<UUID, KeyframeAnim>()
+
     private val cache = CapabilityAssetCache(
         http = http,
         scope = scope,
@@ -419,17 +423,35 @@ class AnimFetcher(
         decode = AnimDecoder::decode,
     )
 
-    fun peek(id: UUID): KeyframeAnim? = cache.peek(id)
+    private fun resolveBundled(id: UUID): KeyframeAnim? {
+        if (!BundledAnims.contains(id)) return null
+        return bundledCache.computeIfAbsent(id) { key ->
+            BundledAnims.decode(key)
+                ?: throw IllegalStateException("Missing bundled animation resource for $key")
+        }
+    }
 
-    fun request(id: UUID): Deferred<Result<KeyframeAnim>>? = cache.request(id)
+    fun peek(id: UUID): KeyframeAnim? = resolveBundled(id) ?: cache.peek(id)
 
-    fun failure(id: UUID): Throwable? = cache.failure(id)
+    fun request(id: UUID): Deferred<Result<KeyframeAnim>>? {
+        if (BundledAnims.contains(id)) {
+            val result = runCatching {
+                resolveBundled(id)
+                    ?: throw IllegalStateException("Missing bundled animation resource for $id")
+            }
+            return CompletableDeferred(result)
+        }
+        return cache.request(id)
+    }
+
+    fun failure(id: UUID): Throwable? = if (BundledAnims.contains(id)) null else cache.failure(id)
 
     fun trimMemory() {
         cache.trimMemory()
     }
 
     fun clear() {
+        bundledCache.clear()
         cache.clear()
     }
 
