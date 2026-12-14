@@ -290,6 +290,12 @@ class WaterMaterialDriver(
         }
     }
 
+    /** Record all texture UUIDs currently bound to water normal-map samplers. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        appliedNormalMap?.let { out += it }
+        appliedNormalMap2?.let { out += it }
+    }
+
     /** Rebind or safely unbind normal-map samplers referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         if (appliedNormalMapTex === oldTexture || appliedNormalMap2Tex === oldTexture) {

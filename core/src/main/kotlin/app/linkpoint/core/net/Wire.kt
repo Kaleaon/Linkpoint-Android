@@ -162,6 +162,9 @@ object Msg {
     val ObjectDeGrab = low(119)
     val ModifyLand = low(124)
 
+    /** ScriptAnswerYes: Low 132, NotTrusted, Unencoded (message_template.msg). Replies to a ScriptQuestion permission prompt. */
+    val ScriptAnswerYes = low(132)
+
     /** UserReport: Low 133, NotTrusted, Zerocoded (message_template.msg). Submits an in-world abuse/complaint report over UDP. */
     val UserReport = low(133)
 
@@ -214,16 +217,15 @@ object Msg {
     val PickInfoUpdate = low(185)
     val PickDelete = low(186)
     val ScriptQuestion = low(188)
-    val ScriptAnswerYes = low(189)
+
+    /** ScriptControlChange: Low 189, Trusted, Unencoded (message_template.msg). Simulator notification of script-captured controls and pass-through behavior. */
+    val ScriptControlChange = low(189)
 
     /** ForceScriptControlRelease: Low 192, NotTrusted, Unencoded (message_template.msg). Forces simulator to release all script-captured controls for this agent. */
     val ForceScriptControlRelease = low(192)
 
     /** RevokePermissions: Low 193, NotTrusted, Unencoded (message_template.msg). Revokes granted LSL runtime permissions from an object. */
     val RevokePermissions = low(193)
-
-    /** ScriptControlChange: Low 193, Trusted, Unencoded (message_template.msg). Simulator notification of script-captured controls and pass-through behavior. */
-    val ScriptControlChange = low(193)
 
     /** LoadURL: Low 194, Trusted, Zerocoded (message_template.msg). An object script's llLoadURL web link prompt. */
     val LoadURL = low(194)
@@ -236,6 +238,9 @@ object Msg {
     val ParcelDeedToGroup = low(207)
     val ParcelReclaim = low(208)
     val ParcelDivide = low(211)
+
+    /** ParcelRelease: Low 212, NotTrusted, Zerocoded (message_template.msg). Permanently abandons an owned parcel. */
+    val ParcelRelease = low(212)
     val ParcelBuy = low(213)
     val ParcelAccessListRequest = low(215)
     val ParcelAccessListReply = low(216)

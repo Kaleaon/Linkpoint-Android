@@ -576,6 +576,7 @@ fun WorldScreen(
     }
 
     val isSeated by host.session.isSeated.collectAsState()
+    val isGroundSitting by host.session.isGroundSitting.collectAsState()
     val scriptControls by host.session.scriptControls.collectAsState()
     var touchFirePressed by remember { mutableStateOf(false) }
     val isFlying by host.session.isFlying.collectAsState()
@@ -1544,7 +1545,7 @@ fun WorldScreen(
                 }
 
                 WorldAction.SIT_ON_GROUND -> {
-                    if (host.session.state.value == ConnectionState.CONNECTED && !host.session.isSeated.value && host.session.sitOnGround()) {
+                    if (host.session.state.value == ConnectionState.CONNECTED && !host.session.isGroundSitting.value && host.session.sitOnGround()) {
                         upStepJob?.cancel()
                         stepUp = 0
                     }
@@ -3629,7 +3630,7 @@ fun WorldScreen(
 
                         if (isNarrowActionStack) {
                             // Stack bottom-end action chips into two compact rows on narrow phones (< 430dp).
-                            val showSitChip = !isSeated && !isFlying
+                            val showSitChip = !isGroundSitting && !isFlying
                             val showHudChip = wornHuds.isNotEmpty()
                             if (showSitChip || showHudChip) {
                                 Row(
@@ -3653,7 +3654,7 @@ fun WorldScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 renderCamChip()
-                                if (!isSeated && !isFlying) {
+                                if (!isGroundSitting && !isFlying) {
                                     renderSitChip()
                                 }
                                 renderFlyChip()

@@ -285,6 +285,47 @@ object InboundShareStager {
         return outcome
     }
 
+    /**
+     * Deletes stale files in `cacheDir/inbound_shares/`, preserving [keepFilePath] if an active
+     * pending inbound upload still references it.
+     */
+    fun cleanupStaleFiles(
+        cacheDir: File,
+        keepFilePath: String? = null,
+    ): Int {
+        val stagingDir = File(cacheDir, STAGING_DIR_NAME)
+        if (!stagingDir.isDirectory) return 0
+        val keepCanonical = keepFilePath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path -> runCatching { File(path).canonicalPath }.getOrElse { File(path).absolutePath } }
+        var deleted = 0
+        for (file in stagingDir.listFiles().orEmpty()) {
+            if (!file.isFile) continue
+            val candidatePath = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+            if (keepCanonical != null && candidatePath == keepCanonical) continue
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                deleted++
+            }
+        }
+        return deleted
+    }
+
+    /** Convenience overload for [Context]-based startup cleanup. */
+    fun cleanupStaleFiles(
+        context: Context,
+        keepFilePath: String? = null,
+    ): Int = cleanupStaleFiles(context.cacheDir, keepFilePath)
+
+    /**
+     * Reads [stagedFile] bytes into memory and immediately deletes the staged file so consumed
+     * inbound shares do not linger in `cacheDir/inbound_shares/`.
+     */
+    fun readAndDeleteStagedFile(stagedFile: File): ByteArray = try {
+        runCatching { stagedFile.readBytes() }.getOrDefault(ByteArray(0))
+    } finally {
+        val _ = runCatching { stagedFile.delete() }
+    }
+
     /** Copies [uri] via [Context.getContentResolver] into `cacheDir/inbound_shares/`. */
     fun stageSharedUri(
         context: Context,
