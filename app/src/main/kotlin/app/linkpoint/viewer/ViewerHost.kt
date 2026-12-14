@@ -2609,7 +2609,19 @@ class ViewerHost(
                         IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
                             incomingCallRingtone.stop()
                             if (incoming != null) {
-                                val _ = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                val posted = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                if (!posted) {
+                                    bugReporter.recordBreadcrumb(
+                                        "voice",
+                                        "Failed to post incoming call notification for callId=${incoming.callId}",
+                                    )
+                                    val _ = runCatching {
+                                        android.util.Log.w(
+                                            "ViewerHost",
+                                            "Failed to post incoming call notification for callId=${incoming.callId}",
+                                        )
+                                    }
+                                }
                             }
                         }
 

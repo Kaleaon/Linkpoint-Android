@@ -133,6 +133,9 @@ open class ViewerService : Service() {
     internal var currentFgsType: Int = 0
 
     @Volatile
+    internal var incomingCallRinging: Boolean = false
+
+    @Volatile
     internal var lastConnectionState: ConnectionState = ConnectionState.CONNECTED
 
     @Volatile
@@ -216,6 +219,10 @@ open class ViewerService : Service() {
         if (sdkInt >= Build.VERSION_CODES.Q && (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0) {
             lastMediaActive = false
         }
+        val wasIncomingCallRinging = incomingCallRinging
+        if (wasIncomingCallRinging) {
+            incomingCallRinging = false
+        }
         val notification = buildNotification(
             context = this,
             statusText = lastStatusText,
@@ -228,6 +235,9 @@ open class ViewerService : Service() {
             requestedFgsType = remainingType,
             baseFgsType = baseType,
         )
+        if (wasIncomingCallRinging) {
+            cancelIncomingCallNotification()
+        }
         if (!promoted) {
             stopRunningServiceForTimeout(startId)
         }
@@ -235,6 +245,8 @@ open class ViewerService : Service() {
 
     private fun stopRunningServiceForTimeout(startId: Int) {
         cancelDisconnectFallback()
+        incomingCallRinging = false
+        cancelIncomingCallNotification()
         cancelMediaNotification()
         releaseMediaSession()
         isRunning = false
@@ -248,6 +260,8 @@ open class ViewerService : Service() {
 
     override fun onDestroy() {
         cancelDisconnectFallback()
+        incomingCallRinging = false
+        cancelIncomingCallNotification()
         cancelMediaNotification()
         releaseMediaSession()
         wifiLockController?.stop()
@@ -315,7 +329,15 @@ open class ViewerService : Service() {
     internal open fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     internal open fun startForegroundCompat(notification: Notification, fgsType: Int) {
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+        startForegroundCompat(NOTIFICATION_ID, notification, fgsType)
+    }
+
+    internal open fun startForegroundCompat(
+        notificationId: Int,
+        notification: Notification,
+        fgsType: Int,
+    ) {
+        ServiceCompat.startForeground(this, notificationId, notification, fgsType)
     }
 
     internal open fun stopForegroundCompat(flags: Int) {
@@ -325,6 +347,11 @@ open class ViewerService : Service() {
     internal open fun postNotificationInPlace(notification: Notification) {
         val nm = getSystemService(NotificationManager::class.java)
         val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+    }
+
+    internal open fun cancelIncomingCallNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val _ = runCatching { nm?.cancel(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL) }
     }
 
     internal open fun requestStopSelf(startId: Int) {
@@ -461,11 +488,77 @@ open class ViewerService : Service() {
         return false
     }
 
+    private fun activeForegroundServiceType(): Int = if (currentFgsType != 0) {
+        currentFgsType
+    } else {
+        computeBaseForegroundServiceType(currentSdkInt())
+    }
+
+    private fun restoreSessionForegroundNotification(notification: Notification): Boolean {
+        val fgsType = activeForegroundServiceType()
+        return try {
+            startForegroundCompat(NOTIFICATION_ID, notification, fgsType)
+            true
+        } catch (e: SecurityException) {
+            logWarning("Failed to restore session foreground notification for type=$fgsType", e)
+            postNotificationInPlace(notification)
+            false
+        } catch (e: IllegalStateException) {
+            logWarning("Failed to restore session foreground notification for type=$fgsType", e)
+            postNotificationInPlace(notification)
+            false
+        }
+    }
+
+    internal fun showIncomingCallInInstance(notification: Notification): Boolean {
+        if (!isRunning) return false
+        val fgsType = activeForegroundServiceType()
+        return try {
+            startForegroundCompat(
+                VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL,
+                notification,
+                fgsType,
+            )
+            incomingCallRinging = true
+            true
+        } catch (e: SecurityException) {
+            logWarning("Incoming call startForeground rejected for type=$fgsType", e)
+            false
+        } catch (e: IllegalStateException) {
+            logWarning("Incoming call startForeground failed with IllegalStateException for type=$fgsType", e)
+            false
+        } catch (e: IllegalArgumentException) {
+            logWarning("Incoming call startForeground rejected with IllegalArgumentException for type=$fgsType", e)
+            false
+        }
+    }
+
+    internal fun dismissIncomingCallInInstance(): Boolean {
+        if (!incomingCallRinging) return false
+        incomingCallRinging = false
+        if (!isRunning) {
+            cancelIncomingCallNotification()
+            return false
+        }
+        val notification = buildNotification(
+            context = this,
+            statusText = lastStatusText,
+            voiceActive = lastVoiceActive,
+            mediaActive = lastMediaActive,
+            nowPlaying = lastNowPlaying,
+        )
+        val restored = restoreSessionForegroundNotification(notification)
+        cancelIncomingCallNotification()
+        return restored
+    }
+
     private fun stopColdOrRunningService(
         startId: Int,
         ensureForegroundIfCold: Boolean = true,
     ) {
         cancelDisconnectFallback()
+        incomingCallRinging = false
+        cancelIncomingCallNotification()
         cancelMediaNotification()
         releaseMediaSession()
         if (!isRunning && ensureForegroundIfCold) {
@@ -513,6 +606,15 @@ open class ViewerService : Service() {
             lastMasterMuted = masterMuted
         }
 
+        val wasIncomingCallRinging = incomingCallRinging
+        if (wasIncomingCallRinging && !voiceActive) {
+            publishCurrentPresenceSnapshot()
+            return
+        }
+        if (wasIncomingCallRinging && voiceActive) {
+            incomingCallRinging = false
+        }
+
         val notification = buildNotification(
             context = this,
             statusText = statusText,
@@ -539,22 +641,30 @@ open class ViewerService : Service() {
                 baseFgsType = baseType,
             )
             if (demotedType != null) {
-                applyForegroundNotification(
+                val _ = applyForegroundNotification(
                     notification = notification,
                     requestedFgsType = demotedType,
                     baseFgsType = baseType,
                 )
+            } else if (wasIncomingCallRinging) {
+                val _ = restoreSessionForegroundNotification(notification)
             } else {
                 postNotificationInPlace(notification)
+            }
+            if (wasIncomingCallRinging) {
+                cancelIncomingCallNotification()
             }
             return
         }
 
-        applyForegroundNotification(
+        val _ = applyForegroundNotification(
             notification = notification,
             requestedFgsType = desiredType,
             baseFgsType = baseType,
         )
+        if (wasIncomingCallRinging) {
+            cancelIncomingCallNotification()
+        }
         publishCurrentPresenceSnapshot()
     }
 
@@ -595,6 +705,8 @@ open class ViewerService : Service() {
         }
 
         if (intent?.action == ACTION_DISCONNECT) {
+            val wasIncomingCallRinging = incomingCallRinging
+            incomingCallRinging = false
             cancelMediaNotification()
             releaseMediaSession()
             if (!hasLiveHost()) {
@@ -617,7 +729,12 @@ open class ViewerService : Service() {
                 nowPlaying = null,
             )
             if (isRunning) {
-                postNotificationInPlace(notification)
+                if (wasIncomingCallRinging) {
+                    val _ = restoreSessionForegroundNotification(notification)
+                    cancelIncomingCallNotification()
+                } else {
+                    postNotificationInPlace(notification)
+                }
             } else {
                 val baseType = computeBaseForegroundServiceType(currentSdkInt())
                 val promoted = applyForegroundNotification(
@@ -628,6 +745,9 @@ open class ViewerService : Service() {
                 if (promoted) {
                     isRunning = true
                     activeInstance = this
+                }
+                if (wasIncomingCallRinging) {
+                    cancelIncomingCallNotification()
                 }
             }
             scheduleDisconnectFallback(DISCONNECT_FALLBACK_TIMEOUT_MS) {
@@ -663,7 +783,9 @@ open class ViewerService : Service() {
                 nowPlaying = lastNowPlaying,
             )
             if (isRunning) {
-                postNotificationInPlace(notification)
+                if (!incomingCallRinging) {
+                    postNotificationInPlace(notification)
+                }
             } else {
                 val baseType = computeBaseForegroundServiceType(currentSdkInt())
                 val promoted = applyForegroundNotification(
@@ -728,6 +850,16 @@ open class ViewerService : Service() {
             lastPresenceStatus = h.session.presenceConfig.value.status
         }
 
+        val wasIncomingCallRinging = incomingCallRinging
+        if (isRunning && wasIncomingCallRinging && !voiceActive) {
+            syncWifiLock()
+            publishCurrentPresenceSnapshot(forceImmediate = true)
+            return START_NOT_STICKY
+        }
+        if (wasIncomingCallRinging && voiceActive) {
+            incomingCallRinging = false
+        }
+
         val notification = buildNotification(
             context = this,
             statusText = statusText,
@@ -751,6 +883,9 @@ open class ViewerService : Service() {
             requestedFgsType = fgsType,
             baseFgsType = baseType,
         )
+        if (wasIncomingCallRinging) {
+            cancelIncomingCallNotification()
+        }
         if (promoted || isRunning) {
             isRunning = true
             activeInstance = this
@@ -1277,6 +1412,14 @@ open class ViewerService : Service() {
                 instance.lastMediaActive = resolvedMedia
                 instance.lastNowPlaying = resolvedNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
+                if (instance.incomingCallRinging && !resolvedVoice) {
+                    instance.publishCurrentPresenceSnapshot()
+                    return true
+                }
+                val wasIncomingCallRinging = instance.incomingCallRinging
+                if (wasIncomingCallRinging && resolvedVoice) {
+                    instance.incomingCallRinging = false
+                }
                 val notification = instance.buildNotification(
                     context = instance,
                     statusText = resolvedStatus,
@@ -1284,7 +1427,12 @@ open class ViewerService : Service() {
                     mediaActive = resolvedMedia,
                     nowPlaying = resolvedNowPlaying,
                 )
-                instance.postNotificationInPlace(notification)
+                if (wasIncomingCallRinging) {
+                    val _ = instance.restoreSessionForegroundNotification(notification)
+                    instance.cancelIncomingCallNotification()
+                } else {
+                    instance.postNotificationInPlace(notification)
+                }
                 instance.publishCurrentPresenceSnapshot()
                 return true
             }
@@ -1362,6 +1510,29 @@ open class ViewerService : Service() {
                 voiceCallLabel = voiceCallLabel,
                 clearVoiceCallLabel = voiceCallLabel.isNullOrBlank(),
             )
+        }
+
+        /**
+         * Presents an incoming voice call `CallStyle` notification as the active foreground
+         * service notification on [VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL] using
+         * [currentFgsType] (never adding new restricted background FGS types). Returns `true`
+         * when hosted by the running service, or `false` if the service is unavailable or rejects
+         * `startForeground`.
+         */
+        fun showIncomingCallNotification(notification: Notification): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance ?: return false
+            return instance.showIncomingCallInInstance(notification)
+        }
+
+        /**
+         * Dismisses a hosted incoming call notification and restores the regular session
+         * foreground notification on [NOTIFICATION_ID]. Returns `true` when the service restored
+         * [NOTIFICATION_ID].
+         */
+        fun dismissIncomingCallNotification(): Boolean {
+            val instance = activeInstance ?: return false
+            return instance.dismissIncomingCallInInstance()
         }
 
         /**
