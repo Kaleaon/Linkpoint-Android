@@ -398,6 +398,26 @@
     <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueo biométrico cancelado. Cambio de cuenta cancelado.</string>
     <string name="social_alt_switch_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
+    <string name="chat_conference_invite_title">Invitación a conferencia</string>
+    <string name="chat_conference_invite_from">Invitado por %1$s</string>
+    <string name="chat_conference_join">Unirse</string>
+    <string name="chat_conference_decline">Rechazar</string>
+    <string name="chat_conference_leave">Salir</string>
+    <string name="chat_conference_roster">Participantes</string>
+    <string name="chat_conference_roster_title">Participantes de la conferencia</string>
+    <string name="chat_conference_roster_empty">Aún no hay participantes en la lista.</string>
+    <string name="chat_conference_empty_transcript">Aún no hay mensajes en esta conferencia.</string>
+    <string name="chat_conference_tap_to_open">Toca para abrir la conferencia</string>
+    <string name="social_conference_select">Conferencia</string>
+    <string name="social_conference_cancel">Cancelar</string>
+    <string name="social_conference_selected_hint">Selecciona 2 o más residentes</string>
+    <string name="social_conference_start">Iniciar conferencia</string>
+    <string name="social_conference_start_count">Iniciar conferencia (%1$d)</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="one">%1$d participante</item>
+        <item quantity="many">%1$d participantes</item>
+        <item quantity="other">%1$d participantes</item>
+    </plurals>
     <string name="notif_channel_private_im_name">Mensajes privados</string>
     <string name="notif_channel_private_im_desc">Mensajes instantáneos directos y de objetos con script mientras Linkpoint está en segundo plano</string>
     <string name="notif_channel_group_chat_name">Chat grupal y avisos</string>
@@ -430,21 +450,6 @@
     <string name="notif_permission_debit">Advertencia de débito L$ (%1$s): %2$s</string>
     <string name="notif_permission_request">Solicitud de permiso (%1$s): %2$s</string>
     <string name="notif_world_alert_fallback">Alerta del mundo</string>
-    <string name="chat_conference_invite_title">Invitación a conferencia</string>
-    <string name="chat_conference_invite_from">Invitado por %1$s</string>
-    <string name="chat_conference_join">Unirse</string>
-    <string name="chat_conference_decline">Rechazar</string>
-    <string name="chat_conference_leave">Salir</string>
-    <string name="chat_conference_roster">Participantes</string>
-    <string name="chat_conference_roster_title">Participantes de la conferencia</string>
-    <string name="chat_conference_roster_empty">Aún no hay participantes en la lista.</string>
-    <string name="chat_conference_empty_transcript">Aún no hay mensajes en esta conferencia.</string>
-    <string name="chat_conference_tap_to_open">Toca para abrir la conferencia</string>
-    <string name="social_conference_select">Conferencia</string>
-    <string name="social_conference_cancel">Cancelar</string>
-    <string name="social_conference_selected_hint">Selecciona 2 o más residentes</string>
-    <string name="social_conference_start">Iniciar conferencia</string>
-    <string name="social_conference_start_count">Iniciar conferencia (%1$d)</string>
     <plurals name="notif_unread_notifications_count">
         <item quantity="one">%1$d notificación sin leer</item>
         <item quantity="many">%1$d notificaciones sin leer</item>
@@ -469,10 +474,5 @@
         <item quantity="one">%1$d mensaje sin leer</item>
         <item quantity="many">%1$d mensajes sin leer</item>
         <item quantity="other">%1$d mensajes sin leer</item>
-    </plurals>
-    <plurals name="chat_conference_participant_count">
-        <item quantity="one">%1$d participante</item>
-        <item quantity="many">%1$d participantes</item>
-        <item quantity="other">%1$d participantes</item>
     </plurals>
 </resources>
