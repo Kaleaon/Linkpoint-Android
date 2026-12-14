@@ -43,10 +43,15 @@ class FilamentLifecycleAndFovTest {
         assertTrue("update() located", updateStart in 0 until updateEnd)
         val updateBody = src.substring(updateStart, updateEnd)
         assertTrue("update accepts attachToScene = true", updateBody.contains("attachToScene: Boolean = true"))
-        val attachUpdateAt = updateBody.indexOf("if (attachToScene) scene.skybox = newSkybox")
-        val destroyUpdateAt = updateBody.indexOf("oldSkybox?.let { engine.destroySkybox(it) }")
+        val pollStart = src.indexOf("fun pollAndInstall(")
+        val pollEnd = src.indexOf("fun destroyRetired(")
+        assertTrue("pollAndInstall() located", pollStart in 0 until pollEnd)
+        val pollBody = src.substring(pollStart, pollEnd)
+        assertTrue("pollAndInstall accepts attachToScene = true", pollBody.contains("attachToScene: Boolean = true"))
+        val attachUpdateAt = pollBody.indexOf("if (attachToScene) scene.skybox = newSkybox")
+        val destroyUpdateAt = pollBody.indexOf("oldSkybox?.let { engine.destroySkybox(it) }")
         assertTrue(
-            "update attaches newSkybox (when attachToScene) before destroying oldSkybox",
+            "pollAndInstall attaches newSkybox (when attachToScene) before destroying oldSkybox",
             attachUpdateAt in 0 until destroyUpdateAt,
         )
 
@@ -75,8 +80,16 @@ class FilamentLifecycleAndFovTest {
             src.contains("scene.skybox = reflections.activeSkybox"),
         )
 
+        val applyReadyStart = src.indexOf("private fun applyReadyReflections()")
         val syncEnvStart = src.indexOf("private fun syncEnvironment(")
         val syncEnvEnd = src.indexOf("private fun syncSunShadows(")
+        assertTrue("applyReadyReflections located", applyReadyStart in 0 until syncEnvStart)
+        val applyReadyBody = src.substring(applyReadyStart, syncEnvStart)
+        assertTrue(
+            "applyReadyReflections passes attachToScene = !appliedStudioBackdrop.overridesWorldSky to pollAndInstall",
+            applyReadyBody.contains("reflections.pollAndInstall(") &&
+                applyReadyBody.contains("attachToScene = !appliedStudioBackdrop.overridesWorldSky"),
+        )
         assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
         val syncEnv = src.substring(syncEnvStart, syncEnvEnd)
 
