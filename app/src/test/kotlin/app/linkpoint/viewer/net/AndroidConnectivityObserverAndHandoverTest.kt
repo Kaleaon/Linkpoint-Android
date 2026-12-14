@@ -623,4 +623,49 @@ class AndroidConnectivityObserverAndHandoverTest {
         assertFalse(locks.isWakeLockHeld)
         assertEquals(0, fakeWake.acquireCalls.get())
     }
+
+    @Test
+    fun handoverCoordinatorEvictsHttpConnectionsBeforeProbeAndRebind() = runTest {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val fakeWake = FakeWakeLockHandle()
+        val locks = PowerAndWifiLockManager(wifiLockFactory = { null }, wakeLockFactory = { fakeWake })
+        val state = AtomicReference(ConnectionState.CONNECTED)
+        val events = mutableListOf<String>()
+
+        val coordinator =
+            NetworkHandoverCoordinator(
+                scope = backgroundScope,
+                networkMonitor = monitor,
+                debounceMs = 300L,
+                connectionStateProvider = { state.get() },
+                withWakeLock = { reason, block -> locks.withWakeLock(reason) { block() } },
+                onEvictHttpConnections = { val _ = events.add("evict") },
+                probeOrReconnect = { val _ = events.add("probe") },
+                rebindTransport = { val _ = events.add("rebind") },
+                onVoiceHandover = { val _ = events.add("voice") },
+                onParcelAudioReconnect = { val _ = events.add("parcel") },
+            )
+        coordinator.start()
+        runCurrent()
+
+        monitor.notifyNetworkHandover()
+        advanceTimeBy(300L)
+        runCurrent()
+        assertEquals(
+            "CONNECTED handover must evict HTTP pool before probing transport",
+            listOf("evict", "probe", "voice", "parcel"),
+            events,
+        )
+
+        events.clear()
+        state.set(ConnectionState.RECONNECTING)
+        monitor.notifyNetworkHandover()
+        advanceTimeBy(300L)
+        runCurrent()
+        assertEquals(
+            "RECONNECTING handover must evict HTTP pool before rebinding transport",
+            listOf("evict", "rebind", "voice", "parcel"),
+            events,
+        )
+    }
 }

@@ -1968,6 +1968,7 @@ class ViewerHost(
                     block()
                 }
             },
+            onEvictHttpConnections = { http.evictIdleConnections() },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
             rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
