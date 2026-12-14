@@ -445,4 +445,6 @@
     <plurals name="notif_unread_messages_count">
         <item quantity="other">未読メッセージ %1$d 件</item>
     </plurals>
+    <string name="notif_channel_keyword_alerts_name">キーワード通知</string>
+    <string name="notif_channel_keyword_alerts_desc">Linkpoint がバックグラウンドのとき、監視中のチャットに指定キーワードが現れると高優先度で通知します</string>
 </resources>
