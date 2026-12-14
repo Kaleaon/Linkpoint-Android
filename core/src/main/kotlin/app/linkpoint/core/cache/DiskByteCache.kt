@@ -125,6 +125,12 @@ data class AutoPurgeSummary(
     val diskPressureActive: Boolean = false,
 )
 
+data class GridCacheSummary(
+    val gridKey: String,
+    val bytesUsed: Long,
+    val isActive: Boolean,
+)
+
 data class CacheOverview(
     val totalBytesUsed: Long,
     val totalLimitBytes: Long,
@@ -142,6 +148,7 @@ data class CacheOverview(
     val activeGridKey: String = GridCacheKey.DEFAULT,
     val allGridsBytesUsed: Long = totalBytesUsed,
     val cachedGridCount: Int = 1,
+    val gridEntries: List<GridCacheSummary> = emptyList(),
 )
 
 /**
@@ -231,6 +238,8 @@ class DiskByteCache(
     }
 
     fun directory(): File = synchronized(lock) { dir }
+
+    internal fun dirGeneration(): Long = synchronized(lock) { dirGeneration }
 
     fun maxBytes(): Long = synchronized(lock) { maxBytes }
 
@@ -362,20 +371,26 @@ class DiskByteCache(
         if (writer != null && writer(key, data, timestampMs)) {
             return
         }
-        putImmediate(key, data, timestampMs)
+        val _ = putImmediate(key, data, timestampMs)
     }
 
     /** Synchronous disk write used directly or by [BackgroundAssetCacheEngine]'s IO worker. */
-    fun putImmediate(key: String, data: ByteArray, timestampMs: Long = System.currentTimeMillis()) {
-        if (!enabled || data.isEmpty()) return
+    fun putImmediate(
+        key: String,
+        data: ByteArray,
+        timestampMs: Long = System.currentTimeMillis(),
+        expectedDirGeneration: Long? = null,
+    ): Boolean {
+        if (!enabled || data.isEmpty()) return false
         val size = data.size.toLong()
         val fileName = hashedFileName(key)
         val (targetDir, generation) = synchronized(lock) {
-            if (maxBytes <= 0L || size > maxBytes) return
+            if (maxBytes <= 0L || size > maxBytes) return false
+            if (expectedDirGeneration != null && dirGeneration != expectedDirGeneration) return false
             dir to dirGeneration
         }
 
-        if (!targetDir.exists() && !targetDir.mkdirs() && !targetDir.isDirectory) return
+        if (!targetDir.exists() && !targetDir.mkdirs() && !targetDir.isDirectory) return false
 
         val target = File(targetDir, fileName)
         val tmpName = "$fileName.${tmpCounter.incrementAndGet()}.tmp"
@@ -389,7 +404,7 @@ class DiskByteCache(
             val _ = runCatching { tmp.setLastModified(timestampMs) }
             if (synchronized(lock) { dirGeneration != generation || !enabled }) {
                 val _ = runCatching { tmp.delete() }
-                return
+                return false
             }
             moveAtomically(tmp, target)
         } catch (_: Exception) {
@@ -398,7 +413,7 @@ class DiskByteCache(
         } finally {
             activeTmpFiles.remove(tmpName)
         }
-        if (!moved) return
+        if (!moved) return false
 
         var written = false
         var deleteTargetOnAbort = false
@@ -423,6 +438,7 @@ class DiskByteCache(
         if (written) {
             onBytesWritten?.invoke(size)
         }
+        return written
     }
 
     fun trimToSize(targetBytes: Long): PurgeResult {
@@ -608,6 +624,7 @@ class AssetCacheManager(
     private data class InactiveGridSummary(
         val bytesUsed: Long,
         val populatedCount: Int,
+        val entries: List<GridCacheSummary> = emptyList(),
     )
 
     private data class InactiveEvictionUnit(
@@ -922,6 +939,18 @@ class AssetCacheManager(
         val inactiveSummary = cachedInactiveGridSummary
         val allGridsBytes = totalUsed.coerceAtLeast(0L) + (inactiveSummary?.bytesUsed ?: 0L)
         val gridCount = ((if (totalUsed > 0L) 1 else 0) + (inactiveSummary?.populatedCount ?: 0)).coerceAtLeast(1)
+        val gridEntries = buildList(1 + (inactiveSummary?.entries?.size ?: 0)) {
+            add(
+                GridCacheSummary(
+                    gridKey = activeGridKey,
+                    bytesUsed = totalUsed.coerceAtLeast(0L),
+                    isActive = true,
+                ),
+            )
+            if (inactiveSummary != null) {
+                addAll(inactiveSummary.entries)
+            }
+        }
         CacheOverview(
             totalBytesUsed = totalUsed,
             totalLimitBytes = totalLimitBytes,
@@ -939,6 +968,7 @@ class AssetCacheManager(
             activeGridKey = activeGridKey,
             allGridsBytesUsed = allGridsBytes,
             cachedGridCount = gridCount,
+            gridEntries = gridEntries,
         )
     }
 
@@ -991,6 +1021,16 @@ class AssetCacheManager(
         )
         val allGridsBytes = totalUsed.coerceAtLeast(0L) + inactiveSummary.bytesUsed
         val gridCount = ((if (totalUsed > 0L) 1 else 0) + inactiveSummary.populatedCount).coerceAtLeast(1)
+        val gridEntries = buildList(1 + inactiveSummary.entries.size) {
+            add(
+                GridCacheSummary(
+                    gridKey = snapshot.activeGridKey,
+                    bytesUsed = totalUsed.coerceAtLeast(0L),
+                    isActive = true,
+                ),
+            )
+            addAll(inactiveSummary.entries)
+        }
         val freeDisk = queryFreeDiskBytes(snapshot.rootDir)
         val diskPressure = snapshot.policy.minFreeDiskBytes > 0L && freeDisk < snapshot.policy.minFreeDiskBytes
         return CacheOverview(
@@ -1010,6 +1050,7 @@ class AssetCacheManager(
             activeGridKey = snapshot.activeGridKey,
             allGridsBytesUsed = allGridsBytes,
             cachedGridCount = gridCount,
+            gridEntries = gridEntries,
         )
     }
 
@@ -1386,17 +1427,26 @@ class AssetCacheManager(
     private fun scanInactiveGrids(gridsRoot: File, currentActiveGridKey: String): InactiveGridSummary {
         val children = gridsRoot.listFiles() ?: return InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
         var totalBytes = 0L
-        var populatedCount = 0
+        val entries = mutableListOf<GridCacheSummary>()
         val sizeProvider = inactiveGridDirectorySizeProvider
         for (child in children) {
             if (!child.isDirectory || child.name == currentActiveGridKey) continue
             val size = sizeProvider(child).coerceAtLeast(0L)
             if (size > 0L) {
                 totalBytes += size
-                populatedCount++
+                entries += GridCacheSummary(
+                    gridKey = child.name,
+                    bytesUsed = size,
+                    isActive = false,
+                )
             }
         }
-        return InactiveGridSummary(bytesUsed = totalBytes, populatedCount = populatedCount)
+        entries.sortWith(compareByDescending<GridCacheSummary> { it.bytesUsed }.thenBy { it.gridKey })
+        return InactiveGridSummary(
+            bytesUsed = totalBytes,
+            populatedCount = entries.size,
+            entries = entries,
+        )
     }
 
     private fun cleanupLegacyUnnamespacedLocked() {

@@ -58,8 +58,6 @@ fun ProjectedWorldLabelOverlay(
         textAlign = TextAlign.Center,
     )
     val nameplateSubStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 10.5.sp,
-        lineHeight = 13.sp,
         fontWeight = FontWeight.Medium,
         textAlign = TextAlign.Center,
     )

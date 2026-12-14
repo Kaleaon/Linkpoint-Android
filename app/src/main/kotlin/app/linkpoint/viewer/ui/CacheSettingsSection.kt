@@ -48,16 +48,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -218,6 +221,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsState()
         val activeGridLabel by host.activeGridDisplayLabel.collectAsState()
+        val customGrids by host.customGrids.collectAsState()
         val limitMb by host.cacheTotalLimitMb.collectAsState()
         val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
         val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
@@ -236,6 +240,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         var confirmClearPasswords by remember { mutableStateOf(false) }
         var pendingExternalLocation by remember { mutableStateOf<Boolean?>(null) }
         var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
+        var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
         val storageAccent =
@@ -517,6 +522,104 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
+                    }
+                }
+            }
+
+            if (overview.gridEntries.isNotEmpty()) {
+                val gridCount = overview.gridEntries.size
+                val totalGridBytes = overview.allGridsBytesUsed.coerceAtLeast(
+                    overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) },
+                )
+                ThemedToolPanel(
+                    title = stringResource(R.string.settings_cache_cached_grids_title),
+                    subtitle = pluralStringResource(
+                        R.plurals.settings_cache_cached_grids_subtitle,
+                        gridCount,
+                        AssetCacheManager.formatBytes(totalGridBytes),
+                        gridCount,
+                    ),
+                    accentColor = storageAccent,
+                    modifier = Modifier.testTag("settings_cache_cached_grids_panel"),
+                ) {
+                    overview.gridEntries.forEachIndexed { idx, entry ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = cs.outlineVariant)
+                        }
+                        val gridLabel = remember(entry.gridKey, customGrids) {
+                            host.resolveGridDisplayLabel(entry.gridKey)
+                        }
+                        val shareRatio = if (totalGridBytes > 0L) {
+                            (entry.bytesUsed.toFloat() / totalGridBytes.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        val barColor = when {
+                            entry.isActive -> cs.primary
+                            idx % 2 == 1 -> cs.secondary
+                            else -> cs.tertiary
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 64.dp)
+                                .testTag("settings_cache_grid_row_${entry.gridKey}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = gridLabel,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (entry.isActive) {
+                                        Text(
+                                            text = stringResource(R.string.settings_cache_cached_grids_active_badge),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = cs.primary,
+                                            modifier = Modifier.testTag("settings_cache_grid_active_badge_${entry.gridKey}"),
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    ThemedLinearTrack(
+                                        progress = shareRatio,
+                                        fillColor = barColor,
+                                        height = 6.dp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = AssetCacheManager.formatBytes(entry.bytesUsed),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                        modifier = Modifier.testTag("settings_cache_grid_size_${entry.gridKey}"),
+                                    )
+                                }
+                            }
+                            ThemedButton(
+                                onClick = { pendingClearGrid = entry },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_cache_clear_grid_${entry.gridKey}"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(R.string.settings_cache_settings_clear))
+                            }
+                        }
                     }
                 }
             }
@@ -816,6 +919,37 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 },
                 onDismiss = { pendingClearBucket = null },
                 confirmTestTag = "settings_cache_clear_bucket_confirm",
+            )
+        }
+
+        pendingClearGrid?.let { target ->
+            val targetLabel = remember(target.gridKey, customGrids) {
+                host.resolveGridDisplayLabel(target.gridKey)
+            }
+            val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
+                message = if (target.isActive) {
+                    stringResource(
+                        R.string.settings_cache_settings_clear_current_grid_body,
+                        targetLabel,
+                        formattedSize,
+                    )
+                } else {
+                    stringResource(
+                        R.string.settings_cache_cached_grids_clear_inactive_body,
+                        targetLabel,
+                        formattedSize,
+                    )
+                },
+                confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+                onConfirm = {
+                    pendingClearGrid = null
+                    host.clearGridCache(target.gridKey)
+                },
+                onDismiss = { pendingClearGrid = null },
+                confirmTestTag = "settings_cache_clear_grid_confirm",
+                dismissTestTag = "settings_cache_clear_grid_dismiss",
             )
         }
 
