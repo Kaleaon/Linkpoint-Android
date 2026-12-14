@@ -8,6 +8,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import java.io.File
 
 internal data class StartupGraphicsResult(
     val filamentInitialized: Boolean,
@@ -88,11 +89,12 @@ open class LinkpointApp : Application() {
         val prefs = Prefs(this)
         // Install automatic crash/ANR/error capture before native graphics initialization.
         bugReporter = AutoBugReporter(this, prefs)
-        // Flush any report persisted by a previous launch BEFORE heavy init: if this
-        // launch dies pre-UI the same way (issue #577), the async launch upload would
-        // lose that race on every start and no report would ever leave the device.
-        // Bounded and a no-op when nothing is pending.
-        bugReporter.flushPendingReportsBlocking()
+        // Only run the bounded blocking flush if a previous launch recorded a pre-UI
+        // startup crash marker (issue #577); normal cold starts perform zero synchronous
+        // disk scans or thread joins on the main thread.
+        if (File(filesDir, "bug_reports/${AutoBugReporter.PRE_UI_CRASH_MARKER_NAME}").exists()) {
+            bugReporter.flushPendingReportsBlocking()
+        }
         initNativeGraphics()
         host = try {
             ViewerHost(this, prefs, bugReporter)
@@ -106,6 +108,7 @@ open class LinkpointApp : Application() {
                 title = "ViewerHost init failed",
                 syncToDisk = true,
             )
+            bugReporter.markPreUiCrash()
             throw t
         }
         try {
@@ -134,6 +137,7 @@ open class LinkpointApp : Application() {
                     title = "Filament native init failed",
                     syncToDisk = true,
                 )
+                bugReporter.markPreUiCrash()
             },
             onFilamatSkipped = {
                 bugReporter.recordBreadcrumb(
@@ -148,6 +152,7 @@ open class LinkpointApp : Application() {
                     title = "filamat-android mobile init failed",
                     syncToDisk = true,
                 )
+                bugReporter.markPreUiCrash()
             },
         )
         isFilamentInitialized = graphicsResult.filamentInitialized

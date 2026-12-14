@@ -385,18 +385,26 @@ class AppearanceBakeCoordinator(
         forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected() || isSsaEnabled) return
-        val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
+        val shouldSerializeWithCof = awaitCofBeforeLegacySync()
+        synchronized(scheduleLock) {
             if (isSsaEnabled) return
+            if (shouldSerializeWithCof && pendingMutations > 0) {
+                pendingSyncNeeded = true
+                if (isRebake) pendingRebake = true
+                pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
+                bakeJob?.cancel()
+                bakeJob = null
+                return
+            }
             bakeJob?.cancel()
             bakeJob = null
-            val r = pendingRebake || isRebake
+            val effectiveRebake = pendingRebake || isRebake
             pendingRebake = false
-            val all = LinkedHashSet(pendingForcedRebakeIndices)
-            all.addAll(forcedRebakeIndices)
+            val combinedIndices = LinkedHashSet(pendingForcedRebakeIndices)
+            combinedIndices.addAll(forcedRebakeIndices)
             pendingForcedRebakeIndices.clear()
-            r to all
+            dispatchLegacyAppearance(effectiveRebake, combinedIndices)
         }
-        dispatchLegacyAppearance(effectiveRebake, combinedIndices)
     }
 
     private fun dispatchLegacyAppearance(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {

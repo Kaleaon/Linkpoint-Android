@@ -374,6 +374,8 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+        internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
+        internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -630,6 +632,12 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.DEFAULT.key)
             ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
         set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
+
+    /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
+    var frameRateCapKey: String
+        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
 
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
     var predictiveTexturePreloading: Boolean
@@ -1035,6 +1043,16 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
+
+    /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
+    var cachedGpuRenderer: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER, v) }
+
+    /** `Build.FINGERPRINT` associated with [cachedGpuRenderer]. */
+    var cachedGpuRendererFingerprint: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
