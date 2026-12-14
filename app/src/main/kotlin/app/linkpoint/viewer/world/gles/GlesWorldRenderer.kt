@@ -770,10 +770,19 @@ class GlesWorldRenderer(
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed) return
-        if (!glContext.attachWindowSurface(holder.surface)) return
-        ensureGlInitialized()
-        surfaceFrameRateApplier.reset()
-        vsyncDirty = true
+        when (glContext.attachWindowSurfaceStatus(holder.surface)) {
+            GlesEglStatus.OK -> {
+                ensureGlInitialized()
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+            }
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                handleContextLost(holder.surface)
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> return
+        }
     }
 
     override fun surfaceChanged(
@@ -844,6 +853,10 @@ class GlesWorldRenderer(
      * live [Surface] if valid, and re-initialize GL resources.
      */
     private fun handleContextLost() {
+        handleContextLost(attachedSurface?.holder?.surface)
+    }
+
+    private fun handleContextLost(recoverySurface: Surface?) {
         drawn.clear()
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++
@@ -865,8 +878,10 @@ class GlesWorldRenderer(
         forceSync = true
 
         glContext.destroy()
-        val surface = attachedSurface?.holder?.surface
-        if (surface != null && surface.isValid) {
+        val surface =
+            recoverySurface?.takeIf { it.isValid }
+                ?: attachedSurface?.holder?.surface?.takeIf { it.isValid }
+        if (surface != null) {
             if (glContext.attachWindowSurface(surface)) {
                 ensureGlInitialized()
                 surfaceFrameRateApplier.reset()
