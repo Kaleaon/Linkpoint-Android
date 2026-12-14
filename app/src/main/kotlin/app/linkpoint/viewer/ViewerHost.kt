@@ -60,8 +60,6 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
-import app.linkpoint.core.model.PaymentDirection
-import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -930,11 +928,32 @@ class ViewerHost(
         }
     }
 
+    /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
+    val foregroundAlertRouter = ForegroundAlertRouter(
+        scope = scope,
+        chat = session.chat,
+        groupChat = session.groupChat,
+        conferenceChat = session.conferenceChat,
+        offers = session.offers,
+        dialogs = session.dialogs,
+        scriptPermissions = session.scriptPermissions,
+        paymentNotices = session.paymentNotices,
+        groupNotices = session.groupNotices,
+        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+            playUiSound(
+                effect = effect,
+                senderId = senderId,
+                respectDoNotDisturb = respectDoNotDisturb,
+                channel = channel?.toNotificationChannel(),
+            )
+        },
+    )
+
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
         scope = scope,
         isDoNotDisturb = { session.doNotDisturb.value },
-        onPlayAlertSound = { playUiSound(UiSoundEffect.ALERT) },
+        onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) },
         onMarkNotificationRead = { session.markNotificationRead(it) },
     )
 
@@ -1840,6 +1859,7 @@ class ViewerHost(
                 title = "Background notification init failed",
             )
         }
+        foregroundAlertRouter.start()
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
@@ -2081,135 +2101,6 @@ class ViewerHost(
         scope.launch {
             session.liveNotifications.collect { record ->
                 notificationPresentation.onLiveNotification(record)
-            }
-        }
-        // Play category-routed UI sound cues for unmuted incoming local chat, object IMs, and 1-to-1 IMs.
-        scope.launch {
-            var lastSoundedChatId = Long.MIN_VALUE
-            var firstEmission = true
-            session.chat.collect { entries ->
-                if (entries.isEmpty()) {
-                    lastSoundedChatId = Long.MIN_VALUE
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    lastSoundedChatId =
-                        entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
-                    return@collect
-                }
-                for (e in entries) {
-                    if (e.isHistorical) continue
-                    if (e.id <= lastSoundedChatId) continue
-                    lastSoundedChatId = e.id
-                    if (e.outgoing) continue
-                    when (e.kind) {
-                        ChatKind.IM -> playUiSound(UiSoundEffect.IM_RECEIVED, senderId = e.fromId)
-                        ChatKind.LOCAL, ChatKind.OBJECT_IM -> playUiSound(UiSoundEffect.CHAT_MESSAGE, senderId = e.fromId)
-                        ChatKind.SYSTEM -> Unit
-                    }
-                }
-            }
-        }
-        // Play IM_RECEIVED chime for unmuted incoming group chat messages after initial state replay.
-        scope.launch {
-            val lastSoundedGroupIds = HashMap<UUID, Long>()
-            var firstEmission = true
-            session.groupChat.collect { byGroup ->
-                if (byGroup.isEmpty()) {
-                    lastSoundedGroupIds.clear()
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
-                            lastSoundedGroupIds[gid] = maxId
-                        }
-                    }
-                    return@collect
-                }
-                for ((gid, list) in byGroup) {
-                    var lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
-                    for (entry in list) {
-                        if (entry.isHistorical) continue
-                        if (entry.id <= lastId) continue
-                        lastId = entry.id
-                        if (!entry.outgoing) {
-                            playUiSound(
-                                effect = UiSoundEffect.IM_RECEIVED,
-                                senderId = entry.fromId,
-                                channel = BackgroundNotificationChannel.GROUP_CHAT,
-                            )
-                        }
-                    }
-                    if (lastId != Long.MIN_VALUE) lastSoundedGroupIds[gid] = lastId
-                }
-            }
-        }
-        // Play OFFER_RECEIVED chime for newly arrived PendingOffer items after initial state replay.
-        scope.launch {
-            val seenOfferIds = HashSet<UUID>()
-            var firstEmission = true
-            session.offers.collect { offers ->
-                if (offers.isEmpty()) {
-                    seenOfferIds.clear()
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (offer in offers) {
-                        val _ = seenOfferIds.add(offer.id)
-                    }
-                    return@collect
-                }
-                for (offer in offers) {
-                    if (seenOfferIds.add(offer.id)) {
-                        playUiSound(UiSoundEffect.OFFER_RECEIVED, senderId = offer.fromAgentId)
-                    }
-                }
-            }
-        }
-        // Play PAYMENT chime for incoming L$ receipts and confirmed outgoing L$ payments.
-        scope.launch {
-            val seenReceivedIds = HashSet<Long>()
-            val seenConfirmedIds = HashSet<Long>()
-            var firstEmission = true
-            session.paymentNotices.collect { notices ->
-                if (notices.isEmpty()) {
-                    seenReceivedIds.clear()
-                    seenConfirmedIds.clear()
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (notice in notices) {
-                        if (notice.status == PaymentStatus.RECEIVED) {
-                            val _ = seenReceivedIds.add(notice.id)
-                        } else if (notice.status == PaymentStatus.CONFIRMED) {
-                            val _ = seenConfirmedIds.add(notice.id)
-                        }
-                    }
-                    return@collect
-                }
-                for (notice in notices) {
-                    when (notice.status) {
-                        PaymentStatus.RECEIVED -> if (seenReceivedIds.add(notice.id)) {
-                            val senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null
-                            playUiSound(UiSoundEffect.PAYMENT, senderId = senderId)
-                        }
-
-                        PaymentStatus.CONFIRMED -> if (seenConfirmedIds.add(notice.id)) {
-                            playUiSound(UiSoundEffect.PAYMENT, respectDoNotDisturb = false)
-                        }
-
-                        PaymentStatus.SENT, PaymentStatus.FAILED -> Unit
-                    }
-                }
             }
         }
         // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
@@ -3420,7 +3311,6 @@ class ViewerHost(
                             )
                         }
                     }
-                    playUiSound(UiSoundEffect.GROUP_NOTICE, senderId = notice.groupId)
                     backgroundNotifications.onIncomingGroupNotice(notice)
                 }
             }
