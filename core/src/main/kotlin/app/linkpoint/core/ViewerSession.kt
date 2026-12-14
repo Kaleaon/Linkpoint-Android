@@ -3856,7 +3856,7 @@ class ViewerSession(
                 if (prevLocalId != null && prevLocalId != nextLocalId) {
                     _parcelObjectOwners.value = emptyList()
                 }
-                _parcel.value = ParcelInfo(
+                val info = ParcelInfo(
                     localId = nextLocalId,
                     name = d["Name"]?.toString() ?: "",
                     description = d["Desc"]?.toString() ?: "",
@@ -3879,25 +3879,25 @@ class ViewerSession(
                     userLocation = userLocation,
                     userLookAt = userLookAt,
                     otherCleanTime = otherCleanTime,
-                ).also { info ->
-                    _parcelPropertiesRevision.update { it + 1L }
-                    _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
-                    val old = _parcelMedia.value
-                    _parcelMedia.value = info.media
-                    if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
-                    // A new parcel (or a new environment version on this one)
-                    // means a new environment — the viewer's parcel-change
-                    // re-request (design §6, W-4).
-                    if (info.localId >= 0) {
-                        requestEnvironment(info.localId, envVersion)
-                        scope.launch {
-                            try {
-                                voice.refreshParcelVoice()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                // Best-effort: parcel voice refresh must not crash the event queue.
-                            }
+                )
+                _parcel.value = info
+                _parcelPropertiesRevision.update { it + 1L }
+                _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
+                val old = _parcelMedia.value
+                _parcelMedia.value = info.media
+                if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
+                // A new parcel (or a new environment version on this one)
+                // means a new environment — the viewer's parcel-change
+                // re-request (design §6, W-4).
+                if (info.localId >= 0) {
+                    requestEnvironment(info.localId, envVersion)
+                    scope.launch {
+                        try {
+                            voice.refreshParcelVoice()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Best-effort: parcel voice refresh must not crash the event queue.
                         }
                     }
                 }
