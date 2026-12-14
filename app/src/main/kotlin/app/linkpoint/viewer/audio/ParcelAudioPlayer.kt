@@ -124,7 +124,7 @@ class ParcelAudioPlayer(
     context: Context,
     private val session: ViewerSession,
     private val prefs: Prefs,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
     cacheController: StreamingCacheController? = null,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
@@ -157,6 +157,7 @@ class ParcelAudioPlayer(
         scope = scope,
         cacheController = cacheController,
         onPlayerChanged = { syncMediaSession() },
+        onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
     ) { s, m, meta ->
         _state.value = _state.value.copy(music = s, musicMessage = m, musicMeta = meta)
         syncMediaSession()
@@ -166,6 +167,7 @@ class ParcelAudioPlayer(
         scope = scope,
         cacheController = cacheController,
         onPlayerChanged = { syncMediaSession() },
+        onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
     ) { s, m, meta ->
         _state.value = _state.value.copy(mediaStatus = s, mediaMessage = m, mediaMeta = meta)
         syncMediaSession()
@@ -362,6 +364,15 @@ class ParcelAudioPlayer(
         media.reconnect()
     }
 
+    private fun handleAudioBecomingNoisy() {
+        val coordinator = audioFocusCoordinator
+        if (coordinator != null) {
+            coordinator.onMediaAudioBecomingNoisy()
+        } else {
+            userPaused.value = true
+        }
+    }
+
     private fun apply(
         i: Inputs,
         override: MediaUserOverride,
@@ -501,6 +512,16 @@ class ParcelAudioPlayer(
             fallbackTitle = fallbackTitle,
             isPlaying = isPlaying,
         )
+    }
+
+    /**
+     * Re-syncs [MediaSession] metadata on the main thread after an in-app or system locale change
+     * so fallback strings like [R.string.media_default_title] reflect the active locale.
+     */
+    fun refreshLocale() {
+        scope.launch(Dispatchers.Main) {
+            syncMediaSession()
+        }
     }
 
     fun release() {

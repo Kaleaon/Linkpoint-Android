@@ -10,6 +10,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,7 @@ class ForegroundAlertRouter(
         senderId: UUID?,
         respectDoNotDisturb: Boolean,
         channel: AlertBackgroundChannel?,
+        cooldownBucket: UiSoundCooldownBucket,
     ) -> Unit,
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
 ) {
@@ -77,6 +79,7 @@ class ForegroundAlertRouter(
             classification.senderId,
             classification.respectDoNotDisturb,
             channel,
+            classification.cooldownBucket,
         )
     }
 

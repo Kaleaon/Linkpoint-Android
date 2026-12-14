@@ -20,6 +20,8 @@ class VoiceAudioFocusControllerTest {
     ) : VoiceAudioFocusController.AudioBridge {
         var currentMode: Int = initialMode
         var currentSpeakerphoneOn: Boolean = initialSpeakerphone
+        var isSpeakerphoneOnCallCount: Int = 0
+        var setSpeakerphoneOnCallCount: Int = 0
         var focusRequestCount: Int = 0
         var focusAbandonCount: Int = 0
         var lastAbandonExternalLoss: Boolean = false
@@ -46,8 +48,12 @@ class VoiceAudioFocusControllerTest {
         override fun setMode(mode: Int) {
             currentMode = mode
         }
-        override fun isSpeakerphoneOn(): Boolean = currentSpeakerphoneOn
+        override fun isSpeakerphoneOn(): Boolean {
+            isSpeakerphoneOnCallCount++
+            return currentSpeakerphoneOn
+        }
         override fun setSpeakerphoneOn(on: Boolean) {
+            setSpeakerphoneOnCallCount++
             currentSpeakerphoneOn = on
         }
 
@@ -267,7 +273,7 @@ class VoiceAudioFocusControllerTest {
                 AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
                 AudioDeviceInfo.TYPE_WIRED_HEADSET,
                 AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                VoiceAudioFocusController.TYPE_BLE_HEADSET_COMPAT,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
             )
         }
         val controller = VoiceAudioFocusController(
@@ -277,7 +283,7 @@ class VoiceAudioFocusControllerTest {
             onFocusRestored = {},
         )
         controller.acquire()
-        assertEquals(VoiceAudioFocusController.TYPE_BLE_HEADSET_COMPAT, bridge.selectedCommDeviceType)
+        assertEquals(AudioDeviceInfo.TYPE_BLE_HEADSET, bridge.selectedCommDeviceType)
 
         // BLE disconnects -> falls back to Bluetooth SCO.
         bridge.availableCommDevices = listOf(
@@ -306,7 +312,6 @@ class VoiceAudioFocusControllerTest {
     }
 
     @Test
-    @Suppress("DEPRECATION") // Exercises API 26-30 legacy SCO_AUDIO_STATE_CONNECTED fallback path.
     fun api26To30BluetoothScoRoutingAndBecomingNoisyFallback() {
         val bridge = FakeAudioBridge(initialSpeakerphone = true).apply {
             availableOutputDevices = listOf(
@@ -327,7 +332,7 @@ class VoiceAudioFocusControllerTest {
         assertFalse(bridge.currentSpeakerphoneOn)
 
         // SCO connects.
-        bridge.dispatchScoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        bridge.dispatchScoState(LegacyAudioApi26To30.SCO_AUDIO_STATE_CONNECTED)
         assertTrue(bridge.currentBluetoothScoOn)
         assertFalse(bridge.currentSpeakerphoneOn)
         assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, controller.activeCommunicationDeviceType)
@@ -371,7 +376,6 @@ class VoiceAudioFocusControllerTest {
     }
 
     @Test
-    @Suppress("DEPRECATION") // Exercises API 26-30 legacy SCO_AUDIO_STATE_DISCONNECTED reset path.
     fun api26To30ScoDisconnectResetsScoRequestedSoReconnectRestartsSco() {
         val bridge = FakeAudioBridge().apply {
             availableOutputDevices = listOf(
@@ -389,7 +393,7 @@ class VoiceAudioFocusControllerTest {
         assertEquals(1, bridge.scoStartedCount)
 
         // SCO disconnects via broadcast (e.g. headset dropped SCO link).
-        bridge.dispatchScoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+        bridge.dispatchScoState(LegacyAudioApi26To30.SCO_AUDIO_STATE_DISCONNECTED)
         assertFalse(bridge.currentBluetoothScoOn)
         assertFalse(bridge.currentSpeakerphoneOn)
         assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, controller.activeCommunicationDeviceType)
@@ -450,7 +454,6 @@ class VoiceAudioFocusControllerTest {
     }
 
     @Test
-    @Suppress("DEPRECATION") // Exercises API 26-30 legacy SCO_AUDIO_STATE_DISCONNECTED sticky broadcast path.
     fun api26To30InitialStickyScoDisconnectedIsIgnoredAndReleaseStopsBluetoothSco() {
         val bridge = FakeAudioBridge().apply {
             availableOutputDevices = listOf(
@@ -470,7 +473,7 @@ class VoiceAudioFocusControllerTest {
 
         // Sticky initial SCO_AUDIO_STATE_DISCONNECTED broadcast delivered right after registration
         // must be ignored so scoRequested stays true and Bluetooth SCO stays active.
-        bridge.dispatchScoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED, isInitialSticky = true)
+        bridge.dispatchScoState(LegacyAudioApi26To30.SCO_AUDIO_STATE_DISCONNECTED, isInitialSticky = true)
         assertTrue(bridge.currentBluetoothScoOn)
         assertEquals(0, bridge.scoStoppedCount)
         assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, controller.activeCommunicationDeviceType)
@@ -482,7 +485,6 @@ class VoiceAudioFocusControllerTest {
     }
 
     @Test
-    @Suppress("DEPRECATION") // Exercises API 26-30 legacy SCO_AUDIO_STATE_DISCONNECTED path.
     fun api26To30NonStickyScoDisconnectStopsBluetoothScoWhenStarted() {
         val bridge = FakeAudioBridge().apply {
             availableOutputDevices = listOf(
@@ -499,12 +501,34 @@ class VoiceAudioFocusControllerTest {
         assertTrue(controller.acquire())
         assertEquals(1, bridge.scoStartedCount)
 
-        bridge.dispatchScoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED, isInitialSticky = false)
+        bridge.dispatchScoState(LegacyAudioApi26To30.SCO_AUDIO_STATE_DISCONNECTED, isInitialSticky = false)
         assertEquals(1, bridge.scoStoppedCount)
         assertFalse(bridge.currentBluetoothScoOn)
         assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, controller.activeCommunicationDeviceType)
 
         controller.release()
+    }
+
+    @Test
+    fun api31AcquireAndReleaseNeverInvokeDeprecatedSpeakerphoneApis() {
+        val bridge = FakeAudioBridge(initialSpeakerphone = true).apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.S,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        bridge.dispatchDevicesChanged()
+        bridge.dispatchNoisy()
+        controller.release()
+
+        assertEquals(0, bridge.isSpeakerphoneOnCallCount)
+        assertEquals(0, bridge.setSpeakerphoneOnCallCount)
+        assertTrue(bridge.currentSpeakerphoneOn)
     }
 
     @Test
@@ -738,5 +762,42 @@ class VoiceAudioFocusControllerTest {
             Regex("""session\.voice\.onNetworkHandover\(\)""").findAll(hostSrc).count(),
         )
         assertTrue(hostSrc.contains("parcelAudio.reconnectActiveStreams()"))
+    }
+
+    @Test
+    fun onAudioModeChangedFiresOnAcquireReacquireFocusGainAndRelease() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        }
+        val recordedModes = mutableListOf<Int>()
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            onAudioModeChanged = { recordedModes += bridge.currentMode },
+        )
+
+        assertTrue(controller.acquire())
+        assertEquals(listOf(AudioManager.MODE_IN_COMMUNICATION), recordedModes)
+
+        // Transient loss + AUDIOFOCUS_GAIN triggers setMode(MODE_IN_COMMUNICATION).
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(1, recordedModes.size)
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(2, recordedModes.size)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, recordedModes.last())
+
+        // Transient loss + explicit reacquire triggers setMode(MODE_IN_COMMUNICATION).
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(controller.reacquire())
+        assertEquals(3, recordedModes.size)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, recordedModes.last())
+
+        // Release restores MODE_NORMAL and triggers callback once (idempotent on second release).
+        controller.release()
+        controller.release()
+        assertEquals(4, recordedModes.size)
+        assertEquals(AudioManager.MODE_NORMAL, recordedModes.last())
     }
 }

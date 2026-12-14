@@ -14,8 +14,8 @@ import java.net.UnknownHostException
 class EndpointBlockedException(message: String) : IOException(message)
 
 /**
- * Controls which IP address ranges network transports ([UrlConnectionHttp], `OkHttpViewerHttp`,
- * [Circuit], [Caps], and `ViewerSession`) may contact.
+ * Controls which IP address ranges network transports (`OkHttpViewerHttp`, [Circuit], [Caps],
+ * and `ViewerSession`) may contact.
  *
  * Defaults to [PUBLIC_ONLY], which blocks loopback, RFC 1918 private, link-local, CGNAT,
  * unique-local IPv6, multicast, unspecified, reserved, and IPv4-mapped IPv6 targets.

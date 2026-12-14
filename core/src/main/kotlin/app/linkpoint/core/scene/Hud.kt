@@ -45,12 +45,16 @@ data class HudPick(
     val faceIndex: Int,
     /** Hit position in HUD space. */
     val position: Vec3,
-    /** Raw surface coordinates (u, v, 0), before the face's texture transform. */
+    /** Texture coordinates (u, v, 0): [st] after the face's TE transform, as the simulator expects. */
     val uv: Vec3,
-    /** Texture coordinates (s, t, 0): [uv] after the face's TE transform, as the simulator expects. */
+    /** Raw surface coordinates (s, t, 0), before the face's texture transform. */
     val st: Vec3,
     /** Distance along the pick ray in HUD space; the smallest wins, as in Lumiya. */
     val depth: Float,
+    /** Surface normal in HUD space (unit vector, or [Vec3.ZERO] if degenerate). */
+    val normal: Vec3 = Vec3.ZERO,
+    /** Surface binormal in HUD space (unit vector along increasing t, or [Vec3.ZERO] if degenerate). */
+    val binormal: Vec3 = Vec3.ZERO,
 )
 
 /** CPU geometry of one HUD prim for picking: its placement plus its unit-space faces. */
@@ -388,13 +392,37 @@ object HudLayout {
                             )
                             val depth = hudPos.x - origin.x // the ray runs along +x in HUD space
                             if (best == null || depth < best.depth) {
+                                val (localNormal, localBinormal) = computeTriangleSurfaceFrame(
+                                    face = face,
+                                    i0 = i0,
+                                    i1 = i1,
+                                    i2 = i2,
+                                    w0 = w0,
+                                    bu = bu,
+                                    bv = bv,
+                                    sx = sx,
+                                    sy = sy,
+                                    sz = sz,
+                                )
+                                val hudNormal = if (localNormal != Vec3.ZERO) {
+                                    prim.placement.rotation.rotate(localNormal).normalized(1e-6f, Vec3.ZERO)
+                                } else {
+                                    Vec3.ZERO
+                                }
+                                val hudBinormal = if (localBinormal != Vec3.ZERO) {
+                                    prim.placement.rotation.rotate(localBinormal).normalized(1e-6f, Vec3.ZERO)
+                                } else {
+                                    Vec3.ZERO
+                                }
                                 best = HudPick(
                                     localId = prim.localId,
                                     faceIndex = face.faceIndex,
                                     position = hudPos,
-                                    uv = Vec3(u, v, 0f),
-                                    st = stCoords(u, v, prim.appearances.getOrNull(face.faceIndex)),
+                                    uv = stCoords(u, v, prim.appearances.getOrNull(face.faceIndex)),
+                                    st = Vec3(u, v, 0f),
                                     depth = depth,
+                                    normal = hudNormal,
+                                    binormal = hudBinormal,
                                 )
                             }
                         }
@@ -424,4 +452,88 @@ object HudLayout {
         if (t < 0f) return null
         return Triple(t, u, v)
     }
+}
+
+/**
+ * Compute unit surface `(normal, binormal)` in scaled local space (before rotation) for a hit
+ * triangle `(i0, i1, i2)` with barycentric weights `(w0, bu, bv)` and prim scale `(sx, sy, sz)`.
+ *
+ * - Normal: interpolates vertex normals from [MeshFace.normals] transformed by inverse scale,
+ *   falling back to the geometric face normal `e1 x e2` when normals are missing or degenerate.
+ * - Binormal: computes the UV gradient `dP/dv` orthogonalized against the normal, falling back to
+ *   an orthogonal unit vector in the tangent plane when UVs are missing or degenerate, or
+ *   [Vec3.ZERO] if the normal itself is degenerate.
+ */
+internal fun computeTriangleSurfaceFrame(
+    face: MeshFace,
+    i0: Int,
+    i1: Int,
+    i2: Int,
+    w0: Float,
+    bu: Float,
+    bv: Float,
+    sx: Float,
+    sy: Float,
+    sz: Float,
+): Pair<Vec3, Vec3> {
+    val pos = face.positions
+    val a = i0 * 3
+    val b = i1 * 3
+    val c = i2 * 3
+    val e1 = Vec3(
+        (pos[b] - pos[a]) * sx,
+        (pos[b + 1] - pos[a + 1]) * sy,
+        (pos[b + 2] - pos[a + 2]) * sz,
+    )
+    val e2 = Vec3(
+        (pos[c] - pos[a]) * sx,
+        (pos[c + 1] - pos[a + 1]) * sy,
+        (pos[c + 2] - pos[a + 2]) * sz,
+    )
+
+    val norms = face.normals
+    val hasVertexNormals = a >= 0 && b >= 0 && c >= 0 &&
+        a + 2 < norms.size && b + 2 < norms.size && c + 2 < norms.size
+    val interpNormal = if (hasVertexNormals) {
+        val nx = (w0 * norms[a] + bu * norms[b] + bv * norms[c]) / sx
+        val ny = (w0 * norms[a + 1] + bu * norms[b + 1] + bv * norms[c + 1]) / sy
+        val nz = (w0 * norms[a + 2] + bu * norms[b + 2] + bv * norms[c + 2]) / sz
+        Vec3(nx, ny, nz).normalized(1e-6f, Vec3.ZERO)
+    } else {
+        Vec3.ZERO
+    }
+    val normal = if (interpNormal != Vec3.ZERO) {
+        interpNormal
+    } else {
+        e1.cross(e2).normalized(1e-6f, Vec3.ZERO)
+    }
+    if (normal == Vec3.ZERO) return Vec3.ZERO to Vec3.ZERO
+
+    val uvs = face.uvs
+    val uv0 = i0 * 2
+    val uv1 = i1 * 2
+    val uv2 = i2 * 2
+    var binormal = Vec3.ZERO
+    if (uv0 >= 0 && uv1 >= 0 && uv2 >= 0 && uv0 + 1 < uvs.size && uv1 + 1 < uvs.size && uv2 + 1 < uvs.size) {
+        val du1 = uvs[uv1] - uvs[uv0]
+        val dv1 = uvs[uv1 + 1] - uvs[uv0 + 1]
+        val du2 = uvs[uv2] - uvs[uv0]
+        val dv2 = uvs[uv2 + 1] - uvs[uv0 + 1]
+        val detUv = du1 * dv2 - du2 * dv1
+        if (abs(detUv) > 1e-8f) {
+            val invDetUv = 1f / detUv
+            val rawB = Vec3(
+                (du1 * e2.x - du2 * e1.x) * invDetUv,
+                (du1 * e2.y - du2 * e1.y) * invDetUv,
+                (du1 * e2.z - du2 * e1.z) * invDetUv,
+            )
+            val orthoB = rawB - normal * rawB.dot(normal)
+            binormal = orthoB.normalized(1e-6f, Vec3.ZERO)
+        }
+    }
+    if (binormal == Vec3.ZERO) {
+        val ref = if (abs(normal.z) < 0.9f) Vec3(0f, 0f, 1f) else Vec3(0f, 1f, 0f)
+        binormal = (ref - normal * ref.dot(normal)).normalized(1e-6f, Vec3.ZERO)
+    }
+    return normal to binormal
 }

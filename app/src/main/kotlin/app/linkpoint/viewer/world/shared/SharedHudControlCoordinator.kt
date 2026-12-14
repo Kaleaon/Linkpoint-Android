@@ -32,9 +32,9 @@ class SharedHudControlCoordinator(
     private val pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
     private val onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
     private val activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
-    private val beginTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) -> Boolean,
-    private val updateTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) -> Unit,
-    private val endTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) -> Unit,
+    private val beginTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Boolean,
+    private val updateTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
+    private val endTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
 ) {
     constructor(
         session: ViewerSession,
@@ -66,14 +66,14 @@ class SharedHudControlCoordinator(
         pickHud = pickHud,
         onTap = onTap,
         activateVirtualPrim = activateVirtualPrim,
-        beginTouchObject = { localId, faceIndex, position, uv, st ->
-            session.beginTouchObject(localId, faceIndex, position, uv, st)
+        beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+            session.beginTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
-        updateTouchObject = { localId, faceIndex, position, uv, st ->
-            session.updateTouchObject(localId, faceIndex, position, uv, st)
+        updateTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+            session.updateTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
-        endTouchObject = { localId, faceIndex, position, uv, st ->
-            session.endTouchObject(localId, faceIndex, position, uv, st)
+        endTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+            session.endTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
     )
 
@@ -212,7 +212,15 @@ class SharedHudControlCoordinator(
     fun cancelActiveHudGrab() {
         val grab = activeHudGrab ?: return
         activeHudGrab = null
-        endTouchObject(grab.pick.localId, grab.pick.faceIndex, grab.position, grab.pick.uv, grab.pick.st)
+        endTouchObject(
+            grab.pick.localId,
+            grab.pick.faceIndex,
+            grab.position,
+            grab.pick.uv,
+            grab.pick.st,
+            grab.pick.normal,
+            grab.pick.binormal,
+        )
     }
 
     fun updateWornHuds(ownLocalId: Long?) {
@@ -310,6 +318,8 @@ class SharedHudControlCoordinator(
                     hit.position,
                     hit.pick.uv,
                     hit.pick.st,
+                    hit.pick.normal,
+                    hit.pick.binormal,
                 )
             ) {
                 activeHudGrab = hit
@@ -348,8 +358,10 @@ class SharedHudControlCoordinator(
         val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
         val nextUv = repick?.pick?.uv ?: grab.pick.uv
         val nextSt = repick?.pick?.st ?: grab.pick.st
+        val nextNormal = repick?.pick?.normal ?: grab.pick.normal
+        val nextBinormal = repick?.pick?.binormal ?: grab.pick.binormal
         activeHudGrab = repick ?: grab.copy(position = nextPos)
-        updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
+        updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt, nextNormal, nextBinormal)
     }
 
     fun onHudGrabUp(view: View, x: Float, y: Float) {
@@ -376,7 +388,9 @@ class SharedHudControlCoordinator(
         val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
         val endUv = repick?.pick?.uv ?: grab.pick.uv
         val endSt = repick?.pick?.st ?: grab.pick.st
-        endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
+        val endNormal = repick?.pick?.normal ?: grab.pick.normal
+        val endBinormal = repick?.pick?.binormal ?: grab.pick.binormal
+        endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt, endNormal, endBinormal)
     }
 
     fun onHudGrabCancel() {

@@ -9,6 +9,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPickPrim
@@ -458,7 +459,16 @@ class HudTest {
             Vec3.ZERO,
             Quat.IDENTITY,
         )
-        val prim = HudPickPrim(7, placement, Vec3(0.05f, 0.4f, 0.2f), listOf(frontFace()))
+        val appearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 2f,
+            repeatV = 3f,
+            glow = 0f,
+            offsetU = 0.25f,
+            offsetV = -0.1f,
+        )
+        val prim = HudPickPrim(7, placement, Vec3(0.05f, 0.4f, 0.2f), listOf(frontFace()), listOf(appearance))
         val e = HudExtents(Vec3(-0.025f, -0.2f, -0.1f), Vec3(0.025f, 0.2f, 0.1f))
         val (origin, dir) = HudLayout.pickRay(0f, 0f, 2f, e, 1f, 0f, 0f)
         val hit = HudLayout.pick(origin, dir, listOf(prim))
@@ -466,47 +476,135 @@ class HudTest {
         assertEquals(7L, hit!!.localId)
         assertEquals(0, hit.faceIndex)
         assertEquals(-0.025f, hit.position.x, 1e-5f)
-        assertEquals(0.5f, hit.uv.x, 1e-5f)
-        assertEquals(0.5f, hit.uv.y, 1e-5f)
+        // Raw surface coordinates belong in st; TE-transformed coordinates belong in uv.
+        assertEquals(0.5f, hit.st.x, 1e-5f)
+        assertEquals(0.5f, hit.st.y, 1e-5f)
+        val expectedUv = HudLayout.stCoords(hit.st.x, hit.st.y, appearance)
+        assertEquals(expectedUv.x, hit.uv.x, 1e-5f)
+        assertEquals(expectedUv.y, hit.uv.y, 1e-5f)
+        assertEquals(-1f, hit.normal.x, 1e-5f)
+        assertEquals(0f, hit.normal.y, 1e-5f)
+        assertEquals(0f, hit.normal.z, 1e-5f)
+        assertEquals(0f, hit.binormal.x, 1e-5f)
+        assertEquals(0f, hit.binormal.y, 1e-5f)
+        assertEquals(1f, hit.binormal.z, 1e-5f)
         // A tap off the panel (above it) misses.
         val (o2, d2) = HudLayout.pickRay(0f, 0.9f, 2f, e, 1f, 0f, 0f)
         assertNull(HudLayout.pick(o2, d2, listOf(prim)))
     }
 
+    @Test fun pickComputesGeometricNormalAndOrthogonalBinormalWhenNormalsMissingAndUvsDegenerate() {
+        val face = frontFace()
+        val missingNormalsDegenerateUvFace = MeshFace(
+            faceIndex = 0,
+            positions = face.positions,
+            normals = FloatArray(0),
+            uvs = FloatArray(face.uvs.size) { 0.5f },
+            indices = face.indices,
+        )
+        val placement = HudPrimPlacement(
+            SimObject(localId = 8, scale = Vec3(0.05f, 0.4f, 0.2f)),
+            Vec3.ZERO,
+            Quat.IDENTITY,
+        )
+        val prim = HudPickPrim(8, placement, Vec3(0.05f, 0.4f, 0.2f), listOf(missingNormalsDegenerateUvFace))
+        val e = HudExtents(Vec3(-0.025f, -0.2f, -0.1f), Vec3(0.025f, 0.2f, 0.1f))
+        val (origin, dir) = HudLayout.pickRay(0f, 0f, 2f, e, 1f, 0f, 0f)
+        val hit = HudLayout.pick(origin, dir, listOf(prim))!!
+        assertEquals(1f, hit.normal.length(), 1e-5f)
+        assertEquals(1f, hit.binormal.length(), 1e-5f)
+        assertEquals(0f, hit.normal.dot(hit.binormal), 1e-5f)
+    }
+
     // --- Wire -----------------------------------------------------------------
 
     @Test fun objectGrabCarriesOneSurfaceInfoBlock() {
-        val out = Messages.objectGrab(agent, session, 4242, 3, Vec3(0f, 0.25f, -0.5f), Vec3(0.1f, 0.2f, 0f), Vec3(0.3f, 0.4f, 0f))
+        val normal = Vec3(-1f, 0f, 0f)
+        val binormal = Vec3(0f, 0f, 1f)
+        val out = Messages.objectGrab(
+            agent,
+            session,
+            4242,
+            3,
+            Vec3(0f, 0.25f, -0.5f),
+            Vec3(0.1f, 0.2f, 0f),
+            Vec3(0.3f, 0.4f, 0f),
+            normal,
+            binormal,
+        )
         assertEquals(Msg.ObjectGrab, out.id)
         assertTrue(out.reliable)
+        // AgentData (32) + ObjectData (4 + 12 = 16) + count (1) + SurfaceInfo (64) = 113 bytes.
+        assertEquals(113, out.body.size)
         val r = WireReader(out.body)
         assertEquals(agent, r.uuid())
         assertEquals(session, r.uuid())
         assertEquals(4242L, r.u32())
         r.vec3() // grab offset
         assertEquals(1, r.u8())
-        assertEquals(3, r.s32())
-        val pos = r.vec3()
-        assertEquals(0.25f, pos[1], 1e-6f)
-        assertEquals(-0.5f, pos[2], 1e-6f)
+        // Official SurfaceInfo order: UVCoord, STCoord, FaceIndex, Position, Normal, Binormal.
         val uv = r.vec3()
         assertEquals(0.1f, uv[0], 1e-6f)
         assertEquals(0.2f, uv[1], 1e-6f)
+        assertEquals(0f, uv[2], 1e-6f)
         val st = r.vec3()
         assertEquals(0.3f, st[0], 1e-6f)
         assertEquals(0.4f, st[1], 1e-6f)
-        r.vec3()
-        r.vec3() // normal, binormal
+        assertEquals(0f, st[2], 1e-6f)
+        assertEquals(3, r.s32())
+        val pos = r.vec3()
+        assertEquals(0f, pos[0], 1e-6f)
+        assertEquals(0.25f, pos[1], 1e-6f)
+        assertEquals(-0.5f, pos[2], 1e-6f)
+        val n = r.vec3()
+        assertEquals(-1f, n[0], 1e-6f)
+        assertEquals(0f, n[1], 1e-6f)
+        assertEquals(0f, n[2], 1e-6f)
+        val b = r.vec3()
+        assertEquals(0f, b[0], 1e-6f)
+        assertEquals(0f, b[1], 1e-6f)
+        assertEquals(1f, b[2], 1e-6f)
     }
 
     @Test fun objectDeGrabMirrorsTheGrabWithoutTheOffset() {
-        val out = Messages.objectDeGrab(agent, session, 99, 0, Vec3(0f, 0f, 0f), Vec3(0f, 0f, 0f), Vec3(0f, 0f, 0f))
+        val out = Messages.objectDeGrab(
+            agent,
+            session,
+            99,
+            4,
+            Vec3(1f, 2f, 3f),
+            Vec3(0.25f, 0.75f, 0f),
+            Vec3(0.5f, 0.6f, 0f),
+            Vec3(0f, 1f, 0f),
+            Vec3(0f, 0f, 1f),
+        )
         assertEquals(Msg.ObjectDeGrab, out.id)
+        // AgentData (32) + ObjectData (4) + count (1) + SurfaceInfo (64) = 101 bytes.
+        assertEquals(101, out.body.size)
         val r = WireReader(out.body)
         r.uuid()
         r.uuid()
         assertEquals(99L, r.u32())
         assertEquals(1, r.u8()) // SurfaceInfo count follows the local id directly
+        val uv = r.vec3()
+        assertEquals(0.25f, uv[0], 1e-6f)
+        assertEquals(0.75f, uv[1], 1e-6f)
+        val st = r.vec3()
+        assertEquals(0.5f, st[0], 1e-6f)
+        assertEquals(0.6f, st[1], 1e-6f)
+        assertEquals(4, r.s32())
+        val pos = r.vec3()
+        assertEquals(1f, pos[0], 1e-6f)
+        assertEquals(2f, pos[1], 1e-6f)
+        assertEquals(3f, pos[2], 1e-6f)
+        val n = r.vec3()
+        assertEquals(0f, n[0], 1e-6f)
+        assertEquals(1f, n[1], 1e-6f)
+        assertEquals(0f, n[2], 1e-6f)
+        val b = r.vec3()
+        assertEquals(0f, b[0], 1e-6f)
+        assertEquals(0f, b[1], 1e-6f)
+        assertEquals(1f, b[2], 1e-6f)
     }
 
     @Test fun objectGrabUpdateEncodesObjectDataAndSurfaceInfo() {
@@ -520,9 +618,13 @@ class HudTest {
             uv = Vec3(0.4f, 0.6f, 0f),
             st = Vec3(0.8f, 0.2f, 0f),
             timeSinceLastMs = 64L,
+            normal = Vec3(0f, -1f, 0f),
+            binormal = Vec3(0f, 0f, 1f),
         )
         assertEquals(Msg.ObjectGrabUpdate, out.id)
         assertTrue(out.reliable)
+        // AgentData (32) + ObjectData (16 + 12 + 12 + 4 = 44) + count (1) + SurfaceInfo (64) = 141 bytes.
+        assertEquals(141, out.body.size)
         val r = WireReader(out.body)
         assertEquals(agent, r.uuid())
         assertEquals(session, r.uuid())
@@ -533,18 +635,24 @@ class HudTest {
         assertEquals(-0.35f, grabPos[2], 1e-6f)
         assertEquals(64L, r.u32())
         assertEquals(1, r.u8())
-        assertEquals(2, r.s32())
-        val pos = r.vec3()
-        assertEquals(0.15f, pos[1], 1e-6f)
-        assertEquals(-0.35f, pos[2], 1e-6f)
         val uv = r.vec3()
         assertEquals(0.4f, uv[0], 1e-6f)
         assertEquals(0.6f, uv[1], 1e-6f)
         val st = r.vec3()
         assertEquals(0.8f, st[0], 1e-6f)
         assertEquals(0.2f, st[1], 1e-6f)
-        r.vec3()
-        r.vec3()
+        assertEquals(2, r.s32())
+        val pos = r.vec3()
+        assertEquals(0.15f, pos[1], 1e-6f)
+        assertEquals(-0.35f, pos[2], 1e-6f)
+        val n = r.vec3()
+        assertEquals(0f, n[0], 1e-6f)
+        assertEquals(-1f, n[1], 1e-6f)
+        assertEquals(0f, n[2], 1e-6f)
+        val b = r.vec3()
+        assertEquals(0f, b[0], 1e-6f)
+        assertEquals(0f, b[1], 1e-6f)
+        assertEquals(1f, b[2], 1e-6f)
     }
 
     @Test fun objectDetachEncodesLocalIds() {
@@ -572,13 +680,15 @@ class HudTest {
                 s.connect(login)
                 val pillar = s.scene.awaitObject(2L)
                 val basePos = Vec3(0f, 0.2f, 0.3f)
-                assertTrue(s.beginTouchObject(pillar.localId, 0, basePos, Vec3(0.2f, 0.3f, 0f), Vec3(0.2f, 0.3f, 0f), nowMs = 1000L))
+                val n = Vec3(-1f, 0f, 0f)
+                val b = Vec3(0f, 0f, 1f)
+                assertTrue(s.beginTouchObject(pillar.localId, 0, basePos, Vec3(0.2f, 0.3f, 0f), Vec3(0.2f, 0.3f, 0f), n, b, nowMs = 1000L))
                 // Within 50ms throttle window -> suppressed.
-                assertFalse(s.updateTouchObject(pillar.localId, 0, Vec3(0f, 0.25f, 0.35f), Vec3(0.25f, 0.35f, 0f), Vec3(0.25f, 0.35f, 0f), nowMs = 1020L))
+                assertFalse(s.updateTouchObject(pillar.localId, 0, Vec3(0f, 0.25f, 0.35f), Vec3(0.25f, 0.35f, 0f), Vec3(0.25f, 0.35f, 0f), n, b, nowMs = 1020L))
                 // At 55ms -> sent.
-                assertTrue(s.updateTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f), nowMs = 1055L))
+                assertTrue(s.updateTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f), n, b, nowMs = 1055L))
                 // Gesture release / cancel -> ObjectDeGrab sent.
-                assertTrue(s.endTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f)))
+                assertTrue(s.endTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f), n, b))
 
                 val touches = grid.awaitState(what = "ObjectGrab, ObjectGrabUpdate, ObjectDeGrab") {
                     it.touchesReceived.takeIf { t -> t.size >= 3 }
@@ -586,12 +696,18 @@ class HudTest {
                 assertFalse(touches[0].isUpdate)
                 assertFalse(touches[0].isDeGrab)
                 assertEquals(2L, touches[0].localId)
+                assertEquals(n, touches[0].normal)
+                assertEquals(b, touches[0].binormal)
                 assertTrue(touches[1].isUpdate)
                 assertEquals(pillar.fullId, touches[1].objectId)
                 assertEquals(55L, touches[1].timeSinceLastMs)
                 assertEquals(0.3f, touches[1].uv.x, 1e-5f)
+                assertEquals(n, touches[1].normal)
+                assertEquals(b, touches[1].binormal)
                 assertTrue(touches[2].isDeGrab)
                 assertEquals(2L, touches[2].localId)
+                assertEquals(n, touches[2].normal)
+                assertEquals(b, touches[2].binormal)
             } finally {
                 s.logout()
                 scope.cancel()

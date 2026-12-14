@@ -360,6 +360,7 @@ fun WorldScreen(
                     preloadedCorePayloads = corePayloads,
                     deferOptionalMaterials = corePayloads != null,
                     filamentApiPreference = filamentGraphicsApi,
+                    memoryBudgetProfile = host.memoryBudgetProfile,
                     deviceTier = host.deviceTier,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
@@ -576,6 +577,7 @@ fun WorldScreen(
     }
 
     val isSeated by host.session.isSeated.collectAsState()
+    val isGroundSitting by host.session.isGroundSitting.collectAsState()
     val scriptControls by host.session.scriptControls.collectAsState()
     var touchFirePressed by remember { mutableStateOf(false) }
     val isFlying by host.session.isFlying.collectAsState()
@@ -586,6 +588,12 @@ fun WorldScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
+    }
+    val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canAlwaysRun()
+    }
+    val rlvaCanSitGround = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || (host.session.rlva.canSit() && host.session.rlva.canSitGround())
     }
     LaunchedEffect(renderer, allowAvatarNames) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames
@@ -1027,7 +1035,15 @@ fun WorldScreen(
                             effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
                             enabled = host.hapticFeedbackEnabled.value,
                         )
-                        val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                        val touched = host.session.touchObject(
+                            hit.obj.localId,
+                            hit.faceIndex,
+                            hit.worldPoint,
+                            hit.uv,
+                            hit.st,
+                            hit.normal,
+                            hit.binormal,
+                        )
                         val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                         val label = props?.name?.takeIf { it.isNotBlank() }
                             ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
@@ -1494,7 +1510,10 @@ fun WorldScreen(
                 }
 
                 WorldAction.TOGGLE_RUN -> {
-                    host.session.setAlwaysRun(!host.session.alwaysRun.value)
+                    val nextRun = !host.session.alwaysRun.value
+                    if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
+                        host.session.setAlwaysRun(nextRun)
+                    }
                 }
 
                 WorldAction.TOGGLE_MOUSELOOK -> {
@@ -1544,7 +1563,7 @@ fun WorldScreen(
                 }
 
                 WorldAction.SIT_ON_GROUND -> {
-                    if (host.session.state.value == ConnectionState.CONNECTED && !host.session.isSeated.value && host.session.sitOnGround()) {
+                    if (host.session.state.value == ConnectionState.CONNECTED && !host.session.isGroundSitting.value && host.session.sitOnGround()) {
                         upStepJob?.cancel()
                         stepUp = 0
                     }
@@ -1737,8 +1756,10 @@ fun WorldScreen(
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
             val vertical = if (hwUp != 0) hwUp else touchUp
             val explicitTurn = if (hwTurn != 0) hwTurn else touchTurn
-            val transientFast = stick.active && stick.runDetent
-            val fastMove = transientFast || host.session.alwaysRun.value
+            val rlvaCanTempRunNow = !host.rlvaEnabled.value || host.session.rlva.canTempRun()
+            val rlvaCanAlwaysRunNow = !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()
+            val transientFast = stick.active && stick.runDetent && rlvaCanTempRunNow
+            val fastMove = transientFast || (host.session.alwaysRun.value && rlvaCanAlwaysRunNow)
             val primaryFireActive = resolvePrimaryFireActive(
                 touchFirePressed = touchFirePressed,
                 hardwarePrimaryFire = curAxes.primaryFire,
@@ -2937,6 +2958,7 @@ fun WorldScreen(
                                 val alwaysRunButton: @Composable () -> Unit = {
                                     AlwaysRunToggleButton(
                                         alwaysRun = alwaysRun,
+                                        enabled = rlvaCanAlwaysRun,
                                         onToggle = {
                                             val nextRun = !alwaysRun
                                             LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
@@ -3123,6 +3145,7 @@ fun WorldScreen(
                                                 )
                                                 AlwaysRunToggleButton(
                                                     alwaysRun = alwaysRun,
+                                                    enabled = rlvaCanAlwaysRun,
                                                     onToggle = {
                                                         val nextRun = !alwaysRun
                                                         LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
@@ -3459,8 +3482,10 @@ fun WorldScreen(
                             )
                         }
                         val renderSitChip: @Composable () -> Unit = {
+                            val sitLockedState = stringResource(R.string.world_rlva_locked_state)
                             ThemedChip(
                                 selected = false,
+                                enabled = rlvaCanSitGround,
                                 onClick = {
                                     if (host.session.state.value == ConnectionState.CONNECTED) {
                                         performHaptic(HapticEffect.CHIP_TAP)
@@ -3471,6 +3496,11 @@ fun WorldScreen(
                                 label = { Text(stringResource(R.string.world_world_sit)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .semantics {
+                                        if (!rlvaCanSitGround) {
+                                            stateDescription = sitLockedState
+                                        }
+                                    }
                                     .testTag("world_sit_ground_chip"),
                             )
                         }
@@ -3633,7 +3663,7 @@ fun WorldScreen(
 
                         if (isNarrowActionStack) {
                             // Stack bottom-end action chips into two compact rows on narrow phones (< 430dp).
-                            val showSitChip = !isSeated && !isFlying
+                            val showSitChip = !isGroundSitting && !isFlying
                             val showHudChip = wornHuds.isNotEmpty()
                             if (showSitChip || showHudChip) {
                                 Row(
@@ -3657,7 +3687,7 @@ fun WorldScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 renderCamChip()
-                                if (!isSeated && !isFlying) {
+                                if (!isGroundSitting && !isFlying) {
                                     renderSitChip()
                                 }
                                 renderFlyChip()
@@ -5109,40 +5139,75 @@ private fun AlwaysRunToggleButton(
     alwaysRun: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val runStateText = stringResource(
-        if (alwaysRun) R.string.world_always_run_state_on else R.string.world_always_run_state_off,
+        when {
+            !enabled -> R.string.world_always_run_state_locked
+            alwaysRun -> R.string.world_always_run_state_on
+            else -> R.string.world_always_run_state_off
+        },
     )
-    FilledTonalIconButton(
-        onClick = onToggle,
-        shape = look.buttonShape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
-            contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
-        ),
-        modifier = modifier
-            .size(48.dp)
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(
-                width = layout.borderWidth.coerceAtLeast(1.dp),
-                color = if (alwaysRun) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.7f),
-                shape = look.buttonShape,
-            )
-            .semantics {
-                stateDescription = runStateText
-            }
-            .testTag("world_always_run_toggle"),
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
-            contentDescription = stringResource(
-                if (alwaysRun) R.string.world_always_run_on_cd else R.string.world_always_run_off_cd,
+    Box(modifier = modifier.size(48.dp)) {
+        FilledTonalIconButton(
+            onClick = onToggle,
+            enabled = enabled,
+            shape = look.buttonShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
+                contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
+                disabledContainerColor = cs.surfaceContainerLow.copy(alpha = 0.42f),
+                disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
             ),
-            modifier = Modifier.size(22.dp),
-        )
+            modifier = Modifier
+                .size(48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .border(
+                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                    color = when {
+                        !enabled -> cs.outlineVariant.copy(alpha = 0.35f)
+                        alwaysRun -> cs.primary.copy(alpha = 0.7f)
+                        else -> cs.outlineVariant.copy(alpha = 0.7f)
+                    },
+                    shape = look.buttonShape,
+                )
+                .semantics {
+                    stateDescription = runStateText
+                }
+                .testTag("world_always_run_toggle"),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
+                contentDescription = stringResource(
+                    when {
+                        !enabled -> R.string.world_always_run_locked_cd
+                        alwaysRun -> R.string.world_always_run_on_cd
+                        else -> R.string.world_always_run_off_cd
+                    },
+                ),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        if (!enabled) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(16.dp)
+                    .background(cs.surfaceContainerHigh, CircleShape)
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = cs.tertiary,
+                    modifier = Modifier.size(10.dp),
+                )
+            }
+        }
     }
 }
 

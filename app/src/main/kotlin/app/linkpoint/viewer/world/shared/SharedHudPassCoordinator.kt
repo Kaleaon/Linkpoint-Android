@@ -45,7 +45,7 @@ data class HudAccessibilitySnapshot(
 class SharedHudPassCoordinator(
     private val scene: SceneStore,
     private val knownName: (UUID) -> String?,
-    private val touchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) -> Unit,
+    private val touchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
     private val requestMesh: (UUID) -> Unit,
     private val peekMesh: (UUID, String) -> LlMesh.Decoded?,
     private val hasMeshFailure: (UUID) -> Boolean,
@@ -64,8 +64,8 @@ class SharedHudPassCoordinator(
     ) : this(
         scene = session.scene,
         knownName = session::knownName,
-        touchObject = { localId, faceIndex, position, uv, st ->
-            session.touchObject(localId, faceIndex, position, uv, st)
+        touchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+            session.touchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
         requestMesh = meshes::request,
         peekMesh = { id, lod -> meshes.peek(id, lod) },
@@ -182,7 +182,7 @@ class SharedHudPassCoordinator(
         viewHeight: Int,
     ): Boolean {
         val hit = pickAt(visibleIds, transformFor, x, y, viewWidth, viewHeight) ?: return false
-        touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st)
+        touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
         return true
     }
 
@@ -467,14 +467,14 @@ class SharedHudPassCoordinator(
             val pickPrim = HudPickPrim(localId, placement, liveObj.scale, faces, appearancesFor(liveObj, faces))
             val hit = HudLayout.pick(origin, dir, listOf(pickPrim))
             if (hit != null) {
-                touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st)
+                touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st, hit.normal, hit.binormal)
                 return true
             }
         }
 
-        val defaultUv = Vec3(0.5f, 0.5f, 0f)
-        val defaultSt = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(0))
-        touchObject(localId, 0, position, defaultUv, defaultSt)
+        val defaultSt = Vec3(0.5f, 0.5f, 0f)
+        val defaultUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(0))
+        touchObject(localId, 0, position, defaultUv, defaultSt, Vec3.ZERO, Vec3.ZERO)
         return true
     }
 

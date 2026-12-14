@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.voice
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -34,6 +35,7 @@ class VoiceAudioFocusController internal constructor(
     private val onFocusSuspended: () -> Unit,
     private val onFocusRestored: () -> Unit,
     private val onFocusLostPermanently: () -> Unit = onFocusSuspended,
+    private val onAudioModeChanged: () -> Unit = {},
 ) {
     constructor(
         context: Context,
@@ -41,12 +43,14 @@ class VoiceAudioFocusController internal constructor(
         onFocusRestored: () -> Unit,
         onFocusLostPermanently: () -> Unit = onFocusSuspended,
         coordinator: AppAudioFocusCoordinator? = null,
+        onAudioModeChanged: () -> Unit = {},
     ) : this(
         bridge = AndroidAudioBridge(context.applicationContext, coordinator),
         sdkInt = Build.VERSION.SDK_INT,
         onFocusSuspended = onFocusSuspended,
         onFocusRestored = onFocusRestored,
         onFocusLostPermanently = onFocusLostPermanently,
+        onAudioModeChanged = onAudioModeChanged,
     )
 
     private val acquired = AtomicBoolean(false)
@@ -78,7 +82,9 @@ class VoiceAudioFocusController internal constructor(
     fun acquire(): Boolean {
         if (!acquired.compareAndSet(false, true)) return !isFocusMuted
         previousAudioMode = bridge.getMode()
-        previousSpeakerphoneOn = bridge.isSpeakerphoneOn()
+        if (sdkInt < Build.VERSION_CODES.S) {
+            previousSpeakerphoneOn = bridge.isSpeakerphoneOn()
+        }
         val result = runCatching {
             bridge.requestAudioFocus { focusChange -> onAudioFocusChange(focusChange) }
         }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
@@ -88,7 +94,7 @@ class VoiceAudioFocusController internal constructor(
             return false
         }
         isFocusMuted = false
-        val _ = runCatching { bridge.setMode(AudioManager.MODE_IN_COMMUNICATION) }
+        setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         val _ = runCatching { bridge.registerAudioBecomingNoisyReceiver { onAudioBecomingNoisy() } }
 
         if (sdkInt >= Build.VERSION_CODES.S) {
@@ -124,7 +130,7 @@ class VoiceAudioFocusController internal constructor(
             return false
         }
         isFocusMuted = false
-        val _ = runCatching { bridge.setMode(AudioManager.MODE_IN_COMMUNICATION) }
+        setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         if (sdkInt >= Build.VERSION_CODES.S) {
             refreshCommunicationRouting()
         } else {
@@ -156,7 +162,12 @@ class VoiceAudioFocusController internal constructor(
             val _ = runCatching { bridge.setSpeakerphoneOn(previousSpeakerphoneOn) }
         }
         val _ = runCatching { bridge.abandonAudioFocus(externalLoss = externalLoss) }
-        val _ = runCatching { bridge.setMode(previousAudioMode) }
+        setAudioMode(previousAudioMode)
+    }
+
+    private fun setAudioMode(mode: Int) {
+        val _ = runCatching { bridge.setMode(mode) }
+        val _ = runCatching { onAudioModeChanged() }
     }
 
     internal fun onAudioFocusChange(focusChange: Int) {
@@ -171,7 +182,7 @@ class VoiceAudioFocusController internal constructor(
 
             AudioManager.AUDIOFOCUS_GAIN -> {
                 isFocusMuted = false
-                val _ = runCatching { bridge.setMode(AudioManager.MODE_IN_COMMUNICATION) }
+                setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
                 if (sdkInt >= Build.VERSION_CODES.S) {
                     refreshCommunicationRouting()
                 } else {
@@ -206,21 +217,19 @@ class VoiceAudioFocusController internal constructor(
         }
     }
 
-    // Legacy SCO state constants are only used on the API 26-30 fallback path (API 31+ uses setCommunicationDevice).
-    @Suppress("DEPRECATION")
     internal fun onScoAudioStateUpdated(
         state: Int,
         isInitialSticky: Boolean = false,
     ) {
         if (isInitialSticky || !acquired.get() || sdkInt >= Build.VERSION_CODES.S) return
         when (state) {
-            AudioManager.SCO_AUDIO_STATE_CONNECTED -> {
+            LegacyAudioApi26To30.SCO_AUDIO_STATE_CONNECTED -> {
                 val _ = runCatching { bridge.setSpeakerphoneOn(false) }
                 val _ = runCatching { bridge.setBluetoothScoOn(true) }
                 activeCommunicationDeviceType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO
             }
 
-            AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> {
+            LegacyAudioApi26To30.SCO_AUDIO_STATE_DISCONNECTED -> {
                 if (scoRequested) {
                     scoRequested = false
                     val _ = runCatching { bridge.setBluetoothScoOn(false) }
@@ -317,13 +326,10 @@ class VoiceAudioFocusController internal constructor(
             audioManager?.mode = mode
         }
 
-        // Legacy speakerphone API is only used on API 26-30 (API 31+ uses setCommunicationDevice).
-        @Suppress("DEPRECATION")
-        override fun isSpeakerphoneOn(): Boolean = audioManager?.isSpeakerphoneOn ?: false
+        override fun isSpeakerphoneOn(): Boolean = LegacyAudioApi26To30.isSpeakerphoneOn(audioManager)
 
-        @Suppress("DEPRECATION")
         override fun setSpeakerphoneOn(on: Boolean) {
-            audioManager?.isSpeakerphoneOn = on
+            LegacyAudioApi26To30.setSpeakerphoneOn(audioManager, on)
         }
 
         override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
@@ -466,23 +472,18 @@ class VoiceAudioFocusController internal constructor(
             return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
         }
 
-        // Legacy Bluetooth SCO APIs are only called on API 26-30 (API 31+ uses setCommunicationDevice).
-        @Suppress("DEPRECATION")
-        override fun isBluetoothScoAvailableOffCall(): Boolean = audioManager?.isBluetoothScoAvailableOffCall ?: false
+        override fun isBluetoothScoAvailableOffCall(): Boolean = LegacyAudioApi26To30.isBluetoothScoAvailableOffCall(audioManager)
 
-        @Suppress("DEPRECATION")
         override fun startBluetoothSco() {
-            audioManager?.startBluetoothSco()
+            LegacyAudioApi26To30.startBluetoothSco(audioManager)
         }
 
-        @Suppress("DEPRECATION")
         override fun stopBluetoothSco() {
-            audioManager?.stopBluetoothSco()
+            LegacyAudioApi26To30.stopBluetoothSco(audioManager)
         }
 
-        @Suppress("DEPRECATION")
         override fun setBluetoothScoOn(on: Boolean) {
-            audioManager?.isBluetoothScoOn = on
+            LegacyAudioApi26To30.setBluetoothScoOn(audioManager, on)
         }
 
         override fun registerAudioDeviceCallback(onDevicesChanged: () -> Unit) {
@@ -531,28 +532,9 @@ class VoiceAudioFocusController internal constructor(
             appContext.unregisterReceiver(receiver)
         }
 
-        @Suppress("DEPRECATION")
         override fun registerScoStateReceiver(onScoState: (Int, Boolean) -> Unit) {
             unregisterScoStateReceiver()
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(context: Context?, intent: Intent?) {
-                    if (isInitialStickyBroadcast) return
-                    if (intent?.action == AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) {
-                        val state = intent.getIntExtra(
-                            AudioManager.EXTRA_SCO_AUDIO_STATE,
-                            AudioManager.SCO_AUDIO_STATE_DISCONNECTED,
-                        )
-                        onScoState(state, false)
-                    }
-                }
-            }
-            scoReceiver = receiver
-            ContextCompat.registerReceiver(
-                appContext,
-                receiver,
-                IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED),
-                ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
+            scoReceiver = LegacyAudioApi26To30.registerScoStateReceiver(appContext, onScoState)
         }
 
         override fun unregisterScoStateReceiver() {
@@ -563,11 +545,9 @@ class VoiceAudioFocusController internal constructor(
     }
 
     companion object {
-        /** Equivalent to `AudioDeviceInfo.TYPE_BLE_HEADSET` (API 31+). */
-        const val TYPE_BLE_HEADSET_COMPAT: Int = 26
-
+        @SuppressLint("InlinedApi")
         val COMMUNICATION_DEVICE_PRIORITY: List<Int> = listOf(
-            TYPE_BLE_HEADSET_COMPAT,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
@@ -583,5 +563,62 @@ class VoiceAudioFocusController internal constructor(
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES in availableTypes -> AudioDeviceInfo.TYPE_WIRED_HEADPHONES
             else -> AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
         }
+    }
+}
+
+/**
+ * Isolates deprecated API 26–30 speakerphone and Bluetooth SCO APIs into a single suppressed helper.
+ *
+ * API 31+ voice routing uses `AudioManager.setCommunicationDevice`, `OnCommunicationDeviceChangedListener`,
+ * and `AudioDeviceCallback` exclusively and never invokes these helpers.
+ */
+@Suppress("DEPRECATION")
+internal object LegacyAudioApi26To30 {
+    const val SCO_AUDIO_STATE_CONNECTED: Int = AudioManager.SCO_AUDIO_STATE_CONNECTED
+    const val SCO_AUDIO_STATE_DISCONNECTED: Int = AudioManager.SCO_AUDIO_STATE_DISCONNECTED
+
+    fun isSpeakerphoneOn(audioManager: AudioManager?): Boolean = audioManager?.isSpeakerphoneOn ?: false
+
+    fun setSpeakerphoneOn(audioManager: AudioManager?, on: Boolean) {
+        audioManager?.isSpeakerphoneOn = on
+    }
+
+    fun isBluetoothScoAvailableOffCall(audioManager: AudioManager?): Boolean = audioManager?.isBluetoothScoAvailableOffCall ?: false
+
+    fun startBluetoothSco(audioManager: AudioManager?) {
+        audioManager?.startBluetoothSco()
+    }
+
+    fun stopBluetoothSco(audioManager: AudioManager?) {
+        audioManager?.stopBluetoothSco()
+    }
+
+    fun setBluetoothScoOn(audioManager: AudioManager?, on: Boolean) {
+        audioManager?.isBluetoothScoOn = on
+    }
+
+    fun registerScoStateReceiver(
+        appContext: Context,
+        onScoState: (Int, Boolean) -> Unit,
+    ): BroadcastReceiver {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (isInitialStickyBroadcast) return
+                if (intent?.action == AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) {
+                    val state = intent.getIntExtra(
+                        AudioManager.EXTRA_SCO_AUDIO_STATE,
+                        AudioManager.SCO_AUDIO_STATE_DISCONNECTED,
+                    )
+                    onScoState(state, false)
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            appContext,
+            receiver,
+            IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        return receiver
     }
 }
