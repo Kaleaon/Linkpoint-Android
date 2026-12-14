@@ -4,6 +4,7 @@ import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
@@ -87,20 +88,23 @@ internal object TerrainChunkGrid {
         return dirtyChunks
     }
 
+    internal val EMPTY_INDICES = IntArray(0)
+
     /**
-     * Build one chunk's [MeshFace] with world positions, global UVs matching the 256x256
-     * composition texture, and central-difference normals sampled from the full [heights] grid.
+     * Populate world positions, central-difference normals (sampled from the full 256x256
+     * [heights] grid so chunk seams match), and global UVs into caller-supplied scratch arrays.
      */
-    fun buildChunkMesh(heights: FloatArray, cx: Int, cy: Int): MeshFace {
+    fun fillChunkVertices(
+        heights: FloatArray,
+        cx: Int,
+        cy: Int,
+        pos: FloatArray,
+        nrm: FloatArray,
+        uv: FloatArray,
+    ) {
         val n = Heightmap.SIZE
         val invMax = 1f / (n - 1f)
         val bounds = chunkBounds(cx, cy)
-        val w = bounds.width
-        val h = bounds.height
-        val vertCount = bounds.vertexCount
-        val pos = FloatArray(vertCount * 3)
-        val nrm = FloatArray(vertCount * 3)
-        val uv = FloatArray(vertCount * 2)
 
         var v = 0
         for (j in bounds.yStart..bounds.yEnd) {
@@ -135,6 +139,21 @@ internal object TerrainChunkGrid {
                 v++
             }
         }
+    }
+
+    /**
+     * Build one chunk's [MeshFace] with world positions, global UVs matching the 256x256
+     * composition texture, and central-difference normals sampled from the full [heights] grid.
+     */
+    fun buildChunkMesh(heights: FloatArray, cx: Int, cy: Int): MeshFace {
+        val bounds = chunkBounds(cx, cy)
+        val w = bounds.width
+        val h = bounds.height
+        val vertCount = bounds.vertexCount
+        val pos = FloatArray(vertCount * 3)
+        val nrm = FloatArray(vertCount * 3)
+        val uv = FloatArray(vertCount * 2)
+        fillChunkVertices(heights, cx, cy, pos, nrm, uv)
 
         val idx = IntArray((w - 1) * (h - 1) * 6)
         var t = 0
@@ -158,6 +177,37 @@ internal object TerrainChunkGrid {
 }
 
 /**
+ * Alternates between two persistent native-order direct [ByteBuffer]s for asynchronous Filament
+ * composition texture uploads so CPU writes never race with an in-flight `Texture.setImage`.
+ */
+internal class TerrainCompositionUploadBuffers {
+    private var buffers: Array<ByteBuffer>? = null
+    private var nextIndex: Int = 0
+
+    fun nextBuffer(byteCount: Int): ByteBuffer {
+        var pair = buffers
+        if (pair == null || pair[0].capacity() < byteCount) {
+            pair = arrayOf(
+                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
+                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
+            )
+            buffers = pair
+            nextIndex = 0
+        }
+        val buf = pair[nextIndex]
+        nextIndex = nextIndex xor 1
+        buf.clear()
+        buf.limit(byteCount)
+        return buf
+    }
+
+    fun clear() {
+        buffers = null
+        nextIndex = 0
+    }
+}
+
+/**
  * The region's ground: a 256 x 256 height grid partitioned into an 8 x 8 grid of frustum-culled
  * lit chunks sharing one PBR terrain [MaterialInstance].
  */
@@ -175,14 +225,17 @@ class TerrainRenderer(
     private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
     private var composition: Texture? = null
+    private var compositionValues: FloatArray? = null
+    private var compositionBytes: ByteArray? = null
+    private val compositionUploadBuffers = TerrainCompositionUploadBuffers()
+    private val chunkUpdateScratch = HashMap<Int, MeshFace>(3)
     private val instance: MaterialInstance = materials.terrain.createInstance()
     private val clampSampler = TextureSampler(
         TextureSampler.MinFilter.LINEAR,
         TextureSampler.MagFilter.LINEAR,
         TextureSampler.WrapMode.CLAMP_TO_EDGE,
     )
-    private var shownVersion = -1
-    private var lastBuild = 0L
+    private val rebuildThrottle = TerrainRebuildThrottle()
     private var hasBuiltAnyChunk = false
     private var visible = true
 
@@ -264,12 +317,10 @@ class TerrainRenderer(
 
     /** Rebuild dirty terrain chunks and composition texture when new patches have arrived (at most about once a second). */
     fun update(h: Heightmap, info: TerrainInfo?, gridX: Int, gridY: Int, nowNanos: Long) {
-        if (h.version == shownVersion || h.patchCount == 0) return
-        if (nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return
-        shownVersion = h.version
-        lastBuild = nowNanos
+        if (!rebuildThrottle.shouldRebuild(h, nowNanos)) return
 
         val n = Heightmap.SIZE
+        val sampleCount = n * n
         val (heights, dirtyPatches) = h.snapshotHeightsAndConsumeDirty()
         if (!hasBuiltAnyChunk && dirtyPatches.none { it }) {
             // Renderer attached to a Heightmap whose patches were already consumed earlier.
@@ -281,28 +332,40 @@ class TerrainRenderer(
             }
         }
 
-        // Composition colours.
+        // Composition colours into reusable scratch arrays and persistent R8 texture.
+        val valuesScratch = compositionValues?.takeIf { it.size == sampleCount }
+            ?: FloatArray(sampleCount).also { compositionValues = it }
+        val bytesScratch = compositionBytes?.takeIf { it.size == sampleCount }
+            ?: ByteArray(sampleCount).also { compositionBytes = it }
         val values = if (info != null) {
             TerrainComposition.compose(
                 heights,
                 n,
                 TerrainComposition.Params(info.startHeights, info.heightRanges, gridX * 256.0, gridY * 256.0),
+                valuesScratch,
             )
         } else {
-            FloatArray(n * n) { 1.5f }
+            valuesScratch.fill(1.5f)
+            valuesScratch
         }
-        val bytes = TerrainComposition.toBytes(values)
-        val oldComposition = composition
-        val tex = Texture.Builder().width(n).height(n).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+        val bytes = TerrainComposition.toBytes(values, bytesScratch)
+        val tex = composition ?: Texture.Builder()
+            .width(n)
+            .height(n)
+            .levels(1)
+            .sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.R8)
+            .build(engine)
+            .also { created ->
+                composition = created
+                instance.setParameter("uComposition", created, clampSampler)
+            }
+        val buf = compositionUploadBuffers.nextBuffer(bytes.size)
         for (j in n - 1 downTo 0) {
             buf.put(bytes, j * n, n)
         }
         buf.flip()
-        tex.uploadImage(engine, 0, buf, Texture.Format.R, Texture.Type.UBYTE)
-        composition = tex
-        instance.setParameter("uComposition", tex, clampSampler)
-        oldComposition?.let { engine.destroyTexture(it) }
+        tex.uploadImage(engine, 0, buf.duplicate().order(ByteOrder.nativeOrder()), Texture.Format.R, Texture.Type.UBYTE)
 
         val dirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(dirtyPatches)
         val rm = engine.renderableManager
@@ -310,11 +373,22 @@ class TerrainRenderer(
             for (cx in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
                 val idx = TerrainChunkGrid.chunkIndex(cx, cy)
                 if (!dirtyChunks[idx]) continue
-                val meshFace = TerrainChunkGrid.buildChunkMesh(heights, cx, cy)
                 val existingFace = chunkFaces[idx]
                 val existingEntity = chunkEntities[idx]
                 if (existingFace != null && existingEntity != 0) {
-                    val updatedBounds = Geometry.updateVertices(engine, existingFace, meshFace)
+                    val bounds = TerrainChunkGrid.chunkBounds(cx, cy)
+                    val vertCount = bounds.vertexCount
+                    val scratch = chunkUpdateScratch.getOrPut(vertCount) {
+                        MeshFace(
+                            0,
+                            FloatArray(vertCount * 3),
+                            FloatArray(vertCount * 3),
+                            FloatArray(vertCount * 2),
+                            TerrainChunkGrid.EMPTY_INDICES,
+                        )
+                    }
+                    TerrainChunkGrid.fillChunkVertices(heights, cx, cy, scratch.positions, scratch.normals, scratch.uvs)
+                    val updatedBounds = Geometry.updateVertices(engine, existingFace, scratch)
                     if (updatedBounds != null) {
                         val ri = rm.getInstance(existingEntity)
                         if (ri != 0) {
@@ -322,6 +396,7 @@ class TerrainRenderer(
                         }
                     }
                 } else {
+                    val meshFace = TerrainChunkGrid.buildChunkMesh(heights, cx, cy)
                     val newFace = Geometry.upload(engine, meshFace)
                     val e = EntityManager.get().create()
                     RenderableManager.Builder(1)
@@ -359,6 +434,12 @@ class TerrainRenderer(
             chunkFaces[idx]?.destroy(engine)
             chunkFaces[idx] = null
         }
+        chunkUpdateScratch.clear()
+        compositionValues = null
+        compositionBytes = null
+        compositionUploadBuffers.clear()
+        rebuildThrottle.reset()
+        hasBuiltAnyChunk = false
         materials.unregisterTerrainInstance(instance)
         engine.destroyMaterialInstance(instance)
         composition?.let { engine.destroyTexture(it) }
