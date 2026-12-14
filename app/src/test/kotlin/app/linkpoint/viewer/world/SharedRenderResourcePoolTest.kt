@@ -777,6 +777,56 @@ class SharedRenderResourcePoolTest {
     }
 
     @Test
+    fun `effective VRAM budget enforces physical RAM caps on 2 GB to 4 GB and low-RAM devices even with large heap`() {
+        val mb = 1024L * 1024L
+        val gib = 1024L * mb
+        // Simulate android:largeHeap="true" granting a 1024 MB Java heap (40% = 409 MB).
+        val largeHeap = 1024L * mb
+
+        // isLowRamDevice always caps at 64 MB regardless of heap or requested budget
+        assertEquals(
+            64,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = true),
+        )
+
+        // 2 GB physical RAM caps at 64 MB
+        assertEquals(
+            64,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 2 * gib, isLowRamDevice = false),
+        )
+
+        // 3 GB physical RAM caps at 96 MB
+        assertEquals(
+            96,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 3 * gib, isLowRamDevice = false),
+        )
+
+        // 4 GB physical RAM caps at 128 MB
+        assertEquals(
+            128,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = false),
+        )
+
+        // 6 GB physical RAM caps at 256 MB
+        assertEquals(
+            256,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
+        )
+
+        // 8 GB physical RAM allows full heap-capped budget
+        assertEquals(
+            409,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 8 * gib, isLowRamDevice = false),
+        )
+    }
+
+    @Test
     fun sharedGeometryKeysIsolatePrimDetailAndSculptGridSizeWithoutCollisions() {
         val pool = SharedRenderResourcePool(maxGeometryPoolBytes = 4L * 1024L * 1024L)
         val params = PrimParams(profileCurve = 0)

@@ -584,4 +584,22 @@
     <string name="shell_root_teleport_saved_recent">保存済み</string>
     <string name="shell_root_teleport_blocked_disconnected">切断中または再接続中はテレポートできません。</string>
     <string name="shell_root_teleport_blocked_rlva">有効なRLVaの位置制限によりテレポートがブロックされています。</string>
+    <string name="more_help_grid_status_label">ヘルプとグリッド状況</string>
+    <string name="more_help_grid_status_subtitle">グリッド稼働状況、サポートリンク、システム情報</string>
+    <string name="shell_help_live_grid_status_title">ライブグリッド状況</string>
+    <string name="shell_help_active_incidents_title">現在発生中のグリッド通知・障害</string>
+    <string name="shell_help_support_links_title">サポートとグリッドリンク</string>
+    <string name="shell_help_link_status_page">グリッド状況ページ</string>
+    <string name="shell_help_link_terms">利用規約</string>
+    <string name="shell_help_link_splash">スプラッシュページ</string>
+    <string name="shell_help_link_destinations">行き先ガイド</string>
+    <string name="shell_help_no_support_links">このグリッドには外部サポートリンクが公開されていません。</string>
+    <string name="shell_help_about_system_info_title">バージョンとシステム情報</string>
+    <string name="shell_help_no_region">リージョンなし</string>
+    <string name="shell_help_grid_label">グリッド: %1$s</string>
+    <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
+    <string name="shell_help_copy_system_info">システム情報をコピー</string>
+    <string name="shell_help_system_info_copied">システム情報をクリップボードにコピーしました。</string>
+    <string name="shell_help_open_diagnostics">診断とバグ報告を開く</string>
+    <string name="shell_help_capabilities_count">読み込み済みケイパビリティ: %1$d</string>
 </resources>

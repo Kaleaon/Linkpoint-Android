@@ -722,4 +722,9 @@
     <string name="world_places_destinations_open_fullscreen">Открыть на весь экран</string>
     <string name="world_places_destinations_reload">Обновить</string>
     <string name="world_places_destinations_reload_cd">Обновить путеводитель</string>
+    <string name="teleport_maturity_account_summary">Рейтинг аккаунта: %1$s · Доступно до %2$s</string>
+    <string name="teleport_maturity_account_current_only">Рейтинг аккаунта: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Повысить рейтинг и повторить</string>
+    <string name="teleport_maturity_raising">Обновление рейтинга…</string>
+    <string name="teleport_maturity_settings">Настройки рейтинга</string>
 </resources>

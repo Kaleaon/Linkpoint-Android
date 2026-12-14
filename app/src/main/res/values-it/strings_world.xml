@@ -711,4 +711,9 @@
     <string name="world_places_destinations_open_fullscreen">Apri a schermo intero</string>
     <string name="world_places_destinations_reload">Ricarica</string>
     <string name="world_places_destinations_reload_cd">Ricarica guida destinazioni</string>
+    <string name="teleport_maturity_account_summary">Classificazione account: %1$s · Idoneo fino a %2$s</string>
+    <string name="teleport_maturity_account_current_only">Classificazione account: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
+    <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
+    <string name="teleport_maturity_settings">Impostazioni classificazione</string>
 </resources>

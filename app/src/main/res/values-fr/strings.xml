@@ -726,4 +726,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Copier les infos système</string>
+    <string name="diagnostics_system_info_copied">Infos système copiées dans le presse-papiers.</string>
 </resources>
