@@ -11982,6 +11982,9 @@ class ViewerSession(
     @Volatile private var hoverPreferencesJob: Job? = null
 
     private fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
+        if (visualParams != null && visualParams.isNotEmpty()) {
+            return VisualParams.computeAvatarSize(visualParams)
+        }
         val scale = selfId?.let { scene.findByFullId(it) }?.scale
         return if (
             scale != null &&
@@ -11990,8 +11993,6 @@ class ViewerSession(
             scale.z.isFinite() && scale.z > 0.01f
         ) {
             scale
-        } else if (visualParams != null) {
-            VisualParams.computeAvatarSize(visualParams)
         } else {
             VisualParams.DEFAULT_AVATAR_SIZE
         }
