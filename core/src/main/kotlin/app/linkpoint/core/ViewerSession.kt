@@ -343,6 +343,7 @@ class ViewerSession(
     private var localChatReadCursorId: Long = 0L
     private val imReadCursorIds = HashMap<UUID, Long>()
     private val groupChatReadCursorIds = HashMap<UUID, Long>()
+    private val conferenceReadCursorIds = HashMap<UUID, Long>()
     private val nonUnreadLocalIds = HashSet<Long>()
     private val _chatUnreadState = MutableStateFlow(ChatUnreadState())
 
@@ -360,6 +361,10 @@ class ViewerSession(
 
     /** Per-group unread incoming group chat counts keyed by group UUID. */
     val unreadGroupCounts: StateFlow<Map<UUID, Int>> = _unreadGroupCounts
+    private val _unreadConferenceCounts = MutableStateFlow<Map<UUID, Int>>(emptyMap())
+
+    /** Per-conference unread incoming chat counts keyed by conference session UUID. */
+    val unreadConferenceCounts: StateFlow<Map<UUID, Int>> = _unreadConferenceCounts
     private val _unreadNoticeCount = MutableStateFlow(0)
 
     /** Total unread incoming group notices across all groups. */
@@ -592,6 +597,14 @@ class ViewerSession(
 
     /** Lazily started group chat sessions currently active (bounded by [MAX_ACTIVE_GROUP_SESSIONS]). */
     val activeGroupSessions: StateFlow<Set<UUID>> = _activeGroupSessions
+    private val _conferenceSessions = MutableStateFlow<Map<UUID, ConferenceSession>>(emptyMap())
+
+    /** Active ad-hoc conference sessions keyed by conference session UUID, isolated from formal [groups]. */
+    val conferenceSessions: StateFlow<Map<UUID, ConferenceSession>> = _conferenceSessions
+    private val _conferenceChat = MutableStateFlow<Map<UUID, List<ConferenceChatEntry>>>(emptyMap())
+
+    /** Per-conference chat history keyed by conference session UUID. */
+    val conferenceChat: StateFlow<Map<UUID, List<ConferenceChatEntry>>> = _conferenceChat
     private val _groupNotices = MutableStateFlow<List<GroupNotice>>(emptyList())
 
     /** Received group notices (`IM_GROUP_NOTICE`, dialog = 32), newest first. */
@@ -1860,6 +1873,8 @@ class ViewerSession(
         _groups.value = emptyList()
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
+        _conferenceSessions.value = emptyMap()
+        _conferenceChat.value = emptyMap()
         _groupNotices.value = emptyList()
         groupNames.clear()
         requestedGroupNames.clear()
@@ -3478,24 +3493,37 @@ class ViewerSession(
             "ChatterBoxInvitation" -> {
                 val gid = e.body["session_id"] as? UUID ?: return
                 val sessionName = (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() }
-                sessionName?.let { applyGroupNames(mapOf(gid to it)) }
                 val imParams = e.body["instantmessage"].asLlsdMap()?.get("message_params").asLlsdMap()
                 val senderName = (imParams?.get("from_name") ?: e.body["from_name"])?.toString().orEmpty().ifBlank { "—" }
                 val senderId = (imParams?.get("from_id") as? UUID)?.takeIf { it != UUID(0, 0) }
                 val msgText = (imParams?.get("message") ?: e.body["message"])?.toString().orEmpty().trim()
                 val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
                 val senderMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.TEXT_CHAT)
-                val groupMuted = isMuted(gid, propertyFlag = MuteFlags.TEXT_CHAT)
-                if (!senderMuted && !groupMuted) {
-                    if (gid in _activeGroupSessions.value) {
-                        startedGroupSessions.add(gid)
-                        _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
-                            scope.launch { postChatSessionRequest(capUrl, "accept invitation", gid) }
+                val sessionMuted = isMuted(gid, propertyFlag = MuteFlags.TEXT_CHAT)
+                val fromGroup = imParams?.get("from_group") == true
+                val isKnownConference = gid in _conferenceSessions.value
+                val isFormalGroup = !isKnownConference && (fromGroup || _groups.value.any { it.id == gid } || gid in _activeGroupSessions.value)
+                if (isFormalGroup) {
+                    sessionName?.let { applyGroupNames(mapOf(gid to it)) }
+                    if (!senderMuted && !sessionMuted) {
+                        if (gid in _activeGroupSessions.value) {
+                            startedGroupSessions.add(gid)
+                            _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
+                                scope.launch { postChatSessionRequest(capUrl, "accept invitation", gid) }
+                            }
+                        }
+                        if (msgText.isNotEmpty()) {
+                            appendGroupChatEntry(gid, senderId, senderName, msgText, outgoing = senderId == agentId)
                         }
                     }
-                    if (msgText.isNotEmpty()) {
-                        appendGroupChatEntry(gid, senderId, senderName, msgText, outgoing = senderId == agentId)
-                    }
+                } else if (!senderMuted && !sessionMuted) {
+                    handleIncomingConferenceInvitation(
+                        confSessionId = gid,
+                        senderId = senderId,
+                        senderName = senderName,
+                        sessionName = sessionName,
+                        messageText = msgText,
+                    )
                 }
                 val sessionInfo = e.body["session_info"].asLlsdMap()
                 val voiceCreds = (
@@ -3536,12 +3564,24 @@ class ViewerSession(
 
             "ChatterBoxSessionStartReply" -> {
                 val sid = e.body["session_id"] as? UUID
-                sid?.let { startedGroupSessions.add(it) }
+                val replyName = (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() }
+                if (sid != null) {
+                    if (sid in _conferenceSessions.value) {
+                        if (replyName != null) {
+                            _conferenceSessions.update { cur ->
+                                val existing = cur[sid] ?: return@update cur
+                                cur + (sid to existing.copy(title = replyName))
+                            }
+                        }
+                    } else {
+                        startedGroupSessions.add(sid)
+                    }
+                }
                 val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
                 val pending = pendingOutgoingVoiceCall
                 if (voiceChannelInfo != null && sid != null && pending != null && pending.sessionId == sid) {
                     pendingOutgoingVoiceCall = null
-                    val replyLabel = (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() } ?: pending.label
+                    val replyLabel = replyName ?: pending.label
                     scope.launch {
                         joinMultiagentCall(
                             app.linkpoint.core.voice.ActiveVoiceCall(
@@ -3556,7 +3596,19 @@ class ViewerSession(
             }
 
             "ChatterBoxSessionEventReply" -> {
-                (e.body["session_id"] as? UUID)?.let { startedGroupSessions.add(it) }
+                (e.body["session_id"] as? UUID)?.let { sid ->
+                    if (sid !in _conferenceSessions.value) {
+                        startedGroupSessions.add(sid)
+                    }
+                }
+            }
+
+            "ChatterBoxSessionAgentListUpdates" -> {
+                handleChatterBoxAgentListUpdates(e.body)
+            }
+
+            "ChatterBoxForceClose" -> {
+                handleChatterBoxForceClose(e.body)
             }
 
             "DisplayNameUpdate" -> {
@@ -3839,7 +3891,16 @@ class ViewerSession(
             }
 
             is Incoming.InstantMessage -> {
-                val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
+                val propFlag = if (
+                    m.dialog == ImDialog.MESSAGE_FROM_AGENT ||
+                    m.dialog == ImDialog.SESSION_INVITE ||
+                    m.dialog == ImDialog.SESSION_SEND ||
+                    m.dialog == ImDialog.MESSAGE_FROM_OBJECT
+                ) {
+                    MuteFlags.TEXT_CHAT
+                } else {
+                    0L
+                }
                 val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
                 if (m.offline != 0 && !seenOfflineImKeys.add(offlineImKey(m))) return
                 if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) {
@@ -4822,7 +4883,16 @@ class ViewerSession(
         }
         val msgs = runCatching { OfflineImParser.parseXml(resp.body) }.getOrDefault(emptyList())
         for (m in msgs) {
-            val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
+            val propFlag = if (
+                m.dialog == ImDialog.MESSAGE_FROM_AGENT ||
+                m.dialog == ImDialog.SESSION_INVITE ||
+                m.dialog == ImDialog.SESSION_SEND ||
+                m.dialog == ImDialog.MESSAGE_FROM_OBJECT
+            ) {
+                MuteFlags.TEXT_CHAT
+            } else {
+                0L
+            }
             val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
             if (!seenOfflineImKeys.add(offlineImKey(m))) continue
             if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) {
@@ -4930,9 +5000,55 @@ class ViewerSession(
                 }
             }
 
+            ImDialog.SESSION_INVITE -> {
+                if (m.sessionId == Messages.NULL_UUID) return
+                val isKnownConference = m.sessionId in _conferenceSessions.value
+                val isFormalGroup = !isKnownConference && (
+                    m.fromGroup ||
+                        _groups.value.any { it.id == m.sessionId } ||
+                        m.sessionId in _activeGroupSessions.value
+                    )
+                if (isFormalGroup) {
+                    if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
+                        appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                    }
+                } else if (!isMuted(m.sessionId, propertyFlag = MuteFlags.TEXT_CHAT)) {
+                    val senderId = from.takeIf { it != Messages.NULL_UUID }
+                    val senderName = m.fromName.ifBlank { senderId?.let { resolveConferenceParticipantName(it) } ?: "—" }
+                    val parsedTitle = Messages.parseConferenceInviteTitle(m.binaryBucket, senderName)
+                    handleIncomingConferenceInvitation(
+                        confSessionId = m.sessionId,
+                        senderId = senderId,
+                        senderName = senderName,
+                        sessionName = parsedTitle,
+                        messageText = text.trim(),
+                    )
+                }
+            }
+
             ImDialog.SESSION_SEND -> {
                 if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
-                    appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                    if (m.sessionId in _conferenceSessions.value) {
+                        if (!isMuted(m.sessionId, propertyFlag = MuteFlags.TEXT_CHAT)) {
+                            appendConferenceChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                            if (from != Messages.NULL_UUID) {
+                                val resolvedName = m.fromName.ifBlank { resolveConferenceParticipantName(from) }
+                                _conferenceSessions.update { cur ->
+                                    val existing = cur[m.sessionId] ?: return@update cur
+                                    cur + (
+                                        m.sessionId to existing.copy(
+                                            participantIds = existing.participantIds + from,
+                                            participantNames = existing.participantNames + (from to resolvedName),
+                                        )
+                                        )
+                                }
+                            }
+                        }
+                    } else if (_offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == m.sessionId }) {
+                        // Do not pollute formal group chat while an ad-hoc conference invitation is still pending.
+                    } else {
+                        appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                    }
                 }
             }
 
@@ -5650,6 +5766,192 @@ class ViewerSession(
                 )
                 ).takeLast(MAX_GROUP_CHAT_PER_SESSION)
             cur + (groupId to updated)
+        }
+        if (appended) {
+            recomputeChatUnreadState()
+        }
+    }
+
+    private fun resolveConferenceParticipantName(residentId: UUID): String {
+        if (::agentId.isInitialized && residentId == agentId) {
+            login?.fullName?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        names[residentId]?.takeIf { it.isNotBlank() }?.let { return it }
+        _friends.value.firstOrNull { it.id == residentId }?.name?.takeIf { it.isNotBlank() }?.let { return it }
+        _nearby.value.firstOrNull { it.id == residentId }?.name?.takeIf { it.isNotBlank() }?.let { return it }
+        return "—"
+    }
+
+    private fun handleIncomingConferenceInvitation(
+        confSessionId: UUID,
+        senderId: UUID?,
+        senderName: String,
+        sessionName: String?,
+        messageText: String,
+    ) {
+        val cleanSender = senderName.ifBlank { "—" }
+        val resolvedTitle = sessionName?.takeIf { it.isNotBlank() } ?: "$cleanSender's Conference"
+        if (senderId != null && senderId != Messages.NULL_UUID && cleanSender != "—" && names[senderId].isNullOrBlank()) {
+            names[senderId] = cleanSender
+            _knownNames.value = names.toMap()
+        }
+        if (confSessionId in _conferenceSessions.value) {
+            if (!sessionName.isNullOrBlank()) {
+                _conferenceSessions.update { cur ->
+                    val existing = cur[confSessionId] ?: return@update cur
+                    val updatedNames = if (senderId != null && cleanSender != "—") {
+                        existing.participantNames + (senderId to cleanSender)
+                    } else {
+                        existing.participantNames
+                    }
+                    val updatedIds = if (senderId != null) existing.participantIds + senderId else existing.participantIds
+                    cur + (
+                        confSessionId to existing.copy(
+                            title = sessionName,
+                            participantIds = updatedIds,
+                            participantNames = updatedNames,
+                        )
+                        )
+                }
+            }
+            if (messageText.isNotEmpty()) {
+                appendConferenceChatEntry(
+                    confSessionId = confSessionId,
+                    fromId = senderId,
+                    fromName = cleanSender,
+                    text = messageText,
+                    outgoing = senderId != null && ::agentId.isInitialized && senderId == agentId,
+                )
+            }
+            return
+        }
+        val invite = PendingOffer.ConferenceInvitation(
+            id = confSessionId,
+            fromName = cleanSender,
+            text = messageText,
+            sessionId = confSessionId,
+            sessionName = resolvedTitle,
+            fromId = senderId,
+            initialParticipants = listOfNotNull(senderId),
+        )
+        var isNew = false
+        _offers.update { list ->
+            val existingIdx = list.indexOfFirst { it.id == invite.id }
+            if (existingIdx >= 0) {
+                val existing = list[existingIdx]
+                if (existing is PendingOffer.ConferenceInvitation) {
+                    val merged = existing.copy(
+                        fromName = if (existing.fromName == "—" && cleanSender != "—") cleanSender else existing.fromName,
+                        sessionName = sessionName?.takeIf { it.isNotBlank() } ?: existing.sessionName,
+                        text = messageText.ifBlank { existing.text },
+                        fromId = existing.fromId ?: senderId,
+                    )
+                    list.toMutableList().apply { set(existingIdx, merged) }
+                } else {
+                    list
+                }
+            } else {
+                isNew = true
+                list + invite
+            }
+        }
+        if (isNew) {
+            system("$cleanSender invited you to conference $resolvedTitle")
+            recordOfferNotification(invite)
+        }
+    }
+
+    private fun handleChatterBoxAgentListUpdates(body: Map<String, Any?>) {
+        val sid = body["session_id"] as? UUID ?: return
+        val updatesMap = body["agent_updates"].asLlsdMap() ?: return
+        if (sid !in _conferenceSessions.value) return
+        val entered = LinkedHashMap<UUID, String>()
+        val left = HashSet<UUID>()
+        val unknownIds = ArrayList<UUID>()
+        for ((key, rawInfo) in updatesMap) {
+            val aid = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
+            if (aid == Messages.NULL_UUID) continue
+            val entry = rawInfo.asLlsdMap()
+            val transition = entry?.get("transition")?.toString()?.uppercase()
+            if (transition == "LEAVE") {
+                left.add(aid)
+            } else {
+                val explicitName = (entry?.get("name") ?: entry?.get("info").asLlsdMap()?.get("name"))
+                    ?.toString()?.takeIf { it.isNotBlank() }
+                val resolved = explicitName ?: resolveConferenceParticipantName(aid)
+                entered[aid] = resolved
+                if (resolved == "—") unknownIds.add(aid)
+            }
+        }
+        if (entered.isEmpty() && left.isEmpty()) return
+        _conferenceSessions.update { cur ->
+            val existing = cur[sid] ?: return@update cur
+            val updatedIds = (existing.participantIds - left) + entered.keys
+            val updatedNames = existing.participantNames.toMutableMap().apply {
+                for ((id, name) in entered) {
+                    if (name != "—" || !containsKey(id)) put(id, name)
+                }
+            }
+            cur + (sid to existing.copy(participantIds = updatedIds, participantNames = updatedNames))
+        }
+        if (unknownIds.isNotEmpty() && _state.value == ConnectionState.CONNECTED) {
+            requestNames(unknownIds)
+        }
+    }
+
+    private fun handleChatterBoxForceClose(body: Map<String, Any?>) {
+        val sid = body["session_id"] as? UUID ?: return
+        val reason = (body["reason"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        val removedConf = _conferenceSessions.value[sid]
+        if (removedConf != null) {
+            _conferenceSessions.update { it - sid }
+            synchronized(unreadCursorLock) { conferenceReadCursorIds.remove(sid) }
+            recomputeChatUnreadState()
+            val suffix = reason?.let { ": $it" }.orEmpty()
+            system("Conference \"${removedConf.title}\" closed$suffix")
+        }
+        val hadPendingInvite = _offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == sid }
+        if (hadPendingInvite) {
+            _offers.update { list -> list.filterNot { it is PendingOffer.ConferenceInvitation && it.sessionId == sid } }
+            resolveNotificationsByReference(sid.toString(), NotificationStatus.EXPIRED, "Closed")
+        }
+        synchronized(groupSessionOrder) {
+            if (groupSessionOrder.remove(sid)) {
+                _activeGroupSessions.value = groupSessionOrder.toSet()
+            }
+        }
+        startedGroupSessions.remove(sid)
+    }
+
+    private fun appendConferenceChatEntry(
+        confSessionId: UUID,
+        fromId: UUID?,
+        fromName: String,
+        text: String,
+        outgoing: Boolean,
+        fromLocalSend: Boolean = false,
+    ) {
+        val now = clock()
+        var appended = false
+        _conferenceChat.update { cur ->
+            val existing = cur[confSessionId].orEmpty()
+            if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
+                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
+                if (recentSelf != null) return@update cur
+            }
+            appended = true
+            val updated = (
+                existing + ConferenceChatEntry(
+                    id = nextId(),
+                    sessionId = confSessionId,
+                    fromId = fromId,
+                    fromName = fromName.ifBlank { "—" },
+                    text = text,
+                    outgoing = outgoing,
+                    timestampMs = now,
+                )
+                ).takeLast(MAX_GROUP_CHAT_PER_SESSION)
+            cur + (confSessionId to updated)
         }
         if (appended) {
             recomputeChatUnreadState()
@@ -14176,6 +14478,19 @@ class ViewerSession(
                 isObject = false,
                 offerSubtype = NotificationOfferSubtype.GROUP_INVITATION,
             )
+
+            is PendingOffer.ConferenceInvitation -> OfferNotifParts(
+                title = "Conference Invitation",
+                subtitle = offer.sessionName.ifBlank { "Conference" },
+                body = buildString {
+                    append("Invited by ${offer.fromName.ifBlank { "—" }}")
+                    if (offer.text.isNotBlank()) append(": ${offer.text}")
+                },
+                senderId = offer.fromId?.toString(),
+                senderName = offer.fromName,
+                isObject = false,
+                offerSubtype = NotificationOfferSubtype.CONFERENCE_INVITATION,
+            )
         }
         addNotification(
             NotificationRecord(
@@ -14191,7 +14506,9 @@ class ViewerSession(
                 senderName = senderName,
                 senderIsObject = isObj,
                 referenceId = offer.id.toString(),
-                sessionBound = offer is PendingOffer.Lure || offer is PendingOffer.TeleportRequest,
+                sessionBound = offer is PendingOffer.Lure ||
+                    offer is PendingOffer.TeleportRequest ||
+                    offer is PendingOffer.ConferenceInvitation,
                 offerSubtype = offerSubtype,
             ),
         )
@@ -16958,6 +17275,18 @@ class ViewerSession(
         recomputeChatUnreadState()
     }
 
+    /** Clears unread count for a specific ad-hoc conference session by advancing its read cursor. */
+    fun markConferenceRead(conferenceSessionId: UUID) {
+        synchronized(unreadCursorLock) {
+            val latestConfId = _conferenceChat.value[conferenceSessionId].orEmpty().maxOfOrNull { it.id } ?: 0L
+            val current = conferenceReadCursorIds[conferenceSessionId] ?: 0L
+            if (latestConfId > current) {
+                conferenceReadCursorIds[conferenceSessionId] = latestConfId
+            }
+        }
+        recomputeChatUnreadState()
+    }
+
     /** Clears unread group notice counts globally (when [groupId] is null) or for one group. */
     fun markGroupNoticesRead(groupId: UUID? = null) {
         if (groupId == null) {
@@ -16983,12 +17312,14 @@ class ViewerSession(
     }
 
     private fun recomputeChatUnreadState() {
-        val chatSnapshot = _chat.value
-        val groupSnapshot = _groupChat.value
-        val muted = _mutedIds.value
-        val self = if (::agentId.isInitialized) agentId else null
+        synchronized(unreadCursorLock) {
+            val chatSnapshot = _chat.value
+            val groupSnapshot = _groupChat.value
+            val conferenceSnapshot = _conferenceChat.value
+            val activeConferences = _conferenceSessions.value.keys
+            val muted = _mutedIds.value
+            val self = if (::agentId.isInitialized) agentId else null
 
-        val computed = synchronized(unreadCursorLock) {
             if (nonUnreadLocalIds.isNotEmpty()) {
                 val activeIds = chatSnapshot.mapTo(HashSet(chatSnapshot.size)) { it.id }
                 nonUnreadLocalIds.retainAll(activeIds)
@@ -17037,17 +17368,38 @@ class ViewerSession(
                 }
             }
 
-            ChatUnreadState(
+            val conferenceCounts = LinkedHashMap<UUID, Int>()
+            for ((confId, entries) in conferenceSnapshot) {
+                if (confId !in activeConferences) continue
+                val cursor = conferenceReadCursorIds[confId] ?: 0L
+                var count = 0
+                for (entry in entries) {
+                    if (entry.outgoing) continue
+                    val senderId = entry.fromId
+                    if (self != null && senderId == self) continue
+                    if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) continue
+                    if (entry.id > cursor) {
+                        count++
+                    }
+                }
+                if (count > 0) {
+                    conferenceCounts[confId] = count
+                }
+            }
+
+            val computed = ChatUnreadState(
                 localCount = localCount,
                 imCounts = imCounts,
                 groupCounts = groupCounts,
+                conferenceCounts = conferenceCounts,
             )
-        }
 
-        _chatUnreadState.value = computed
-        _unreadLocalChat.value = computed.localCount
-        _unreadImCounts.value = computed.imCounts
-        _unreadGroupCounts.value = computed.groupCounts
+            _chatUnreadState.value = computed
+            _unreadLocalChat.value = computed.localCount
+            _unreadImCounts.value = computed.imCounts
+            _unreadGroupCounts.value = computed.groupCounts
+            _unreadConferenceCounts.value = computed.conferenceCounts
+        }
     }
 
     private fun resetUnreadCounts() {
@@ -17055,12 +17407,14 @@ class ViewerSession(
             localChatReadCursorId = 0L
             imReadCursorIds.clear()
             groupChatReadCursorIds.clear()
+            conferenceReadCursorIds.clear()
             nonUnreadLocalIds.clear()
         }
         _chatUnreadState.value = ChatUnreadState()
         _unreadLocalChat.value = 0
         _unreadImCounts.value = emptyMap()
         _unreadGroupCounts.value = emptyMap()
+        _unreadConferenceCounts.value = emptyMap()
         _unreadNoticeCount.value = 0
         _unreadGroupNoticeCounts.value = emptyMap()
     }
@@ -17174,6 +17528,215 @@ class ViewerSession(
                     text = "",
                     dialog = ImDialog.SESSION_LEAVE,
                     sessionIdForIm = groupId,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Start an ad-hoc multi-resident conference chat session (`IM_SESSION_CONFERENCE_START`, dialog = 14)
+     * with two or more invitees packed into the binary bucket. Returns the new conference session UUID,
+     * or `null` if fewer than 2 valid invitees were supplied.
+     */
+    fun startConferenceSession(
+        participantIds: Collection<UUID>,
+        title: String? = null,
+        initialMessage: String = "",
+    ): UUID? {
+        requireConnected()
+        val invitees = LinkedHashSet<UUID>()
+        for (id in participantIds) {
+            if (id != Messages.NULL_UUID && id != agentId) invitees.add(id)
+        }
+        if (invitees.size < 2) return null
+        val confSessionId = UUID.randomUUID()
+        val selfFullName = login!!.fullName
+        val participantNames = LinkedHashMap<UUID, String>(invitees.size + 1)
+        participantNames[agentId] = selfFullName
+        for (id in invitees) {
+            participantNames[id] = resolveConferenceParticipantName(id)
+        }
+        val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: run {
+            val previewNames = invitees.mapNotNull { id ->
+                participantNames[id]?.takeIf { it != "—" }
+            }.take(3)
+            if (previewNames.isNotEmpty()) {
+                val suffix = if (invitees.size > previewNames.size) " +${invitees.size - previewNames.size}" else ""
+                "Conference: ${previewNames.joinToString(", ")}$suffix"
+            } else {
+                "Conference (${invitees.size + 1})"
+            }
+        }
+        val allParticipants = buildSet {
+            add(agentId)
+            addAll(invitees)
+        }
+        _conferenceSessions.update { cur ->
+            cur + (
+                confSessionId to ConferenceSession(
+                    sessionId = confSessionId,
+                    title = cleanTitle,
+                    participantIds = allParticipants,
+                    participantNames = participantNames,
+                    startedAtMs = clock(),
+                    hostInitiated = true,
+                )
+                )
+        }
+        val trimmedInitial = initialMessage.trim()
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = selfFullName,
+                toId = invitees.first(),
+                text = trimmedInitial,
+                dialog = ImDialog.SESSION_CONFERENCE_START,
+                sessionIdForIm = confSessionId,
+                binaryBucket = Messages.conferenceBucket(invitees),
+            ),
+        )
+        if (trimmedInitial.isNotEmpty()) {
+            appendConferenceChatEntry(
+                confSessionId = confSessionId,
+                fromId = agentId,
+                fromName = selfFullName,
+                text = trimmedInitial,
+                outgoing = true,
+                fromLocalSend = true,
+            )
+        }
+        return confSessionId
+    }
+
+    /** Send a message to an active ad-hoc conference session (`IM_SESSION_SEND`, dialog = 17). */
+    fun sendConferenceChat(conferenceSessionId: UUID, text: String) {
+        requireConnected()
+        if (conferenceSessionId == Messages.NULL_UUID) return
+        val t = text.trim()
+        if (t.isEmpty()) return
+        if (conferenceSessionId !in _conferenceSessions.value) return
+        val selfFullName = login!!.fullName
+        appendConferenceChatEntry(
+            confSessionId = conferenceSessionId,
+            fromId = agentId,
+            fromName = selfFullName,
+            text = t,
+            outgoing = true,
+            fromLocalSend = true,
+        )
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = selfFullName,
+                toId = conferenceSessionId,
+                text = t,
+                dialog = ImDialog.SESSION_SEND,
+                sessionIdForIm = conferenceSessionId,
+            ),
+        )
+    }
+
+    /**
+     * Accept an incoming [PendingOffer.ConferenceInvitation], registering the conference session
+     * and posting `ChatSessionRequest` with method `"accept invitation"` when advertised.
+     */
+    fun acceptConferenceInvitation(invitation: PendingOffer.ConferenceInvitation) {
+        requireConnected()
+        val confId = invitation.sessionId
+        if (confId == Messages.NULL_UUID) return
+        val selfFullName = login!!.fullName
+        val participantIds = buildSet {
+            add(agentId)
+            invitation.fromId?.takeIf { it != Messages.NULL_UUID }?.let { add(it) }
+            invitation.initialParticipants.filter { it != Messages.NULL_UUID }.forEach { add(it) }
+        }
+        val participantNames = LinkedHashMap<UUID, String>(participantIds.size)
+        participantNames[agentId] = selfFullName
+        for (pid in participantIds) {
+            if (pid == agentId) continue
+            participantNames[pid] = if (pid == invitation.fromId && invitation.fromName.isNotBlank() && invitation.fromName != "—") {
+                invitation.fromName
+            } else {
+                resolveConferenceParticipantName(pid)
+            }
+        }
+        _conferenceSessions.update { cur ->
+            if (cur.containsKey(confId)) {
+                cur
+            } else {
+                cur + (
+                    confId to ConferenceSession(
+                        sessionId = confId,
+                        title = invitation.sessionName.ifBlank { "${invitation.fromName.ifBlank { "Resident" }}'s Conference" },
+                        participantIds = participantIds,
+                        participantNames = participantNames,
+                        startedAtMs = clock(),
+                        hostInitiated = false,
+                    )
+                    )
+            }
+        }
+        if (invitation.text.isNotBlank() && _conferenceChat.value[confId].isNullOrEmpty()) {
+            appendConferenceChatEntry(
+                confSessionId = confId,
+                fromId = invitation.fromId,
+                fromName = invitation.fromName.ifBlank { "—" },
+                text = invitation.text,
+                outgoing = false,
+            )
+            markConferenceRead(confId)
+        }
+        _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
+            scope.launch { postChatSessionRequest(capUrl, "accept invitation", confId) }
+        }
+        _offers.update { list -> list.filterNot { it.id == invitation.id } }
+        resolveNotificationsByReference(invitation.id.toString(), NotificationStatus.RESOLVED, "Joined")
+    }
+
+    /** Decline an incoming [PendingOffer.ConferenceInvitation] without joining the session. */
+    fun declineConferenceInvitation(invitation: PendingOffer.ConferenceInvitation) {
+        requireConnected()
+        val confId = invitation.sessionId
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+        if (capUrl != null) {
+            scope.launch { postChatSessionRequest(capUrl, "decline invitation", confId) }
+        } else if (confId != Messages.NULL_UUID) {
+            circuit?.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = login!!.fullName,
+                    toId = confId,
+                    text = "",
+                    dialog = ImDialog.SESSION_LEAVE,
+                    sessionIdForIm = confId,
+                ),
+            )
+        }
+        _offers.update { list -> list.filterNot { it.id == invitation.id } }
+        resolveNotificationsByReference(invitation.id.toString(), NotificationStatus.DISMISSED, "Declined")
+    }
+
+    /** Explicitly leave an active ad-hoc conference session (`IM_SESSION_LEAVE`, dialog = 18). */
+    fun leaveConferenceSession(conferenceSessionId: UUID) {
+        requireConnected()
+        val wasActive = _conferenceSessions.value.containsKey(conferenceSessionId)
+        _conferenceSessions.update { it - conferenceSessionId }
+        _conferenceChat.update { it - conferenceSessionId }
+        synchronized(unreadCursorLock) { conferenceReadCursorIds.remove(conferenceSessionId) }
+        recomputeChatUnreadState()
+        if (wasActive) {
+            circuit!!.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = login!!.fullName,
+                    toId = conferenceSessionId,
+                    text = "",
+                    dialog = ImDialog.SESSION_LEAVE,
+                    sessionIdForIm = conferenceSessionId,
                 ),
             )
         }
@@ -18583,6 +19146,11 @@ class ViewerSession(
                     circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
                 }
             }
+
+            is PendingOffer.ConferenceInvitation -> {
+                acceptConferenceInvitation(offer)
+                return
+            }
         }
         _offers.update { list -> list.filterNot { it.id == offer.id } }
         resolveNotificationsByReference(offer.id.toString(), NotificationStatus.RESOLVED, "Accepted")
@@ -18652,6 +19220,11 @@ class ViewerSession(
 
             is PendingOffer.TeleportRequest -> {
                 // Teleport request refusal requires no wire packet; remove from banner cleanly.
+            }
+
+            is PendingOffer.ConferenceInvitation -> {
+                declineConferenceInvitation(offer)
+                return
             }
         }
         _offers.update { list -> list.filterNot { it.id == offer.id } }
@@ -19783,6 +20356,8 @@ class ViewerSession(
         _chat.update { list -> list.filterNot { it.isHistorical } }
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
+        _conferenceSessions.value = emptyMap()
+        _conferenceChat.value = emptyMap()
         _groupNotices.value = emptyList()
         resetUnreadCounts()
         groupNames.clear()
