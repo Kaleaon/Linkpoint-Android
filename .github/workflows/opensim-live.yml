@@ -79,7 +79,7 @@ jobs:
           trap 'rm -f "$DETECT_OUT"' EXIT
           python3 tools/ci/detect_ci_changes.py \
             --event "$EVENT_NAME" \
-            --base-sha "$MERGE_GROUP_BASE_SHA" \
+            --merge-group-base-sha "$MERGE_GROUP_BASE_SHA" \
             --job opensim-live \
             --github-output "$DETECT_OUT"
 

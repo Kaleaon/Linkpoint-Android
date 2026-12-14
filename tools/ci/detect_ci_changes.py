@@ -6,10 +6,12 @@ On ``pull_request`` events, inspects ``git diff --name-only --no-renames HEAD^1 
 job in ``reusable-verify.yml`` and ``opensim-live.yml`` can skip unrelated SDK/Gradle
 or simulator work while preserving all required status check job names.
 
-On ``merge_group`` events when ``--base-sha`` is provided and resolvable, inspects
-``git diff --name-only --no-renames <base-sha> HEAD``. On other non-PR events
-(``push``, ``workflow_dispatch``, or ``merge_group`` without ``--base-sha``) or whenever
-the diff cannot be determined, fails open with all flags set to ``true``.
+On ``merge_group`` events, inspects ``git diff --name-only --no-renames <base_sha> HEAD``
+using ``--merge-group-base-sha`` (or ``--base-sha`` / ``$MERGE_GROUP_BASE_SHA``) when
+``base_sha`` is a valid reachable commit.
+
+On other events (``push``, ``workflow_dispatch``) or whenever the PR/merge-group diff
+cannot be determined, fails open with all flags set to ``true``.
 """
 
 from __future__ import annotations
@@ -192,10 +194,13 @@ def get_pr_changed_files(repo_root: str = ".") -> list[str] | None:
     return files or None
 
 
-def get_base_sha_changed_files(base_sha: str, repo_root: str = ".") -> list[str] | None:
-    """Return changed files between base_sha and HEAD, or None to fail open."""
-    sha = base_sha.strip()
-    if not sha or sha == "0000000000000000000000000000000000000000":
+ZERO_SHA = "0" * 40
+
+
+def get_merge_group_changed_files(base_sha: str, repo_root: str = ".") -> list[str] | None:
+    """Return changed files between merge_group base_sha and HEAD, or None to fail open."""
+    sha = (base_sha or "").strip()
+    if not sha or sha == ZERO_SHA:
         return None
 
     verify = subprocess.run(
@@ -209,7 +214,7 @@ def get_base_sha_changed_files(base_sha: str, repo_root: str = ".") -> list[str]
         return None
 
     diff = subprocess.run(
-        ["git", "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", sha, "HEAD"],
+        ["git", "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", sha, "HEAD", "--"],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -222,9 +227,14 @@ def get_base_sha_changed_files(base_sha: str, repo_root: str = ".") -> list[str]
     return files or None
 
 
+get_base_sha_changed_files = get_merge_group_changed_files
+
+
 def detect_flags(
     event_name: str,
     repo_root: str = ".",
+    merge_group_base_sha: str = "",
+    *,
     base_sha: str | None = None,
 ) -> tuple[dict[str, bool], str]:
     """Compute CI flags and a human-readable reason for the current event."""
@@ -239,13 +249,11 @@ def detect_flags(
 
         return flags, f"Detected {len(changed_files)} changed file(s) in pull request."
 
-    if event_name == "merge_group" and base_sha:
-        changed_files = get_base_sha_changed_files(base_sha, repo_root)
+    if event_name == "merge_group":
+        effective_base_sha = merge_group_base_sha or (base_sha or "")
+        changed_files = get_merge_group_changed_files(effective_base_sha, repo_root)
         if changed_files is None:
-            return (
-                dict(ALL_TRUE_FLAGS),
-                f"Could not determine merge_group diff against base commit '{base_sha}'; running full verification.",
-            )
+            return dict(ALL_TRUE_FLAGS), "Could not determine merge_group diff; running full verification."
 
         flags = classify_changed_files(changed_files)
         if not flags["code"]:
@@ -327,14 +335,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional job name for tailored skip/run log output.",
     )
     parser.add_argument(
-        "--base-sha",
-        default="",
-        help="Optional base commit SHA for merge_group diffing (fails open when omitted or unavailable).",
-    )
-    parser.add_argument(
         "--repo-root",
         default=".",
         help="Path to the git repository root (default: current directory).",
+    )
+    parser.add_argument(
+        "--merge-group-base-sha",
+        "--base-sha",
+        dest="merge_group_base_sha",
+        default=os.environ.get("MERGE_GROUP_BASE_SHA", ""),
+        help="Base commit SHA for merge_group events (default: $MERGE_GROUP_BASE_SHA).",
     )
     parser.add_argument(
         "--github-output",
@@ -343,7 +353,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    flags, reason = detect_flags(args.event, repo_root=args.repo_root, base_sha=args.base_sha or None)
+    flags, reason = detect_flags(
+        args.event,
+        repo_root=args.repo_root,
+        merge_group_base_sha=args.merge_group_base_sha,
+    )
     print(format_job_summary(args.job, flags, reason))
     for key, value in flags.items():
         print(f"  {key}={'true' if value else 'false'}")

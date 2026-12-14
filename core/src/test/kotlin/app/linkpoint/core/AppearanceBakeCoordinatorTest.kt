@@ -3,8 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpResponse
+import app.linkpoint.core.inventory.FakeAisTransport
 import app.linkpoint.core.inventory.InventoryRepository
-import app.linkpoint.core.inventory.OkHttpAisTransport
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -404,7 +404,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun aisClientParsesCategoryVersionsAndRepositoryMarksUdpFallback() = runBlocking {
         val cofStr = cofId.toString()
-        val jsonTransport = OkHttpAisTransport { method, _, _, _ ->
+        val jsonTransport = FakeAisTransport { method, _, _, _ ->
             when (method) {
                 "POST" -> AisHttpResponse(
                     200,

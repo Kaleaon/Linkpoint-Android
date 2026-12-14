@@ -39,7 +39,17 @@ jobs:
 
       - name: Detect changed files
         id: changes
-        run: python3 tools/ci/detect_ci_changes.py --event "${{ github.event_name }}"
+        env:
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+            if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}" || true
+            fi
+          fi
+          python3 tools/ci/detect_ci_changes.py \
+            --event "${GITHUB_EVENT_NAME}" \
+            --merge-group-base-sha "${MERGE_GROUP_BASE_SHA}"
 
       - name: Verify repository guardrails
         run: |
@@ -106,7 +116,9 @@ jobs:
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            RATCHET_FROM="none"
+          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
             RATCHET_FROM="$(git rev-parse HEAD^1)"
           elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
             if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
@@ -140,7 +152,11 @@ jobs:
             fi
             RATCHET_FROM="origin/main"
           fi
-          echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
+          if [ "${RATCHET_FROM}" = "none" ]; then
+            echo "Running Spotless in full-repository mode (unratcheted; event=${GITHUB_EVENT_NAME})"
+          else
+            echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
+          fi
           ./gradlew spotlessCheck \
             "-PspotlessRatchetFrom=${RATCHET_FROM}" \
             -Plinkpoint.jvmOnly=true \
@@ -262,12 +278,13 @@ jobs:
             gradle-build-cache-v1-${{ runner.os }}-app-
             gradle-build-cache-v1-${{ runner.os }}-
 
-      - name: Run design token parity check, app unit tests, debug AAR metadata check, and Android Lint
+      - name: Run design token parity check, native texcomp tests, app unit tests, debug AAR metadata check, and Android Lint
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
           ./gradlew
           :app:verifyDesignTokensParity
+          :app:testNativeTexcomp
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:lintDebug
