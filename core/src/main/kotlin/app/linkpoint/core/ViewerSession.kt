@@ -6520,8 +6520,16 @@ class ViewerSession(
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
         val folder = requireMutableFolder(folderId)
-        require(!_inventory.value.isFolderInTrash(folderId)) {
+        val state = _inventory.value
+        require(!state.isFolderInTrash(folderId)) {
             "Move this folder out of Trash before sharing it."
+        }
+        val initialSubtreeIds = state.subtreeFolderIds(folder.id)
+        for (fid in initialSubtreeIds) {
+            for (item in state.items[fid].orEmpty()) {
+                require(!item.isLink) { "Folders containing inventory links cannot be shared directly." }
+                require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
+            }
         }
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = folder.id)
@@ -6545,7 +6553,7 @@ class ViewerSession(
                     list
                 } else {
                     list.filter { item ->
-                        if (!item.canCopy) {
+                        if (!item.isLink && item.canOwnerTransfer && !item.canCopy) {
                             if (index[item.id] == fid) index.remove(item.id)
                             changed = true
                             false

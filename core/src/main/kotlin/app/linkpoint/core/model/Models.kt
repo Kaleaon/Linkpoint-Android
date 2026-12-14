@@ -946,18 +946,21 @@ data class InventoryState(
         val uniqueItems = itemIds.distinct()
         if (uniqueFolders.isEmpty()) return uniqueFolders to uniqueItems
 
-        val selectedFolderSet = uniqueFolders.toHashSet()
+        val activeFolders = uniqueFolders.toHashSet()
         val prunedFolders = uniqueFolders.filter { fid ->
             var cur = folders[fid]?.parentId
             val visited = HashSet<UUID>()
             visited.add(fid)
             var coveredByAncestor = false
             while (cur != null && visited.add(cur)) {
-                if (cur in selectedFolderSet) {
+                if (cur in activeFolders) {
                     coveredByAncestor = true
                     break
                 }
                 cur = folders[cur]?.parentId
+            }
+            if (coveredByAncestor) {
+                activeFolders.remove(fid)
             }
             !coveredByAncestor
         }

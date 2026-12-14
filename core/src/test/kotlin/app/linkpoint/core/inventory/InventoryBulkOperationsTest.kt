@@ -274,6 +274,10 @@ class InventoryBulkOperationsTest {
         val (prunedFolders, prunedItems) = state.pruneSelectedDescendants(listOf(cycleA), emptyList())
         assertEquals(listOf(cycleA), prunedFolders)
         assertTrue(prunedItems.isEmpty())
+
+        val (cyclePairFolders, cyclePairItems) = state.pruneSelectedDescendants(listOf(cycleA, cycleB), emptyList())
+        assertEquals(listOf(cycleB), cyclePairFolders)
+        assertTrue(cyclePairItems.isEmpty())
     }
 
     @Test
@@ -461,6 +465,141 @@ class InventoryBulkOperationsTest {
                 assertNotNull(session.inventory.value.findItem(childNoCopyItemId))
                 val _ = session.shareInventoryItem(childNoCopyItemId, recipientId, "Friend")
                 assertNull("Shared no-copy item must be removed from local inventory", session.inventory.value.findItem(childNoCopyItemId))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun shareInventoryFolderRejectsLinksAndNonTransferableDescendantsWithoutSendingOffer(): Unit = runBlocking {
+        val linkParentId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
+        val linkChildId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
+        val noTransferParentId = UUID.fromString("00000000-0000-4000-8000-0000000000f3")
+        val noTransferChildId = UUID.fromString("00000000-0000-4000-8000-0000000000f4")
+        val linkItemId = UUID.fromString("10000000-0000-4000-8000-0000000000f1")
+        val noTransferNoCopyItemId = UUID.fromString("10000000-0000-4000-8000-0000000000f2")
+
+        val extraFolders = skeletonFolders() + listOf(
+            InventoryFolder(linkParentId, rootId, "With Link", -1, 1),
+            InventoryFolder(linkChildId, linkParentId, "Link Sub", -1, 1),
+            InventoryFolder(noTransferParentId, rootId, "With NoTrans", -1, 1),
+            InventoryFolder(noTransferChildId, noTransferParentId, "NoTrans Sub", -1, 1),
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    val items = when (folderId) {
+                        linkChildId -> listOf(
+                            mapOf(
+                                "item_id" to linkItemId,
+                                "parent_id" to linkChildId,
+                                "name" to "Shortcut",
+                                "type" to 24,
+                                "inv_type" to 7,
+                                "desc" to "",
+                                "asset_id" to parentCopyItemId,
+                                "permissions" to mapOf(
+                                    "owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt(),
+                                ),
+                            ),
+                        )
+
+                        noTransferChildId -> listOf(
+                            mapOf(
+                                "item_id" to noTransferNoCopyItemId,
+                                "parent_id" to noTransferChildId,
+                                "name" to "Locked Trophy",
+                                "type" to 7,
+                                "inv_type" to 7,
+                                "desc" to "",
+                                "asset_id" to UUID.randomUUID(),
+                                "permissions" to mapOf(
+                                    "owner_mask" to 0,
+                                ),
+                            ),
+                        )
+
+                        else -> emptyList()
+                    }
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to folderId,
+                                "owner_id" to UUID.randomUUID(),
+                                "version" to 1,
+                                "descendents" to items.size,
+                                "categories" to emptyList<Map<String, Any>>(),
+                                "items" to items,
+                            ),
+                        ),
+                    )
+                    HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
+                val _ = eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolder(linkChildId)
+                session.fetchInventoryFolder(noTransferChildId)
+
+                val _ = assertThrows(IllegalArgumentException::class.java) {
+                    val _ = session.shareInventoryFolder(linkParentId, recipientId, "Friend")
+                }
+                val _ = assertThrows(IllegalArgumentException::class.java) {
+                    val _ = session.shareInventoryFolder(noTransferParentId, recipientId, "Friend")
+                }
+
+                // Wait briefly to ensure no UDP offer packet was sent.
+                delay(100)
+                val offerCount = sim.packets.count { (msgId, pktBody) ->
+                    if (msgId != Msg.ImprovedInstantMessage) return@count false
+                    val r = WireReader(pktBody)
+                    r.uuid()
+                    r.uuid()
+                    r.bool()
+                    val toId = r.uuid()
+                    r.u32()
+                    r.uuid()
+                    r.vec3()
+                    r.u8()
+                    val dialog = r.u8()
+                    toId == recipientId && dialog == ImDialog.INVENTORY_OFFERED
+                }
+                assertEquals(0, offerCount)
+                assertNotNull(session.inventory.value.findItem(linkItemId))
+                assertNotNull(session.inventory.value.findItem(noTransferNoCopyItemId))
             } finally {
                 scope.cancel()
             }

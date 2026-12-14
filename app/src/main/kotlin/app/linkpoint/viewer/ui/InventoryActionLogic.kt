@@ -749,21 +749,23 @@ object InventoryActionLogic {
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
-                val subtreeIds = state.subtreeFolderIds(folder.id)
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
-                for (fid in subtreeIds) {
-                    val folderItems = state.items[fid] ?: continue
-                    for (item in folderItems) {
-                        if (item.isLink || !item.canOwnerTransfer) {
-                            hasUnshareableDescendant = true
-                            break
+                if (!protected && !inTrash && !isTrashRoot) {
+                    val subtreeIds = state.subtreeFolderIds(folder.id)
+                    for (fid in subtreeIds) {
+                        val folderItems = state.items[fid] ?: continue
+                        for (item in folderItems) {
+                            if (item.isLink || !item.canOwnerTransfer) {
+                                hasUnshareableDescendant = true
+                                break
+                            }
+                            if (!item.canOwnerCopy) {
+                                hasNoCopyDescendant = true
+                            }
                         }
-                        if (!item.canOwnerCopy) {
-                            hasNoCopyDescendant = true
-                        }
+                        if (hasUnshareableDescendant) break
                     }
-                    if (hasUnshareableDescendant) break
                 }
                 val canShareFolder = !protected && !inTrash && !isTrashRoot && !hasUnshareableDescendant
                 InventoryActionCapabilities(
