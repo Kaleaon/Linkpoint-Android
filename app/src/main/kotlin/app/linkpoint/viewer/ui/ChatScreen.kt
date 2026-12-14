@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -70,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -254,9 +257,24 @@ fun ChatScreen(host: ViewerHost) {
                 }
             }
             when (activeSubView) {
-                "local" -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
-                "im" -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
-                else -> GroupsChat(host, groupTarget)
+                "local" -> LocalChat(
+                    host = host,
+                    lines = chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM },
+                    onOpenFullLog = { showLogsSheet = true },
+                )
+
+                "im" -> Messages(
+                    host = host,
+                    ims = chat.filter { it.kind == ChatKind.IM },
+                    target = target,
+                    onOpenFullLog = { showLogsSheet = true },
+                )
+
+                else -> GroupsChat(
+                    host = host,
+                    groupTarget = groupTarget,
+                    onOpenFullLog = { showLogsSheet = true },
+                )
             }
         }
     }
@@ -271,19 +289,54 @@ fun ChatScreen(host: ViewerHost) {
         ChatLogHistorySheet(
             host = host,
             onDismiss = { showLogsSheet = false },
+            onOpenLocal = {
+                showLogsSheet = false
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+            },
+            onOpenIm = { peerId, peerName ->
+                showLogsSheet = false
+                host.imTarget.value = peerId to peerName
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            },
+            onOpenGroup = { groupId, groupName ->
+                showLogsSheet = false
+                host.groupTarget.value = groupId to groupName
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+            },
         )
     }
 }
 
 @Composable
-private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
+private fun LocalChat(
+    host: ViewerHost,
+    lines: List<ChatEntry>,
+    onOpenFullLog: () -> Unit,
+) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
-    var shout by remember { mutableStateOf(false) }
+    var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
+    var inputFocused by remember { mutableStateOf(false) }
     var slashStatusAnnouncement by remember { mutableStateOf("") }
     var slashErrorAnnouncement by remember { mutableStateOf("") }
     var commandError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(text, inputFocused) {
+        val shouldType = inputFocused && text.isNotBlank() && !text.trimStart().startsWith("/")
+        if (shouldType) {
+            host.session.setLocalChatTyping(true)
+            delay(TYPING_IDLE_TIMEOUT_MS)
+            host.session.setLocalChatTyping(false)
+        } else {
+            host.session.setLocalChatTyping(false)
+        }
+    }
+    DisposableEffect(host) {
+        onDispose {
+            host.session.setLocalChatTyping(false)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         if (slashStatusAnnouncement.isNotBlank()) {
             Box(
@@ -322,6 +375,7 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
             resolveAgentName = { host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+            onOpenFullLog = onOpenFullLog,
         )
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -331,14 +385,34 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 text = it
                 commandError = null
             },
-            hint = if (shout) "Shout to region (or /tp, /home…)" else "Say nearby (or /tp, /home…)",
+            hint = when (range) {
+                LocalChatRange.SAY -> "Say nearby (or /tp, /home…)"
+                LocalChatRange.SHOUT -> "Shout to region (or /tp, /home…)"
+                LocalChatRange.WHISPER -> "Whisper nearby (or /tp, /home…)"
+            },
             errorMessage = commandError,
-            onFocusChange = { host.worldInput.textInputFocused = it },
+            onFocusChange = { focused ->
+                inputFocused = focused
+                host.worldInput.textInputFocused = focused
+            },
             leadingControl = {
                 val pillShape = MaterialTheme.shapes.small
-                val pillBg = if (shout) cs.tertiaryContainer else cs.surfaceContainerHigh
-                val pillFg = if (shout) cs.onTertiaryContainer else cs.onSurfaceVariant
-                val pillBorder = if (shout) cs.tertiary else cs.outlineVariant
+                val pillBg = when (range) {
+                    LocalChatRange.SAY -> cs.surfaceContainerHigh
+                    LocalChatRange.SHOUT -> cs.tertiaryContainer
+                    LocalChatRange.WHISPER -> cs.secondaryContainer
+                }
+                val pillFg = when (range) {
+                    LocalChatRange.SAY -> cs.onSurfaceVariant
+                    LocalChatRange.SHOUT -> cs.onTertiaryContainer
+                    LocalChatRange.WHISPER -> cs.onSecondaryContainer
+                }
+                val pillBorder = when (range) {
+                    LocalChatRange.SAY -> cs.outlineVariant
+                    LocalChatRange.SHOUT -> cs.tertiary
+                    LocalChatRange.WHISPER -> cs.secondary
+                }
+                val nextRange = range.next()
                 Surface(
                     shape = pillShape,
                     color = pillBg,
@@ -347,16 +421,12 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(pillShape)
                         .clickable(
-                            role = Role.Switch,
-                            onClickLabel = if (shout) "Switch to Say range" else "Switch to Shout range",
-                            onClick = { shout = !shout },
+                            role = Role.Button,
+                            onClickLabel = "Switch to ${nextRange.shortLabel} range",
+                            onClick = { range = range.next() },
                         )
                         .semantics {
-                            contentDescription = if (shout) {
-                                "Shout mode enabled. Tap to switch to Say."
-                            } else {
-                                "Say mode enabled. Tap to switch to Shout."
-                            }
+                            contentDescription = "${range.shortLabel} mode enabled. Tap to switch to ${nextRange.shortLabel}."
                         }
                         .testTag("chat_shout_switch"),
                 ) {
@@ -372,9 +442,9 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = if (shout) "Shout" else "Say",
+                            text = range.shortLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (shout) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                             color = pillFg,
                             maxLines = 1,
                         )
@@ -382,10 +452,10 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 }
             },
         ) {
-            val defaultRange = if (shout) LocalChatRange.SHOUT else LocalChatRange.SAY
-            when (val result = dispatchChatOrSlashCommand(host, text, defaultRange, scope)) {
+            host.session.setLocalChatTyping(false)
+            when (val result = dispatchChatOrSlashCommand(host, text, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
-                    commandError = validateSlashCommandError(text, defaultRange)
+                    commandError = validateSlashCommandError(text, range)
                 }
 
                 SlashCommandDispatchResult.ChatSent -> {
@@ -412,7 +482,12 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
 }
 
 @Composable
-private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, String>?) {
+private fun Messages(
+    host: ViewerHost,
+    ims: List<ChatEntry>,
+    target: Pair<UUID, String>?,
+    onOpenFullLog: () -> Unit,
+) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val offers by host.session.offers.collectAsState()
     val me = host.session.selfId
@@ -569,6 +644,21 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         val peerIsTyping = id in typingPeers
         val blocked = id in mutedIds
         var text by remember(id) { mutableStateOf("") }
+        var inputFocused by remember(id) { mutableStateOf(false) }
+        LaunchedEffect(id, text, inputFocused) {
+            if (inputFocused && text.isNotBlank()) {
+                host.session.setImTyping(id, true)
+                delay(TYPING_IDLE_TIMEOUT_MS)
+                host.session.setImTyping(id, false)
+            } else {
+                host.session.setImTyping(id, false)
+            }
+        }
+        DisposableEffect(host, id) {
+            onDispose {
+                host.session.setImTyping(id, false)
+            }
+        }
         val imCtx = LocalContext.current
         val imScope = rememberCoroutineScope()
         val imMicPermLauncher = rememberLauncherForActivityResult(
@@ -602,7 +692,9 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .linkpointHeading(),
             )
             if (id != me && sid != null) {
                 IconButton(
@@ -689,6 +781,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
             resolveAgentName = { host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+            onOpenFullLog = onOpenFullLog,
         )
         if (peerIsTyping) {
             Text(
@@ -704,8 +797,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             text = text,
             onText = { text = it },
             hint = stringResource(R.string.chat_message_hint, openName),
-            onFocusChange = { host.worldInput.textInputFocused = it },
+            onFocusChange = { focused ->
+                inputFocused = focused
+                host.worldInput.textInputFocused = focused
+            },
         ) {
+            host.session.setImTyping(id, false)
             host.session.sendInstantMessage(id, text, peerName = openName)
             text = ""
         }
@@ -735,7 +832,11 @@ internal fun resolveImThreadTitle(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
+private fun GroupsChat(
+    host: ViewerHost,
+    groupTarget: Pair<UUID, String>?,
+    onOpenFullLog: () -> Unit,
+) {
     val groups by host.session.groups.collectAsState()
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
@@ -1049,6 +1150,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = if (gid in activeSessions) {
@@ -1180,6 +1282,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                         onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                         resolveAgentName = { host.session.knownName(it) },
                         resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
+                        onOpenFullLog = onOpenFullLog,
                     )
                 }
 
@@ -1268,12 +1371,14 @@ private fun GroupTranscript(
     onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
+    onOpenFullLog: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
+    val dividerIndex = remember(lines) { findHistoryDividerIndex(lines.map { it.isHistorical }) }
 
     LaunchedEffect(lines.size, imeOpen) {
         if (lines.isNotEmpty()) state.animateScrollToItem(lines.lastIndex)
@@ -1301,7 +1406,7 @@ private fun GroupTranscript(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(lines, key = { it.id }) { e ->
+        itemsIndexed(lines, key = { _, e -> e.id }) { idx, e ->
             val time =
                 Instant.ofEpochMilli(e.timestampMs)
                     .atZone(ZoneId.systemDefault())
@@ -1323,6 +1428,25 @@ private fun GroupTranscript(
                     isMuted = isMuted,
                 )
             }
+            val bubbleBg = when {
+                e.isHistorical && e.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
+                e.isHistorical -> cs.surfaceContainerLow
+                e.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
+                else -> cs.surfaceContainer
+            }
+            val bubbleBorder = when {
+                e.isHistorical && e.outgoing -> cs.primary.copy(alpha = 0.24f)
+                e.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
+                e.outgoing -> cs.primary.copy(alpha = 0.35f)
+                else -> cs.outlineVariant.copy(alpha = 0.45f)
+            }
+            val senderColor = when {
+                e.isHistorical && e.outgoing -> cs.primary.copy(alpha = 0.90f)
+                e.isHistorical -> cs.onSurfaceVariant
+                e.outgoing -> cs.primary
+                else -> cs.onSurface
+            }
+            val bodyColor = if (e.isHistorical) cs.onSurface.copy(alpha = 0.86f) else cs.onSurface
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1339,7 +1463,7 @@ private fun GroupTranscript(
                         text = header,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (e.outgoing) cs.primary else cs.onSurface,
+                        color = senderColor,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -1350,11 +1474,8 @@ private fun GroupTranscript(
                 }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = if (e.outgoing) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainer,
-                    border = BorderStroke(
-                        1.dp,
-                        if (e.outgoing) cs.primary.copy(alpha = 0.35f) else cs.outlineVariant.copy(alpha = 0.45f),
-                    ),
+                    color = bubbleBg,
+                    border = BorderStroke(1.dp, bubbleBorder),
                     modifier = Modifier
                         .then(if (e.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
                         .clip(MaterialTheme.shapes.medium)
@@ -1373,7 +1494,7 @@ private fun GroupTranscript(
                             rawText = e.text,
                             onLinkClick = { uri -> onLinkClick?.invoke(uri, header) },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = bodyColor,
                             resolveAgentName = resolveAgentName,
                             resolveGroupName = resolveGroupName,
                         )
@@ -1386,6 +1507,9 @@ private fun GroupTranscript(
                             )
                         }
                     }
+                }
+                if (dividerIndex == idx) {
+                    PreviousSessionDivider(onOpenFullLog = onOpenFullLog)
                 }
             }
         }
@@ -1410,12 +1534,14 @@ private fun Transcript(
     onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
+    onOpenFullLog: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
+    val dividerIndex = remember(lines) { findHistoryDividerIndex(lines.map { it.isHistorical }) }
 
     val totalItems = lines.size + pendingLures.size
     LaunchedEffect(totalItems, imeOpen) {
@@ -1444,7 +1570,7 @@ private fun Transcript(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(lines, key = { it.id }) { e ->
+        itemsIndexed(lines, key = { _, e -> e.id }) { idx, e ->
             val time =
                 Instant.ofEpochMilli(e.timestampMs)
                     .atZone(ZoneId.systemDefault())
@@ -1466,6 +1592,25 @@ private fun Transcript(
                     isMuted = isMuted,
                 )
             }
+            val bubbleBg = when {
+                e.isHistorical && e.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
+                e.isHistorical -> cs.surfaceContainerLow
+                e.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
+                else -> cs.surfaceContainer
+            }
+            val bubbleBorder = when {
+                e.isHistorical && e.outgoing -> cs.primary.copy(alpha = 0.24f)
+                e.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
+                e.outgoing -> cs.primary.copy(alpha = 0.35f)
+                else -> cs.outlineVariant.copy(alpha = 0.45f)
+            }
+            val senderColor = when {
+                e.isHistorical && e.outgoing -> cs.primary.copy(alpha = 0.90f)
+                e.isHistorical -> cs.onSurfaceVariant
+                e.outgoing -> cs.primary
+                else -> cs.onSurface
+            }
+            val bodyColor = if (e.isHistorical) cs.onSurface.copy(alpha = 0.86f) else cs.onSurface
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1482,7 +1627,7 @@ private fun Transcript(
                         text = senderHeader,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (e.outgoing) cs.primary else cs.onSurface,
+                        color = senderColor,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -1493,11 +1638,8 @@ private fun Transcript(
                 }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = if (e.outgoing) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainer,
-                    border = BorderStroke(
-                        1.dp,
-                        if (e.outgoing) cs.primary.copy(alpha = 0.35f) else cs.outlineVariant.copy(alpha = 0.45f),
-                    ),
+                    color = bubbleBg,
+                    border = BorderStroke(1.dp, bubbleBorder),
                     modifier = Modifier
                         .then(if (e.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
                         .clip(MaterialTheme.shapes.medium)
@@ -1516,7 +1658,7 @@ private fun Transcript(
                             rawText = bodyText,
                             onLinkClick = { uri -> onLinkClick?.invoke(uri, senderHeader) },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = bodyColor,
                             resolveAgentName = resolveAgentName,
                             resolveGroupName = resolveGroupName,
                         )
@@ -1530,6 +1672,9 @@ private fun Transcript(
                         }
                     }
                 }
+                if (dividerIndex == idx) {
+                    PreviousSessionDivider(onOpenFullLog = onOpenFullLog)
+                }
             }
         }
         items(pendingLures, key = { "lure_${it.id}" }) { lure ->
@@ -1538,6 +1683,50 @@ private fun Transcript(
                 onAccept = { onAcceptLure?.invoke(lure) },
                 onDecline = { onDeclineLure?.invoke(lure) },
             )
+        }
+    }
+}
+
+@Composable
+private fun PreviousSessionDivider(
+    onOpenFullLog: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp)
+            .testTag("chat_previous_session_divider"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = cs.outlineVariant,
+        )
+        Text(
+            text = stringResource(R.string.chat_previous_session_divider),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = cs.outlineVariant,
+        )
+        if (onOpenFullLog != null) {
+            ThemedButton(
+                onClick = onOpenFullLog,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("chat_history_full_log_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_previous_session_full_log),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                )
+            }
         }
     }
 }
