@@ -51,9 +51,17 @@ class GpuTexturesColorSpaceTest {
             ),
         )
         assertEquals(
-            Texture.InternalFormat.RGB565,
+            Texture.InternalFormat.SRGB8_A8,
             GpuTextures.resolveUncompressedInternalFormat(
                 colorSpace = TextureColorSpace.SRGB,
+                useCompactRgb565 = true,
+                supportsSrgb8A8 = true,
+            ),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGB565,
+            GpuTextures.resolveUncompressedInternalFormat(
+                colorSpace = TextureColorSpace.LINEAR,
                 useCompactRgb565 = true,
                 supportsSrgb8A8 = true,
             ),
@@ -103,6 +111,17 @@ class GpuTexturesColorSpaceTest {
         assertTrue(
             GpuTextures.shouldUseCompactRgb565(
                 data = opaque,
+                colorSpace = TextureColorSpace.LINEAR,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+            ),
+        )
+        // sRGB uploads must stay SRGB8_A8/RGBA8 for hardware sRGB decode and linear mipmap filtering.
+        assertFalse(
+            GpuTextures.shouldUseCompactRgb565(
+                data = opaque,
+                colorSpace = TextureColorSpace.SRGB,
                 preferCompactOpaqueRgb565 = true,
                 allowCompactRgb565 = true,
                 supportsRgb565 = true,
@@ -112,6 +131,7 @@ class GpuTexturesColorSpaceTest {
         assertFalse(
             GpuTextures.shouldUseCompactRgb565(
                 data = opaque,
+                colorSpace = TextureColorSpace.LINEAR,
                 preferCompactOpaqueRgb565 = false,
                 allowCompactRgb565 = true,
                 supportsRgb565 = true,
@@ -121,6 +141,7 @@ class GpuTexturesColorSpaceTest {
         assertFalse(
             GpuTextures.shouldUseCompactRgb565(
                 data = opaque,
+                colorSpace = TextureColorSpace.LINEAR,
                 preferCompactOpaqueRgb565 = true,
                 allowCompactRgb565 = false,
                 supportsRgb565 = true,
@@ -130,6 +151,7 @@ class GpuTexturesColorSpaceTest {
         assertFalse(
             GpuTextures.shouldUseCompactRgb565(
                 data = opaque,
+                colorSpace = TextureColorSpace.LINEAR,
                 preferCompactOpaqueRgb565 = true,
                 allowCompactRgb565 = true,
                 supportsRgb565 = false,
@@ -147,6 +169,7 @@ class GpuTexturesColorSpaceTest {
         assertFalse(
             GpuTextures.shouldUseCompactRgb565(
                 data = withAlpha,
+                colorSpace = TextureColorSpace.LINEAR,
                 preferCompactOpaqueRgb565 = true,
                 allowCompactRgb565 = true,
                 supportsRgb565 = true,
@@ -164,6 +187,7 @@ class GpuTexturesColorSpaceTest {
         assertFalse(
             GpuTextures.shouldUseCompactRgb565(
                 data = preview,
+                colorSpace = TextureColorSpace.LINEAR,
                 preferCompactOpaqueRgb565 = true,
                 allowCompactRgb565 = true,
                 supportsRgb565 = true,
@@ -180,6 +204,7 @@ class GpuTexturesColorSpaceTest {
         assertFalse(
             GpuTextures.shouldUseCompactRgb565(
                 data = compressed,
+                colorSpace = TextureColorSpace.LINEAR,
                 preferCompactOpaqueRgb565 = true,
                 allowCompactRgb565 = true,
                 supportsRgb565 = true,
