@@ -188,32 +188,66 @@ data class VSyncDecision(
 class AdaptiveVSyncController(
     private val stepDownBehindFrames: Int = DEFAULT_STEP_DOWN_BEHIND_FRAMES,
     private val stepUpHealthyFrames: Int = DEFAULT_STEP_UP_HEALTHY_FRAMES,
+    healthWindowFrames: Int = DEFAULT_HEALTH_WINDOW_FRAMES,
+    minWindowSamples: Int = DEFAULT_MIN_WINDOW_SAMPLES,
+    stepDownDropRatio: Float = DEFAULT_STEP_DOWN_DROP_RATIO,
+    stepUpMaxDropRatio: Float = DEFAULT_STEP_UP_MAX_DROP_RATIO,
 ) {
+    private val effectiveWindowSize: Int = healthWindowFrames.coerceIn(1, MAX_HEALTH_WINDOW_FRAMES)
+    private val effectiveMinWindowSamples: Int = minWindowSamples.coerceIn(1, effectiveWindowSize)
+    private val effectiveStepDownDropRatio: Float = stepDownDropRatio.coerceIn(0f, 1f)
+    private val effectiveStepUpMaxDropRatio: Float = stepUpMaxDropRatio.coerceIn(0f, 1f)
+    private val windowBitMask: Long =
+        if (effectiveWindowSize == MAX_HEALTH_WINDOW_FRAMES) -1L else (1L shl effectiveWindowSize) - 1L
+
     private var consecutiveBehindFrames = 0
     private var consecutiveHealthyFrames = 0
+    private var healthWindowBits: Long = 0L
+    private var healthWindowSamples: Int = 0
     var isSteppedDownForLoad: Boolean = false
         private set
+
+    /** Rolling fraction (`0f..1f`) of behind/skipped frames in the active sliding window. */
+    val rollingBehindRatio: Float
+        get() = if (healthWindowSamples == 0) 0f else healthWindowBits.countOneBits().toFloat() / healthWindowSamples.toFloat()
 
     /**
      * Records whether the GPU fell behind the target V-Sync deadline on the latest frame.
      * Returns `true` if the load step-down state transitioned (requiring a renderer update).
      */
     fun recordFrameHealth(gpuFallenBehind: Boolean): Boolean {
+        healthWindowBits = ((healthWindowBits shl 1) or if (gpuFallenBehind) 1L else 0L) and windowBitMask
+        if (healthWindowSamples < effectiveWindowSize) {
+            healthWindowSamples++
+        }
+        val behindRatio = healthWindowBits.countOneBits().toFloat() / healthWindowSamples.toFloat()
+
         if (gpuFallenBehind) {
             consecutiveBehindFrames++
             consecutiveHealthyFrames = 0
-            if (!isSteppedDownForLoad && consecutiveBehindFrames >= stepDownBehindFrames) {
+            val sustainedWindowOverload =
+                healthWindowSamples >= effectiveMinWindowSamples && behindRatio >= effectiveStepDownDropRatio
+            if (!isSteppedDownForLoad && (consecutiveBehindFrames >= stepDownBehindFrames || sustainedWindowOverload)) {
                 isSteppedDownForLoad = true
+                consecutiveHealthyFrames = 0
+                healthWindowBits = 0L
+                healthWindowSamples = 0
                 return true
             }
         } else {
             consecutiveBehindFrames = 0
             if (isSteppedDownForLoad) {
-                consecutiveHealthyFrames++
-                if (consecutiveHealthyFrames >= stepUpHealthyFrames) {
-                    isSteppedDownForLoad = false
+                if (behindRatio < effectiveStepUpMaxDropRatio) {
+                    consecutiveHealthyFrames++
+                    if (consecutiveHealthyFrames >= stepUpHealthyFrames) {
+                        isSteppedDownForLoad = false
+                        consecutiveHealthyFrames = 0
+                        healthWindowBits = 0L
+                        healthWindowSamples = 0
+                        return true
+                    }
+                } else {
                     consecutiveHealthyFrames = 0
-                    return true
                 }
             }
         }
@@ -224,6 +258,8 @@ class AdaptiveVSyncController(
     fun resetLoadState() {
         consecutiveBehindFrames = 0
         consecutiveHealthyFrames = 0
+        healthWindowBits = 0L
+        healthWindowSamples = 0
         isSteppedDownForLoad = false
     }
 
@@ -454,6 +490,11 @@ class AdaptiveVSyncController(
         const val HIGH_REFRESH_120_THRESHOLD_HZ = 110f
         const val DEFAULT_STEP_DOWN_BEHIND_FRAMES = 6
         const val DEFAULT_STEP_UP_HEALTHY_FRAMES = 90
+        const val DEFAULT_HEALTH_WINDOW_FRAMES = 30
+        const val MAX_HEALTH_WINDOW_FRAMES = 64
+        const val DEFAULT_MIN_WINDOW_SAMPLES = 12
+        const val DEFAULT_STEP_DOWN_DROP_RATIO = 0.25f
+        const val DEFAULT_STEP_UP_MAX_DROP_RATIO = 0.10f
         const val FRAME_PACING_TOLERANCE_NS = 2_000_000L
 
         fun sanitizeRefreshHz(rawHz: Float): Float = if (rawHz.isNaN() || rawHz.isInfinite() || rawHz <= 0f) {
