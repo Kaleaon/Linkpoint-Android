@@ -527,7 +527,6 @@
     <string name="transactions_buy_lindex_error">Не удалось открыть страницу оплаты LindeX.</string>
     <string name="transactions_no_matches">Нет переводов, соответствующих текущему фильтру.</string>
     <string name="diagnostics_live_telemetry_title">Живая телеметрия симулятора</string>
-    <string name="diagnostics_live_telemetry_subtitle">UDP SimStats в реальном времени и состояние канала (1 Гц)</string>
     <string name="diagnostics_sim_fps_label">FPS сима</string>
     <string name="diagnostics_time_dilation_label">Замедление времени</string>
     <string name="diagnostics_ping_rtt_label">Пинг RTT</string>
@@ -589,6 +588,8 @@
     <string name="shortcut_teleport_home_long">Телепорт домой</string>
     <string name="shortcut_upload_texture_short">Загрузить текстуру</string>
     <string name="shortcut_upload_texture_long">Загрузить текстуру</string>
+    <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
+    <string name="shortcut_teleport_landmark_long">Телепорт в %1$s</string>
     <string name="inbound_share_banner_from_app">Передано из %1$s · Готово для JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Общее изображение · Готово для JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">Общий текст · Готов как Записка (.txt)</string>

@@ -442,6 +442,7 @@
     <string name="sound_notif_channel_local_chat_desc">Chat nelle vicinanze</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tono: %2$s</string>
     <string name="sound_notif_tone_default">Predefinito di sistema</string>
+    <string name="sound_notif_tone_silent">Silenzioso</string>
     <string name="sound_notif_choose_tone">Scegli tono</string>
     <string name="sound_notif_preview">Anteprima</string>
     <string name="sound_notif_preview_cd">Anteprima %1$s</string>

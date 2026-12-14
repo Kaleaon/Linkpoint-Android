@@ -489,6 +489,7 @@
     <string name="shell_login_log_in">Accedi</string>
     <string name="shell_login_password_saved_disclosure">Le password salvate e gli hash MFA sono crittografati a riposo in Android Keystore e inviati solo alla grid selezionata.</string>
     <string name="shell_login_password_not_saved_disclosure">Le password vengono inviate solo al servizio di accesso della grid e non vengono salvate su questo dispositivo.</string>
+    <string name="shell_login_language_cd">Lingua: %1$s</string>
     <string name="shell_login_sound">Audio</string>
     <string name="shell_login_tab_sign_in">Accedi</string>
     <string name="shell_login_tab_splash_destinations">Splash e destinazioni</string>

@@ -449,6 +449,7 @@
     <string name="sound_notif_channel_local_chat_desc">Чат поблизости</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Звук: %2$s</string>
     <string name="sound_notif_tone_default">Системный по умолчанию</string>
+    <string name="sound_notif_tone_silent">Без звука</string>
     <string name="sound_notif_choose_tone">Выбрать звук</string>
     <string name="sound_notif_preview">Прослушать</string>
     <string name="sound_notif_preview_cd">Прослушать %1$s</string>

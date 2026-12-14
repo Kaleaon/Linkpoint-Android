@@ -488,7 +488,6 @@
     <string name="transactions_buy_lindex_error">LindeX 결제 페이지를 열 수 없습니다.</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>
     <string name="diagnostics_live_telemetry_title">실시간 시뮬레이터 텔레메트리</string>
-    <string name="diagnostics_live_telemetry_subtitle">실시간 UDP SimStats 및 회선 상태 (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
     <string name="diagnostics_time_dilation_label">시간 지연율</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
