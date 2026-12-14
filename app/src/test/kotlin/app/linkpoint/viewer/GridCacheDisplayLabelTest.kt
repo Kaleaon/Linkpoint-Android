@@ -76,4 +76,25 @@ class GridCacheDisplayLabelTest {
                 destinationScreens.contains("offline_grid_clear_grid_confirm"),
         )
     }
+
+    @Test
+    fun clearGridCacheChecksActiveGridKeyOffMainThread() {
+        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val fnStart = viewerHost.indexOf("fun clearGridCache(gridKey: String)")
+        assertTrue("ViewerHost must define clearGridCache(gridKey: String)", fnStart >= 0)
+        val fnEnd = viewerHost.indexOf("fun resolveGridDisplayLabel", startIndex = fnStart)
+        assertTrue("Expected resolveGridDisplayLabel after clearGridCache", fnEnd > fnStart)
+        val body = viewerHost.substring(fnStart, fnEnd)
+        val launchIdx = body.indexOf("scope.launch(Dispatchers.IO)")
+        val activeCheckIdx = body.indexOf("caches.activeGridKey()")
+        assertTrue("clearGridCache must launch on Dispatchers.IO", launchIdx >= 0)
+        assertTrue(
+            "clearGridCache must check caches.activeGridKey() only inside Dispatchers.IO",
+            activeCheckIdx > launchIdx,
+        )
+        assertTrue(
+            "clearGridCache must share clearActiveGridCachesOnIo() with clearAllCaches()",
+            body.contains("clearActiveGridCachesOnIo()"),
+        )
+    }
 }

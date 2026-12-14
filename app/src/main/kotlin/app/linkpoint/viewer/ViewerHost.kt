@@ -3259,13 +3259,17 @@ class ViewerHost(
     /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-            caches.clearAll()
-            cacheOverview.value = caches.overview()
-            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            clearActiveGridCachesOnIo()
         }
+    }
+
+    private suspend fun clearActiveGridCachesOnIo() {
+        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        backgroundCache.resetPendingWrites()
+        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+        caches.clearAll()
+        cacheOverview.value = caches.overview()
+        withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
     }
 
     /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
@@ -3282,23 +3286,16 @@ class ViewerHost(
 
     /**
      * Clear cached data for a single grid identified by [gridKey].
-     * Delegates to [clearAllCaches] when [gridKey] matches the active grid; otherwise deletes only
-     * the inactive grid directory on [Dispatchers.IO] without disturbing active caches or media.
+     * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
+     * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
+     * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
+     * inactive grid directory without disturbing active caches or media otherwise.
      */
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
-        if (targetKey == caches.activeGridKey()) {
-            clearAllCaches()
-            return
-        }
         scope.launch(Dispatchers.IO) {
             if (targetKey == caches.activeGridKey()) {
-                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                backgroundCache.resetPendingWrites()
-                clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-                caches.clearAll()
-                cacheOverview.value = caches.overview()
-                withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+                clearActiveGridCachesOnIo()
                 return@launch
             }
             caches.clearGrid(targetKey)
