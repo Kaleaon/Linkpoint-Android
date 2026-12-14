@@ -2,11 +2,14 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.viewer.world.LitMaterial.LitVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 
 /**
@@ -136,5 +139,110 @@ class LitMaterialTest {
         assertEquals(0.5f, LitMaterial.minimumAlpha(AlphaMode.MASK, 0.5f))
         assertEquals(-1.0f, LitMaterial.minimumAlpha(AlphaMode.OPAQUE, 0.5f))
         assertEquals(-1.0f, LitMaterial.minimumAlpha(AlphaMode.BLEND, 0.5f))
+    }
+
+    // ---- Base-color alpha multiplication (uColor uniform) ----
+
+    @Test
+    fun resolveLitColorPreservesFaceColorForDefaultNonPbr() {
+        val face = app(color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.75f))
+        val resolved = ResolvedPbr.resolve(null, null)
+        val uColor = LitMaterial.resolveLitColor(face, resolved)
+        assertEquals(0.8f, uColor[0], 1e-6f)
+        assertEquals(0.6f, uColor[1], 1e-6f)
+        assertEquals(0.4f, uColor[2], 1e-6f)
+        assertEquals(0.75f, uColor[3], 1e-6f)
+    }
+
+    @Test
+    fun resolveLitColorMultipliesMaskedBaseColorFactorAlpha() {
+        val face = app(color = floatArrayOf(0.8f, 0.6f, 0.4f, 1.0f))
+        val resolved = ResolvedPbr.resolve(
+            base = null,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.5f, 0.5f, 0.5f, 0.3f),
+                alphaMode = AlphaMode.MASK,
+                alphaCutoff = 0.5f,
+            ),
+        )
+        val uColor = LitMaterial.resolveLitColor(face, resolved)
+        assertEquals(0.4f, uColor[0], 1e-6f)
+        assertEquals(0.3f, uColor[1], 1e-6f)
+        assertEquals(0.2f, uColor[2], 1e-6f)
+        assertEquals(0.3f, uColor[3], 1e-6f)
+        assertTrue("baseColorFactor alpha below cutoff must remain below cutoff", uColor[3] < resolved.alphaCutoff)
+    }
+
+    @Test
+    fun resolveLitColorMultipliesFaceAndMaterialAlphaTogether() {
+        val face = app(color = floatArrayOf(1f, 1f, 1f, 0.8f))
+        val resolved = ResolvedPbr.resolve(
+            base = null,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(1f, 1f, 1f, 0.5f),
+                alphaMode = AlphaMode.MASK,
+            ),
+        )
+        val uColor = LitMaterial.resolveLitColor(face, resolved)
+        assertEquals(0.4f, uColor[3], 1e-6f)
+    }
+
+    @Test
+    fun resolveLitColorPreservesHiddenFaceZeroAlpha() {
+        val hidden = app(color = floatArrayOf(1f, 1f, 1f, 0f))
+        val resolved = ResolvedPbr.resolve(null, null)
+        val uColor = LitMaterial.resolveLitColor(hidden, resolved)
+        assertEquals(0f, uColor[3], 1e-6f)
+    }
+
+    // ---- Static PBR shader KHR_texture_transform UV independence ----
+
+    private fun materialsDir(): File {
+        val prop = System.getProperty("linkpoint.materials.dir")
+        val candidates = listOfNotNull(
+            prop?.let { File(it) },
+            File("materials"),
+            File("../materials"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: throw AssertionError("materials dir not found; tried: ${candidates.joinToString()}")
+    }
+
+    private fun mat(name: String): String {
+        val f = File(materialsDir(), name)
+        assertTrue("$name missing under ${materialsDir()}", f.isFile)
+        return f.readText()
+    }
+
+    @Test
+    fun staticLitShadersPreservePostTeUvBeforeSecondaryKhrTransforms() {
+        val uvOverwritePattern = Regex("""\buv\s*=\s*khrUv\(""")
+        for (name in listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")) {
+            val src = mat(name)
+            assertFalse(
+                "$name: base-color khrUv must not overwrite post-TE uv in place",
+                uvOverwritePattern.containsMatchIn(src),
+            )
+            assertTrue(
+                "$name: base-color khrUv must be stored in baseUv",
+                src.contains("vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);"),
+            )
+            assertTrue(
+                "$name: uTexture must sample with baseUv",
+                src.contains("vec4 tex = texture(materialParams_uTexture, baseUv);"),
+            )
+            assertTrue(
+                "$name: metallic-roughness khrUv must transform unmodified post-TE uv",
+                src.contains("vec2 mruv = khrUv(uv, materialParams.uKhrMrXform, materialParams.uKhrMrRotation);"),
+            )
+            assertTrue(
+                "$name: emissive khrUv must transform unmodified post-TE uv",
+                src.contains("vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);"),
+            )
+            assertTrue(
+                "$name: normal khrUv must transform unmodified post-TE uv",
+                src.contains("vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);"),
+            )
+        }
     }
 }
