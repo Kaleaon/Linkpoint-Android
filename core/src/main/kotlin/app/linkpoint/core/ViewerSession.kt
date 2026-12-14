@@ -4494,6 +4494,7 @@ class ViewerSession(
             is Incoming.GenericStreaming -> onGenericStreaming(m)
 
             is Incoming.DirPlacesReply,
+            is Incoming.DirLandReply,
             is Incoming.DirPeopleReply,
             is Incoming.DirEventsReply,
             is Incoming.DirGroupsReply,
@@ -6269,30 +6270,50 @@ class ViewerSession(
         regionFilter: String = "",
         queryStart: Int = 0,
     ) {
+        searchDirectory(
+            tab = tab,
+            query = query,
+            filter = GridSearchFilter(
+                includeGeneral = includeGeneral,
+                includeModerate = includeModerate,
+                includeAdult = includeAdult,
+                placeCategory = placeCategory,
+                classifiedCategory = classifiedCategory.toInt(),
+                queryStart = queryStart,
+            ),
+            queryStart = queryStart,
+            regionFilter = regionFilter,
+        )
+    }
+
+    fun searchDirectory(
+        tab: GridSearchTab,
+        query: String,
+        filter: GridSearchFilter,
+        queryStart: Int = filter.queryStart,
+        regionFilter: String = "",
+    ) {
         requireConnected()
         val q = query.trim()
         val sim = regionFilter.trim()
-        val start = queryStart.coerceAtLeast(0)
-        val flags = GridSearchDirectory.encodeQueryFlags(
-            tab = tab,
-            includeGeneral = includeGeneral,
-            includeModerate = includeModerate,
-            includeAdult = includeAdult,
-        )
+        val effectiveStart = queryStart.coerceAtLeast(0)
+        val effectiveFilter = filter.copy(queryStart = effectiveStart).normalized()
         val qid = UUID.randomUUID()
         activeSearchQueryId = qid
         _gridSearch.value = GridSearchState(
             queryId = qid,
             tab = tab,
             query = q,
+            filter = effectiveFilter,
+            queryStart = effectiveStart,
+            hasMorePages = false,
             searching = true,
-            includeGeneral = includeGeneral,
-            includeModerate = includeModerate,
-            includeAdult = includeAdult,
-            placeCategory = placeCategory,
-            classifiedCategory = classifiedCategory,
+            includeGeneral = effectiveFilter.includeGeneral,
+            includeModerate = effectiveFilter.includeModerate,
+            includeAdult = effectiveFilter.includeAdult,
+            placeCategory = effectiveFilter.placeCategory,
+            classifiedCategory = effectiveFilter.classifiedCategory.toLong(),
             regionFilter = sim,
-            queryStart = start,
             hasMore = false,
             hasSearched = false,
         )
@@ -6304,10 +6325,23 @@ class ViewerSession(
                     sessionId = sessionId,
                     queryId = qid,
                     queryText = q,
-                    queryFlags = flags,
-                    category = placeCategory,
+                    queryFlags = effectiveFilter.placesQueryFlags(),
+                    category = effectiveFilter.placeCategory,
                     simName = sim,
-                    queryStart = start,
+                    queryStart = effectiveStart,
+                ),
+            )
+
+            GridSearchTab.LAND_SALES -> c.send(
+                Messages.dirLandQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryFlags = effectiveFilter.landQueryFlags(),
+                    searchType = effectiveFilter.landType.searchType,
+                    price = effectiveFilter.maxPrice ?: 0,
+                    area = effectiveFilter.minArea ?: 0,
+                    queryStart = effectiveStart,
                 ),
             )
 
@@ -6317,8 +6351,8 @@ class ViewerSession(
                     sessionId = sessionId,
                     queryId = qid,
                     queryText = q,
-                    queryFlags = flags,
-                    queryStart = start,
+                    queryFlags = GridSearchFilter.DFQ_PEOPLE,
+                    queryStart = effectiveStart,
                 ),
             )
 
@@ -6327,9 +6361,9 @@ class ViewerSession(
                     agentId = agentId,
                     sessionId = sessionId,
                     queryId = qid,
-                    queryText = q,
-                    queryFlags = flags,
-                    queryStart = start,
+                    queryText = effectiveFilter.formattedEventQueryText(q),
+                    queryFlags = effectiveFilter.eventsQueryFlags(),
+                    queryStart = effectiveStart,
                 ),
             )
 
@@ -6339,8 +6373,8 @@ class ViewerSession(
                     sessionId = sessionId,
                     queryId = qid,
                     queryText = q,
-                    queryFlags = flags,
-                    queryStart = start,
+                    queryFlags = effectiveFilter.groupsQueryFlags(),
+                    queryStart = effectiveStart,
                 ),
             )
 
@@ -6350,9 +6384,9 @@ class ViewerSession(
                     sessionId = sessionId,
                     queryId = qid,
                     queryText = q,
-                    queryFlags = flags,
-                    category = classifiedCategory,
-                    queryStart = start,
+                    queryFlags = effectiveFilter.classifiedMaturityFlags(),
+                    category = effectiveFilter.classifiedCategory.toLong(),
+                    queryStart = effectiveStart,
                 ),
             )
         }
@@ -6380,11 +6414,35 @@ class ViewerSession(
                 _gridSearch.update { st ->
                     val base = if (st.queryId == null || st.queryId == m.queryId) st.places else emptyList()
                     val combined = (base + m.results).distinctBy { it.parcelId }
+                    val more = st.hasMore || st.hasMorePages || m.hasMore ||
+                        combined.size >= GridSearchDirectory.pageSize(GridSearchTab.PLACES)
                     st.copy(
                         searching = false,
                         hasSearched = true,
-                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.PLACES),
+                        hasMore = more,
+                        hasMorePages = more,
                         places = combined,
+                    )
+                }
+            }
+
+            is Incoming.DirLandReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    val base = if (st.queryId == null || st.queryId == m.queryId) st.landSales else emptyList()
+                    val filtered = if (st.query.isBlank()) {
+                        m.results
+                    } else {
+                        m.results.filter { it.name.contains(st.query, ignoreCase = true) }
+                    }
+                    val combined = (base + filtered).distinctBy { it.parcelId }
+                    val more = st.hasMore || st.hasMorePages || m.hasMore ||
+                        m.results.size >= GridSearchDirectory.pageSize(GridSearchTab.LAND_SALES)
+                    st.copy(
+                        searching = false,
+                        hasSearched = true,
+                        hasMore = more,
+                        hasMorePages = more,
+                        landSales = combined,
                     )
                 }
             }
@@ -6393,10 +6451,13 @@ class ViewerSession(
                 _gridSearch.update { st ->
                     val base = if (st.queryId == null || st.queryId == m.queryId) st.people else emptyList()
                     val combined = (base + m.results).distinctBy { it.agentId }
+                    val more = st.hasMore || st.hasMorePages || m.hasMore ||
+                        combined.size >= GridSearchDirectory.pageSize(GridSearchTab.PEOPLE)
                     st.copy(
                         searching = false,
                         hasSearched = true,
-                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.PEOPLE),
+                        hasMore = more,
+                        hasMorePages = more,
                         people = combined,
                     )
                 }
@@ -6406,10 +6467,13 @@ class ViewerSession(
                 _gridSearch.update { st ->
                     val base = if (st.queryId == null || st.queryId == m.queryId) st.events else emptyList()
                     val combined = (base + m.results).distinctBy { it.eventId }
+                    val more = st.hasMore || st.hasMorePages || m.hasMore ||
+                        combined.size >= GridSearchDirectory.pageSize(GridSearchTab.EVENTS)
                     st.copy(
                         searching = false,
                         hasSearched = true,
-                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.EVENTS),
+                        hasMore = more,
+                        hasMorePages = more,
                         events = combined,
                     )
                 }
@@ -6421,10 +6485,13 @@ class ViewerSession(
                 _gridSearch.update { st ->
                     val base = if (st.queryId == null || st.queryId == m.queryId) st.groups else emptyList()
                     val combined = (base + m.results).distinctBy { it.groupId }
+                    val more = st.hasMore || st.hasMorePages || m.hasMore ||
+                        combined.size >= GridSearchDirectory.pageSize(GridSearchTab.GROUPS)
                     st.copy(
                         searching = false,
                         hasSearched = true,
-                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.GROUPS),
+                        hasMore = more,
+                        hasMorePages = more,
                         groups = combined,
                     )
                 }
@@ -6434,10 +6501,13 @@ class ViewerSession(
                 _gridSearch.update { st ->
                     val base = if (st.queryId == null || st.queryId == m.queryId) st.classifieds else emptyList()
                     val combined = (base + m.results).distinctBy { it.classifiedId }
+                    val more = st.hasMore || st.hasMorePages || m.hasMore ||
+                        combined.size >= GridSearchDirectory.pageSize(GridSearchTab.CLASSIFIEDS)
                     st.copy(
                         searching = false,
                         hasSearched = true,
-                        hasMore = combined.size >= GridSearchDirectory.pageSize(GridSearchTab.CLASSIFIEDS),
+                        hasMore = more,
+                        hasMorePages = more,
                         classifieds = combined,
                     )
                 }
