@@ -511,6 +511,9 @@ class AttachmentStateReconcilerTest {
                 val _ = session.scene.awaitSceneValue(what = "newUnknownItem confirmed on Skull") { scene ->
                     scene.findByAttachItemId(newUnknownPointItemId, ownerLocalId = selfLocalId)
                 }
+                val _ = session.attachmentStateReconciler.pendingUnknownPointIds.awaitState(
+                    what = "newUnknownItem promoted out of pending unknown-point",
+                ) { newUnknownPointItemId !in it }
                 assertFalse(newUnknownPointItemId in session.attachmentStateReconciler.snapshotPendingUnknownPointItemIds())
                 assertEquals("skull", session.resolveAttachmentPointName(newUnknownPointItemId))
             } finally {
@@ -578,6 +581,9 @@ class AttachmentStateReconcilerTest {
                 val _ = session.scene.awaitSceneValue(what = "hat attached on Skull") { scene ->
                     scene.findByAttachItemId(hatItemId, ownerLocalId = selfLocalId)
                 }
+                val _ = session.attachmentStateReconciler.pendingUnknownPointIds.awaitState(
+                    what = "hat promoted out of pending unknown-point",
+                ) { hatItemId !in it }
                 assertFalse(hatItemId in session.attachmentStateReconciler.snapshotPendingUnknownPointItemIds())
                 assertEquals("skull", session.resolveAttachmentPointName(hatItemId))
                 assertTrue(swordItemId in session.attachmentStateReconciler.snapshotPendingUnknownPointItemIds())

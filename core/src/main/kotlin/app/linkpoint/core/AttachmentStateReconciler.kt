@@ -51,9 +51,13 @@ internal class AttachmentStateReconciler(
     private val attachedItemIds = ConcurrentHashMap.newKeySet<UUID>()
     private val pendingUnknownPointItemIds = ConcurrentHashMap.newKeySet<UUID>()
     private val _wornAttachmentIds = MutableStateFlow<Set<UUID>>(emptySet())
+    private val _pendingUnknownPointIds = MutableStateFlow<Set<UUID>>(emptySet())
 
     /** Reactive set of inventory item IDs attached during this session. */
     val wornAttachmentIds: StateFlow<Set<UUID>> = _wornAttachmentIds
+
+    /** Reactive set of batch/default-point items awaiting simulator point confirmation. */
+    val pendingUnknownPointIds: StateFlow<Set<UUID>> = _pendingUnknownPointIds
 
     private val pendingWorldAttaches = CopyOnWriteArrayList<PendingWorldAttach>()
     private val pendingOptimisticCofAdds = ConcurrentHashMap.newKeySet<UUID>()
@@ -65,6 +69,11 @@ internal class AttachmentStateReconciler(
 
     fun syncWornAttachmentIds() {
         _wornAttachmentIds.value = attachedItemIds.toSet()
+        _pendingUnknownPointIds.value = pendingUnknownPointItemIds.toSet()
+    }
+
+    private fun syncPendingUnknownPointIds() {
+        _pendingUnknownPointIds.value = pendingUnknownPointItemIds.toSet()
     }
 
     /** Current immutable snapshot of tracked worn attachment item IDs. */
@@ -276,8 +285,9 @@ internal class AttachmentStateReconciler(
         val changed = attachedItemIds.add(attachItemId)
         val basePt = attachmentPoint and ATTACHMENT_POINT_MASK
         val expanded = expandIds(setOf(attachItemId))
+        var pendingChanged = false
         if (basePt > 0) {
-            pendingUnknownPointItemIds.removeAll(expanded)
+            pendingChanged = pendingUnknownPointItemIds.removeAll(expanded)
             tracker.recordFallback(attachItemId, basePt)
         }
         synchronized(transitionLock) {
@@ -289,6 +299,8 @@ internal class AttachmentStateReconciler(
         }
         if (changed) {
             syncWornAttachmentIds()
+        } else if (pendingChanged) {
+            syncPendingUnknownPointIds()
         }
     }
 
@@ -296,7 +308,7 @@ internal class AttachmentStateReconciler(
     fun onSimulatorDetached(idsToClear: Set<UUID>) {
         if (idsToClear.isEmpty()) return
         val changed = attachedItemIds.removeAll(idsToClear)
-        pendingUnknownPointItemIds.removeAll(idsToClear)
+        val pendingChanged = pendingUnknownPointItemIds.removeAll(idsToClear)
         for (id in idsToClear) {
             tracker.removeFallback(id)
             pendingOptimisticCofAdds.remove(id)
@@ -306,6 +318,8 @@ internal class AttachmentStateReconciler(
         }
         if (changed) {
             syncWornAttachmentIds()
+        } else if (pendingChanged) {
+            syncPendingUnknownPointIds()
         }
     }
 
@@ -388,10 +402,14 @@ internal class AttachmentStateReconciler(
             if (attachedItemIds.add(resolvedItemId)) {
                 wornChanged = true
             }
+            var pendingChanged = false
             val basePt = rawPoint and ATTACHMENT_POINT_MASK
             if (basePt > 0) {
-                pendingUnknownPointItemIds.removeAll(expanded)
+                pendingChanged = pendingUnknownPointItemIds.removeAll(expanded)
                 tracker.recordFallback(resolvedItemId, basePt)
+            }
+            if (pendingChanged) {
+                syncPendingUnknownPointIds()
             }
         }
         if (wornChanged) {
@@ -506,7 +524,7 @@ internal class AttachmentStateReconciler(
         val rlvaReleaseIds = LinkedHashSet<UUID>()
         if (prunedExpanded.isNotEmpty()) {
             val changed = attachedItemIds.removeAll(prunedExpanded)
-            pendingUnknownPointItemIds.removeAll(prunedExpanded)
+            val pendingChanged = pendingUnknownPointItemIds.removeAll(prunedExpanded)
             for (id in prunedExpanded) {
                 tracker.removeFallback(id)
                 pendingOptimisticCofAdds.remove(id)
@@ -521,6 +539,8 @@ internal class AttachmentStateReconciler(
             }
             if (changed) {
                 syncWornAttachmentIds()
+            } else if (pendingChanged) {
+                syncPendingUnknownPointIds()
             }
         }
 
