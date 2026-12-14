@@ -9,6 +9,7 @@ import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
+import androidx.core.view.isVisible
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
@@ -1909,7 +1910,7 @@ class WorldRenderer(
             return
         }
         val surfaceReady = attachedSurface?.let {
-            it.visibility == android.view.View.VISIBLE && it.holder.surface?.isValid == true
+            it.isVisible && it.holder.surface?.isValid == true
         } == true
         if (!surfaceReady || viewportWidth <= 0 || viewportHeight <= 0) {
             lastAcceptedFrameNanos = 0L

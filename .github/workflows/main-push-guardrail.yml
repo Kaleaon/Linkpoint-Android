@@ -1,0 +1,44 @@
+name: Main Push Guardrail
+
+# Lightweight post-push guardrail for `refs/heads/main`:
+# - Flags any single-parent direct push that bypassed pull requests / merge queue
+# - Runs core repository guardrails and CI script unit tests without duplicating
+#   the full Android/JVM build pipeline in `ci.yml`.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-push-guardrail-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  main-push-guardrail:
+    name: Main Push & Repo Guardrails
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+
+      - name: Flag single-parent direct pushes on main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          ./tools/ci/check_main_merge_commit.sh HEAD
+
+      - name: Run core repository guardrails and CI unit tests
+        run: |
+          set -euo pipefail
+          ./tools/ci/check_repo_guardrails.sh
+          python3 -m unittest discover -s tools/ci
