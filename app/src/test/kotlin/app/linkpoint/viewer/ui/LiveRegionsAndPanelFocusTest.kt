@@ -28,23 +28,41 @@ class LiveRegionsAndPanelFocusTest {
     }
 
     @Test
-    fun mcpApprovalExpiryTrackerEmitsSingleTenSecondWarningWithoutTickSpam() {
+    fun mcpApprovalExpiryTrackerEmitsSingleTwentySecondWarningAndResetsAfterExtension() {
         val tracker = McpApprovalExpiryTracker()
+        assertEquals(20L, McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC)
 
-        // Above 10s threshold produces no warning
+        // Initial deadline does not count as an extension
+        assertFalse(tracker.onDeadlineChanged(46_000L))
+
+        // Above 20s threshold produces no warning
+        assertNull(tracker.onTick(remainingSec = 45L, toolTitle = "Send Chat"))
         assertNull(tracker.onTick(remainingSec = 30L, toolTitle = "Send Chat"))
-        assertNull(tracker.onTick(remainingSec = 15L, toolTitle = "Send Chat"))
-        assertNull(tracker.onTick(remainingSec = 11L, toolTitle = "Send Chat"))
+        assertNull(tracker.onTick(remainingSec = 21L, toolTitle = "Send Chat"))
 
-        // Crossing <= 10s emits exactly one warning
-        val warning = tracker.onTick(remainingSec = 10L, toolTitle = "Send Chat")
+        // Crossing <= 20s emits exactly one warning
+        val warning = tracker.onTick(remainingSec = 20L, toolTitle = "Send Chat")
         assertNotNull(warning)
-        assertEquals("10 seconds remaining to approve or deny Send Chat.", warning)
+        assertEquals("20 seconds remaining to approve or deny Send Chat.", warning)
 
         // Subsequent 500 ms ticks never re-trigger speech
-        for (sec in listOf(10L, 9L, 9L, 8L, 5L, 2L, 1L, 0L)) {
+        for (sec in listOf(20L, 19L, 19L, 15L, 10L, 5L, 2L, 1L, 0L)) {
             assertNull("Tick at ${sec}s must not spam expiry warning", tracker.onTick(sec, "Send Chat"))
         }
+
+        // Extending expiresAtMs resets the tracker so the next 20s crossing warns once again
+        assertTrue(tracker.onDeadlineChanged(91_000L))
+        assertNull(tracker.onTick(remainingSec = 55L, toolTitle = "Send Chat"))
+        assertNull(tracker.onTick(remainingSec = 21L, toolTitle = "Send Chat"))
+        val secondWarning = tracker.onTick(remainingSec = 20L, toolTitle = "Send Chat")
+        assertEquals("20 seconds remaining to approve or deny Send Chat.", secondWarning)
+        assertNull(tracker.onTick(remainingSec = 19L, toolTitle = "Send Chat"))
+
+        // Extension confirmation message formatting
+        assertEquals(
+            "Extended timer for Send Chat. 65 seconds remaining.",
+            McpHudAnnouncementDefaults.formatApprovalExtendedAnnouncement("Send Chat", 65L),
+        )
     }
 
     @Test
@@ -185,5 +203,61 @@ class LiveRegionsAndPanelFocusTest {
         for (src in listOf(bugReport, gridSplash, loginScreen, root, graphics, more, teleport, people)) {
             assertFalse("Must not use deprecated announceForAccessibility", src.contains("announceForAccessibility"))
         }
+    }
+
+    @Test
+    fun overlayCloseViewportFocusRestorationOnlyRunsInTouchModeWhenWorldIsActive() {
+        // Touch mode with world active, no overlay open, and no text input focused restores viewport focus
+        assertTrue(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+
+        // Non-touch (keyboard/D-pad) mode must preserve trigger focus restoration instead of clearing to WorldSurfaceView
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+
+        // Inactive world, open overlay, or focused text input must not steal focus back to WorldSurfaceView
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = false,
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = true,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = true,
+            ),
+        )
+
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        assertTrue(
+            "WorldScreen overlay-close LaunchedEffect must gate viewport focus restoration via shouldRestoreViewportFocusAfterOverlayClose",
+            worldScreen.contains("shouldRestoreViewportFocusAfterOverlayClose(") &&
+                worldScreen.contains("isTouchMode = inputModeManager.inputMode == InputMode.Touch"),
+        )
     }
 }

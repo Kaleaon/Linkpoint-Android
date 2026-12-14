@@ -22,7 +22,10 @@ data class AudioSettings(
     val inventoryAndCommerceSoundsOn: Boolean = true,
     val worldEventSoundsOn: Boolean = true,
     val cameraAndUiSoundsOn: Boolean = true,
+    val uiInteractionSoundsOn: Boolean = true,
+    val uiPackAudioThemeEnabled: Boolean = true,
     val earsAtCamera: Boolean = true,
+    val headTrackedSpatialAudio: Boolean = true,
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
@@ -54,6 +57,10 @@ data class AudioSettings(
         UiSoundCategory.CAMERA_AND_UI -> copy(cameraAndUiSoundsOn = enabled)
     }
 
+    val effectiveUiInteractionOn: Boolean get() = effectiveUiOn && uiInteractionSoundsOn
+    val effectiveUiInteractionVolume: Float
+        get() = if (effectiveUiInteractionOn) (masterVolume * uiSoundsVolume).coerceIn(0f, 1f) else 0f
+
     companion object {
         fun load(p: Prefs) = AudioSettings(
             masterMuted = p.masterMuted,
@@ -71,7 +78,10 @@ data class AudioSettings(
             inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
             worldEventSoundsOn = p.uiSoundsWorldEventsOn,
             cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
+            uiInteractionSoundsOn = p.uiInteractionSoundsOn,
+            uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
             earsAtCamera = p.earsAtCamera,
+            headTrackedSpatialAudio = p.headTrackedSpatialAudio,
         )
     }
 }

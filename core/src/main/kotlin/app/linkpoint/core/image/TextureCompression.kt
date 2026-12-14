@@ -103,8 +103,8 @@ fun interface TextureBlockCompressor {
  */
 object CompressedTextureCacheCodec {
     /** Bump whenever encoder settings or binary layout change so old disk entries invalidate cleanly. */
-    const val FORMAT_VERSION: Short = 1
-    const val CACHE_VERSION_TAG: String = "v1"
+    const val FORMAT_VERSION: Short = 2
+    const val CACHE_VERSION_TAG: String = "v2"
 
     private const val MAGIC: Int = 0x4354504C // "LPTC"
     private const val HEADER_BYTES: Int = 20

@@ -84,6 +84,34 @@ sealed interface NotecardEditMode {
     data class Edit(val item: InventoryItem, val initialText: String) : NotecardEditMode
 }
 
+internal enum class NotecardEditorDismissAction {
+    BLOCK,
+    CONFIRM_DISCARD,
+    DISMISS,
+}
+
+internal object NotecardEditorLogic {
+    const val DEFAULT_NEW_NOTECARD_TITLE = "New Notecard"
+
+    fun hasUnsavedEdits(
+        mode: NotecardEditMode,
+        title: String,
+        body: String,
+    ): Boolean = when (mode) {
+        is NotecardEditMode.Edit -> body != mode.initialText
+        is NotecardEditMode.Create -> body.isNotEmpty() || title.trim() != DEFAULT_NEW_NOTECARD_TITLE
+    }
+
+    fun dismissAction(
+        saving: Boolean,
+        hasUnsavedEdits: Boolean,
+    ): NotecardEditorDismissAction = when {
+        saving -> NotecardEditorDismissAction.BLOCK
+        hasUnsavedEdits -> NotecardEditorDismissAction.CONFIRM_DISCARD
+        else -> NotecardEditorDismissAction.DISMISS
+    }
+}
+
 internal object TexturePreviewAccessibility {
     const val MIN_ZOOM = 1f
     const val MAX_ZOOM = 4f
@@ -645,9 +673,15 @@ fun NotecardEditorDialog(
     var body by remember(mode) { mutableStateOf(initialBody) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember(mode) { mutableStateOf(false) }
 
     val byteCount = remember(body) { body.toByteArray(Charsets.UTF_8).size }
     val isDirty = isCreate || body != initialBody
+    val hasUnsavedEdits = NotecardEditorLogic.hasUnsavedEdits(
+        mode = mode,
+        title = title,
+        body = body,
+    )
     val canSave = InventoryActionLogic.canSaveNotecard(
         isCreate = isCreate,
         title = title,
@@ -655,13 +689,20 @@ fun NotecardEditorDialog(
         initialBody = initialBody,
         saving = saving,
     )
+    val requestDismiss = {
+        when (NotecardEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)) {
+            NotecardEditorDismissAction.BLOCK -> Unit
+            NotecardEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
+            NotecardEditorDismissAction.DISMISS -> onDismiss()
+        }
+    }
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
     }
 
     ThemedAlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
+        onDismissRequest = requestDismiss,
         modifier = Modifier.testTag("notecard_editor_dialog"),
         icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
         title = {
@@ -784,7 +825,7 @@ fun NotecardEditorDialog(
         dismissButton = {
             ThemedButton(
                 enabled = !saving,
-                onClick = onDismiss,
+                onClick = requestDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 variant = ThemedButtonVariant.TEXT,
             ) {
@@ -792,6 +833,26 @@ fun NotecardEditorDialog(
             }
         },
     )
+
+    if (showDiscardConfirm) {
+        val displayName = when (mode) {
+            is NotecardEditMode.Edit -> mode.item.name
+            is NotecardEditMode.Create -> title.trim().ifBlank { NotecardEditorLogic.DEFAULT_NEW_NOTECARD_TITLE }
+        }
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.commerce_notecard_discard_title),
+            message = stringResource(R.string.commerce_notecard_discard_body, displayName),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "notecard_discard_confirm",
+            dismissTestTag = "notecard_discard_cancel",
+        )
+    }
 }
 
 /**

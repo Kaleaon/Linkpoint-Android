@@ -5,7 +5,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -78,7 +78,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlin.math.roundToInt
 
 /**
@@ -90,6 +92,7 @@ fun SoundScreen(host: ViewerHost) {
     val cfg by host.audioSettings.collectAsState()
     val playing by host.soundController.playing.collectAsState()
     val activeSources by host.soundController.activeSources.collectAsState()
+    val spatialStatus by host.soundController.spatializerStatus.collectAsState()
     val audio by host.parcelAudio.state.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val playback by host.session.mediaPlayback.collectAsState()
@@ -360,6 +363,39 @@ fun SoundScreen(host: ViewerHost) {
                         onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
                         modifier = Modifier.testTag("sound_ears_camera_switch"),
                     )
+                    val spatialStatusSummary =
+                        when {
+                            !spatialStatus.supportedByOs -> {
+                                stringResource(R.string.world_sound_spatial_status_unsupported)
+                            }
+
+                            !cfg.headTrackedSpatialAudio && spatialStatus.isHeadTrackerAvailable -> {
+                                stringResource(R.string.world_sound_spatial_status_disabled_earbuds_ready)
+                            }
+
+                            !cfg.headTrackedSpatialAudio -> {
+                                stringResource(R.string.world_sound_spatial_status_disabled)
+                            }
+
+                            spatialStatus.isActive -> {
+                                stringResource(R.string.world_sound_spatial_status_active)
+                            }
+
+                            spatialStatus.isAvailable && !spatialStatus.isEnabled -> {
+                                stringResource(R.string.world_sound_spatial_status_system_disabled)
+                            }
+
+                            else -> {
+                                stringResource(R.string.world_sound_spatial_status_no_head_tracker)
+                            }
+                        }
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_sound_head_tracked_spatial_audio),
+                        summary = spatialStatusSummary,
+                        checked = cfg.headTrackedSpatialAudio,
+                        onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
+                        modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
+                    )
                     if (activeSources.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
@@ -415,6 +451,20 @@ fun SoundScreen(host: ViewerHost) {
             }
 
             item(key = "local_ui_sounds") {
+                val activePack = LocalLinkpointLayout.current
+                val activeProfile = resolveUiAudioProfile(
+                    navChrome = activePack.navChrome,
+                    packThemeEnabled = cfg.uiPackAudioThemeEnabled,
+                )
+                val packThemeSummary = if (cfg.uiPackAudioThemeEnabled) {
+                    stringResource(
+                        R.string.sound_ui_pack_theme_summary,
+                        stringResource(activeProfile.labelRes),
+                        activePack.name,
+                    )
+                } else {
+                    stringResource(R.string.sound_ui_pack_theme_summary_neutral)
+                }
                 ThemedToolPanel(
                     title = stringResource(R.string.sound_ui_panel_title),
                     subtitle = if (cfg.effectiveUiOn) {
@@ -477,9 +527,27 @@ fun SoundScreen(host: ViewerHost) {
                         onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CAMERA_AND_UI, on) } },
                         modifier = Modifier.testTag("sound_category_camera_ui"),
                     )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_interaction_cues_title),
+                        summary = stringResource(R.string.sound_ui_interaction_cues_summary),
+                        checked = cfg.uiInteractionSoundsOn,
+                        enabled = cfg.effectiveUiOn,
+                        onCheckedChange = { on -> host.setAudio { it.copy(uiInteractionSoundsOn = on) } },
+                        modifier = Modifier.testTag("sound_ui_interaction_switch"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_pack_theme_title),
+                        summary = packThemeSummary,
+                        checked = cfg.uiPackAudioThemeEnabled,
+                        enabled = cfg.effectiveUiInteractionOn,
+                        onCheckedChange = { on -> host.setAudio { it.copy(uiPackAudioThemeEnabled = on) } },
+                        modifier = Modifier.testTag("sound_ui_pack_theme_switch"),
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     ThemedSectionTitle(stringResource(R.string.sound_ui_preview_section))
-                    @kotlin.OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -489,43 +557,81 @@ fun SoundScreen(host: ViewerHost) {
                             label = stringResource(R.string.sound_ui_preview_stereo),
                             icon = Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_stereo"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
                             icon = Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_chat"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_im),
                             icon = Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_im"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_offer),
                             icon = Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_offer"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_payment),
                             icon = Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.PAYMENT) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_payment"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_teleport),
                             icon = Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.TELEPORT) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tp"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_shutter),
                             icon = Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.SNAPSHOT_SHUTTER) },
+                            enabled = cfg.effectiveUiOn,
+                            playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_shutter"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_preview_tab_drawer_cue),
+                            onClick = {
+                                host.uiSounds.playInteraction(
+                                    sound = UiInteractionSound.DRAWER_OPEN,
+                                    navChrome = activePack.navChrome,
+                                )
+                            },
+                            enabled = cfg.effectiveUiInteractionOn,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("sound_test_tab_drawer"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_preview_pack_switch_cue),
+                            onClick = {
+                                host.uiSounds.playInteraction(
+                                    sound = UiInteractionSound.LAYOUT_SWITCH,
+                                    navChrome = activePack.navChrome,
+                                )
+                            },
+                            enabled = cfg.effectiveUiInteractionOn,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("sound_test_pack_switch"),
                         )
                     }
                 }
