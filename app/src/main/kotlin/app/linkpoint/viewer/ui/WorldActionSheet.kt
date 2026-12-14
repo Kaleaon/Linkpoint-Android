@@ -77,6 +77,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -90,6 +91,14 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+
+internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): String? = when (progress) {
+    is UnpackProgressState.Working -> progress.stepLabel
+    is UnpackProgressState.Done -> progress.summary
+    is UnpackProgressState.Unconfirmed -> progress.reason
+    is UnpackProgressState.Error -> progress.reason
+    UnpackProgressState.Idle -> null
+}
 
 /**
  * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
@@ -188,6 +197,16 @@ fun WorldActionSheet(
             if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
         }
     val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
+    val canSitByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || session.rlva.canSit()
+        }
+    val maxSitDist =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
+        }
+    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
+    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
@@ -263,6 +282,20 @@ fun WorldActionSheet(
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
+    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackRunning = unpackProgress is UnpackProgressState.Working
+    var trackingUnpack by remember(hit) { mutableStateOf(unpackProgress is UnpackProgressState.Working) }
+
+    LaunchedEffect(unpackProgress, trackingUnpack) {
+        if (unpackProgress is UnpackProgressState.Working) {
+            trackingUnpack = true
+        }
+        if (trackingUnpack) {
+            worldActionUnpackStatusMessage(unpackProgress)?.let { message ->
+                statusMsg = message
+            }
+        }
+    }
 
     DisposableEffect(host.worldInput) {
         onDispose {
@@ -481,7 +514,7 @@ fun WorldActionSheet(
                 }
             } else {
                 val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
-                val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
+                val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)
 
                 if (mediaFace != null) {
                     val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
@@ -567,7 +600,7 @@ fun WorldActionSheet(
                     )
                     if (isSeated) {
                         ThemedHudChip(
-                            label = "Stand",
+                            label = stringResource(R.string.world_world_action_stand),
                             icon = Icons.Filled.EventSeat,
                             active = true,
                             accent = cs.tertiary,
@@ -582,18 +615,29 @@ fun WorldActionSheet(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
                         )
-                    } else if (targetId != null) {
+                    }
+                    if (targetId != null) {
                         ThemedHudChip(
                             label = sitLabel,
                             icon = Icons.Filled.EventSeat,
+                            enabled = !sitBlockedByRlva,
+                            stateDescription = if (sitBlockedByRlva) stringResource(R.string.world_rlva_locked_state) else null,
                             onClick = {
-                                var ok = false
-                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                        val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                                        ok = session.sitOn(targetId, sitOffset)
+                                if (sitBlockedByRlva) {
+                                    statusMsg = if (sitTooFarByRlva) {
+                                        "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                    } else {
+                                        "Sit blocked by RLVa"
                                     }
-                                ) {
-                                    statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                } else {
+                                    var ok = false
+                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                            ok = session.sitOn(targetId, sitOffset)
+                                        }
+                                    ) {
+                                        statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                    }
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
@@ -664,6 +708,29 @@ fun WorldActionSheet(
                                 )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                        )
+                    }
+                }
+                if (!isSeated && targetId != null && sitBlockedByRlva) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.testTag("world_action_sit_rlva_notice"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Block,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (sitTooFarByRlva) {
+                                stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
+                            } else {
+                                stringResource(R.string.world_action_sit_blocked_rlva)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.tertiary,
                         )
                     }
                 }
@@ -739,12 +806,16 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Unpack",
                         icon = Icons.Filled.Unarchive,
+                        enabled = !unpackRunning,
                         onClick = {
                             if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    trackingUnpack = true
                                     host.unpackRezzedObject(obj, displayName)
                                 }
                             ) {
-                                statusMsg = "Unpacking contents of $displayName to Inventory…"
+                                worldActionUnpackStatusMessage(host.unpackProgress.value)?.let { message ->
+                                    statusMsg = message
+                                }
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
@@ -1081,10 +1152,14 @@ fun WorldActionSheet(
             }
 
             statusMsg?.let {
+                val isUnpackAlert = trackingUnpack && (
+                    it == (unpackProgress as? UnpackProgressState.Error)?.reason ||
+                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason
+                    )
                 Text(
                     text = it,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = if (isUnpackAlert) cs.error else cs.primary,
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
@@ -1347,7 +1422,8 @@ fun ObjectDetailsDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_stand)) }
-                } else if (targetId != null) {
+                }
+                if (targetId != null) {
                     ThemedButton(
                         onClick = {
                             val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
@@ -1356,7 +1432,7 @@ fun ObjectDetailsDialog(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
+                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
                 }
 
                 if (props?.isForSale == true) {

@@ -163,11 +163,12 @@ sealed class Incoming {
         val attachments: List<Pair<UUID, Int>> = emptyList(),
     ) : Incoming()
 
-    /** AvatarAnimation (High 20): active animation UUIDs and source object UUIDs currently animating an avatar. */
+    /** AvatarAnimation (High 20): active animation UUIDs, sequence IDs, and source object UUIDs currently animating an avatar. */
     data class AvatarAnimation(
         val avatarId: UUID,
         val animations: List<UUID>,
         val animationSources: List<UUID> = emptyList(),
+        val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
     ) : Incoming()
 
     /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
@@ -320,14 +321,14 @@ sealed class Incoming {
         val questions: Int,
     ) : Incoming()
 
-    /** One Data block entry in a ScriptControlChange (Low 193) packet. */
+    /** One Data block entry in a ScriptControlChange (Low 189) packet. */
     data class ScriptControlChangeEntry(
         val takeControls: Boolean,
         val controls: Long,
         val passToAgent: Boolean,
     )
 
-    /** ScriptControlChange (Low 193): simulator notification that a script took or released avatar controls. */
+    /** ScriptControlChange (Low 189): simulator notification that a script took or released avatar controls. */
     data class ScriptControlChange(
         val entries: List<ScriptControlChangeEntry>,
     ) : Incoming()
@@ -1525,7 +1526,7 @@ object Messages {
         )
     }
 
-    /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 189). */
+    /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 132). */
     fun scriptAnswerYes(
         agentId: UUID,
         sessionId: UUID,
@@ -2375,13 +2376,13 @@ object Messages {
 
     fun createInventoryFolder(agentId: UUID, sessionId: UUID, folderId: UUID, parentId: UUID, name: String, type: Int = -1) = Outgoing(
         Msg.CreateInventoryFolder,
-        agentData(agentId, sessionId).uuid(folderId).uuid(parentId).u8(type and 0xFF).str1(name.take(63)).toByteArray(),
+        agentData(agentId, sessionId).uuid(folderId).uuid(parentId).u8(type and 0xFF).str1(truncateUtf8Bytes(name, 63)).toByteArray(),
         true,
     )
 
     fun updateInventoryFolder(agentId: UUID, sessionId: UUID, folderId: UUID, parentId: UUID, name: String, type: Int = -1) = Outgoing(
         Msg.UpdateInventoryFolder,
-        agentData(agentId, sessionId).u8(1).uuid(folderId).uuid(parentId).u8(type and 0xFF).str1(name.take(63)).toByteArray(),
+        agentData(agentId, sessionId).u8(1).uuid(folderId).uuid(parentId).u8(type and 0xFF).str1(truncateUtf8Bytes(name, 63)).toByteArray(),
         true,
     )
 
@@ -2399,7 +2400,7 @@ object Messages {
 
     fun moveInventoryItem(agentId: UUID, sessionId: UUID, itemId: UUID, newFolderId: UUID, newName: String = "") = Outgoing(
         Msg.MoveInventoryItem,
-        agentData(agentId, sessionId).bool(true).u8(1).uuid(itemId).uuid(newFolderId).str1(newName.take(63)).toByteArray(),
+        agentData(agentId, sessionId).bool(true).u8(1).uuid(itemId).uuid(newFolderId).str1(truncateUtf8Bytes(newName, 63)).toByteArray(),
         true,
     )
 
@@ -2438,8 +2439,8 @@ object Messages {
                 .u32(item.flags.toLong() and 0xFFFFFFFFL)
                 .u8(item.saleType and 0xFF)
                 .s32(item.salePrice)
-                .str1(item.name.take(63))
-                .str1(item.description.take(127))
+                .str1(truncateUtf8Bytes(item.name, 63))
+                .str1(truncateUtf8Bytes(item.description, 127))
                 .s32(item.creationDate)
                 .u32(crc)
                 .toByteArray(),
@@ -2464,7 +2465,7 @@ object Messages {
             .uuid(oldAgentId)
             .uuid(oldItemId)
             .uuid(newFolderId)
-            .str1(newName.take(63))
+            .str1(truncateUtf8Bytes(newName, 63))
             .toByteArray(),
         true,
     )
@@ -2522,7 +2523,7 @@ object Messages {
             w.uuid(f.id)
                 .uuid(f.parentId ?: NULL_UUID)
                 .u8(f.typeDefault and 0xFF)
-                .str1(f.name.take(63))
+                .str1(truncateUtf8Bytes(f.name, 63))
         }
         val itemChunk = items.take(255)
         w.u8(itemChunk.size)
@@ -2544,8 +2545,8 @@ object Messages {
                 .u32(item.flags.toLong() and 0xFFFFFFFFL)
                 .u8(item.saleType and 0xFF)
                 .s32(item.salePrice)
-                .str1(item.name.take(63))
-                .str1(item.description.take(127))
+                .str1(truncateUtf8Bytes(item.name, 63))
+                .str1(truncateUtf8Bytes(item.description, 127))
                 .s32(item.creationDate)
                 .u32(item.crc32)
         }
@@ -2812,8 +2813,8 @@ object Messages {
             .u32(0L) // Flags
             .u8(0) // SaleType
             .s32(0) // SalePrice
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .s32(creationDate)
             .u32(crc)
         return Outgoing(Msg.RezScript, w.toByteArray(), true)
@@ -2875,8 +2876,8 @@ object Messages {
             .u32(item.flags.toLong() and 0xFFFFFFFFL)
             .u8(item.saleType and 0xFF)
             .s32(item.salePrice)
-            .str1(item.name.take(254))
-            .str1(item.description.take(254))
+            .str1(truncateUtf8Bytes(item.name, 254))
+            .str1(truncateUtf8Bytes(item.description, 254))
             .s32(item.creationDate)
             .u32(crc)
         return Outgoing(Msg.UpdateTaskInventory, w.toByteArray(), true)
@@ -4076,9 +4077,12 @@ object Messages {
                 val avatar = r.uuid()
                 val n = r.u8()
                 val anims = ArrayList<UUID>(n)
+                val animSeqs = ArrayList<Pair<UUID, Int>>(n)
                 repeat(n) {
-                    anims += r.uuid()
-                    r.s32() // AnimSequenceID
+                    val animId = r.uuid()
+                    val seqId = r.s32() // AnimSequenceID
+                    anims += animId
+                    animSeqs += animId to seqId
                 }
                 val sources = ArrayList<UUID>()
                 if (r.remaining >= 1) {
@@ -4088,7 +4092,7 @@ object Messages {
                         sources += r.uuid()
                     }
                 }
-                Incoming.AvatarAnimation(avatar, anims, sources)
+                Incoming.AvatarAnimation(avatar, anims, sources, animSeqs)
             }
 
             Msg.LayerData -> {
