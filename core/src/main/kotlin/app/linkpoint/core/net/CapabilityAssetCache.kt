@@ -2,9 +2,11 @@ package app.linkpoint.core.net
 
 import app.linkpoint.core.cache.DiskByteCache
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -51,6 +54,7 @@ internal class CapabilityAssetCache<T>(
     private val timeoutMs: Int = 60_000,
     private val maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
     private val dispatcher: CoroutineContext = EmptyCoroutineContext,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val diskCache: DiskByteCache? = null,
     private val cacheKeyPrefix: String = queryParam,
     private val maxCachedBytes: Long = Long.MAX_VALUE,
@@ -136,18 +140,24 @@ internal class CapabilityAssetCache<T>(
         }
         val cacheKey = "${cacheKeyPrefix}_$id"
         val cap = capability()
-        if (cap == null && diskCache?.contains(cacheKey) != true) return null
+        if (cap == null && diskCache?.enabled != true) return null
         val reqGen = generation.get()
         val activeGate = if (highPriority) priorityGate else gate
-        val job = scope.async(dispatcher, start = CoroutineStart.LAZY) {
+        lateinit var job: Deferred<Result<T>>
+        job = scope.async(dispatcher, start = CoroutineStart.LAZY) {
             activeGate.withPermit {
                 if (generation.get() != reqGen) {
                     throw CancellationException("CapabilityAssetCache reset for grid switch")
                 }
                 runCatching {
-                    val body = diskCache?.get(cacheKey) ?: run {
+                    val body = diskCache?.takeIf { it.enabled }?.let { dc ->
+                        withContext(ioDispatcher) { dc.get(cacheKey) }
+                    } ?: run {
                         val activeCap = cap ?: capability()
-                            ?: throw IOException("No capability for $label $id")
+                        if (activeCap == null) {
+                            val _ = cache.remove(id, job)
+                            throw IOException("No capability for $label $id")
+                        }
                         val r = http.get(
                             capabilityAssetUrl(activeCap, queryParam, id),
                             headers,
@@ -158,7 +168,9 @@ internal class CapabilityAssetCache<T>(
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
                         if (!r.ok) throw IOException("$label $id: HTTP ${r.status}")
-                        diskCache?.put(cacheKey, r.body)
+                        diskCache?.takeIf { it.enabled }?.let { dc ->
+                            withContext(ioDispatcher) { dc.put(cacheKey, r.body) }
+                        }
                         r.body
                     }
                     if (generation.get() != reqGen) {

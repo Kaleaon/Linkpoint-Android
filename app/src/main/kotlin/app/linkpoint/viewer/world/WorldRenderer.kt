@@ -1225,6 +1225,13 @@ class WorldRenderer(
     /** Reset active HUD scale and pan offsets to default anchored fit. */
     override fun resetHudLayout() = hudControls.resetHudLayout()
 
+    override fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) = hudControls.setGlobalHudLayout(globalScale, paddingH, paddingTop, paddingBottom)
+
     /** Restore multi-HUD visibility and per-HUD layout offsets/scale across an in-place engine swap. */
     override fun restoreHudLayout(
         displayedHudId: Long?,
@@ -1693,12 +1700,11 @@ class WorldRenderer(
                     val (leftPass, rightPass) = ensureStereoRefractionPasses()
                     val halfW = viewportWidth / 2
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
-                    val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
+                    val (leftEye, rightEye) = lastStereoEyes ?: cameraRig.resolveStereoEyes(
                         Vec3(targetX, targetY, targetZ),
                         avatarEyeHeight = lastAvatarEyeHeight,
                         headTrackingPaused = stereoHeadTrackingPaused,
-                    )
-                    lastStereoEyes = leftEye to rightEye
+                    ).also { lastStereoEyes = it }
                     camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                     if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
                         bindWaterRefractionMap(null)
@@ -2008,12 +2014,31 @@ class WorldRenderer(
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
         val effectiveDrawDist = effectiveDrawDistanceMeters()
-        frustumCuller = FrustumCuller.fromCamera(
-            pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(165f)),
-            aspect = aspect.toFloat().coerceAtLeast(0.2f),
-            near = CAMERA_NEAR,
-            far = effectiveDrawDist + 32f,
-        )
+        val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
+        frustumCuller = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            val halfW = viewportWidth / 2
+            val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
+            val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
+                avatarPos,
+                avatarEyeHeight = lastAvatarEyeHeight,
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+            lastStereoEyes = leftEye to rightEye
+            FrustumCuller.fromStereoEyes(
+                leftEye = leftEye.copy(fovYDegrees = cullFovDegrees),
+                rightEye = rightEye.copy(fovYDegrees = cullFovDegrees),
+                stereoAspect = stereoAspect,
+                near = CAMERA_NEAR,
+                far = effectiveDrawDist + 32f,
+            )
+        } else {
+            FrustumCuller.fromCamera(
+                pose = pose.copy(fovYDegrees = cullFovDegrees),
+                aspect = aspect.toFloat().coerceAtLeast(0.2f),
+                near = CAMERA_NEAR,
+                far = effectiveDrawDist + 32f,
+            )
+        }
         syncDynamicResolution()
 
         gpuTextures.beginFrame(currentBudget)
@@ -2339,7 +2364,12 @@ class WorldRenderer(
         syncWaterPrims()
 
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
-        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(lastCameraPose)
+        val cullingPose = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            lastStereoEyes?.first ?: lastCameraPose
+        } else {
+            lastCameraPose
+        }
+        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(cullingPose)
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.

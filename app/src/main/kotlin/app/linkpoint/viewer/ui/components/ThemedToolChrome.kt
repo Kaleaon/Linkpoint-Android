@@ -396,14 +396,22 @@ internal fun ToolPanelCloseButton(
     tint: Color,
     iconSize: Dp?,
     closeTestTag: String? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
+    val handleClose = {
+        if (playInteractionSound) {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        }
+        onClose()
+    }
     val tagModifier = Modifier
         .testTag("tool_panel_close")
         .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> IconButton(
-            onClick = onClose,
+            onClick = handleClose,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
@@ -420,7 +428,7 @@ internal fun ToolPanelCloseButton(
         PanelCloseStyle.BEVELED_SQUARE -> Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = onClose)
+                .clickable(role = Role.Button, onClick = handleClose)
                 .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -710,6 +718,7 @@ fun ThemedToolPanel(
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     embeddedInSheet: Boolean = false,
+    playCloseSound: Boolean = !embeddedInSheet,
     fillHeight: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
@@ -815,6 +824,7 @@ fun ThemedToolPanel(
                         tint = style.closeIconTint,
                         iconSize = style.closeIconSize,
                         closeTestTag = closeTestTag,
+                        playInteractionSound = playCloseSound,
                     )
                 }
             }
@@ -1072,13 +1082,11 @@ fun ThemedHudChip(
                 },
             )
             if (playInteractionSound) {
-                performUiAudio(
-                    if (isStateful) {
-                        UiInteractionSound.SELECTION_TICK
-                    } else {
-                        UiInteractionSound.BUTTON_TAP
-                    },
-                )
+                when {
+                    checked != null -> LinkpointUiAudio.performToggle(performUiAudio, !checked)
+                    isStateful -> performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    else -> performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
             }
             onClick()
         }
@@ -1301,7 +1309,8 @@ data class TrackSegment(
 
 /**
  * Theme-adapted linear progress/meter track with a recessed [LinkpointColors.trackFill]
- * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
+ * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
  */
 @Composable
 fun ThemedLinearTrack(
@@ -1311,16 +1320,19 @@ fun ThemedLinearTrack(
     trackFillColor: Color = LocalLinkpoint.current.trackFill,
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 6.dp,
-    shape: Shape = RoundedCornerShape(999.dp),
+    shape: Shape? = null,
 ) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.progressTrackShape
+    val borderWidth = look.controlBorderWidth
     val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
+            .clip(resolvedShape)
             .background(trackFillColor)
-            .border(1.dp, borderColor, shape),
+            .border(borderWidth, borderColor, resolvedShape),
     ) {
         if (clamped > 0f) {
             Box(
@@ -1335,7 +1347,8 @@ fun ThemedLinearTrack(
 
 /**
  * Theme-adapted multi-segment stacked bar with a recessed [LinkpointColors.trackFill]
- * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
+ * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
  */
 @Composable
 fun ThemedStackedTrack(
@@ -1344,16 +1357,19 @@ fun ThemedStackedTrack(
     trackFillColor: Color = LocalLinkpoint.current.trackFill,
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 16.dp,
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape? = null,
     minSegmentWidth: Dp = 3.dp,
 ) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.progressTrackShape
+    val borderWidth = look.controlBorderWidth
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
+            .clip(resolvedShape)
             .background(trackFillColor)
-            .border(1.dp, borderColor, shape),
+            .border(borderWidth, borderColor, resolvedShape),
     ) {
         var cursorX = 0f
         val minNonZeroPx = minSegmentWidth.toPx()
