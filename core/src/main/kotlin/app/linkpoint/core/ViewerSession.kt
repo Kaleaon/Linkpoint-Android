@@ -21490,6 +21490,8 @@ class ViewerSession(
         val position: Vec3,
         val uv: Vec3,
         val st: Vec3,
+        val normal: Vec3 = Vec3.ZERO,
+        val binormal: Vec3 = Vec3.ZERO,
     )
 
     private val touchGrabLock = Any()
@@ -21535,6 +21537,8 @@ class ViewerSession(
         position: Vec3,
         uv: Vec3,
         st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
         requireConnected()
@@ -21550,14 +21554,28 @@ class ViewerSession(
                 position = position,
                 uv = uv,
                 st = st,
+                normal = normal,
+                binormal = binormal,
             )
             prev
         }
         val c = circuit!!
         if (previous != null) {
-            c.send(Messages.objectDeGrab(agentId, sessionId, previous.localId, previous.faceIndex, previous.position, previous.uv, previous.st))
+            c.send(
+                Messages.objectDeGrab(
+                    agentId,
+                    sessionId,
+                    previous.localId,
+                    previous.faceIndex,
+                    previous.position,
+                    previous.uv,
+                    previous.st,
+                    previous.normal,
+                    previous.binormal,
+                ),
+            )
         }
-        c.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+        c.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
         return true
     }
 
@@ -21572,6 +21590,8 @@ class ViewerSession(
         position: Vec3,
         uv: Vec3,
         st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
         val c = circuit ?: return false
@@ -21586,6 +21606,8 @@ class ViewerSession(
                 position = position,
                 uv = uv,
                 st = st,
+                normal = normal,
+                binormal = binormal,
             )
             current.objectId to elapsedMs.coerceAtLeast(0L)
         }
@@ -21599,6 +21621,8 @@ class ViewerSession(
                 uv = uv,
                 st = st,
                 timeSinceLastMs = updateInfo.second,
+                normal = normal,
+                binormal = binormal,
             ),
         )
         return true
@@ -21608,14 +21632,22 @@ class ViewerSession(
      * Release an active touch grab (`ObjectDeGrab`, Low 119). Safe to call on gesture cancel
      * or renderer pause; always clears local grab tracking even if disconnected.
      */
-    fun endTouchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3): Boolean {
+    fun endTouchObject(
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ): Boolean {
         synchronized(touchGrabLock) {
             if (activeTouchGrab?.localId == localId) {
                 activeTouchGrab = null
             }
         }
         val c = circuit ?: return false
-        c.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+        c.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
         return true
     }
 
@@ -21623,14 +21655,22 @@ class ViewerSession(
      * Touch an object face: ObjectGrab immediately followed by ObjectDeGrab, the
      * pair a tap means (Lumiya's TouchObjectFace). This is the wire half of HUD
      * interaction — the renderer picks the object/face and computes the
-     * SurfaceInfo ([position], [uv], [st] — see [Messages.objectGrab]) — and it
-     * works for any object, HUD or in-world.
+     * SurfaceInfo ([position], [uv], [st], [normal], [binormal] — see
+     * [Messages.objectGrab]) — and it works for any object, HUD or in-world.
      */
-    fun touchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3): Boolean {
+    fun touchObject(
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ): Boolean {
         requireConnected()
         if (!checkTouchAllowed(localId, position)) return false
-        circuit!!.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
-        circuit!!.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+        circuit!!.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
+        circuit!!.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
         return true
     }
 
