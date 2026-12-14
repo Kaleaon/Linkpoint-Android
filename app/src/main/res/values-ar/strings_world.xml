@@ -749,4 +749,7 @@
     <string name="teleport_maturity_raise_and_retry">رفع التصنيف وإعادة المحاولة</string>
     <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
     <string name="teleport_maturity_settings">إعدادات النضج</string>
+    <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
+    <string name="offline_grid_cached_grids_cleared_notice">تم مسح ذاكرة التخزين المؤقت لشبكة %1$s.</string>
 </resources>

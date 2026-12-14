@@ -24,6 +24,7 @@ FIXTURE_DIRS = (
 FIXTURE_FILES = (
     ".coderabbit.yaml",
     "AGENTS.md",
+    "README.md",
     "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
@@ -498,6 +499,114 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("required file 'app/src/main/AndroidManifest.xml' is missing", result.stderr)
+
+    def test_passes_with_synced_docs_and_guardrail_parity(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_text = (fixture / "AGENTS.md").read_text(encoding="utf-8")
+        auto_publish_text = (fixture / "docs/AUTO-PUBLISH.md").read_text(encoding="utf-8")
+        self.assertIn(":app:assembleDebugAndroidTest", agents_text)
+        self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", agents_text)
+        self.assertIn(":app:assembleDebugAndroidTest", auto_publish_text)
+        self.assertIn("verify / Verify Gate", auto_publish_text)
+        self.assertIn("verify / Android App Instrumentation & JNI Tests", auto_publish_text)
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_fails_when_agents_md_refresh_command_omits_android_test_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = ":app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata"
+        replacement = ":app:assembleRelease --write-verification-metadata"
+        self.assertIn(target, content)
+        agents_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: local --write-verification-metadata command must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+
+    def test_fails_when_auto_publish_refresh_command_omits_android_test_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        doc_path = fixture / "docs/AUTO-PUBLISH.md"
+        content = doc_path.read_text(encoding="utf-8")
+        target = ":app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata"
+        replacement = ":app:assembleRelease --write-verification-metadata"
+        self.assertIn(target, content)
+        doc_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "docs/AUTO-PUBLISH.md: local --write-verification-metadata command must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+
+    def test_fails_when_agents_md_omits_managed_device_command(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = ":app:pixel6Api34AtdDebugAndroidTest"
+        self.assertIn(target, content)
+        agents_path.write_text(content.replace(target, ":app:testDebugUnitTest"), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: must document local :app:pixel6Api34AtdDebugAndroidTest instrumentation command",
+            result.stderr,
+        )
+
+    def test_fails_when_auto_publish_omits_required_status_check(self) -> None:
+        fixture = self._create_repo_fixture()
+        doc_path = fixture / "docs/AUTO-PUBLISH.md"
+        content = doc_path.read_text(encoding="utf-8")
+        target = "verify / Verify Gate"
+        self.assertIn(target, content)
+        doc_path.write_text(content.replace(target, "verify / Omitted Check"), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'docs/AUTO-PUBLISH.md: missing required status check "verify / Verify Gate"',
+            result.stderr,
+        )
+
+    def test_fails_when_docs_claim_push_triggered_publishing(self) -> None:
+        cases = (
+            (
+                "AGENTS.md",
+                "code pushes to `main` are verified and published once by `.github/workflows/publish.yml`.",
+            ),
+            (
+                "docs/AUTO-PUBLISH.md",
+                "**Trigger** — every push to `main` that changes code or build files.",
+            ),
+            (
+                "README.md",
+                "This repo publishes itself: every code push to `main` is tested, built, and released automatically.",
+            ),
+        )
+        for rel_path, stale_claim in cases:
+            with self.subTest(doc=rel_path):
+                fixture = self._create_repo_fixture()
+                doc_path = fixture / rel_path
+                content = doc_path.read_text(encoding="utf-8")
+                doc_path.write_text(content + f"\n{stale_claim}\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{rel_path}: claims push-triggered publishing to main, but .github/workflows/publish.yml has no push trigger",
+                    result.stderr,
+                )
 
     def test_fails_when_res_xml_is_malformed(self) -> None:
         fixture = self._create_repo_fixture()

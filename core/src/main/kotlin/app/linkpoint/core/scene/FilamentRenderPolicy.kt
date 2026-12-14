@@ -138,15 +138,50 @@ object FilamentRenderPolicy {
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
 
     /**
+     * Map a [ToneMapperCurve] to its canonical telemetry label for [RenderPipelineTelemetry].
+     *
+     * [ToneMapperCurve.NEUTRAL] binds Filament's `ToneMapper.Generic()` HDR curve (`"GENERIC"`),
+     * while explicit Phototools selections report `"ACES"`, `"FILMIC"`, or `"LINEAR"`.
+     */
+    fun toneMappingLabel(toneMapper: ToneMapperCurve): String = when (toneMapper) {
+        ToneMapperCurve.NEUTRAL -> "GENERIC"
+        ToneMapperCurve.ACES -> "ACES"
+        ToneMapperCurve.FILMIC -> "FILMIC"
+        ToneMapperCurve.LINEAR -> "LINEAR"
+    }
+
+    /**
+     * Apply an optional adaptive-exposure EV offset on top of [baseGrade] without mutating
+     * [ResolvedCinematicGrade.active] or [ResolvedCinematicGrade.toneMapper].
+     *
+     * Preserving `active` keeps standard rendering (`HIGH` LUT) distinct from Phototools grading
+     * (`ULTRA` LUT), and preserving `toneMapper` ensures toggling adaptive exposure never switches
+     * the base HDR tone mapper curve.
+     */
+    fun applyAdaptiveExposure(
+        baseGrade: ResolvedCinematicGrade,
+        adaptiveExposureEnabled: Boolean,
+        adaptiveExposureEv: Float,
+    ): ResolvedCinematicGrade {
+        if (!adaptiveExposureEnabled) return baseGrade
+        val safeOffset = if (adaptiveExposureEv.isFinite()) adaptiveExposureEv else 0f
+        return baseGrade.copy(
+            exposureEv = (baseGrade.exposureEv + safeOffset).coerceIn(-2.5f, 2.5f),
+        )
+    }
+
+    /**
      * Resolve safe Filament post-processing and bloom options from viewer glow settings,
-     * Aurora frame parameters, and live 3D diagnostic overrides.
+     * Aurora frame parameters, live 3D diagnostic overrides, and the active tone mapper curve.
      */
     fun resolvePostProcess(
         glowOn: Boolean,
         auroraSettings: AuroraRenderSettings,
         auroraFrame: AuroraAtmosphereFrame?,
         filter: RenderDebugFilter = RenderDebugFilter(),
+        toneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
     ): FilamentPostProcessPlan {
+        val toneMappingLabel = toneMappingLabel(toneMapper)
         val requestedStrength = auroraFrame?.bloomStrength ?: auroraSettings.bloomStrength
         val bloomActive = glowOn &&
             filter.showFilamentBloom &&
@@ -164,7 +199,7 @@ object FilamentRenderPolicy {
                 bloomAnamorphism = 1.0f,
                 bloomLensFlare = false,
                 bloomAdditive = true,
-                toneMappingLabel = "LINEAR",
+                toneMappingLabel = toneMappingLabel,
             )
         }
         val safeStrength = (requestedStrength * 0.35f).coerceIn(0.02f, MAX_FILAMENT_BLOOM_STRENGTH)
@@ -180,7 +215,7 @@ object FilamentRenderPolicy {
             bloomAnamorphism = 1.0f,
             bloomLensFlare = false,
             bloomAdditive = base.blendAdditive,
-            toneMappingLabel = "LINEAR",
+            toneMappingLabel = toneMappingLabel,
         )
     }
 
