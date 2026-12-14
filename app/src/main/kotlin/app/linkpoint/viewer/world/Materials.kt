@@ -22,6 +22,46 @@ import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+/**
+ * Pure-Kotlin safety guard for binding spot-projector shadow-map uniforms (`uUseProjShadowMap`,
+ * `uProjLightSpaceMatrix`, `uProjShadowMap`, `uProjShadow`). Checks [hasParameter] before writing
+ * each uniform so a material variant or stale `.filamat` missing shadow-map uniforms never crashes
+ * Filament's native `MaterialInstance.setParameter` precondition on `doFrame`.
+ */
+internal object ProjectorShadowBindingLogic {
+    const val PARAM_USE_SHADOW_MAP = "uUseProjShadowMap"
+    const val PARAM_LIGHT_SPACE_MATRIX = "uProjLightSpaceMatrix"
+    const val PARAM_SHADOW_MAP = "uProjShadowMap"
+    const val PARAM_SHADOW_FALLBACK = "uProjShadow"
+
+    inline fun <T> applyShadowParams(
+        shadowTexture: T?,
+        fallbackTexture: T,
+        lightSpaceMatrix: FloatArray?,
+        hasParameter: (String) -> Boolean,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        val hasShadowMapParams = hasParameter(PARAM_USE_SHADOW_MAP) &&
+            hasParameter(PARAM_LIGHT_SPACE_MATRIX) &&
+            hasParameter(PARAM_SHADOW_MAP)
+        if (hasShadowMapParams) {
+            if (shadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
+                setFloat(PARAM_USE_SHADOW_MAP, 1f)
+                setMat4(PARAM_LIGHT_SPACE_MATRIX, lightSpaceMatrix)
+                setTexture(PARAM_SHADOW_MAP, shadowTexture)
+            } else {
+                setFloat(PARAM_USE_SHADOW_MAP, 0f)
+                setTexture(PARAM_SHADOW_MAP, fallbackTexture)
+            }
+        }
+        if (hasParameter(PARAM_SHADOW_FALLBACK)) {
+            setFloat(PARAM_SHADOW_FALLBACK, 1f)
+        }
+    }
+}
+
 /** How the world is lit. Replaced by the region's environment when one is known. */
 class Lighting(
     /** Direction towards the light, world space (Z up). */
@@ -997,9 +1037,7 @@ class Materials(
                     mi.setParameter("uProjMap", target, sampler)
                     if (validReplacement == null) {
                         mi.setParameter("uUseProjector", 0f)
-                        mi.setParameter("uUseProjShadowMap", 0f)
-                        mi.setParameter("uProjShadow", 1f)
-                        mi.setParameter("uProjShadowMap", white, shadowMapSampler)
+                        applyProjectorShadowToInstance(mi, null, null)
                     }
                 }
             }
@@ -1023,6 +1061,7 @@ class Materials(
         terrainInstance = mi
         mi.setParameter("uUseProjector", 0f)
         mi.setParameter("uProjMap", white, sampler)
+        applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uAmblitGrey", 0f)
         mi.setParameter("uAmblitLightDir", 0f, 0f, 1f)
         mi.setParameter("uAmblitWeight", 0f)
@@ -1327,9 +1366,7 @@ class Materials(
         mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)
         trackTextureBinding(emissiveTexture, mi, cacheKind, cacheKey, "uEmissiveMap", "uUseEmissiveMap")
         mi.setParameter("uUseProjector", 0f)
-        mi.setParameter("uProjShadow", 1f)
-        mi.setParameter("uUseProjShadowMap", 0f)
-        mi.setParameter("uProjShadowMap", white, shadowMapSampler)
+        applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uProjMap", white, sampler)
         mi.setDoubleSided(resolved.doubleSided)
     }
@@ -1548,16 +1585,16 @@ class Materials(
         shadowTexture: Texture?,
         lightSpaceMatrix: FloatArray?,
     ) {
-        if (shadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
-            mi.setParameter("uUseProjShadowMap", 1f)
-            mi.setParameter("uProjLightSpaceMatrix", MaterialInstance.FloatElement.MAT4, lightSpaceMatrix, 0, 1)
-            mi.setParameter("uProjShadowMap", shadowTexture, shadowMapSampler)
-            mi.setParameter("uProjShadow", 1f)
-        } else {
-            mi.setParameter("uUseProjShadowMap", 0f)
-            mi.setParameter("uProjShadowMap", white, shadowMapSampler)
-            mi.setParameter("uProjShadow", 1f)
-        }
+        val mat = mi.material
+        ProjectorShadowBindingLogic.applyShadowParams(
+            shadowTexture = shadowTexture,
+            fallbackTexture = white,
+            lightSpaceMatrix = lightSpaceMatrix,
+            hasParameter = { name -> mat.hasParameter(name) },
+            setFloat = { name, value -> mi.setParameter(name, value) },
+            setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
+            setTexture = { name, tex -> mi.setParameter(name, tex, shadowMapSampler) },
+        )
     }
 
     private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
