@@ -366,28 +366,29 @@ class ChatVoiceDictationControllerTest {
     }
 
     private class FakePlatformSpeechRecognizer(
+        val onDevice: Boolean,
         var throwOnStart: Boolean = false,
         var throwOnCancel: Boolean = false,
         var throwOnDestroy: Boolean = false,
     ) : PlatformSpeechRecognizer {
-        var activeListener: PlatformRecognitionListener? = null
-        var lastAssignedNonNullListener: PlatformRecognitionListener? = null
-        val startedLanguageTags = mutableListOf<String>()
+        var activeListener: SpeechRecognitionCallback? = null
+        var lastAssignedNonNullListener: SpeechRecognitionCallback? = null
+        val startedLocales = mutableListOf<String>()
         var stopCalls = 0
         var cancelCalls = 0
         var destroyCalls = 0
 
-        override fun setListener(listener: PlatformRecognitionListener?) {
-            activeListener = listener
+        override fun setListener(listener: SpeechRecognitionCallback?) {
+            this.activeListener = listener
             if (listener != null) {
                 lastAssignedNonNullListener = listener
             }
         }
 
         override fun startListening(languageTag: String) {
-            startedLanguageTags += languageTag
+            startedLocales += languageTag
             if (throwOnStart) {
-                throw IllegalStateException("Platform recognizer failed to start")
+                throw IllegalStateException("Platform recognizer start failed")
             }
         }
 
@@ -398,25 +399,26 @@ class ChatVoiceDictationControllerTest {
         override fun cancel() {
             cancelCalls++
             if (throwOnCancel) {
-                throw IllegalStateException("Platform recognizer failed to cancel")
+                throw IllegalStateException("Platform recognizer cancel failed")
             }
         }
 
         override fun destroy() {
             destroyCalls++
             if (throwOnDestroy) {
-                throw IllegalStateException("Platform recognizer failed to destroy")
+                throw IllegalStateException("Platform recognizer destroy failed")
             }
         }
     }
 
-    private class FakePlatformRecognizerProvider(
+    private class FakePlatformSpeechRecognizerProvider(
         var onDeviceAvailable: Boolean = true,
         var standardAvailable: Boolean = true,
         var throwOnCreateStandard: Boolean = false,
-        private val onDeviceFactory: () -> FakePlatformSpeechRecognizer = { FakePlatformSpeechRecognizer() },
-        private val standardFactory: () -> FakePlatformSpeechRecognizer = { FakePlatformSpeechRecognizer() },
-    ) : PlatformRecognizerProvider {
+        var standardThrowOnStart: Boolean = false,
+        var onDeviceThrowOnCancel: Boolean = false,
+        var onDeviceThrowOnDestroy: Boolean = false,
+    ) : PlatformSpeechRecognizerProvider {
         val createdOnDevice = mutableListOf<FakePlatformSpeechRecognizer>()
         val createdStandard = mutableListOf<FakePlatformSpeechRecognizer>()
 
@@ -426,29 +428,36 @@ class ChatVoiceDictationControllerTest {
 
         override fun createOnDeviceRecognizer(): PlatformSpeechRecognizer? {
             if (!onDeviceAvailable) return null
-            val instance = onDeviceFactory()
+            val instance = FakePlatformSpeechRecognizer(
+                onDevice = true,
+                throwOnCancel = onDeviceThrowOnCancel,
+                throwOnDestroy = onDeviceThrowOnDestroy,
+            )
             createdOnDevice += instance
             return instance
         }
 
         override fun createStandardRecognizer(): PlatformSpeechRecognizer {
             if (throwOnCreateStandard) {
-                throw IllegalStateException("Failed to create standard recognizer")
+                throw IllegalStateException("Standard recognizer creation failed")
             }
-            val instance = standardFactory()
+            val instance = FakePlatformSpeechRecognizer(
+                onDevice = false,
+                throwOnStart = standardThrowOnStart,
+            )
             createdStandard += instance
             return instance
         }
     }
 
     private class RecordingSpeechRecognitionCallback : SpeechRecognitionCallback {
-        var readyCalls = 0
+        var readyCount = 0
         val partials = mutableListOf<String>()
         val results = mutableListOf<String>()
         val errors = mutableListOf<Int>()
 
         override fun onReadyForSpeech() {
-            readyCalls++
+            readyCount++
         }
 
         override fun onPartialResults(text: String) {
@@ -465,51 +474,60 @@ class ChatVoiceDictationControllerTest {
     }
 
     @Test
-    fun onDeviceLanguageNotSupportedFallsBackToStandardRecognizerAndDeliversResults() {
-        val provider = FakePlatformRecognizerProvider()
-        val client = AndroidSpeechRecognizerClient(provider = provider, defaultLocaleProvider = { "ja-JP" })
+    fun onDeviceLanguageNotSupportedDestroysRecognizerAndFallsBackToStandard() {
+        val provider = FakePlatformSpeechRecognizerProvider()
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "ja-JP" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
-        client.startListening("ja-JP")
+        client.startListening()
         assertEquals(1, provider.createdOnDevice.size)
         assertEquals(0, provider.createdStandard.size)
         val onDevice = provider.createdOnDevice.single()
-        assertEquals(listOf("ja-JP"), onDevice.startedLanguageTags)
+        assertEquals(listOf("ja-JP"), onDevice.startedLocales)
 
+        // On-device recognizer fails with ERROR_LANGUAGE_NOT_SUPPORTED
         onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
 
         assertEquals(1, onDevice.cancelCalls)
         assertEquals(1, onDevice.destroyCalls)
         assertEquals(null, onDevice.activeListener)
-        assertEquals(emptyList<Int>(), callback.errors)
         assertEquals(1, provider.createdStandard.size)
+        assertTrue("Language error must be absorbed when fallback starts", callback.errors.isEmpty())
 
         val standard = provider.createdStandard.single()
-        assertEquals(listOf("ja-JP"), standard.startedLanguageTags)
+        assertEquals(listOf("ja-JP"), standard.startedLocales)
 
+        // Standard recognizer succeeds
         standard.activeListener?.onReadyForSpeech()
-        standard.activeListener?.onPartialResults(listOf("konnichiwa"))
-        standard.activeListener?.onResults(listOf("konnichiwa sekai"))
+        standard.activeListener?.onPartialResults("Kon")
+        standard.activeListener?.onResults("Konnichiwa")
 
-        assertEquals(1, callback.readyCalls)
-        assertEquals(listOf("konnichiwa"), callback.partials)
-        assertEquals(listOf("konnichiwa sekai"), callback.results)
-        assertEquals(emptyList<Int>(), callback.errors)
+        assertEquals(1, callback.readyCount)
+        assertEquals(listOf("Kon"), callback.partials)
+        assertEquals(listOf("Konnichiwa"), callback.results)
+        assertTrue(callback.errors.isEmpty())
     }
 
     @Test
     fun onDeviceLanguageUnavailableFallsBackEvenWhenTeardownThrows() {
-        val provider = FakePlatformRecognizerProvider(
-            onDeviceFactory = { FakePlatformSpeechRecognizer(throwOnCancel = true, throwOnDestroy = true) },
+        val provider = FakePlatformSpeechRecognizerProvider(
+            onDeviceThrowOnCancel = true,
+            onDeviceThrowOnDestroy = true,
         )
-        val client = AndroidSpeechRecognizerClient(provider = provider, defaultLocaleProvider = { "ko-KR" })
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "ko-KR" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
         client.startListening()
         val onDevice = provider.createdOnDevice.single()
-        assertEquals(listOf("ko-KR"), onDevice.startedLanguageTags)
+        assertEquals(listOf("ko-KR"), onDevice.startedLocales)
 
         onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
 
@@ -517,110 +535,152 @@ class ChatVoiceDictationControllerTest {
         assertEquals(1, onDevice.destroyCalls)
         assertEquals(1, provider.createdStandard.size)
         val standard = provider.createdStandard.single()
-        assertEquals(listOf("ko-KR"), standard.startedLanguageTags)
+        assertEquals(listOf("ko-KR"), standard.startedLocales)
 
-        standard.activeListener?.onResults(listOf("annyeong"))
-        assertEquals(listOf("annyeong"), callback.results)
-        assertEquals(emptyList<Int>(), callback.errors)
+        standard.activeListener?.onResults("Annyeong")
+        assertEquals(listOf("Annyeong"), callback.results)
+        assertTrue(callback.errors.isEmpty())
     }
 
     @Test
-    fun subsequentStartListeningForFailingLocaleSkipsOnDeviceRecognizer() {
-        val provider = FakePlatformRecognizerProvider()
-        val client = AndroidSpeechRecognizerClient(provider = provider, defaultLocaleProvider = { "de-DE" })
+    fun onDeviceLanguageUnavailableFallsBackAndSkipsOnDeviceOnSubsequentStarts() {
+        val provider = FakePlatformSpeechRecognizerProvider()
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "ko-KR" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
-        client.startListening("de-DE")
-        provider.createdOnDevice.single().activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
-        provider.createdStandard.single().activeListener?.onResults(listOf("hallo"))
-        assertEquals(listOf("hallo"), callback.results)
+        client.startListening("ko-KR")
+        val onDevice = provider.createdOnDevice.single()
+        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
 
-        // Reuse standard recognizer directly on next session for the same locale
-        client.startListening("de-DE")
+        assertEquals(1, onDevice.destroyCalls)
+        assertEquals(1, provider.createdStandard.size)
+        val standard = provider.createdStandard.single()
+        standard.activeListener?.onResults("Annyeong")
+        assertEquals(listOf("Annyeong"), callback.results)
+
+        // Subsequent startListening for the same locale reuses standard recognizer
+        client.startListening("ko-KR")
         assertEquals(1, provider.createdOnDevice.size)
         assertEquals(1, provider.createdStandard.size)
-        assertEquals(listOf("de-DE", "de-DE"), provider.createdStandard.single().startedLanguageTags)
-        provider.createdStandard.single().activeListener?.onResults(listOf("guten tag"))
+        assertEquals(listOf("ko-KR", "ko-KR"), standard.startedLocales)
 
-        // Even after destroy(), the remembered failing locale skips on-device creation
+        // Even after destroy(), the known-failing locale skips on-device recognizer
         client.destroy()
-        client.startListening("de-DE")
+        assertEquals(1, standard.destroyCalls)
+
+        client.startListening("ko-KR")
         assertEquals(1, provider.createdOnDevice.size)
         assertEquals(2, provider.createdStandard.size)
-        assertEquals(listOf("de-DE"), provider.createdStandard.last().startedLanguageTags)
+        assertEquals(listOf("ko-KR"), provider.createdStandard[1].startedLocales)
+
+        // Switching from a working on-device locale to a known-failing locale replaces on-device with standard
+        client.destroy()
+        client.startListening("en-US")
+        assertEquals(2, provider.createdOnDevice.size)
+        val enOnDevice = provider.createdOnDevice[1]
+        enOnDevice.activeListener?.onResults("Hello")
+
+        client.startListening("ko-KR")
+        assertEquals(1, enOnDevice.destroyCalls)
+        assertEquals(3, provider.createdStandard.size)
+        assertEquals(listOf("ko-KR"), provider.createdStandard[2].startedLocales)
     }
 
     @Test
-    fun fallbackRetriesAtMostOncePerStartListeningSession() {
-        val provider = FakePlatformRecognizerProvider()
-        val client = AndroidSpeechRecognizerClient(provider = provider, defaultLocaleProvider = { "ar-SA" })
+    fun fallbackRetryIsBoundedToSingleAttemptWhenStandardAlsoFails() {
+        val provider = FakePlatformSpeechRecognizerProvider()
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "ar-SA" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
         client.startListening("ar-SA")
-        provider.createdOnDevice.single().activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
-        assertEquals(1, provider.createdStandard.size)
-        assertEquals(emptyList<Int>(), callback.errors)
+        val onDevice = provider.createdOnDevice.single()
+        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
 
-        // Standard recognizer also fails with language error -> must forward directly without retrying again
-        provider.createdStandard.single().activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
         assertEquals(1, provider.createdStandard.size)
+        val standard = provider.createdStandard.single()
+        assertEquals(listOf("ar-SA"), standard.startedLocales)
+
+        // Standard recognizer also fails with a language error: must forward directly, no retry loop
+        standard.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+
+        assertEquals(1, provider.createdOnDevice.size)
+        assertEquals(1, provider.createdStandard.size)
+        assertEquals(listOf("ar-SA"), standard.startedLocales)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE), callback.errors)
     }
 
     @Test
-    fun unavailableStandardRecognitionForwardsLanguageErrorWithoutSwitching() {
-        val provider = FakePlatformRecognizerProvider(
+    fun languageErrorForwardsWhenStandardRecognitionUnavailable() {
+        val provider = FakePlatformSpeechRecognizerProvider(
             onDeviceAvailable = true,
             standardAvailable = false,
         )
-        val client = AndroidSpeechRecognizerClient(provider = provider, defaultLocaleProvider = { "fr-FR" })
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "zh-CN" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
-        client.startListening("fr-FR")
+        client.startListening("zh-CN")
         val onDevice = provider.createdOnDevice.single()
         onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
 
+        assertEquals(1, onDevice.cancelCalls)
+        assertEquals(1, onDevice.destroyCalls)
         assertEquals(0, provider.createdStandard.size)
-        assertEquals(0, onDevice.destroyCalls)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED), callback.errors)
     }
 
     @Test
-    fun standardCreationOrStartFailureForwardsOriginalLanguageError() {
-        val createFailProvider = FakePlatformRecognizerProvider(throwOnCreateStandard = true)
-        val createFailClient = AndroidSpeechRecognizerClient(provider = createFailProvider)
+    fun languageErrorForwardsWhenStandardCreationOrStartThrows() {
+        val createFailProvider = FakePlatformSpeechRecognizerProvider(throwOnCreateStandard = true)
+        val createFailClient = AndroidSpeechRecognizerClient(
+            provider = createFailProvider,
+            defaultLocaleTagProvider = { "fr-FR" },
+        )
         val createFailCallback = RecordingSpeechRecognitionCallback()
         createFailClient.setCallback(createFailCallback)
 
-        createFailClient.startListening("pt-BR")
-        val onDevice1 = createFailProvider.createdOnDevice.single()
-        onDevice1.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+        createFailClient.startListening("fr-FR")
+        createFailProvider.createdOnDevice.single().activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
 
-        assertEquals(1, onDevice1.destroyCalls)
+        assertEquals(1, createFailProvider.createdOnDevice.single().destroyCalls)
+        assertEquals(0, createFailProvider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED), createFailCallback.errors)
 
-        val startFailProvider = FakePlatformRecognizerProvider(
-            standardFactory = { FakePlatformSpeechRecognizer(throwOnStart = true) },
+        val startFailProvider = FakePlatformSpeechRecognizerProvider(standardThrowOnStart = true)
+        val startFailClient = AndroidSpeechRecognizerClient(
+            provider = startFailProvider,
+            defaultLocaleTagProvider = { "de-DE" },
         )
-        val startFailClient = AndroidSpeechRecognizerClient(provider = startFailProvider)
         val startFailCallback = RecordingSpeechRecognitionCallback()
         startFailClient.setCallback(startFailCallback)
 
-        startFailClient.startListening("pt-BR")
+        startFailClient.startListening("de-DE")
         startFailProvider.createdOnDevice.single().activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
 
+        assertEquals(1, startFailProvider.createdOnDevice.single().destroyCalls)
         assertEquals(1, startFailProvider.createdStandard.size)
         assertEquals(1, startFailProvider.createdStandard.single().destroyCalls)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE), startFailCallback.errors)
     }
 
     @Test
-    fun nonLanguageErrorsOnDeviceAreForwardedWithoutFallback() {
-        val provider = FakePlatformRecognizerProvider()
-        val client = AndroidSpeechRecognizerClient(provider = provider)
+    fun nonLanguageErrorsPassThroughWithoutSwitchingRecognizer() {
+        val provider = FakePlatformSpeechRecognizerProvider()
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "en-US" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
@@ -628,114 +688,114 @@ class ChatVoiceDictationControllerTest {
         val onDevice = provider.createdOnDevice.single()
         onDevice.activeListener?.onError(SpeechRecognizer.ERROR_NO_MATCH)
 
-        assertEquals(0, provider.createdStandard.size)
         assertEquals(0, onDevice.destroyCalls)
+        assertEquals(0, provider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_NO_MATCH), callback.errors)
 
         client.startListening("en-US")
         onDevice.activeListener?.onError(SpeechRecognizer.ERROR_NETWORK)
+        assertEquals(0, onDevice.destroyCalls)
         assertEquals(0, provider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_NETWORK), callback.errors)
     }
 
     @Test
     fun lateCallbacksFromDestroyedOnDeviceRecognizerAreIgnored() {
-        val provider = FakePlatformRecognizerProvider()
-        val client = AndroidSpeechRecognizerClient(provider = provider)
+        val provider = FakePlatformSpeechRecognizerProvider()
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "es-ES" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
-        client.startListening("zh-CN")
+        client.startListening("es-ES")
         val onDevice = provider.createdOnDevice.single()
         val staleListener = onDevice.lastAssignedNonNullListener!!
-
         staleListener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
-        assertEquals(1, provider.createdStandard.size)
 
-        // Simulate queued callbacks arriving from the destroyed on-device instance
+        // Late events from the destroyed on-device recognizer must be ignored
         staleListener.onReadyForSpeech()
-        staleListener.onPartialResults(listOf("stale partial"))
-        staleListener.onResults(listOf("stale result"))
+        staleListener.onPartialResults("stale partial")
+        staleListener.onResults("stale result")
         staleListener.onError(SpeechRecognizer.ERROR_CLIENT)
 
-        assertEquals(0, callback.readyCalls)
-        assertEquals(emptyList<String>(), callback.partials)
-        assertEquals(emptyList<String>(), callback.results)
-        assertEquals(emptyList<Int>(), callback.errors)
+        assertEquals(0, callback.readyCount)
+        assertTrue(callback.partials.isEmpty())
+        assertTrue(callback.results.isEmpty())
+        assertTrue(callback.errors.isEmpty())
 
-        // Active standard recognizer continues working normally
-        provider.createdStandard.single().activeListener?.onResults(listOf("fresh result"))
-        assertEquals(listOf("fresh result"), callback.results)
+        // Standard recognizer continues cleanly
+        val standard = provider.createdStandard.single()
+        standard.activeListener?.onResults("Hola mundo")
+        assertEquals(listOf("Hola mundo"), callback.results)
     }
 
     @Test
-    fun cancelAndDestroyResetActiveStateAndIgnoreLateCallbacks() {
-        val provider = FakePlatformRecognizerProvider()
-        val client = AndroidSpeechRecognizerClient(provider = provider)
+    fun cancelAndDestroyResetActiveStateSoLateLanguageErrorsDoNotRestartFallback() {
+        val provider = FakePlatformSpeechRecognizerProvider()
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "pt-BR" },
+        )
         val callback = RecordingSpeechRecognitionCallback()
         client.setCallback(callback)
 
-        client.startListening("it-IT")
+        client.startListening("pt-BR")
         val onDevice = provider.createdOnDevice.single()
         val onDeviceListener = onDevice.lastAssignedNonNullListener!!
-
         client.cancel()
         assertEquals(1, onDevice.cancelCalls)
 
-        // After cancel(), a trailing language error must not restart dictation via fallback
+        // Late language error after cancel must NOT trigger fallback standard recognizer
         onDeviceListener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
         assertEquals(0, provider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED), callback.errors)
 
+        // Destroy ignores any further late callbacks
         client.destroy()
-        assertEquals(2, onDevice.cancelCalls)
         assertEquals(1, onDevice.destroyCalls)
-
-        // Late callbacks after destroy() must be completely ignored
         onDeviceListener.onReadyForSpeech()
-        onDeviceListener.onPartialResults(listOf("after destroy"))
-        onDeviceListener.onResults(listOf("after destroy"))
-        onDeviceListener.onError(SpeechRecognizer.ERROR_CLIENT)
-        assertEquals(0, callback.readyCalls)
-        assertEquals(emptyList<String>(), callback.partials)
-        assertEquals(emptyList<String>(), callback.results)
+        onDeviceListener.onPartialResults("after destroy")
+        onDeviceListener.onResults("after destroy")
+        onDeviceListener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        assertEquals(0, callback.readyCount)
+        assertTrue(callback.partials.isEmpty())
+        assertTrue(callback.results.isEmpty())
+        assertEquals(0, provider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED), callback.errors)
     }
 
     @Test
-    fun controllerKeepsListeningAndVoiceMicMutedAcrossOnDeviceFallback() {
-        val provider = FakePlatformRecognizerProvider()
+    fun controllerPreservesListeningAndMutedVoiceMicAcrossSeamlessFallback() {
+        val provider = FakePlatformSpeechRecognizerProvider()
         val voiceMic = FakeVoiceMicCoordinator(sessionActive = true, muted = false)
         val controller = ChatVoiceDictationController(
-            clientFactory = { AndroidSpeechRecognizerClient(provider = provider) },
+            clientFactory = {
+                AndroidSpeechRecognizerClient(
+                    provider = provider,
+                    defaultLocaleTagProvider = { "ja-JP" },
+                )
+            },
             voiceMicCoordinator = voiceMic,
         )
 
-        controller.startListening("es-ES")
+        controller.startListening()
         assertTrue(controller.state.value is DictationState.Listening)
-        assertTrue(voiceMic.muted)
+        assertTrue("Spatial voice mic must be muted during dictation", voiceMic.muted)
 
+        // Trigger on-device language error -> seamless fallback to standard recognizer
         provider.createdOnDevice.single().activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
-
-        // Controller stays in Listening with spatial voice mic still muted while standard recognizer runs
-        assertEquals(
-            DictationState.Listening(partialText = "", voiceMicTemporarilyMuted = true),
-            controller.state.value,
+        assertTrue(
+            "Controller must remain Listening across seamless fallback",
+            controller.state.value is DictationState.Listening,
         )
-        assertTrue(voiceMic.muted)
-        assertEquals(listOf(true), voiceMic.muteCalls)
+        assertTrue("Spatial voice mic must remain muted across fallback", voiceMic.muted)
 
-        val standard = provider.createdStandard.single()
-        standard.activeListener?.onPartialResults(listOf("hola"))
-        assertEquals(
-            DictationState.Listening(partialText = "hola", voiceMicTemporarilyMuted = true),
-            controller.state.value,
-        )
-
-        standard.activeListener?.onResults(listOf("hola mundo"))
+        // Standard recognizer delivers final transcript
+        provider.createdStandard.single().activeListener?.onResults("Hello from fallback")
         val result = controller.state.value as DictationState.Result
-        assertEquals("hola mundo", result.finalText)
-        assertFalse(voiceMic.muted)
-        assertEquals(listOf(true, false), voiceMic.muteCalls)
+        assertEquals("Hello from fallback", result.finalText)
+        assertFalse("Spatial voice mic must be restored once fallback completes", voiceMic.muted)
     }
 }

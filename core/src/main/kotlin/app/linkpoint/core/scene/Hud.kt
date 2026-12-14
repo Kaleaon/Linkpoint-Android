@@ -100,14 +100,14 @@ object HudLayout {
         val clampedTop = if (paddingTop.isFinite()) paddingTop.coerceIn(0f, MAX_EDGE_PADDING) else 0f
         val clampedBottom = if (paddingBottom.isFinite()) paddingBottom.coerceIn(0f, MAX_EDGE_PADDING) else 0f
         val anchorViewX = when {
-            anchorY > 0f -> (-anchorY + 2f * clampedH) * safeAspect
-            anchorY < 0f -> (-anchorY - 2f * clampedH) * safeAspect
+            anchorY > 0f -> (-anchorY + clampedH) * safeAspect
+            anchorY < 0f -> (-anchorY - clampedH) * safeAspect
             else -> 0f
         }
         val anchorViewY = when {
-            anchorZ > 0f -> anchorZ - 2f * clampedTop
-            anchorZ < 0f -> anchorZ + 2f * clampedBottom
-            else -> clampedBottom - clampedTop
+            anchorZ > 0f -> anchorZ - clampedTop
+            anchorZ < 0f -> anchorZ + clampedBottom
+            else -> (clampedBottom - clampedTop) * 0.5f
         }
         return anchorViewX to anchorViewY
     }

@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">保存自定义图形配置文件( 如 Clubbbing, Sailing, Photology) 以切换到一个自带.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">在Filament PBR和Linkpoint的Lumiya-励志OpenGL ES 3.0引擎之间切换(带有自动ES 2.0回落).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">重置推荐图形( %1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">将图形质量重置为推荐的 %1$s 预设</string>
+    <string name="settings_graphics_settings_detected_tier">检测到的设备等级：%1$s · 推荐：%2$s</string>
+    <string name="settings_graphics_tier_low_ram">低内存</string>
+    <string name="settings_graphics_tier_budget">入门级</string>
+    <string name="settings_graphics_tier_mid_range">中端</string>
+    <string name="settings_graphics_tier_high_end">高端</string>
     <string name="settings_graphics_settings_save_graphics_preset">保存图形预设</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">存储您的当前 Draw District, LOD, Shadows, Glow, Sky, VRAM, 和 ARC 作为可重复使用的预置.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">预设名称( 如 Clubbbing, Photo)</string>
@@ -513,4 +519,24 @@
     <string name="settings_security_biometric_account_title">生物识别解锁已保存账号</string>
     <string name="settings_security_biometric_account_summary_on">已开启 — 自动填充或登录已保存账号前需要指纹、面容或设备凭据确认</string>
     <string name="settings_security_biometric_account_summary_off">已关闭 — 已保存账号无需生物识别确认即可自动填充和切换</string>
+    <string name="sound_notif_channel_keyword_alerts_title">关键词提醒</string>
+    <string name="sound_notif_channel_keyword_alerts_desc">自定义聊天关键词匹配（可绕过已静音的频道）</string>
+    <string name="settings_keyword_alerts_title">关键词提醒</string>
+    <string name="settings_keyword_alerts_subtitle">高亮提及内容并绕过已静音的频道</string>
+    <string name="settings_keyword_alerts_enable_title">启用关键词提醒</string>
+    <string name="settings_keyword_alerts_enable_summary">当聊天中出现自定义词语时发出提醒</string>
+    <string name="settings_keyword_alerts_input_label">关键词</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_hint">使用逗号或换行分隔关键词</string>
+    <string name="settings_keyword_alerts_include_avatar_title">包含我的化身名称</string>
+    <string name="settings_keyword_alerts_whole_words_title">仅匹配完整单词</string>
+    <string name="settings_keyword_alerts_watch_channels_label">监控频道</string>
+    <string name="settings_keyword_alerts_highlight_style_label">高亮色调</string>
+    <string name="settings_keyword_highlight_amber">琥珀</string>
+    <string name="settings_keyword_highlight_primary">主色</string>
+    <string name="settings_keyword_highlight_tertiary">第三色</string>
+    <string name="settings_keyword_highlight_alert">警示</string>
+    <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
+    <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
 </resources>

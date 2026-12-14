@@ -457,6 +457,7 @@
     <string name="shell_login_crt_off">CRT:オフ</string>
     <string name="shell_login_world_seed">ワールド · シード %1$d</string>
     <string name="shell_login_delete_grid_cd">%1$s を削除</string>
+    <string name="shell_login_remove_account_cd">保存されたアカウント %1$s を削除</string>
     <string name="shell_login_world_display_name">表示名</string>
     <string name="shell_login_world_offline_planet_desc">シード %1$d から生成されたあなた専用のオフライン惑星です。両極を越えて一周できます。アカウント不要です。</string>
     <string name="shell_login_world_enter">マイワールドに入る</string>
@@ -572,4 +573,15 @@
     <string name="qr_scan_confirm_apply">詳細を入力</string>
     <string name="qr_places_share_current_cd">現在地のQRコードを表示</string>
     <string name="qr_places_share_item_cd">%1$sのQRコードを表示</string>
+    <string name="more_destinations_label">行き先ガイド</string>
+    <string name="more_destinations_subtitle">グリッドのおすすめ目的地ガイド</string>
+    <string name="dest_guide_empty_title">行き先ガイドがありません</string>
+    <string name="dest_guide_empty_body">%1$s には行き先ガイドのURLが設定されていません。グリッド検索またはテレポートでリージョンを探してください。</string>
+    <string name="dest_guide_open_grid_search">グリッド検索</string>
+    <string name="dest_guide_open_teleport">テレポート</string>
+    <string name="shell_root_teleport_open_map">マップで開く</string>
+    <string name="shell_root_teleport_save_recent">履歴に保存</string>
+    <string name="shell_root_teleport_saved_recent">保存済み</string>
+    <string name="shell_root_teleport_blocked_disconnected">切断中または再接続中はテレポートできません。</string>
+    <string name="shell_root_teleport_blocked_rlva">有効なRLVaの位置制限によりテレポートがブロックされています。</string>
 </resources>

@@ -400,6 +400,8 @@ class ObjectSpec(
     val light: app.linkpoint.core.scene.LightParams? = null,
     /** Spot/projection parameters (ExtraParams PARAMS_LIGHT_IMAGE 0x40). */
     val lightImage: app.linkpoint.core.scene.LightImageParams? = null,
+    /** Reflection probe parameters (ExtraParams PARAMS_REFLECTION_PROBE 0x90). */
+    val reflectionProbe: app.linkpoint.core.scene.ReflectionProbeParams? = null,
     val text: String = "",
     /** Packed ARGB (`0xAARRGGBB`) hover-text color encoded as 4 wire RGBA bytes. */
     val textColorArgb: Int = SimObject.DEFAULT_TEXT_COLOR,
@@ -438,6 +440,10 @@ object ObjectPackets {
         o.lightImage?.let { li ->
             val payload = WireWriter().uuid(li.texture).f32(li.fov).f32(li.focus).f32(li.ambiance)
             params += PARAMS_LIGHT_IMAGE to payload.toByteArray()
+        }
+        o.reflectionProbe?.let { rp ->
+            val payload = WireWriter().f32(rp.ambiance).f32(rp.clipDistance).u8(rp.flags)
+            params += PARAMS_REFLECTION_PROBE to payload.toByteArray()
         }
         if (params.isEmpty()) return byteArrayOf(0)
         val w = WireWriter().u8(params.size)

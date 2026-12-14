@@ -102,6 +102,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Switch between Filament PBR and Linkpoint\'s Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">Reset Graphics to Recommended (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">Reset graphics quality to recommended %1$s preset</string>
+    <string name="settings_graphics_settings_detected_tier">Detected device tier: %1$s · Recommended: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">Low-RAM</string>
+    <string name="settings_graphics_tier_budget">Budget</string>
+    <string name="settings_graphics_tier_mid_range">Mid-Range</string>
+    <string name="settings_graphics_tier_high_end">High-End</string>
     <string name="settings_graphics_settings_save_graphics_preset">Save Graphics Preset</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Preset name (e.g. Clubbing, Photo)</string>
@@ -525,4 +531,24 @@
     <string name="settings_security_biometric_account_title">Biometric Saved-Account Unlock</string>
     <string name="settings_security_biometric_account_summary_on">Active — fingerprint, face, or device credential confirmation is required before auto-filling or signing into saved accounts</string>
     <string name="settings_security_biometric_account_summary_off">Off — saved accounts auto-fill and switch without biometric confirmation</string>
+    <string name="sound_notif_channel_keyword_alerts_title">Keyword Alerts</string>
+    <string name="sound_notif_channel_keyword_alerts_desc">Custom chat keyword matches (bypasses muted channels)</string>
+    <string name="settings_keyword_alerts_title">Keyword Alerts</string>
+    <string name="settings_keyword_alerts_subtitle">Highlight mentions and bypass muted channels</string>
+    <string name="settings_keyword_alerts_enable_title">Enable keyword alerts</string>
+    <string name="settings_keyword_alerts_enable_summary">Alert when custom words appear in chat</string>
+    <string name="settings_keyword_alerts_input_label">Keywords</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_hint">Separate keywords with commas or new lines</string>
+    <string name="settings_keyword_alerts_include_avatar_title">Include my avatar name</string>
+    <string name="settings_keyword_alerts_whole_words_title">Match whole words only</string>
+    <string name="settings_keyword_alerts_watch_channels_label">Watch channels</string>
+    <string name="settings_keyword_alerts_highlight_style_label">Highlight accent</string>
+    <string name="settings_keyword_highlight_amber">Amber</string>
+    <string name="settings_keyword_highlight_primary">Primary</string>
+    <string name="settings_keyword_highlight_tertiary">Tertiary</string>
+    <string name="settings_keyword_highlight_alert">Alert</string>
+    <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
+    <string name="settings_keyword_alerts_preview_time">7:14 PM</string>
+    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
 </resources>

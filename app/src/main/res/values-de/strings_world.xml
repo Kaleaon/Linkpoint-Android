@@ -14,6 +14,17 @@
     <string name="world_area_search_hover_text">Schwebetext</string>
     <string name="world_area_search_lights">Lichter</string>
     <string name="world_area_search_no_matching_objects_or_residents">Keine passenden Objekte oder Bewohner in der Nähe.</string>
+    <string name="world_area_search_action_focus">Fokussieren</string>
+    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
+    <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
+    <string name="world_area_search_action_touch">Berühren</string>
+    <string name="world_area_search_action_sit">Sitzen</string>
+    <string name="world_area_search_action_stand">Aufstehen</string>
+    <string name="world_area_search_action_more">Weitere Aktionen</string>
+    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
+    <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
+    <string name="world_area_search_action_resident_profile">Bewohnerprofil</string>
+    <string name="world_area_search_action_pay">L$ bezahlen</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_description">Beschreibung</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Beschreibung</string>
@@ -659,4 +670,34 @@
     <string name="world_planet_leave">Verlassen</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">Am Boden</string>
+    <string name="planet_readout_airborne">In der Luft</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Seed %2$d · %3$s</string>
+    <string name="planet_action_leave">Verlassen</string>
+    <string name="planet_action_look_up">Blick ↑</string>
+    <string name="planet_action_look_up_cd">Nach oben schauen</string>
+    <string name="planet_action_look_down">Blick ↓</string>
+    <string name="planet_action_look_down_cd">Nach unten schauen</string>
+    <string name="planet_action_turn_left_cd">Nach links drehen</string>
+    <string name="planet_action_turn_right_cd">Nach rechts drehen</string>
+    <string name="planet_action_strafe_left_cd">Nach links seitwärts</string>
+    <string name="planet_action_strafe_right_cd">Nach rechts seitwärts</string>
+    <string name="planet_action_forward_cd">Vorwärts bewegen</string>
+    <string name="planet_action_backward_cd">Rückwärts bewegen</string>
+    <string name="planet_action_jump">Springen</string>
+    <string name="planet_action_fly">Fliegen</string>
+    <string name="planet_action_fly_active">Fliegen ✓</string>
+    <string name="planet_fly_state_on">Fliegend</string>
+    <string name="planet_fly_state_off">Gehend</string>
+    <string name="planet_hold_state_held">Gehalten</string>
+    <string name="planet_hold_state_released">Losgelassen</string>
+
+    <string name="world_places_tab_destinations">Reiseziele</string>
+    <string name="world_places_destinations_hint">Tippe auf einen SLurl-Link zum Teleportieren</string>
+    <string name="world_places_destinations_open_fullscreen">Vollbild öffnen</string>
+    <string name="world_places_destinations_reload">Neu laden</string>
+    <string name="world_places_destinations_reload_cd">Reiseführer neu laden</string>
 </resources>
