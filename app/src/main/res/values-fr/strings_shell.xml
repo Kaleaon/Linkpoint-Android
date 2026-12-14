@@ -494,6 +494,7 @@
     <string name="shell_login_log_in">Se connecter</string>
     <string name="shell_login_password_saved_disclosure">Les mots de passe enregistrés et les empreintes MFA sont chiffrés au repos dans Android Keystore et envoyés uniquement à la grille sélectionnée.</string>
     <string name="shell_login_password_not_saved_disclosure">Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont pas enregistrés sur cet appareil.</string>
+    <string name="shell_login_language_cd">Langue : %1$s</string>
     <string name="shell_login_sound">Son</string>
     <string name="shell_login_tab_sign_in">Connexion</string>
     <string name="shell_login_tab_splash_destinations">Accueil et destinations</string>

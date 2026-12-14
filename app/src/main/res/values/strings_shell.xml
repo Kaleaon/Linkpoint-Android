@@ -483,6 +483,7 @@
     <string name="shell_login_log_in">Log in</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>
+    <string name="shell_login_language_cd">Language: %1$s</string>
     <string name="shell_login_sound">Sound</string>
     <string name="shell_login_tab_sign_in">Sign In</string>
     <string name="shell_login_tab_splash_destinations">Splash &amp; Destinations</string>
