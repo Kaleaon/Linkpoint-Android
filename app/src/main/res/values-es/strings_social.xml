@@ -398,4 +398,24 @@
     <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueo biométrico cancelado. Cambio de cuenta cancelado.</string>
     <string name="social_alt_switch_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
+    <string name="chat_conference_invite_title">Invitación a conferencia</string>
+    <string name="chat_conference_invite_from">Invitado por %1$s</string>
+    <string name="chat_conference_join">Unirse</string>
+    <string name="chat_conference_decline">Rechazar</string>
+    <string name="chat_conference_leave">Salir</string>
+    <string name="chat_conference_roster">Participantes</string>
+    <string name="chat_conference_roster_title">Participantes de la conferencia</string>
+    <string name="chat_conference_roster_empty">Aún no hay participantes listados.</string>
+    <string name="chat_conference_empty_transcript">Aún no hay mensajes en esta conferencia.</string>
+    <string name="chat_conference_tap_to_open">Toca para abrir la conferencia</string>
+    <string name="social_conference_select">Conferencia</string>
+    <string name="social_conference_cancel">Cancelar</string>
+    <string name="social_conference_selected_hint">Selecciona 2 o más residentes</string>
+    <string name="social_conference_start">Iniciar conferencia</string>
+    <string name="social_conference_start_count">Iniciar conferencia (%1$d)</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="one">%1$d participante</item>
+        <item quantity="many">%1$d participantes</item>
+        <item quantity="other">%1$d participantes</item>
+    </plurals>
 </resources>

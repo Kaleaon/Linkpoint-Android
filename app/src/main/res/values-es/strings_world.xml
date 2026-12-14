@@ -245,7 +245,6 @@
     <string name="world_phototools_saved_camera_presets">Guardar presillas de cámara</string>
     <string name="world_poser_save_pose_name">Guardar el nombre de Pose</string>
     <string name="world_poser_save">Guardar</string>
-    <string name="world_quick_prefs_hover_height">Altura de la palanca · %1$s</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0,00m</string>
     <string name="world_sound_stream_status">Estado de la corriente: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Anulación de URL de flujo personalizado (opcional)</string>
@@ -616,4 +615,21 @@
     <string name="world_quick_prefs_audio_offers">Ofertas</string>
     <string name="world_quick_prefs_audio_world">Mundo</string>
     <string name="world_quick_prefs_audio_camera">Cámara</string>
+    <string name="world_sound_world_audio_master">Audio maestro del mundo</string>
+    <string name="world_sound_world_audio_muted">AUDIO DEL MUNDO SILENCIADO</string>
+    <string name="world_sound_world_master_percent">Maestro del mundo %1$d%%</string>
+    <string name="world_sound_unmute_world_audio">Activar audio del mundo</string>
+    <string name="world_sound_mute_world_audio">Silenciar audio del mundo</string>
+    <string name="world_sound_world_master_volume">Volumen maestro del mundo</string>
+    <string name="world_sound_world_master_note">Silencia el sonido 3D, la música de la parcela y los medios de la parcela. Los avisos de la interfaz siguen siendo independientes.</string>
+    <string name="world_sound_stereo_test">Prueba estéreo I→D</string>
+    <string name="world_sound_im_chime">Tono de IM</string>
+    <string name="world_sound_teleport">Teletransporte</string>
+    <string name="world_world_chat_bar_dictate_start">Dictar chat local</string>
+    <string name="world_world_chat_bar_dictate_stop">Detener dictado por voz</string>
+    <string name="world_world_chat_bar_dictate_state_listening">Escuchando</string>
+    <string name="world_world_chat_bar_dictate_state_idle">Inactivo</string>
+    <string name="world_world_chat_bar_dictate_listening">Escuchando para el chat local…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">Escuchando… Voz espacial silenciada temporalmente</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">Se requiere permiso de micrófono para el dictado por voz.</string>
 </resources>

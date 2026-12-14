@@ -388,4 +388,23 @@
     <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
     <string name="social_alt_switch_biometric_cancelled">Biometrische Entsperrung abgebrochen. Kontowechsel abgebrochen.</string>
     <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
+    <string name="chat_conference_invite_title">Konferenzeinladung</string>
+    <string name="chat_conference_invite_from">Eingeladen von %1$s</string>
+    <string name="chat_conference_join">Beitreten</string>
+    <string name="chat_conference_decline">Ablehnen</string>
+    <string name="chat_conference_leave">Verlassen</string>
+    <string name="chat_conference_roster">Teilnehmer</string>
+    <string name="chat_conference_roster_title">Konferenzteilnehmer</string>
+    <string name="chat_conference_roster_empty">Noch keine Teilnehmer aufgeführt.</string>
+    <string name="chat_conference_empty_transcript">Noch keine Nachrichten in dieser Konferenz.</string>
+    <string name="chat_conference_tap_to_open">Tippen, um die Konferenz zu öffnen</string>
+    <string name="social_conference_select">Konferenz</string>
+    <string name="social_conference_cancel">Abbrechen</string>
+    <string name="social_conference_selected_hint">Wähle mindestens 2 Bewohner aus</string>
+    <string name="social_conference_start">Konferenz starten</string>
+    <string name="social_conference_start_count">Konferenz starten (%1$d)</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="one">%1$d Teilnehmer</item>
+        <item quantity="other">%1$d Teilnehmer</item>
+    </plurals>
 </resources>

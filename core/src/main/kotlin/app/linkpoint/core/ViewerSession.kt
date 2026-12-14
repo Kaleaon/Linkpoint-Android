@@ -4359,7 +4359,7 @@ class ViewerSession(
                 }
                 val canonicalSentinel = m.blocks.any { it.x == 0 && it.y == 0 && it.name.isBlank() }
                 val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && monotonicClock() >= mapBlockRequestActiveUntilMs
-                val searchCompletedThisPacket = synchronized(mapSearchLock) {
+                val searchActive = synchronized(mapSearchLock) {
                     val search = activeRegionSearch
                     if (search != null) {
                         for (b in m.blocks) {
@@ -4372,10 +4372,8 @@ class ViewerSession(
                             val snapshot = sortRegionSearchResults(search.results.values, search.query)
                             activeRegionSearch = null
                             search.done.complete(snapshot)
-                            true
-                        } else {
-                            false
                         }
+                        true
                     } else {
                         false
                     }
@@ -4384,7 +4382,7 @@ class ViewerSession(
                 val waiter = mapReply
                 if (waiter != null) {
                     val matched = target != null && m.blocks.any { it.name.equals(target, ignoreCase = true) }
-                    val sentinelForTeleport = !searchCompletedThisPacket && (canonicalSentinel || emptyReplyWithoutMapBlocks)
+                    val sentinelForTeleport = !searchActive && (canonicalSentinel || emptyReplyWithoutMapBlocks)
                     if (target == null || matched || sentinelForTeleport) {
                         waiter.complete(m.blocks)
                     }

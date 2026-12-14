@@ -518,4 +518,14 @@
     <string name="sound_ui_preview_payment">دفع</string>
     <string name="sound_ui_preview_teleport">انتقال فوري</string>
     <string name="sound_ui_preview_shutter">الغالق</string>
+    <string name="settings_outfits_appearance_layers_header">الطبقات</string>
+    <string name="settings_outfits_appearance_layers_active_count">%1$d نشط</string>
+    <string name="settings_notifications_panel_subtitle_blocked">محظورة في إعدادات Android</string>
+    <string name="settings_notifications_blocked_title">إشعارات Android متوقفة</string>
+    <string name="settings_notifications_blocked_body">لن تظهر الرسائل الفورية في الخلفية وتنبيهات العالم والمكالمات الصوتية الواردة حتى يتم تفعيل الإشعارات لتطبيق Linkpoint.</string>
+    <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
+    <string name="settings_notifications_open_settings_button">فتح إعدادات Android</string>
+    <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المملاة تلقائيًا</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثي الأبعاد فور انتهاء التعرّف</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المملى في شريط الدردشة لمراجعته قبل الإرسال</string>
 </resources>
