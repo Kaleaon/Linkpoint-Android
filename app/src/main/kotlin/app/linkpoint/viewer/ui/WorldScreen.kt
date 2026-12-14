@@ -1863,13 +1863,15 @@ fun WorldScreen(
         val sv = surfaceViewRef ?: return
         scope.launch {
             capturingPhoto = true
-            val previousHudId = if (hideHudBeforeSnapshotCapture) renderer.displayedHudId else null
+            val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
+                renderer.suppressAllHudsTemporarily().also {
+                    displayedHud = null
+                }
+            } else {
+                null
+            }
             try {
                 if (hideHudBeforeSnapshotCapture) {
-                    if (previousHudId != null) {
-                        renderer.selectHud(null)
-                        displayedHud = null
-                    }
                     delay(80)
                 }
                 val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
@@ -1889,8 +1891,8 @@ fun WorldScreen(
                 performHaptic(HapticEffect.REJECT)
                 captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
             } finally {
-                if (previousHudId != null) {
-                    renderer.selectHud(previousHudId)
+                if (hudSnapshot != null) {
+                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
                 }
                 capturingPhoto = false
@@ -1903,13 +1905,15 @@ fun WorldScreen(
         val sv = surfaceViewRef ?: return
         scope.launch {
             retakingSnapshotPreview = true
-            val previousHudId = if (hideHudBeforeSnapshotCapture) renderer.displayedHudId else null
+            val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
+                renderer.suppressAllHudsTemporarily().also {
+                    displayedHud = null
+                }
+            } else {
+                null
+            }
             try {
                 if (hideHudBeforeSnapshotCapture) {
-                    if (previousHudId != null) {
-                        renderer.selectHud(null)
-                        displayedHud = null
-                    }
                     delay(80)
                 }
                 val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
@@ -1927,8 +1931,8 @@ fun WorldScreen(
                 performHaptic(HapticEffect.REJECT)
                 captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
             } finally {
-                if (previousHudId != null) {
-                    renderer.selectHud(previousHudId)
+                if (hudSnapshot != null) {
+                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
                 }
                 retakingSnapshotPreview = false

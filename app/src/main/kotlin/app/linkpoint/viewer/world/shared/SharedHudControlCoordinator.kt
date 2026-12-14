@@ -134,6 +134,22 @@ class SharedHudControlCoordinator(
         }
     }
 
+    fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot {
+        val snapshot = multiHudState.suppressAllTemporarily()
+        if (snapshot.visibleIds.isNotEmpty() || snapshot.activeEditHudId != null) {
+            hudEditLayoutMode = false
+            cancelActiveHudGrab()
+            invalidateVirtualNodes()
+        }
+        return snapshot
+    }
+
+    fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) {
+        if (multiHudState.restoreTemporarySuppression(snapshot)) {
+            invalidateVirtualNodes()
+        }
+    }
+
     fun startEditingHud(id: Long) {
         cancelActiveHudGrab()
         multiHudState.focusForEdit(id)
@@ -252,7 +268,7 @@ class SharedHudControlCoordinator(
         viewHeight: Int,
         isDiagnosticPick: Boolean,
     ): Boolean? {
-        if (!isDiagnosticPick && visibleHudIds.isNotEmpty()) {
+        if (!isDiagnosticPick && !isStereoPreviewEnabled() && visibleHudIds.isNotEmpty()) {
             if (hudEditLayoutMode) return false
             if (onTap(tapX, tapY, viewWidth, viewHeight)) {
                 performHaptic(hostView, HapticEffect.HUD_TAP)
@@ -286,7 +302,7 @@ class SharedHudControlCoordinator(
 
     fun onHudGrabDown(view: View?, viewWidth: Int, viewHeight: Int, x: Float, y: Float): Boolean {
         val hudEditActive = isHudEditActive()
-        if (!hudEditActive && !isDiagnosticPickMode() && visibleHudIds.isNotEmpty() && viewWidth > 0 && viewHeight > 0) {
+        if (!hudEditActive && !isDiagnosticPickMode() && !isStereoPreviewEnabled() && visibleHudIds.isNotEmpty() && viewWidth > 0 && viewHeight > 0) {
             val hit = pickAt(x, y, viewWidth, viewHeight)
             if (hit != null && beginTouchObject(
                     hit.pick.localId,

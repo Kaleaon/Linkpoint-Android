@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import org.junit.Assert.assertEquals
@@ -652,5 +655,116 @@ class ProjectedWorldLabelsTest {
         now += 1_000_000L
         runUpdate()
         assertEquals(1, coordinator.projectedWorldLabels.value.size)
+    }
+
+    @Test
+    fun `visible HUD prim hovertext projects with decoded RGBA color and hides when HUD hides or stereo preview enables`() {
+        val store = SceneStore()
+        val selfAv = SimObject(
+            localId = 1L,
+            fullId = UUID(1L, 1L),
+            pcode = PCode.AVATAR,
+            position = Vec3(0f, 0f, 2f),
+        )
+        val emeraldArgb = 0xFF2CE58B.toInt()
+        val hudRoot = SimObject(
+            localId = 500L,
+            fullId = UUID(5L, 500L),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.3f, 0.15f),
+            text = "HP: 100 / 100",
+            textColor = emeraldArgb,
+        )
+        val bodyAttachment = SimObject(
+            localId = 501L,
+            fullId = UUID(5L, 501L),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = 2, // Skull (non-HUD)
+            position = Vec3(0f, 0f, 0.2f),
+            text = "Body Attachment Title",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        store.putForTest(selfAv)
+        store.putForTest(hudRoot)
+        store.putForTest(bodyAttachment)
+
+        val hudPass = SharedHudPassCoordinator(
+            scene = store,
+            knownName = { null },
+            touchObject = { _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2f },
+            geometrySignature = { 0 },
+        )
+        val labelCoordinator = SharedProjectedWorldLabelCoordinator()
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2f), center = Vec3(10f, 0f, 2f), up = Vec3(0f, 0f, 1f))
+        var visibleHudIds = listOf(500L)
+        var now = 1_000_000_000L
+
+        fun tick(stereo: Boolean = false) {
+            now += WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+            labelCoordinator.update(
+                scene = store,
+                selfAvatarId = selfAv.fullId,
+                knownNameProvider = { null },
+                pose = pose,
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 128f,
+                selfLocalId = selfAv.localId,
+                viewportWidth = 1000,
+                viewportHeight = 1000,
+                nowNanos = now,
+                destroyed = false,
+                cubemapPoseOverride = null,
+                stereoPreviewEnabled = stereo,
+                lastStereoEyes = null,
+                hudHoverLabelsProvider = {
+                    hudPass.projectedHoverLabels(visibleHudIds, { HudLayoutTransform() }, 1000, 1000)
+                },
+            )
+        }
+
+        // Visible HUD prim produces screen-space label with decoded RGBA color; body attachment stays excluded.
+        tick(stereo = false)
+        val labels = labelCoordinator.projectedWorldLabels.value
+        assertEquals(1, labels.size)
+        val hudLabel = labels[0]
+        assertEquals(500L, hudLabel.localId)
+        assertEquals(ProjectedWorldLabelKind.HOVER_TEXT, hudLabel.kind)
+        assertEquals("HP: 100 / 100", hudLabel.text)
+        assertEquals(emeraldArgb, hudLabel.textColorArgb)
+        assertEquals(500f, hudLabel.screenX, 1f)
+        assertTrue("Expected HUD hovertext above prim top edge", hudLabel.screenY in 0f..500f)
+
+        // Turning on stereo preview hides HUD hovertext.
+        tick(stereo = true)
+        assertTrue("HUD hovertext must disappear in stereo preview", labelCoordinator.projectedWorldLabels.value.isEmpty())
+
+        // Returning from stereo restores HUD hovertext.
+        tick(stereo = false)
+        assertEquals(1, labelCoordinator.projectedWorldLabels.value.size)
+
+        // Hiding the HUD (e.g. during snapshot suppression) removes its hovertext.
+        visibleHudIds = emptyList()
+        tick(stereo = false)
+        assertTrue("HUD hovertext must disappear when HUD is hidden", labelCoordinator.projectedWorldLabels.value.isEmpty())
+
+        // Restoring HUD and disabling showHoverTextLabels hides HUD hovertext immediately.
+        visibleHudIds = listOf(500L)
+        tick(stereo = false)
+        assertEquals(1, labelCoordinator.projectedWorldLabels.value.size)
+        labelCoordinator.showHoverTextLabels = false
+        assertTrue(labelCoordinator.projectedWorldLabels.value.isEmpty())
     }
 }
