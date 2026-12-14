@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.os.Handler
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ResolvedPbr
@@ -385,15 +386,17 @@ object LitMaterial {
     fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean = litVariant(app, blend) != LitVariant.UNLIT
 
     /**
-     * Computes the effective RGBA `uColor` uniform for a lit face by multiplying
-     * the TextureEntry face colour (`app.color`) with the resolved PBR
-     * `baseColorFactor` (`resolved.baseColor`), including the alpha channel so
-     * masked and blended glTF materials honour `baseColorFactor` alpha.
+     * Computes the effective linear RGBA `uColor` uniform for a lit face by
+     * decoding the sRGB TextureEntry face colour (`app.color[0..2]`, clamped to
+     * `0f..1f`) into linear space via [DynamicSH.srgbToLinear] and multiplying
+     * it with the linear resolved PBR `baseColorFactor` (`resolved.baseColor`),
+     * while multiplying the alpha channel linearly so masked and blended glTF
+     * materials honour `baseColorFactor` alpha.
      */
     fun resolveLitColor(app: FaceAppearance, resolved: ResolvedPbr): FloatArray = floatArrayOf(
-        app.color[0] * resolved.baseColor[0],
-        app.color[1] * resolved.baseColor[1],
-        app.color[2] * resolved.baseColor[2],
+        DynamicSH.srgbToLinear(app.color[0].coerceIn(0f, 1f).toDouble()).toFloat() * resolved.baseColor[0],
+        DynamicSH.srgbToLinear(app.color[1].coerceIn(0f, 1f).toDouble()).toFloat() * resolved.baseColor[1],
+        DynamicSH.srgbToLinear(app.color[2].coerceIn(0f, 1f).toDouble()).toFloat() * resolved.baseColor[2],
         app.color[3] * resolved.baseColor.getOrElse(3) { 1f },
     )
 }

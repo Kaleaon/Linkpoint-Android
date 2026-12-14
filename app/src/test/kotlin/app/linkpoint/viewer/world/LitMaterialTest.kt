@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -163,9 +164,9 @@ class LitMaterialTest {
         val face = app(color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.75f))
         val resolved = ResolvedPbr.resolve(null, null)
         val uColor = LitMaterial.resolveLitColor(face, resolved)
-        assertEquals(0.8f, uColor[0], 1e-6f)
-        assertEquals(0.6f, uColor[1], 1e-6f)
-        assertEquals(0.4f, uColor[2], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.8).toFloat(), uColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.6).toFloat(), uColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.4).toFloat(), uColor[2], 1e-6f)
         assertEquals(0.75f, uColor[3], 1e-6f)
     }
 
@@ -181,9 +182,9 @@ class LitMaterialTest {
             ),
         )
         val uColor = LitMaterial.resolveLitColor(face, resolved)
-        assertEquals(0.4f, uColor[0], 1e-6f)
-        assertEquals(0.3f, uColor[1], 1e-6f)
-        assertEquals(0.2f, uColor[2], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.8).toFloat() * 0.5f, uColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.6).toFloat() * 0.5f, uColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.4).toFloat() * 0.5f, uColor[2], 1e-6f)
         assertEquals(0.3f, uColor[3], 1e-6f)
         assertTrue("baseColorFactor alpha below cutoff must remain below cutoff", uColor[3] < resolved.alphaCutoff)
     }
@@ -208,6 +209,53 @@ class LitMaterialTest {
         val resolved = ResolvedPbr.resolve(null, null)
         val uColor = LitMaterial.resolveLitColor(hidden, resolved)
         assertEquals(0f, uColor[3], 1e-6f)
+    }
+
+    @Test
+    fun resolveLitColorLinearizesSrgbFaceTintsAndPreservesLinearBaseColor() {
+        val defaultResolved = ResolvedPbr.resolve(null, null)
+
+        // Mid-gray 0.5 sRGB decodes to ~0.2140 linear; alpha stays linear.
+        val midGray = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(0.5f, 0.5f, 0.5f, 0.5f)),
+            defaultResolved,
+        )
+        assertEquals(0.2140f, midGray[0], 1e-4f)
+        assertEquals(0.2140f, midGray[1], 1e-4f)
+        assertEquals(0.2140f, midGray[2], 1e-4f)
+        assertEquals(0.5f, midGray[3], 1e-6f)
+
+        // Boundary values 0 and 1 map cleanly to 0 and 1, and out-of-range floats clamp without NaN.
+        val bounds = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(0f, 1f, -0.25f, 1f)),
+            defaultResolved,
+        )
+        assertEquals(0f, bounds[0], 1e-6f)
+        assertEquals(1f, bounds[1], 1e-6f)
+        assertEquals(0f, bounds[2], 1e-6f)
+        assertFalse(bounds[2].isNaN())
+
+        val upperClamp = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(1.5f, 1f, 0f, 1f)),
+            defaultResolved,
+        )
+        assertEquals(1f, upperClamp[0], 1e-6f)
+
+        // Linear glTF baseColorFactor is not double-decoded when multiplied with white face tint.
+        val linearPbr = ResolvedPbr.resolve(
+            base = null,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.5f, 0.25f, 0.1f, 0.8f),
+            ),
+        )
+        val whiteFaceWithLinearPbr = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(1f, 1f, 1f, 1f)),
+            linearPbr,
+        )
+        assertEquals(0.5f, whiteFaceWithLinearPbr[0], 1e-6f)
+        assertEquals(0.25f, whiteFaceWithLinearPbr[1], 1e-6f)
+        assertEquals(0.1f, whiteFaceWithLinearPbr[2], 1e-6f)
+        assertEquals(0.8f, whiteFaceWithLinearPbr[3], 1e-6f)
     }
 
     // ---- Static PBR shader KHR_texture_transform UV independence ----
@@ -278,9 +326,9 @@ class LitMaterialTest {
 
         val face = app(color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.75f))
         val uColor = LitMaterial.resolveLitColor(face, fallback)
-        assertEquals(0.8f, uColor[0], 1e-6f)
-        assertEquals(0.6f, uColor[1], 1e-6f)
-        assertEquals(0.4f, uColor[2], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.8).toFloat(), uColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.6).toFloat(), uColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.4).toFloat(), uColor[2], 1e-6f)
         assertEquals(0.75f, uColor[3], 1e-6f)
     }
 
