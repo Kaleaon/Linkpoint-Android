@@ -47,6 +47,8 @@ class WorldRenderOptimizationTest {
             assertTrue("${curr.label} max objects should exceed ${prev.label}", curr.maxDrawnObjects > prev.maxDrawnObjects)
             assertTrue("${curr.label} LOD factor should exceed ${prev.label}", curr.lodFactor > prev.lodFactor)
             assertTrue("${curr.label} shadow detail should not regress", curr.shadowDetail >= prev.shadowDetail)
+            assertTrue("${curr.label} bounce light should not regress", curr.bounceLightLevel >= prev.bounceLightLevel)
+            assertTrue("${curr.label} adaptive exposure should not regress", !prev.adaptiveExposure || curr.adaptiveExposure)
         }
 
         for (preset in GraphicsPreset.entries) {
@@ -54,6 +56,14 @@ class WorldRenderOptimizationTest {
             assertEquals(preset, WorldRenderOptimization.matchingPreset(snap))
             assertEquals(preset.level, WorldRenderOptimization.nearestPresetLevel(snap))
         }
+
+        // Afterlight-study interior light: off through the recommended
+        // Mid preset, tint + adaptation from Mid-High, strong at the top.
+        assertEquals(0, GraphicsPreset.MID.bounceLightLevel)
+        assertFalse(GraphicsPreset.MID.adaptiveExposure)
+        assertEquals(1, GraphicsPreset.MID_HIGH.bounceLightLevel)
+        assertTrue(GraphicsPreset.MID_HIGH.adaptiveExposure)
+        assertEquals(2, GraphicsPreset.ULTRA.bounceLightLevel)
 
         val custom = GraphicsPreset.MID.toSnapshot().copy(drawDistanceMeters = 192f)
         assertNull(WorldRenderOptimization.matchingPreset(custom))
@@ -181,6 +191,49 @@ class WorldRenderOptimizationTest {
         assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE, throttled.maxScale, 0.001f)
         assertFalse(throttled.highQualityUpscaling)
         assertTrue(throttled.capOptionalPostFx)
+    }
+
+    @Test
+    fun `resolveRenderResolutionProfile applies governor bounds under GPU overload even when thermal tier is normal`() {
+        val balanced = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 256f,
+            maxDrawnObjects = 1800,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            governorMaxScale = 0.90f,
+            governorMinScale = 0.60f,
+        )
+        assertTrue(balanced.enabled)
+        assertEquals(0.60f, balanced.minScale, 0.001f)
+        assertEquals(0.90f, balanced.maxScale, 0.001f)
+        assertTrue(balanced.highQualityUpscaling)
+
+        val conserve = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 256f,
+            maxDrawnObjects = 1800,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            governorMaxScale = 0.72f,
+            governorMinScale = 0.50f,
+        )
+        assertTrue(conserve.enabled)
+        assertEquals(0.50f, conserve.minScale, 0.001f)
+        assertEquals(0.72f, conserve.maxScale, 0.001f)
+        assertFalse(conserve.highQualityUpscaling)
+    }
+
+    @Test
+    fun `resolveEffectiveDrawDistanceMeters scales culling distance with 64m safety floor without mutating user range`() {
+        assertEquals(256f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 1.0f), 0.001f)
+        assertEquals(204.8f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 0.80f), 0.01f)
+        assertEquals(153.6f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 0.60f), 0.01f)
+        // Clamps above 64m floor when user draw distance >= 64m
+        assertEquals(64f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(96f, 0.60f), 0.001f)
+        assertEquals(64f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(64f, 0.60f), 0.001f)
+        // Does not inflate draw distance if user explicitly chose < 64m
+        assertEquals(48f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(48f, 0.60f), 0.001f)
     }
 
     @Test

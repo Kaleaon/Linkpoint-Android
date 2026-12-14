@@ -8,6 +8,26 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.view.Surface
 
+/** Typed outcome of an EGL make-current or swap-buffers operation. */
+internal enum class GlesEglStatus {
+    OK,
+    CONTEXT_LOST,
+    SURFACE_ERROR,
+    NOT_READY,
+}
+
+/** Pure-JVM helper classifying EGL call results and distinguishing `EGL_CONTEXT_LOST`. */
+internal object GlesEglErrorPolicy {
+    const val EGL_SUCCESS: Int = 0x3000
+    const val EGL_CONTEXT_LOST: Int = 0x300E
+
+    fun classify(succeeded: Boolean, eglError: Int): GlesEglStatus = when {
+        succeeded -> GlesEglStatus.OK
+        eglError == EGL_CONTEXT_LOST -> GlesEglStatus.CONTEXT_LOST
+        else -> GlesEglStatus.SURFACE_ERROR
+    }
+}
+
 /**
  * Pure-JVM helper for selecting the active OpenGL ES feature tier and reporting the
  * user-facing engine badge label.
@@ -20,8 +40,7 @@ internal object GlesVersionPolicy {
         else -> "GLES 2.0"
     }
 
-    fun supportsGpuSkinning(majorVersion: Int, maxVertexUniformVectors: Int): Boolean =
-        majorVersion >= 3 && maxVertexUniformVectors >= 256
+    fun supportsGpuSkinning(majorVersion: Int, maxVertexUniformVectors: Int): Boolean = majorVersion >= 3 && maxVertexUniformVectors >= 256
 }
 
 /**
@@ -100,8 +119,10 @@ internal class GlesContextManager {
         }
 
         val pbufAttribs = intArrayOf(
-            EGL14.EGL_WIDTH, 1,
-            EGL14.EGL_HEIGHT, 1,
+            EGL14.EGL_WIDTH,
+            1,
+            EGL14.EGL_HEIGHT,
+            1,
             EGL14.EGL_NONE,
         )
         val pbuf = EGL14.eglCreatePbufferSurface(dpy, chosenConfig, pbufAttribs, 0)
@@ -164,20 +185,35 @@ internal class GlesContextManager {
         }
     }
 
-    fun makeCurrentWindow(): Boolean {
-        if (!isInitialized || windowSurface == EGL14.EGL_NO_SURFACE) return false
-        return EGL14.eglMakeCurrent(display, windowSurface, windowSurface, context)
+    fun makeCurrentWindowStatus(): GlesEglStatus {
+        if (!isInitialized || windowSurface == EGL14.EGL_NO_SURFACE) return GlesEglStatus.NOT_READY
+        if (EGL14.eglMakeCurrent(display, windowSurface, windowSurface, context)) return GlesEglStatus.OK
+        val err = EGL14.eglGetError()
+        lastError = "eglMakeCurrent(window) failed (0x${err.toString(16)})"
+        return GlesEglErrorPolicy.classify(succeeded = false, eglError = err)
     }
 
-    fun makeCurrentOffscreen(): Boolean {
-        if (!isInitialized || pbufferSurface == EGL14.EGL_NO_SURFACE) return false
-        return EGL14.eglMakeCurrent(display, pbufferSurface, pbufferSurface, context)
+    fun makeCurrentOffscreenStatus(): GlesEglStatus {
+        if (!isInitialized || pbufferSurface == EGL14.EGL_NO_SURFACE) return GlesEglStatus.NOT_READY
+        if (EGL14.eglMakeCurrent(display, pbufferSurface, pbufferSurface, context)) return GlesEglStatus.OK
+        val err = EGL14.eglGetError()
+        lastError = "eglMakeCurrent(pbuffer) failed (0x${err.toString(16)})"
+        return GlesEglErrorPolicy.classify(succeeded = false, eglError = err)
     }
 
-    fun swapBuffers(): Boolean {
-        if (!isInitialized || windowSurface == EGL14.EGL_NO_SURFACE) return false
-        return EGL14.eglSwapBuffers(display, windowSurface)
+    fun swapBuffersStatus(): GlesEglStatus {
+        if (!isInitialized || windowSurface == EGL14.EGL_NO_SURFACE) return GlesEglStatus.NOT_READY
+        if (EGL14.eglSwapBuffers(display, windowSurface)) return GlesEglStatus.OK
+        val err = EGL14.eglGetError()
+        lastError = "eglSwapBuffers failed (0x${err.toString(16)})"
+        return GlesEglErrorPolicy.classify(succeeded = false, eglError = err)
     }
+
+    fun makeCurrentWindow(): Boolean = makeCurrentWindowStatus() == GlesEglStatus.OK
+
+    fun makeCurrentOffscreen(): Boolean = makeCurrentOffscreenStatus() == GlesEglStatus.OK
+
+    fun swapBuffers(): Boolean = swapBuffersStatus() == GlesEglStatus.OK
 
     fun destroy() {
         if (display != EGL14.EGL_NO_DISPLAY) {
@@ -231,7 +267,8 @@ internal class GlesContextManager {
 
     private fun createContext(dpy: EGLDisplay, cfg: EGLConfig, clientVersion: Int): EGLContext {
         val attribs = intArrayOf(
-            EGL14.EGL_CONTEXT_CLIENT_VERSION, clientVersion,
+            EGL14.EGL_CONTEXT_CLIENT_VERSION,
+            clientVersion,
             EGL14.EGL_NONE,
         )
         return EGL14.eglCreateContext(dpy, cfg, EGL14.EGL_NO_CONTEXT, attribs, 0)
