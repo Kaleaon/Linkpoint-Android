@@ -73,6 +73,7 @@ internal fun NotificationsSettingsPanel(
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val notifyChatBubbles by host.notifyChatBubbles.collectAsState()
 
     val activeLabels = buildList {
         if (notifyPrivateIm) add(stringResource(R.string.sound_notif_channel_private_im_title))
@@ -125,6 +126,17 @@ internal fun NotificationsSettingsPanel(
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.settings_notifications_open_sound_button))
         }
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_notify_chat_bubbles_title),
+            summary = if (notifyChatBubbles) {
+                stringResource(R.string.settings_notify_chat_bubbles_summary_on)
+            } else {
+                stringResource(R.string.settings_notify_chat_bubbles_summary_off)
+            },
+            checked = notifyChatBubbles,
+            onCheckedChange = { host.setNotifyChatBubbles(it) },
+            modifier = Modifier.testTag("settings_notify_chat_bubbles_toggle"),
+        )
     }
 }
 

@@ -24,6 +24,7 @@ class NotificationsAndConnectionSettingsTest {
             "settings_open_sound_notifications_button",
             "settings_connection_panel",
             "settings_auto_reconnect_toggle",
+            "settings_notify_chat_bubbles_toggle",
             "settings_keep_wifi_on_toggle",
             "settings_battery_optimization_row",
         )
