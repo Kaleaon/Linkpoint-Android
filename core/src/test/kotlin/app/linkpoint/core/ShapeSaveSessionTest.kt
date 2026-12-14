@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -475,7 +476,9 @@ class ShapeSaveSessionTest {
                 var derivedAssetId: UUID? = null
                 var uploadedBytes: ByteArray? = null
                 val responder = scope.launch {
-                    val _ = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val created = parseCreateInventoryItem(createBody)
+                    assertEquals(WearableType.SHAPE.code, created.wearableType)
                     createdItems += mapOf<String, Any?>(
                         "item_id" to newShapeItemId,
                         "parent_id" to bodyPartsId,
@@ -485,6 +488,28 @@ class ShapeSaveSessionTest {
                         "flags" to WearableType.SHAPE.code,
                         "desc" to "",
                         "asset_id" to Messages.NULL_UUID,
+                    )
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = newShapeItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
                     )
                     val req = sim.awaitState(what = "AssetUploadRequest packet") { f ->
                         f.packets.firstOrNull { it.first == Msg.AssetUploadRequest }

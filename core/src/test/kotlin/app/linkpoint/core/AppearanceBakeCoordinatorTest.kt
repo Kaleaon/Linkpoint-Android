@@ -100,15 +100,43 @@ class AppearanceBakeCoordinatorTest {
     )
 
     /**
-     * Answers a single UDP `AssetUploadRequest` (inline or outbound Xfer) on [sim] with
-     * `AssetUploadComplete` using the protocol-derived asset ID `MD5(txId || secureSessionId)`.
+     * Answers a single UDP wearable persistence sequence (`CreateInventoryItem` when [createdItemId]
+     * is non-null, `AssetUploadRequest` inline or outbound Xfer, and `UpdateInventoryItem`) on [sim]
+     * with `AssetUploadComplete` and `UpdateCreateInventoryItem` acknowledgements.
      */
     private fun launchUdpUploadResponder(
         sim: FakeSim,
         scope: CoroutineScope,
         secureSessionId: UUID = Messages.NULL_UUID,
         xferId: Long = 0x51500001L,
+        createdItemId: UUID? = null,
     ): Job = scope.launch {
+        if (createdItemId != null) {
+            val createBody = sim.awaitPacket(Msg.CreateInventoryItem, timeoutMs = 4_000)
+            val created = parseCreateInventoryItem(createBody)
+            sim.inject(
+                encodeUpdateCreateInventoryItem(
+                    agentId = sim.agent,
+                    transactionId = created.transactionId,
+                    callbackId = created.callbackId,
+                    item = InventoryItem(
+                        id = createdItemId,
+                        parentId = created.folderId,
+                        name = created.name,
+                        assetType = created.assetType,
+                        invType = created.invType,
+                        description = created.description,
+                        assetId = null,
+                        flags = created.wearableType,
+                        creatorId = sim.agent,
+                        ownerId = sim.agent,
+                        baseMask = InventoryItem.PERM_ALL,
+                        ownerMask = InventoryItem.PERM_ALL,
+                        nextOwnerMask = created.nextOwnerMask,
+                    ),
+                ),
+            )
+        }
         val uploadReq = sim.awaitPacket(Msg.AssetUploadRequest, timeoutMs = 4_000)
         val r = WireReader(uploadReq)
         val txId = r.uuid()
@@ -150,7 +178,7 @@ class AppearanceBakeCoordinatorTest {
             .bool(true)
             .toByteArray()
         sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
-        val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+        val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem, timeoutMs = 4_000)
         sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derivedAssetId))
     }
 
@@ -1322,7 +1350,11 @@ class AppearanceBakeCoordinatorTest {
                 // 1. saveWornShapeAs -> 1 bake
                 bakePosts.clear()
                 sim.packets.clear()
-                val shapeUploadResponder = launchUdpUploadResponder(sim, scope)
+                val shapeUploadResponder = launchUdpUploadResponder(
+                    sim = sim,
+                    scope = scope,
+                    createdItemId = UUID.randomUUID(),
+                )
                 val shapeResult = session.saveWornShapeAs(
                     name = "Unified Shape",
                     visualParams = VisualParams.defaultParams(),
@@ -1335,6 +1367,13 @@ class AppearanceBakeCoordinatorTest {
 
                 // 2. saveWearableAsCopy -> 1 bake
                 bakePosts.clear()
+                sim.packets.clear()
+                val shirtUploadResponder = launchUdpUploadResponder(
+                    sim = sim,
+                    scope = scope,
+                    xferId = 0x51500002L,
+                    createdItemId = copyShirtItemId,
+                )
                 val shirtWearable = LLWearable(
                     version = 22,
                     name = "Copied Shirt",
@@ -1346,6 +1385,7 @@ class AppearanceBakeCoordinatorTest {
                     newName = "Copied Shirt",
                     targetFolderId = clothingFolderId,
                 )
+                shirtUploadResponder.join()
                 assertEquals(copyShirtItemId, savedCopy.itemId)
                 delay(80)
                 assertEquals("saveWearableAsCopy must emit exactly 1 SSA bake", 1, bakePosts.size)
@@ -1418,7 +1458,14 @@ class AppearanceBakeCoordinatorTest {
             val copyShirtItemId = UUID.randomUUID()
             val copyShirtAssetId = UUID.randomUUID()
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                    url.startsWith("http://sim.test/viewer-asset") -> HttpResponse(
+                        200,
+                        LLWearable.createDefault(WearableType.SHAPE, "Initial Shape").serializeBytes(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
 
                 override suspend fun post(
                     url: String,
@@ -1432,10 +1479,28 @@ class AppearanceBakeCoordinatorTest {
                         200,
                         Llsd.toXml(
                             mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/inv",
                                 "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
                                 "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
+                                "ViewerAsset" to "http://sim.test/viewer-asset",
                                 "FetchInventory2" to "http://sim.test/fetch-inv2",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 0),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/inv" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to cofId,
+                                        "version" to 1,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to emptyList<Any>(),
+                                    ),
+                                ),
                             ),
                         ).toByteArray(),
                     )
@@ -1540,12 +1605,20 @@ class AppearanceBakeCoordinatorTest {
 
                 // 5. saveWearableAsCopy() -> syncWearableAppearanceToGrid() falls back to legacy UDP AgentSetAppearance
                 sim.received.clear()
+                sim.packets.clear()
+                val shirtUploadResponder = launchUdpUploadResponder(
+                    sim = sim,
+                    scope = scope,
+                    xferId = 0x51500003L,
+                    createdItemId = copyShirtItemId,
+                )
                 val saved = session.saveWearableAsCopy(
                     wearableType = WearableType.SHIRT,
                     wearable = LLWearable(version = 22, name = "OpenSim Shirt", typeCode = WearableType.SHIRT.code),
                     newName = "OpenSim Shirt",
                     targetFolderId = clothingFolderId,
                 )
+                shirtUploadResponder.join()
                 assertEquals(copyShirtItemId, saved.itemId)
                 val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)

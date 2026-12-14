@@ -59,6 +59,7 @@ class WornItemResolutionFailClosedTest {
         val transactionId: UUID,
         val itemId: UUID,
         val parentId: UUID,
+        val callbackId: Long,
         val creatorId: UUID,
         val ownerId: UUID,
         val groupId: UUID,
@@ -86,7 +87,7 @@ class WornItemResolutionFailClosedTest {
         r.u8() // count
         val itemId = r.uuid()
         val parentId = r.uuid()
-        r.u32() // callbackId
+        val callbackId = r.u32()
         val creator = r.uuid()
         val owner = r.uuid()
         val group = r.uuid()
@@ -109,6 +110,7 @@ class WornItemResolutionFailClosedTest {
             transactionId = txId,
             itemId = itemId,
             parentId = parentId,
+            callbackId = callbackId,
             creatorId = creator,
             ownerId = owner,
             groupId = group,
@@ -405,7 +407,14 @@ class WornItemResolutionFailClosedTest {
                 val expectedName = "Preserved $mode Wearable"
 
                 val http = object : Http {
-                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                        url.contains("bodypart_id=$shapeAssetId") -> HttpResponse(
+                            200,
+                            LLWearable.createDefault(WearableType.SHAPE, expectedName).serializeBytes(),
+                        )
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
 
                     override suspend fun post(
                         url: String,
@@ -417,7 +426,12 @@ class WornItemResolutionFailClosedTest {
                     ): HttpResponse = when (url) {
                         "http://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("FetchInventory2" to "http://sim.test/fetch-inv2")).toByteArray(),
+                            Llsd.toXml(
+                                mapOf(
+                                    "FetchInventory2" to "http://sim.test/fetch-inv2",
+                                    "ViewerAsset" to "http://sim.test/viewer-asset",
+                                ),
+                            ).toByteArray(),
                         )
 
                         "http://sim.test/fetch-inv2" -> {
@@ -670,10 +684,17 @@ class WornItemResolutionFailClosedTest {
     fun allThreeSavePathsFailClosedWithoutSyntheticItemWhenFetchFailsAndPreserveSaveAsNew() = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
-            val newAssetId = UUID.randomUUID()
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                    url.contains("bodypart_id=$shapeAssetId") -> HttpResponse(
+                        200,
+                        LLWearable.createDefault(WearableType.SHAPE, "Existing Shape").serializeBytes(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
 
                 override suspend fun post(
                     url: String,
@@ -688,31 +709,26 @@ class WornItemResolutionFailClosedTest {
                         Llsd.toXml(
                             mapOf(
                                 "FetchInventory2" to "http://sim.test/fetch-inv2-fail",
-                                "NewFileAgentInventory" to "http://sim.test/new-file",
+                                "FetchInventoryDescendents2" to "http://sim.test/inv",
+                                "ViewerAsset" to "http://sim.test/viewer-asset",
                             ),
                         ).toByteArray(),
                     )
 
                     "http://sim.test/fetch-inv2-fail" -> HttpResponse(500, ByteArray(0))
 
-                    "http://sim.test/new-file" -> HttpResponse(
+                    "http://sim.test/inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "state" to "upload",
-                                "uploader" to "http://sim.test/new-file-upload",
-                                "upload_price" to 0,
-                            ),
-                        ).toByteArray(),
-                    )
-
-                    "http://sim.test/new-file-upload" -> HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "state" to "complete",
-                                "new_asset" to newAssetId,
-                                "new_inventory_item" to newItemId,
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to cofId,
+                                        "version" to 1,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to emptyList<Any>(),
+                                    ),
+                                ),
                             ),
                         ).toByteArray(),
                     )
@@ -723,7 +739,7 @@ class WornItemResolutionFailClosedTest {
 
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(buildLogin(sim))
+                session.connect(buildLogin(sim, secureId))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                 injectWornWearable(sim, WearableType.SHAPE, shapeItemId, shapeAssetId)
                 val _ = session.wornWearables.awaitStateValue(what = "worn SHAPE") { it[WearableType.SHAPE]?.firstOrNull() }
@@ -756,11 +772,99 @@ class WornItemResolutionFailClosedTest {
                 assertNull(session.inventory.value.findItem(shapeItemId))
 
                 // 4. Save as New Shape still works even when the original worn item could not be fetched!
+                val copyResponder = scope.launch {
+                    val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val created = parseCreateInventoryItem(createBody)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = newItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = Messages.NULL_UUID,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
+                    )
+                    val uploadBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val ur = WireReader(uploadBody)
+                    val txId = ur.uuid()
+                    val assetType = ur.u8()
+                    val derivedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray(), true))
+                    val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val upd = parseUpdateInventoryItem(updBody)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.transactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derivedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                    val linkBody = sim.awaitPacket(Msg.LinkInventoryItem)
+                    val lr = WireReader(linkBody)
+                    lr.uuid() // agentId
+                    lr.uuid() // sessionId
+                    val linkCb = lr.u32()
+                    val linkFolder = lr.uuid()
+                    val linkTx = lr.uuid()
+                    val linkTarget = lr.uuid()
+                    val linkAssetType = lr.u8()
+                    val linkInvType = lr.u8()
+                    val linkName = lr.str1()
+                    val linkDesc = lr.str1()
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = linkTx,
+                            callbackId = linkCb,
+                            item = InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = linkFolder,
+                                name = linkName,
+                                assetType = linkAssetType,
+                                invType = linkInvType,
+                                description = linkDesc,
+                                assetId = linkTarget,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                }
                 val saveAsNewOk = session.saveAndSyncShape(
                     visualParams = VisualParams.defaultParams(),
                     saveAsNew = true,
                     newShapeName = "Recovered Shape",
                 )
+                copyResponder.join()
                 assertTrue("Save as New Shape must still succeed when worn item fetch fails", saveAsNewOk)
                 assertEquals(newItemId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId)
             } finally {

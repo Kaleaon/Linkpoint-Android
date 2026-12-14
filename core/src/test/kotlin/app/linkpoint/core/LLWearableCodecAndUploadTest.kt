@@ -625,7 +625,9 @@ class LLWearableCodecAndUploadTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim))
+            val login = buildLogin(sim)
+            val loginSecureId = UUID.fromString(login.secureSessionId)
+            session.connect(login)
             val _ = session.capabilities.awaitState(what = "NewFileAgentInventory cap") {
                 "NewFileAgentInventory" in it
             }
@@ -662,13 +664,78 @@ class LLWearableCodecAndUploadTest {
             }
             assertEquals("RLVa lock must stop before HTTP upload", callsBeforeLock, calls.size)
 
-            // Unlock RLVa and execute Save As Copy.
+            // Unlock RLVa and execute Save As Copy via UDP CreateInventoryItem + AssetUploadRequest + UpdateInventoryItem.
             session.rlva.processCommand(lockObj, "RLV Lock", "@clear")
             val editedSkin = lockedSkin.withParameter(110, 0.72f)
+            var createdWearableType: Int? = null
+            var createdAssetType: Int? = null
+            var createdInvType: Int? = null
+            var derivedSkinAssetId: UUID? = null
+            val copyResponder = scope.launch {
+                val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                val created = parseCreateInventoryItem(createBody)
+                createdWearableType = created.wearableType
+                createdAssetType = created.assetType
+                createdInvType = created.invType
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = created.transactionId,
+                        callbackId = created.callbackId,
+                        item = InventoryItem(
+                            id = copiedSkinItemId,
+                            parentId = created.folderId,
+                            name = created.name,
+                            assetType = created.assetType,
+                            invType = created.invType,
+                            description = created.description,
+                            assetId = null,
+                            flags = created.wearableType,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                            nextOwnerMask = created.nextOwnerMask,
+                        ),
+                    ),
+                )
+                val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                val rr = WireReader(reqBody)
+                val txId = rr.uuid()
+                val assetType = rr.u8()
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, loginSecureId)
+                derivedSkinAssetId = expectedAsset
+                val complete = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
+                sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
+                val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                val upd = parseUpdateInventoryItem(updBody)
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = upd.headerTransactionId,
+                        callbackId = upd.callbackId,
+                        item = InventoryItem(
+                            id = upd.itemId,
+                            parentId = upd.parentId,
+                            name = upd.name,
+                            assetType = upd.assetType,
+                            invType = upd.invType,
+                            description = upd.description,
+                            assetId = expectedAsset,
+                            flags = upd.flags,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                        ),
+                    ),
+                )
+            }
             val newWorn = session.saveWearableAsCopy(WearableType.SKIN, editedSkin, "My Skin Variant")
+            copyResponder.join()
 
             assertEquals(copiedSkinItemId, newWorn.itemId)
-            assertEquals(copiedSkinAssetId, newWorn.assetId)
+            assertEquals(derivedSkinAssetId, newWorn.assetId)
             assertEquals("My Skin Variant", newWorn.name)
             assertEquals(copiedSkinItemId, session.wornWearables.value[WearableType.SKIN]?.firstOrNull()?.itemId)
 
@@ -681,15 +748,20 @@ class LLWearableCodecAndUploadTest {
             val copiedInInv = session.inventory.value.findItem(copiedSkinItemId)
             assertNotNull(copiedInInv)
             assertEquals(bodyPartsFolderId, copiedInInv!!.parentId)
-            assertEquals(copiedSkinAssetId, copiedInInv.assetId)
+            assertEquals(derivedSkinAssetId, copiedInInv.assetId)
             assertTrue(copiedInInv.canModify)
 
-            // Verify NewFileAgentInventory was called with asset_type=bodypart, inventory_type=wearable.
-            val newFileCall = calls.firstOrNull { it.url == "http://sim.test/new-file" }
-            assertNotNull(newFileCall)
-            val newFileBody = newFileCall!!.body!!.toString(Charsets.UTF_8)
-            assertTrue(newFileBody.contains("bodypart"))
-            assertTrue(newFileBody.contains("wearable"))
+            // Verify UDP CreateInventoryItem carried exact SKIN flags and NewFileAgentInventory was NEVER called for wearables.
+            assertEquals(WearableType.SKIN.code, createdWearableType)
+            assertEquals(13, createdAssetType)
+            assertEquals(18, createdInvType)
+            assertTrue(
+                "NewFileAgentInventory must not be called for wearable copy saves",
+                calls.filter { it.url == "http://sim.test/new-file" }.none { call ->
+                    val text = call.body?.toString(Charsets.UTF_8).orEmpty()
+                    text.contains("bodypart") || text.contains("clothing") || text.contains("wearable")
+                },
+            )
 
             // Verify COF link swap was issued.
             val _ = session.inventory.awaitState(what = "COF link to copied skin") { inv ->
@@ -767,7 +839,13 @@ class LLWearableCodecAndUploadTest {
     fun saveAndSyncShapeClearsDirtyFlagOnSuccessAndPreservesDirtyOnFailure() = runBlocking {
         val sim = FakeSim()
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
-        val http = buildMockHttp(calls = calls, includeUpdateCap = true)
+        val http = buildMockHttp(
+            calls = calls,
+            assets = mapOf(
+                "bodypart_id=$shapeAssetId" to LLWearable.createDefault(WearableType.SHAPE, "My Shape").serializeBytes(),
+            ),
+            includeUpdateCap = true,
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val login = buildLogin(sim)
@@ -1213,17 +1291,81 @@ class LLWearableCodecAndUploadTest {
             assertEquals(tattoo3AssetId, layersAfterInPlace[2].assetId)
 
             // Saving layer 2 as copy replaces only layer 2 in place and keeps layers 1 and 3 + their COF links.
+            val uploadsBeforeCopy = sim.packets.count { it.first == Msg.AssetUploadRequest }
+            val updatesBeforeCopy = sim.packets.count { it.first == Msg.UpdateInventoryItem }
+            var copiedDerivedAssetId: UUID? = null
+            val copyResponder = scope.launch {
+                val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                val created = parseCreateInventoryItem(createBody)
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = created.transactionId,
+                        callbackId = created.callbackId,
+                        item = InventoryItem(
+                            id = copiedTattoo2ItemId,
+                            parentId = created.folderId,
+                            name = created.name,
+                            assetType = created.assetType,
+                            invType = created.invType,
+                            description = created.description,
+                            assetId = null,
+                            flags = created.wearableType,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                            nextOwnerMask = created.nextOwnerMask,
+                        ),
+                    ),
+                )
+                val req = sim.awaitState(what = "copy AssetUploadRequest") { f ->
+                    f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeCopy)
+                }
+                val rr = WireReader(req.second)
+                val txId = rr.uuid()
+                val assetType = rr.u8()
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                copiedDerivedAssetId = expectedAsset
+                sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray(), true))
+                val updPkt = sim.awaitState(what = "copy UpdateInventoryItem") { f ->
+                    f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updatesBeforeCopy)
+                }
+                val upd = parseUpdateInventoryItem(updPkt.second)
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = upd.headerTransactionId,
+                        callbackId = upd.callbackId,
+                        item = InventoryItem(
+                            id = upd.itemId,
+                            parentId = upd.parentId,
+                            name = upd.name,
+                            assetType = upd.assetType,
+                            invType = upd.invType,
+                            description = upd.description,
+                            assetId = expectedAsset,
+                            flags = upd.flags,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                        ),
+                    ),
+                )
+            }
             val copiedLayer2 = session.saveWearableAsCopy(
                 wearableType = WearableType.TATTOO,
                 wearable = tattoo2,
                 newName = "Sleeve Tribal (Copy)",
                 itemId = tattoo2ItemId,
             )
+            copyResponder.join()
             assertEquals(copiedTattoo2ItemId, copiedLayer2.itemId)
             val layersAfterCopy = session.wornWearables.value[WearableType.TATTOO].orEmpty()
             assertEquals(listOf(tattoo1ItemId, copiedTattoo2ItemId, tattoo3ItemId), layersAfterCopy.map { it.itemId })
             assertEquals(derivedAssetId, layersAfterCopy[0].assetId)
-            assertEquals(copiedTattoo2AssetId, layersAfterCopy[1].assetId)
+            assertEquals(copiedDerivedAssetId, layersAfterCopy[1].assetId)
             assertEquals(tattoo3AssetId, layersAfterCopy[2].assetId)
 
             val _ = session.inventory.awaitState(what = "COF links updated") { inv ->

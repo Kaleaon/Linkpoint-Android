@@ -379,6 +379,7 @@ class ShapeSaveAndBakeStatusTest {
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                     val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    callOrder += "update_inventory_ack"
                     sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
@@ -391,7 +392,7 @@ class ShapeSaveAndBakeStatusTest {
                 responder.join()
                 assertTrue("saveAndSyncShape must succeed on SSA grid", ok)
                 assertTrue("Final state must be Succeeded", session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
-                assertEquals(listOf("viewer_asset", "udp_upload", "ssa_bake"), callOrder)
+                assertEquals(listOf("viewer_asset", "udp_upload", "update_inventory_ack", "ssa_bake"), callOrder)
                 val _ = sim.awaitPacket(Msg.UpdateInventoryItem)
 
                 val parsedUploaded = LLWearable.parse(uploadedShapeText)
@@ -413,13 +414,18 @@ class ShapeSaveAndBakeStatusTest {
         val cofId = UUID.randomUUID()
         val bodyPartsId = UUID.randomUUID()
         val noModShapeId = UUID.randomUUID()
+        val noModShapeAssetId = UUID.randomUUID()
         val newShapeItemId = UUID.randomUUID()
-        val newShapeAssetId = UUID.randomUUID()
         val updateCapCalled = CopyOnWriteArrayList<String>()
+        val newFileCapCalled = CopyOnWriteArrayList<String>()
         var bakeCount = 0
+        val noModShapeBytes = LLWearable.createDefault(WearableType.SHAPE, "Purchased NoMod Shape").serializeBytes()
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$noModShapeAssetId") -> HttpResponse(200, noModShapeBytes)
+                else -> HttpResponse(404, ByteArray(0))
+            }
 
             override suspend fun post(
                 url: String,
@@ -434,6 +440,7 @@ class ShapeSaveAndBakeStatusTest {
                     Llsd.toXml(
                         mapOf(
                             "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                            "ViewerAsset" to "http://sim.test/viewer-asset",
                             "UpdateAgentInventory" to "http://sim.test/update-agent-inv",
                             "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
                             "UpdateAvatarAppearance" to "http://sim.test/ssa-bake",
@@ -442,27 +449,46 @@ class ShapeSaveAndBakeStatusTest {
                 )
 
                 "http://sim.test/fetch" -> {
-                    val folderMap = mapOf(
-                        "folder_id" to bodyPartsId,
-                        "version" to 1,
-                        "categories" to emptyList<Any>(),
-                        "items" to listOf(
-                            mapOf(
-                                "item_id" to noModShapeId,
-                                "parent_id" to bodyPartsId,
-                                "name" to "Purchased NoMod Shape",
-                                "type" to 13,
-                                "inv_type" to 18,
-                                "asset_id" to UUID.randomUUID(),
-                                "flags" to WearableType.SHAPE.code,
-                                "permissions" to mapOf(
-                                    "base_mask" to 0x00008000, // copy only, no PERM_MODIFY
-                                    "owner_mask" to 0x00008000,
+                    val requestedIds = ((Llsd.parseXml(body) as? Map<*, *>)?.get("folders") as? List<*>)
+                        .orEmpty()
+                        .mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                    val folders = buildList {
+                        if (bodyPartsId in requestedIds || requestedIds.isEmpty()) {
+                            add(
+                                mapOf(
+                                    "folder_id" to bodyPartsId,
+                                    "version" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to noModShapeId,
+                                            "parent_id" to bodyPartsId,
+                                            "name" to "Purchased NoMod Shape",
+                                            "type" to 13,
+                                            "inv_type" to 18,
+                                            "asset_id" to noModShapeAssetId,
+                                            "flags" to WearableType.SHAPE.code,
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x00008000, // copy only, no PERM_MODIFY
+                                                "owner_mask" to 0x00008000,
+                                            ),
+                                        ),
+                                    ),
                                 ),
-                            ),
-                        ),
-                    )
-                    HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
+                            )
+                        }
+                        if (cofId in requestedIds) {
+                            add(
+                                mapOf(
+                                    "folder_id" to cofId,
+                                    "version" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to emptyList<Any>(),
+                                ),
+                            )
+                        }
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
                 }
 
                 "http://sim.test/update-agent-inv" -> {
@@ -470,30 +496,9 @@ class ShapeSaveAndBakeStatusTest {
                     HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/bad")).toByteArray())
                 }
 
-                "http://sim.test/new-file-agent-inv" -> HttpResponse(
-                    200,
-                    Llsd.toXml(
-                        mapOf(
-                            "state" to "upload",
-                            "uploader" to "http://sim.test/upload-new-shape",
-                            "upload_price" to 0,
-                        ),
-                    ).toByteArray(),
-                )
-
-                "http://sim.test/upload-new-shape" -> {
-                    val uploaded = LLWearable.parse(body)
-                    assertEquals("Custom Tall Copy", uploaded.name)
-                    HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "state" to "complete",
-                                "new_asset" to newShapeAssetId,
-                                "new_inventory_item" to newShapeItemId,
-                            ),
-                        ).toByteArray(),
-                    )
+                "http://sim.test/new-file-agent-inv" -> {
+                    newFileCapCalled += "called"
+                    HttpResponse(500, ByteArray(0))
                 }
 
                 "http://sim.test/ssa-bake" -> {
@@ -509,7 +514,9 @@ class ShapeSaveAndBakeStatusTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(buildLogin(sim, rootId, cofId, bodyPartsId))
+                val login = buildLogin(sim, rootId, cofId, bodyPartsId)
+                val secureId = UUID.fromString(login.secureSessionId)
+                session.connect(login)
                 val _ = session.capabilities.awaitState(what = "NewFileAgentInventory capability") {
                     it["NewFileAgentInventory"] != null
                 }
@@ -532,10 +539,111 @@ class ShapeSaveAndBakeStatusTest {
                 assertNotNull(failedState)
                 assertTrue("Failed state must indicate requiresSaveAsNew", failedState!!.requiresSaveAsNew)
 
+                var expectedNewAssetId: UUID? = null
+                var uploadedWearableName: String? = null
+                val responder = scope.launch {
+                    val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val created = parseCreateInventoryItem(createBody)
+                    assertEquals(WearableType.SHAPE.code, created.wearableType)
+                    assertEquals(13, created.assetType)
+                    assertEquals(18, created.invType)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = newShapeItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
+                    )
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    rr.bool()
+                    rr.bool()
+                    val inlineData = rr.bin2()
+                    val derivedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    expectedNewAssetId = derivedAsset
+                    val receivedBytes = if (inlineData.isNotEmpty()) {
+                        inlineData
+                    } else {
+                        val xferId = 6002L
+                        sim.inject(
+                            Messages.requestXfer(
+                                xferId = xferId,
+                                filename = "",
+                                filePath = 0,
+                                deleteOnCompletion = false,
+                                useBigPackets = false,
+                                vFileId = derivedAsset,
+                                vFileType = assetType,
+                            ),
+                        )
+                        val out = java.io.ByteArrayOutputStream()
+                        var nextPkt = 0
+                        while (true) {
+                            val pkt = sim.awaitState(what = "SendXferPacket $nextPkt") { f ->
+                                f.packets.asSequence()
+                                    .filter { it.first == Msg.SendXferPacket }
+                                    .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
+                                    .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
+                            }
+                            if (pkt.packetNum == 0) out.write(pkt.data, 4, pkt.data.size - 4) else out.write(pkt.data)
+                            sim.inject(Messages.confirmXferPacket(xferId, pkt.packetNum.toLong()))
+                            if (pkt.isLastPacket) break
+                            nextPkt++
+                        }
+                        out.toByteArray()
+                    }
+                    uploadedWearableName = LLWearable.parse(receivedBytes).name
+                    val reply = WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val upd = parseUpdateInventoryItem(updateBody)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derivedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                }
+
                 val saveAsNewOk = session.saveAndSyncShape(params, saveAsNew = true, newShapeName = "Custom Tall Copy")
+                responder.join()
                 assertTrue("saveAsNew must create, wear, and bake new shape", saveAsNewOk)
+                assertTrue("NewFileAgentInventory must NOT be called for wearable copies", newFileCapCalled.isEmpty())
+                assertEquals("Custom Tall Copy", uploadedWearableName)
                 assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId)
-                assertEquals(newShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
+                assertEquals(expectedNewAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
                 assertTrue("SSA bake must have been requested after wearing new shape", bakeCount >= 1)
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
             } finally {
@@ -623,13 +731,18 @@ class ShapeSaveAndBakeStatusTest {
         val copyAssetId = UUID.randomUUID()
         val baseShapeBytes = LLWearable.createDefault(WearableType.SHAPE, "Mod Shape").serializeBytes()
         val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Mod Skin")
+        val uploadedAssets = java.util.concurrent.ConcurrentHashMap<UUID, ByteArray>()
         var bakeSucceeds = false
 
         val fakeHttp = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
                 url.contains(shapeAssetId.toString()) -> HttpResponse(200, baseShapeBytes)
+
                 url.contains(skinAssetId.toString()) -> HttpResponse(200, baseSkin.serializeBytes())
-                else -> HttpResponse(404, ByteArray(0))
+
+                else -> uploadedAssets.entries.firstOrNull { url.contains(it.key.toString()) }
+                    ?.let { HttpResponse(200, it.value) }
+                    ?: HttpResponse(404, ByteArray(0))
             }
 
             override suspend fun post(
@@ -653,13 +766,17 @@ class ShapeSaveAndBakeStatusTest {
                     ).toByteArray(),
                 )
 
-                "http://sim.test/fetch-inv" -> HttpResponse(
-                    200,
-                    Llsd.toXml(
-                        mapOf(
-                            "folders" to listOf(
+                "http://sim.test/fetch-inv" -> {
+                    val requestedIds = ((Llsd.parseXml(body) as? Map<*, *>)?.get("folders") as? List<*>)
+                        .orEmpty()
+                        .mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                    val folders = buildList {
+                        if (bodyPartsId in requestedIds || requestedIds.isEmpty()) {
+                            add(
                                 mapOf(
                                     "folder_id" to bodyPartsId,
+                                    "version" to 1,
+                                    "categories" to emptyList<Any>(),
                                     "items" to listOf(
                                         mapOf(
                                             "item_id" to shapeItemId,
@@ -689,10 +806,21 @@ class ShapeSaveAndBakeStatusTest {
                                         ),
                                     ),
                                 ),
-                            ),
-                        ),
-                    ).toByteArray(),
-                )
+                            )
+                        }
+                        if (cofId in requestedIds) {
+                            add(
+                                mapOf(
+                                    "folder_id" to cofId,
+                                    "version" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to emptyList<Any>(),
+                                ),
+                            )
+                        }
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
+                }
 
                 "http://sim.test/update-agent-inv" -> HttpResponse(
                     200,
@@ -741,6 +869,7 @@ class ShapeSaveAndBakeStatusTest {
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val secureId = UUID.randomUUID()
             var handledUploads = 0
+            val txToAsset = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
             val uploadResponder = scope.launch {
                 var nextXferId = 7001L
                 while (true) {
@@ -755,7 +884,10 @@ class ShapeSaveAndBakeStatusTest {
                     r.bool()
                     val inlineData = r.bin2()
                     val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
-                    if (inlineData.isEmpty()) {
+                    txToAsset[txId] = expectedAsset
+                    val receivedBytes = if (inlineData.isNotEmpty()) {
+                        inlineData
+                    } else {
                         val xferId = nextXferId++
                         sim.inject(
                             Messages.requestXfer(
@@ -768,6 +900,7 @@ class ShapeSaveAndBakeStatusTest {
                                 vFileType = assetType,
                             ),
                         )
+                        val out = java.io.ByteArrayOutputStream()
                         var nextPkt = 0
                         while (true) {
                             val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
@@ -776,11 +909,14 @@ class ShapeSaveAndBakeStatusTest {
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
                                     .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
                             }
+                            if (pkt.packetNum == 0) out.write(pkt.data, 4, pkt.data.size - 4) else out.write(pkt.data)
                             sim.inject(Messages.confirmXferPacket(xferId, pkt.packetNum.toLong()))
                             if (pkt.isLastPacket) break
                             nextPkt++
                         }
+                        out.toByteArray()
                     }
+                    uploadedAssets[expectedAsset] = receivedBytes
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                     val updateIndex = handledUploads - 1
@@ -788,6 +924,71 @@ class ShapeSaveAndBakeStatusTest {
                         f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updateIndex)
                     }
                     sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
+                }
+            }
+            var handledCreates = 0
+            val createResponder = scope.launch {
+                while (true) {
+                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                        s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
+                    }
+                    handledCreates++
+                    val created = parseCreateInventoryItem(pkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
+                    )
+                }
+            }
+            var handledUpdates = 0
+            val updateResponder = scope.launch {
+                while (true) {
+                    val pkt = sim.awaitState(what = "UpdateInventoryItem #$handledUpdates") { s ->
+                        s.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(handledUpdates)
+                    }
+                    handledUpdates++
+                    val upd = parseUpdateInventoryItem(pkt.second)
+                    val derivedAsset = txToAsset[upd.itemTransactionId]
+                        ?: UdpAssetUploader.deriveAssetId(upd.itemTransactionId, secureId)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derivedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
                 }
             }
             try {
@@ -840,6 +1041,8 @@ class ShapeSaveAndBakeStatusTest {
                 assertFalse("Confirmed wearable copy bake must clear isAppearanceEditingDirty", session.isAppearanceEditingDirty.value)
             } finally {
                 uploadResponder.cancel()
+                createResponder.cancel()
+                updateResponder.cancel()
                 session.logout()
                 scope.cancel()
             }
