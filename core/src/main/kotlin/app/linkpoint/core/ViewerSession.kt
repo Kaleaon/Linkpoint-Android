@@ -343,11 +343,15 @@ class ViewerSession(
     private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
     private val inventoryUpdateConfirmTimeoutMs: Long = DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS,
     private val movementRetryIntervalMs: Long = DEFAULT_MOVEMENT_RETRY_INTERVAL_MS,
-    maxChatEntries: Int = DeviceTierDefaults.DEFAULT_MAX_CHAT_ENTRIES,
-    maxGroupChatPerSession: Int = DeviceTierDefaults.DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
-    maxRetainedGroupChatSessions: Int = DeviceTierDefaults.DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
-    maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
-    maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+    val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    private val inventoryMaxLoadedItems: Int = DeviceTierDefaults.forTier(deviceTier).inventoryMaxLoadedItems,
+    private val inventoryMaxLoadedFolders: Int = DeviceTierDefaults.forTier(deviceTier).inventoryMaxLoadedFolders,
+    private val maxKnownInventoryIds: Int = DeviceTierDefaults.forTier(deviceTier).inventoryMaxKnownIds,
+    maxChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxChatEntries,
+    maxGroupChatPerSession: Int = DeviceTierDefaults.forTier(deviceTier).maxGroupChatEntriesPerSession,
+    maxRetainedGroupChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedGroupChatSessions,
+    maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedConferenceChatSessions,
+    maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
 ) {
     private val effectiveMaxChatEntries: Int = maxChatEntries.coerceAtLeast(1)
     private val effectiveMaxGroupChatPerSession: Int = maxGroupChatPerSession.coerceAtLeast(1)
@@ -486,6 +490,11 @@ class ViewerSession(
     val friends: StateFlow<List<Friend>> = _friends
     private val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val nearby: StateFlow<List<NearbyAvatar>> = _nearby
+    private val radarPresenceTracker = RadarPresenceTracker()
+    private val _radarPresenceEvents = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 64)
+
+    /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
+    val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
     private val _region = MutableStateFlow<RegionInfo?>(null)
     val region: StateFlow<RegionInfo?> = _region
     private val _agentPosition = MutableStateFlow<Vec3?>(null)
@@ -572,6 +581,9 @@ class ViewerSession(
     private val itemParentIndex = HashMap<UUID, UUID>()
     private val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
     private val folderParentIndex = HashMap<UUID, UUID>()
+    private val folderAccessOrder = LinkedHashSet<UUID>()
+    private val activeInventoryPath = LinkedHashSet<UUID>()
+    private var lastOpenedFolderId: UUID? = null
     private var folderIndexDirty = true
 
     @Volatile private var folderSkeletonVersion = 0L
@@ -642,9 +654,145 @@ class ViewerSession(
     /** Live inventory deliveries received via `UpdateCreateInventoryItem` (Low 267) and `BulkUpdateInventory` (Low 281). */
     val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = _inventoryDeliveries
     private val offerProvenanceLock = Any()
-    private val knownInventoryIds = HashSet<UUID>()
+    private val knownInventoryIds = LinkedHashSet<UUID>()
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
     private val localInventoryTransactions = LinkedHashSet<UUID>()
+
+    private fun touchFolderAccessLocked(folderId: UUID) {
+        val _ = folderAccessOrder.remove(folderId)
+        val _ = folderAccessOrder.add(folderId)
+    }
+
+    private fun isEssentialPinnedFolder(folder: InventoryFolder?): Boolean {
+        val type = folder?.typeDefault ?: return false
+        return type == FT_CURRENT_OUTFIT ||
+            type == FT_INBOX ||
+            type == FT_FAVORITES ||
+            type == FT_LANDMARK
+    }
+
+    /**
+     * Pin the currently visible inventory navigation path so LRU eviction never drops
+     * the active folder or its breadcrumb ancestry while the resident is browsing.
+     */
+    fun setActiveInventoryPath(folderIds: Collection<UUID>) {
+        synchronized(inventoryLock) {
+            activeInventoryPath.clear()
+            for (fid in folderIds) {
+                if (fid != Messages.NULL_UUID) {
+                    val _ = activeInventoryPath.add(fid)
+                    touchFolderAccessLocked(fid)
+                }
+            }
+            if (activeInventoryPath.isEmpty()) {
+                lastOpenedFolderId = null
+            }
+        }
+    }
+
+    /**
+     * Evict cold, non-pinned inventory folders from RAM while keeping the folder skeleton intact.
+     * Essential system folders (`Current Outfit`, `Received Items`, `Favorites`, `Landmarks`) and
+     * the active navigation path are never evicted.
+     */
+    fun trimInventoryMemory(aggressive: Boolean = false): Int {
+        val targetMaxItems = if (aggressive) 0 else (inventoryMaxLoadedItems / 2).coerceAtLeast(1)
+        val targetMaxFolders = if (aggressive) 0 else (inventoryMaxLoadedFolders / 2).coerceAtLeast(1)
+        var evictedCount = 0
+        updateInventoryState(folderIndexMaintained = true) { st, index ->
+            val (next, evicted) = evictColdFoldersLocked(
+                st = st,
+                index = index,
+                targetMaxItems = targetMaxItems,
+                targetMaxFolders = targetMaxFolders,
+                extraProtectedIds = emptySet(),
+            )
+            evictedCount = evicted
+            next
+        }
+        if (evictedCount > 0) {
+            val snap = _inventory.value
+            val prevProgress = _inventoryCrawlProgress.value
+            _inventoryCrawlProgress.value = prevProgress.copy(
+                loadedFolders = snap.loaded.size,
+                totalFolders = snap.folders.size,
+                indexedItems = currentIndexedItemCount(snap),
+            )
+        }
+        return evictedCount
+    }
+
+    private fun evictColdFoldersLocked(
+        st: InventoryState,
+        index: HashMap<UUID, UUID>,
+        targetMaxItems: Int,
+        targetMaxFolders: Int,
+        extraProtectedIds: Set<UUID>,
+    ): Pair<InventoryState, Int> {
+        if (index.size <= targetMaxItems && st.loaded.size <= targetMaxFolders) {
+            return st to 0
+        }
+        val evictedFolders = LinkedHashSet<UUID>()
+        var remainingLoaded = st.loaded.size
+
+        fun isProtected(fid: UUID): Boolean {
+            if (fid in extraProtectedIds) return true
+            if (activeInventoryPath.isNotEmpty()) {
+                if (fid in activeInventoryPath) return true
+            } else if (fid == lastOpenedFolderId) {
+                return true
+            }
+            if (inFlightFolderFetches.containsKey(fid)) return true
+            return isEssentialPinnedFolder(st.folders[fid])
+        }
+
+        fun tryEvict(fid: UUID): Boolean {
+            if (index.size <= targetMaxItems && remainingLoaded <= targetMaxFolders) return false
+            if (fid in evictedFolders || isProtected(fid)) return true
+            val wasLoaded = fid in st.loaded
+            val folderItems = st.items[fid]
+            if (!wasLoaded && folderItems == null) return true
+            val _ = evictedFolders.add(fid)
+            if (wasLoaded) remainingLoaded--
+            folderItems?.forEach { item ->
+                if (index[item.id] == fid) {
+                    val _ = index.remove(item.id)
+                }
+            }
+            return index.size > targetMaxItems || remainingLoaded > targetMaxFolders
+        }
+
+        val orderedSnapshot = ArrayList<UUID>(folderAccessOrder)
+        for (fid in orderedSnapshot) {
+            if (!tryEvict(fid)) break
+        }
+        if (index.size > targetMaxItems || remainingLoaded > targetMaxFolders) {
+            for (fid in st.loaded) {
+                if (!tryEvict(fid)) break
+            }
+        }
+        if (evictedFolders.isEmpty()) {
+            return st to 0
+        }
+        for (fid in evictedFolders) {
+            val _ = folderAccessOrder.remove(fid)
+        }
+        val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items.size).apply {
+            putAll(st.items)
+            for (fid in evictedFolders) {
+                val _ = remove(fid)
+            }
+        }
+        val nextLoaded = LinkedHashSet<UUID>(st.loaded.size).apply {
+            addAll(st.loaded)
+            val _ = removeAll(evictedFolders)
+        }
+        return st.copyWithFolderItemsDelta(
+            items = nextItems,
+            loaded = nextLoaded,
+            removedFolderIds = evictedFolders,
+        ) to evictedFolders.size
+    }
     private inline fun updateInventoryState(
         folderIndexMaintained: Boolean = false,
         transform: (InventoryState, HashMap<UUID, UUID>) -> InventoryState,
@@ -779,6 +927,7 @@ class ViewerSession(
                 if (itemParentIndex[id] == folderId) itemParentIndex.remove(id)
             }
         },
+        onCofVersionStale = { appearanceBakeCoordinator.markCofVersionStale() },
     )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
@@ -1403,6 +1552,9 @@ class ViewerSession(
             index.clear()
             folderChildrenIndex.clear()
             folderParentIndex.clear()
+            folderAccessOrder.clear()
+            activeInventoryPath.clear()
+            lastOpenedFolderId = null
             folderIndexDirty = true
             InventoryState()
         }
@@ -2363,6 +2515,8 @@ class ViewerSession(
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             updateInventoryState { _, index ->
                 index.clear()
+                folderAccessOrder.clear()
+                lastOpenedFolderId = null
                 InventoryState(
                     rootId = rootFolderId,
                     folders = result.inventorySkeleton.associateBy { it.id },
@@ -2972,6 +3126,8 @@ class ViewerSession(
         heightmap.clear()
         _terrainVersion.value = heightmap.version
         _nearby.value = emptyList()
+        coarse = null
+        radarPresenceTracker.reset()
         lastFetchedMediaVersion.clear()
         mediaFetchJobs.values.forEach { it.cancel() }
         mediaFetchJobs.clear()
@@ -4916,7 +5072,7 @@ class ViewerSession(
 
             is Incoming.CoarseLocations -> {
                 coarse = m
-                applyCoarse(m)
+                applyCoarse(m, detectTransitions = true)
             }
 
             is Incoming.MoneyBalance -> onMoneyBalance(m)
@@ -6275,7 +6431,7 @@ class ViewerSession(
         return txId
     }
 
-    private fun applyCoarse(c: Incoming.CoarseLocations) {
+    private fun applyCoarse(c: Incoming.CoarseLocations, detectTransitions: Boolean = false) {
         val me = c.locations.getOrNull(c.youIndex)
         val missing = ArrayList<UUID>()
         val out = ArrayList<NearbyAvatar>()
@@ -6290,7 +6446,20 @@ class ViewerSession(
             out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
             if (!names.containsKey(id)) missing += id
         }
-        _nearby.value = out.sortedBy { it.distance ?: Double.MAX_VALUE }
+        val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
+        _nearby.value = sorted
+        if (detectTransitions) {
+            val transitions = radarPresenceTracker.update(
+                nearby = sorted,
+                drawDistanceMeters = configuredDrawDistanceMeters.toDouble(),
+                timestampMs = clock(),
+            )
+            for (event in transitions) {
+                val _ = _radarPresenceEvents.tryEmit(event)
+            }
+        } else {
+            radarPresenceTracker.updateKnownNames { id -> names[id] }
+        }
         requestNames(missing)
     }
 
@@ -12085,10 +12254,19 @@ class ViewerSession(
         _appearanceEditingDirty.value = false
         _appearanceDraftResetRevision.update { it + 1L }
         transmitWornWearables(updated)
+        val updatedSlotLayers = updated[slot].orEmpty()
+        val slotOrderDescriptions = if (slot.allowsMultipleLayers) {
+            updatedSlotLayers.mapIndexedNotNull { idx, worn ->
+                app.linkpoint.core.model.WearableLayerOrderCodec.format(slot, idx)?.let { desc -> worn.itemId to desc }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             val _ = cofCoordinator.syncAddItems(
                 itemsToLink = listOf(resolved),
                 replacedItemIds = replacedIds,
+                wearableOrderDescriptions = slotOrderDescriptions,
             )
         }
         system("Wearing ${resolved.name} (${slot.label})")
@@ -12197,9 +12375,13 @@ class ViewerSession(
             transmitWornWearables(updated)
             val cofId = currentOutfitFolderId()
             val targetIds = setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
+            val remainingTargetIds = remaining.map { it.itemId }
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                 if (cofId != null) {
-                    val _ = cofCoordinator.removeLinksMatching(cofId, targetIds)
+                    val removed = cofCoordinator.removeLinksMatching(cofId, targetIds)
+                    if (removed && slot.allowsMultipleLayers && remainingTargetIds.isNotEmpty()) {
+                        val _ = cofCoordinator.syncWearableLayerOrder(slot, remainingTargetIds)
+                    }
                 }
             }
             val displayName = targetWearable.name.ifBlank { slot.label }
@@ -12226,7 +12408,27 @@ class ViewerSession(
                     return OutfitActionResult.BlockedByRlva(msg)
                 }
                 appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id))
+                    val removed = cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id))
+                    if (removed && slot.allowsMultipleLayers) {
+                        val latestInv = _inventory.value
+                        val remainingSlotLinks = latestInv.items[cofId].orEmpty()
+                            .filter { entry ->
+                                entry.assetType == AT_LINK &&
+                                    entry.assetId != null &&
+                                    resolveWearableSlot(entry, latestInv) == slot
+                            }
+                        val orderedRemainingTargets = app.linkpoint.core.model.WearableLayerOrderCodec
+                            .sortBySlotOrder(
+                                entries = remainingSlotLinks,
+                                slotOf = { slot },
+                                descriptionOf = { it.description },
+                            )
+                            .mapNotNull { it.assetId }
+                            .distinct()
+                        if (orderedRemainingTargets.isNotEmpty()) {
+                            val _ = cofCoordinator.syncWearableLayerOrder(slot, orderedRemainingTargets)
+                        }
+                    }
                 }
                 return OutfitActionResult.Success(itemCount = 1, detail = "Took off ${slot.label}")
             }
@@ -12275,7 +12477,10 @@ class ViewerSession(
         updated[slot] = reordered
         _wornWearables.value = updated
         transmitWornWearables(updated)
-        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {}
+        val orderedTargetIds = reordered.map { it.itemId }
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.syncWearableLayerOrder(slot, orderedTargetIds)
+        }
         return OutfitActionResult.Success(itemCount = 1, detail = "Updated layer order for ${slot.label}")
     }
 
@@ -12565,7 +12770,12 @@ class ViewerSession(
         var unresolvedWearables = 0
         var limitExceeded = false
         var rlvaBlockedCount = 0
-        for ((slot, item) in wearableItems) {
+        val orderedWearableItems = app.linkpoint.core.model.WearableLayerOrderCodec.sortBySlotOrder(
+            entries = wearableItems,
+            slotOf = { it.first },
+            descriptionOf = { it.second.description },
+        )
+        for ((slot, item) in orderedWearableItems) {
             val layerName = slot.rlvaName
             val targetId = inv.linkTargetId(item)
             val resolved = inv.resolveItem(item)
@@ -12817,6 +13027,19 @@ class ViewerSession(
 
         val totalApplied = appliedWearableItems.size + appliedAttachmentItems.size + appliedGestureItems.size
 
+        val stackableOrderDescriptions = HashMap<UUID, String>()
+        val stackableOrderBySlot = LinkedHashMap<WearableType, List<UUID>>()
+        for ((slot, layers) in updatedWearables) {
+            if (!slot.allowsMultipleLayers || layers.isEmpty()) continue
+            val targetIds = layers.map { it.itemId }
+            stackableOrderBySlot[slot] = targetIds
+            for ((idx, targetId) in targetIds.withIndex()) {
+                app.linkpoint.core.model.WearableLayerOrderCodec.format(slot, idx)?.let { desc ->
+                    stackableOrderDescriptions[targetId] = desc
+                }
+            }
+        }
+
         val folder = _inventory.value.folders[folderId]
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             if (replace && cofId != null) {
@@ -12865,11 +13088,17 @@ class ViewerSession(
                     }
                 }
             }
-            val _ = cofCoordinator.syncAddItems(
+            val added = cofCoordinator.syncAddItems(
                 itemsToLink = appliedWearableItems + appliedAttachmentItems + appliedGestureItems,
                 replacedItemIds = removedWearableIds,
                 baseOutfitFolder = if (replace) folder else null,
+                wearableOrderDescriptions = stackableOrderDescriptions,
             )
+            if (added) {
+                for ((slot, targetIds) in stackableOrderBySlot) {
+                    val _ = cofCoordinator.syncWearableLayerOrder(slot, targetIds)
+                }
+            }
         }
 
         val folderName = folder?.name ?: "Outfit"
@@ -17822,6 +18051,15 @@ class ViewerSession(
 
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
+        val wearableOrderDescByTargetId = HashMap<UUID, String>()
+        for ((slot, layers) in _wornWearables.value) {
+            if (!slot.allowsMultipleLayers) continue
+            for ((layerIdx, worn) in layers.withIndex()) {
+                app.linkpoint.core.model.WearableLayerOrderCodec.format(slot, layerIdx)?.let { desc ->
+                    wearableOrderDescByTargetId[worn.itemId] = desc
+                }
+            }
+        }
         val linkedTargetIds = HashSet<UUID>()
         val linkRequests = ArrayList<AisLinkRequest>(wornItems.size + _wornWearables.value.size)
         for (item in wornItems) {
@@ -17831,25 +18069,42 @@ class ViewerSession(
             if (!linkedTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(item)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            val wearableSlot = resolveWearableSlot(item, inv)
+            val linkDescription = if (wearableSlot != null && wearableSlot.allowsMultipleLayers) {
+                wearableOrderDescByTargetId[targetId]
+                    ?: item.description.takeIf {
+                        app.linkpoint.core.model.WearableLayerOrderCodec.parseForSlot(it, wearableSlot) != null
+                    }
+                    ?: resolved.description
+            } else {
+                resolved.description
+            }
             linkRequests += AisLinkRequest(
                 targetId = targetId.toString(),
                 assetType = AT_LINK,
                 invType = linkInvType,
                 name = resolved.name.ifBlank { item.name },
-                description = resolved.description,
+                description = linkDescription,
             )
         }
         for ((slot, layers) in _wornWearables.value.entries.sortedBy { it.key.code }) {
-            for (worn in layers) {
+            for ((layerIdx, worn) in layers.withIndex()) {
                 if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
                 val resolved = inv.findItem(worn.itemId)
                 val label = worn.name.ifBlank { resolved?.name ?: slot.label }
+                val linkDescription = if (slot.allowsMultipleLayers) {
+                    app.linkpoint.core.model.WearableLayerOrderCodec.format(slot, layerIdx)
+                        ?: resolved?.description
+                        ?: ""
+                } else {
+                    resolved?.description ?: ""
+                }
                 linkRequests += AisLinkRequest(
                     targetId = worn.itemId.toString(),
                     assetType = AT_LINK,
                     invType = 18,
                     name = label,
-                    description = resolved?.description ?: "",
+                    description = linkDescription,
                 )
             }
         }
@@ -18458,6 +18713,7 @@ class ViewerSession(
      */
     fun resolveLandmarksForMap(forceRefresh: Boolean = false) {
         if (_state.value != ConnectionState.CONNECTED) return
+        publishDerivedLandmarks()
         val favs = _favoriteLandmarks.value
         val all = _allLandmarks.value
         val favIds = favs.map { it.id }.toHashSet()
@@ -20154,6 +20410,10 @@ class ViewerSession(
     /** Fetch the contents of one inventory folder through `FetchInventoryDescendents2`, falling back to UDP `FetchInventoryDescendents`. */
     suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false) {
         requireConnected()
+        synchronized(inventoryLock) {
+            lastOpenedFolderId = folderId
+            touchFolderAccessLocked(folderId)
+        }
         while (true) {
             val deferred = CompletableDeferred<Unit>()
             val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
@@ -20322,6 +20582,7 @@ class ViewerSession(
     private data class ApplyFolderBatchResult(
         val addedFolders: List<InventoryFolder>,
         val skeletonStructureChanged: Boolean,
+        val evictedFolderCount: Int = 0,
     )
 
     private data class CrawlQueueEntry(
@@ -20604,6 +20865,7 @@ class ViewerSession(
         }
         val addedFolders = ArrayList<InventoryFolder>()
         var skeletonStructureChanged = false
+        var evictedFolderCount = 0
         val allRefreshedParents = LinkedHashSet<UUID>()
         val allFetchedFolderVersions = HashMap<UUID, Int>()
         val allFolderUpdateIds = ArrayList<UUID>()
@@ -20664,6 +20926,7 @@ class ViewerSession(
                 st.items[fid]?.forEach { item ->
                     if (index[item.id] == fid) index.remove(item.id)
                 }
+                val _ = folderAccessOrder.remove(fid)
                 val oldParent = folderParentIndex.remove(fid)
                 if (oldParent != null) {
                     folderChildrenIndex[oldParent]?.remove(fid)
@@ -20779,13 +21042,33 @@ class ViewerSession(
                 }
             }
 
-            st.copyWithFolderItemsDelta(
+            for (fid in allRefreshedParents) {
+                touchFolderAccessLocked(fid)
+            }
+            for (fid in combinedNewItems.keys) {
+                touchFolderAccessLocked(fid)
+            }
+
+            val updatedState = st.copyWithFolderItemsDelta(
                 folders = nextFolders,
                 items = nextItems,
                 loaded = nextLoaded,
                 removedFolderIds = removedFolders,
                 updatedFolders = combinedNewItems,
             )
+            if (index.size > inventoryMaxLoadedItems || nextLoaded.size > inventoryMaxLoadedFolders) {
+                val (evictedState, evicted) = evictColdFoldersLocked(
+                    st = updatedState,
+                    index = index,
+                    targetMaxItems = inventoryMaxLoadedItems,
+                    targetMaxFolders = inventoryMaxLoadedFolders,
+                    extraProtectedIds = allRefreshedParents,
+                )
+                evictedFolderCount = evicted
+                evictedState
+            } else {
+                updatedState
+            }
         }
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId in allFetchedFolderVersions) {
@@ -20802,6 +21085,7 @@ class ViewerSession(
         return ApplyFolderBatchResult(
             addedFolders = addedFolders,
             skeletonStructureChanged = skeletonStructureChanged,
+            evictedFolderCount = evictedFolderCount,
         )
     }
 
@@ -20813,12 +21097,21 @@ class ViewerSession(
         }
     }
 
+    private fun addKnownInventoryIdLocked(id: UUID) {
+        if (id == Messages.NULL_UUID) return
+        if (id in knownInventoryIds) return
+        val limit = maxKnownInventoryIds.coerceAtLeast(1)
+        while (knownInventoryIds.size >= limit) {
+            val oldest = knownInventoryIds.iterator().next()
+            val _ = knownInventoryIds.remove(oldest)
+        }
+        val _ = knownInventoryIds.add(id)
+    }
+
     private fun recordKnownInventoryIds(ids: Iterable<UUID>) {
         synchronized(offerProvenanceLock) {
             for (id in ids) {
-                if (id != Messages.NULL_UUID) {
-                    knownInventoryIds += id
-                }
+                addKnownInventoryIdLocked(id)
             }
         }
     }
@@ -20827,8 +21120,8 @@ class ViewerSession(
         synchronized(offerProvenanceLock) {
             for (id in ids) {
                 if (id != Messages.NULL_UUID) {
-                    knownInventoryIds += id
-                    incomingOfferObjectIds.remove(id)
+                    addKnownInventoryIdLocked(id)
+                    val _ = incomingOfferObjectIds.remove(id)
                 }
             }
         }
@@ -20856,14 +21149,14 @@ class ViewerSession(
             if (isLocalCreate) {
                 for (folder in folders) {
                     if (folder.id != Messages.NULL_UUID) {
-                        knownInventoryIds += folder.id
-                        incomingOfferObjectIds.remove(folder.id)
+                        addKnownInventoryIdLocked(folder.id)
+                        val _ = incomingOfferObjectIds.remove(folder.id)
                     }
                 }
                 for (item in items) {
                     if (item.id != Messages.NULL_UUID) {
-                        knownInventoryIds += item.id
-                        incomingOfferObjectIds.remove(item.id)
+                        addKnownInventoryIdLocked(item.id)
+                        val _ = incomingOfferObjectIds.remove(item.id)
                     }
                 }
                 return
@@ -20873,7 +21166,7 @@ class ViewerSession(
                 if (fid == Messages.NULL_UUID) continue
                 val alreadyKnown = fid in knownInventoryIds || inv.folders.containsKey(fid)
                 val isProtected = folder.typeDefault != -1 || isProtectedSystemFolder(fid, inv)
-                knownInventoryIds += fid
+                addKnownInventoryIdLocked(fid)
                 if (!alreadyKnown && !isProtected) {
                     addIncomingOfferObjectIdLocked(fid)
                 }
@@ -20881,8 +21174,8 @@ class ViewerSession(
             for (item in items) {
                 val iid = item.id
                 if (iid == Messages.NULL_UUID) continue
-                val alreadyKnown = iid in knownInventoryIds || inv.findItem(iid) != null
-                knownInventoryIds += iid
+                val alreadyKnown = iid in knownInventoryIds || synchronized(inventoryLock) { iid in itemParentIndex }
+                addKnownInventoryIdLocked(iid)
                 if (!alreadyKnown) {
                     addIncomingOfferObjectIdLocked(iid)
                 }
@@ -20917,19 +21210,27 @@ class ViewerSession(
         }
         synchronized(offerProvenanceLock) {
             incomingOfferObjectIds.removeAll(idsToForget)
-            knownInventoryIds.addAll(idsToForget)
+            for (id in idsToForget) {
+                addKnownInventoryIdLocked(id)
+            }
         }
     }
 
     /**
      * Start a throttled, cancellable background crawler that indexes unloaded inventory folders in
      * batches of up to [batchSize] (default 8) with at most [maxConcurrentBatches] (default 2)
-     * in-flight HTTP requests at a time. Automatically stops on disconnect or [stopInventoryCrawl].
+     * in-flight HTTP requests at a time. Automatically stops on disconnect, tier budget ceiling,
+     * or [stopInventoryCrawl].
+     *
+     * On [DeviceTier.CONSTRAINED], [essentialOnly] defaults to `true` so automatic crawling fetches
+     * only essential system folders (`Received Items`, `Current Outfit`, `Favorites`, `Landmarks`),
+     * leaving all other folders to load on demand when opened.
      */
     fun startInventoryCrawl(
         batchSize: Int = 8,
         maxConcurrentBatches: Int = 2,
         batchDelayMs: Long = 50L,
+        essentialOnly: Boolean = !DeviceTierDefaults.forTier(deviceTier).inventoryAutoCrawlAllFolders,
     ) {
         if (_state.value != ConnectionState.CONNECTED) return
         if (_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) return
@@ -20944,15 +21245,22 @@ class ViewerSession(
             val queue = PriorityQueue<CrawlQueueEntry>(64, crawlQueueComparator)
             var observedSkeletonVersion = Long.MIN_VALUE
 
-            fun isEligibleForCrawl(snapshot: InventoryState, folderId: UUID): Boolean = folderId !in snapshot.loaded &&
-                folderId !in badFolders &&
-                (attemptCounts[folderId] ?: 0) < MAX_INVENTORY_CRAWL_ATTEMPTS
+            fun hasReachedCrawlCeiling(snapshot: InventoryState): Boolean = currentIndexedItemCount(snapshot) >= inventoryMaxLoadedItems ||
+                snapshot.loaded.size >= inventoryMaxLoadedFolders
+
+            fun isEligibleForCrawl(snapshot: InventoryState, folderId: UUID): Boolean {
+                if (folderId in snapshot.loaded || folderId in badFolders) return false
+                if ((attemptCounts[folderId] ?: 0) >= MAX_INVENTORY_CRAWL_ATTEMPTS) return false
+                val folder = snapshot.folders[folderId] ?: return false
+                if (essentialOnly && !isEssentialPinnedFolder(folder)) return false
+                return true
+            }
 
             fun crawlPriority(snapshot: InventoryState, folder: InventoryFolder): Int = when {
-                folder.typeDefault == 50 -> 0
+                folder.typeDefault == FT_INBOX -> 0
 
                 // Received Items (Inbox) first
-                folder.typeDefault == 46 -> 1
+                folder.typeDefault == FT_CURRENT_OUTFIT -> 1
 
                 // Current Outfit (Worn) second
                 snapshot.isFolderInTrash(folder.id) || folder.typeDefault == 14 -> 3
@@ -20975,6 +21283,7 @@ class ViewerSession(
             try {
                 while (isActive && _state.value == ConnectionState.CONNECTED) {
                     val snapshot = _inventory.value
+                    if (hasReachedCrawlCeiling(snapshot)) break
                     val currentVersion = folderSkeletonVersion
                     if (currentVersion != observedSkeletonVersion) {
                         rebuildQueueFromSnapshot(snapshot)
@@ -21015,6 +21324,7 @@ class ViewerSession(
                     val toFetch = ownedDeferreds.keys.toList()
                     val waveBatches = toFetch.chunked(effectiveBatchSize)
                     var waveResults: List<Pair<List<UUID>, Pair<InventoryBatchFetchResult, ParsedFolderBatch?>?>> = emptyList()
+                    var waveTriggeredEviction = false
                     try {
                         waveResults = if (waveBatches.isEmpty()) {
                             emptyList()
@@ -21043,6 +21353,7 @@ class ViewerSession(
                         val parsedBatches = waveResults.mapNotNull { it.second?.second }
                         if (parsedBatches.isNotEmpty()) {
                             val applyResult = applyFetchedInventoryFolderBatches(parsedBatches)
+                            waveTriggeredEviction = applyResult.evictedFolderCount > 0
                             val afterCommit = _inventory.value
                             if (!applyResult.skeletonStructureChanged) {
                                 // Only pure additions occurred during our own commit: enqueue newly discovered
@@ -21080,6 +21391,9 @@ class ViewerSession(
                     }
 
                     val updated = _inventory.value
+                    if (waveTriggeredEviction || hasReachedCrawlCeiling(updated)) {
+                        break
+                    }
                     for ((batch, fetched) in waveResults) {
                         val batchResult = fetched?.first
                         if (batchResult != null) {
@@ -22680,6 +22994,8 @@ class ViewerSession(
         closeChildren()
         resetSessionState()
         _nearby.value = emptyList()
+        coarse = null
+        radarPresenceTracker.reset()
         _typingPeers.value = emptySet()
         resetOutgoingTypingState()
         expireSessionBoundNotifications()
@@ -23488,6 +23804,7 @@ class ViewerSession(
         const val FT_LANDMARK = 3
         const val FT_FAVORITES = 23
         const val FT_CURRENT_OUTFIT = 46
+        const val FT_INBOX = 50
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25

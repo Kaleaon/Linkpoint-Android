@@ -71,6 +71,10 @@ data class DeviceTierDefaults(
     val maxRetainedGroupChatSessions: Int = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
     val maxRetainedConferenceChatSessions: Int = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
     val maxTotalGroupAndConferenceChatEntries: Int = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+    val inventoryAutoCrawlAllFolders: Boolean,
+    val inventoryMaxLoadedItems: Int,
+    val inventoryMaxLoadedFolders: Int,
+    val inventoryMaxKnownIds: Int,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -94,6 +98,15 @@ data class DeviceTierDefaults(
         const val DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS: Int = 8
         const val CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 1_000
         const val DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 4_000
+        const val CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS = 5_000
+        const val CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS = 128
+        const val CONSTRAINED_INVENTORY_MAX_KNOWN_IDS = 4_096
+        const val STANDARD_INVENTORY_MAX_LOADED_ITEMS = 75_000
+        const val STANDARD_INVENTORY_MAX_LOADED_FOLDERS = 10_000
+        const val STANDARD_INVENTORY_MAX_KNOWN_IDS = 32_768
+        const val HIGH_END_INVENTORY_MAX_LOADED_ITEMS = 200_000
+        const val HIGH_END_INVENTORY_MAX_LOADED_FOLDERS = 25_000
+        const val HIGH_END_INVENTORY_MAX_KNOWN_IDS = 65_536
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -120,6 +133,10 @@ data class DeviceTierDefaults(
             maxRetainedGroupChatSessions = CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS,
             maxRetainedConferenceChatSessions = CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
             maxTotalGroupAndConferenceChatEntries = CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            inventoryAutoCrawlAllFolders = false,
+            inventoryMaxLoadedItems = CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = CONSTRAINED_INVENTORY_MAX_KNOWN_IDS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -147,6 +164,10 @@ data class DeviceTierDefaults(
             maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
             maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
             maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            inventoryAutoCrawlAllFolders = true,
+            inventoryMaxLoadedItems = STANDARD_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = STANDARD_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = STANDARD_INVENTORY_MAX_KNOWN_IDS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -174,6 +195,10 @@ data class DeviceTierDefaults(
             maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
             maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
             maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            inventoryAutoCrawlAllFolders = true,
+            inventoryMaxLoadedItems = HIGH_END_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = HIGH_END_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = HIGH_END_INVENTORY_MAX_KNOWN_IDS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
