@@ -283,6 +283,16 @@
     <string name="snapshot_preview_fee_free">Frais: Gratuit</string>
     <string name="snapshot_preview_fee_paid">Payé: L$%1$d</string>
     <string name="snapshot_preview_save_device">Enregistrer dans le périphérique</string>
+    <string name="snapshot_preview_share">Partager</string>
+    <string name="snapshot_preview_sharing">Partage…</string>
+    <string name="snapshot_preview_share_chooser_title">Partager la capture</string>
+    <string name="snapshot_preview_share_failed">Impossible de préparer la capture pour le partage.</string>
+    <string name="snapshot_preview_postcard_label">Bandeau carte postale</string>
+    <string name="snapshot_preview_postcard_summary">Ajoute un pied de photo discret avec région, parcelle et SLURL</string>
+    <string name="snapshot_preview_include_location_label">Inclure lieu et SLURL</string>
+    <string name="snapshot_preview_include_location_summary">Intégrer région, parcelle et SLURL aux métadonnées et à la légende</string>
+    <string name="snapshot_preview_include_photographer_label">Inclure le nom du photographe</string>
+    <string name="snapshot_preview_include_photographer_summary">Ajouter votre nom d\&#39;avatar aux métadonnées et au bandeau carte postale</string>
     <string name="snapshot_preview_upload_sl">Télécharger vers SL</string>
     <string name="snapshot_preview_quoting">Citation…</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmer le téléchargement (L$%1$d)</string>
