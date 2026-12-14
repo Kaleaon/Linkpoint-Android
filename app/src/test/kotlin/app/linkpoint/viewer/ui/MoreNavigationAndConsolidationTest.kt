@@ -122,10 +122,50 @@ class MoreNavigationAndConsolidationTest {
         assertFalse("OutfitsAppearanceScreen must remove InventoryWearAndRezTab", outfitsSrc.contains("InventoryWearAndRezTab"))
         assertFalse("OutfitsAppearanceScreen must remove TextureUploadTab", outfitsSrc.contains("TextureUploadTab"))
 
-        assertTrue("InventoryScreen must support AttachmentPoints slot attachment", infoSrc.contains("AttachmentPoints.ALL") && infoSrc.contains("inventory_sheet_attach_slot"))
+        val dialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt")
+        val worldSheetSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt")
+
+        assertTrue(
+            "InventoryScreen must support slot attachment via AttachmentPointPickerDialog",
+            infoSrc.contains("AttachmentPointPickerDialog(") && infoSrc.contains("inventory_sheet_attach_slot"),
+        )
+        assertFalse("InventoryActionBottomSheet must not render inline 56-chip AttachmentPoints.ALL strip", infoSrc.contains("AttachmentPoints.ALL"))
         assertTrue("InventoryScreen must support detach", infoSrc.contains("detachInventoryItem") && infoSrc.contains("inventory_sheet_detach_item"))
         assertTrue("InventoryScreen must support rez", infoSrc.contains("rezInventoryItem") && infoSrc.contains("inventory_sheet_rez_item"))
         assertTrue("InventoryScreen must retain asset upload", infoSrc.contains("inventory_upload_asset"))
+
+        assertTrue("InventoryActionBottomSheet must retain single Share row", infoSrc.contains("inventory_sheet_share"))
+        assertFalse("InventoryActionBottomSheet must remove duplicate Give to resident row", infoSrc.contains("inventory_sheet_give_to_resident"))
+        assertFalse("InfoScreens must remove GiveInventoryItemDialog", infoSrc.contains("fun GiveInventoryItemDialog("))
+        assertTrue("InventoryActionBottomSheet must retain single Properties row", infoSrc.contains("inventory_sheet_properties"))
+        assertFalse("InventoryActionBottomSheet must remove duplicate Item Properties row", infoSrc.contains("inventory_sheet_item_properties"))
+        assertFalse("InfoScreens must remove ItemPropertiesDialog", infoSrc.contains("fun ItemPropertiesDialog("))
+
+        assertTrue(
+            "ResidentPickerDialog must support directory search and UUID fallback",
+            dialogsSrc.contains("inventory_share_tab_search") &&
+                dialogsSrc.contains("host.session.searchPeople") &&
+                dialogsSrc.contains("parseFallbackUuid("),
+        )
+        assertTrue(
+            "InventoryPropertiesSheet must expose Creator, Item, and Asset UUID copy buttons",
+            dialogsSrc.contains("inventory_properties_copy_creator_uuid") &&
+                dialogsSrc.contains("inventory_properties_copy_item_uuid") &&
+                dialogsSrc.contains("inventory_properties_copy_asset_uuid"),
+        )
+
+        assertFalse("WorldActionSheet must remove global Quick-Touch chip", worldSheetSrc.contains("world_action_quick_touch"))
+        assertTrue(
+            "WorldActionSheet must group object chips into Primary, Build & Inventory, and Danger & Moderation",
+            worldSheetSrc.contains("ThemedSectionTitle(\"Primary\")") &&
+                worldSheetSrc.contains("ThemedSectionTitle(\"Build & Inventory\")") &&
+                worldSheetSrc.contains("ThemedSectionTitle(\"Danger & Moderation\")"),
+        )
+        assertTrue(
+            "WorldActionSheet must group avatar chips into Interact and Moderation",
+            worldSheetSrc.contains("ThemedSectionTitle(\"Interact\")") &&
+                worldSheetSrc.contains("ThemedSectionTitle(\"Moderation\")"),
+        )
 
         assertFalse("MoreScreens must remove MoreScreen.OBJECTS", moreSrc.contains("MoreScreen.OBJECTS"))
         assertFalse("InfoScreens must delete ParcelScreen", infoSrc.contains("fun ParcelScreen("))
