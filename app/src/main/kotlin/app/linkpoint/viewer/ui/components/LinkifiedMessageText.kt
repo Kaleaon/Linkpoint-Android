@@ -37,6 +37,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,8 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ViewerGroupVerb
 import app.linkpoint.core.tools.ViewerUriAction
+import app.linkpoint.viewer.KeywordAlertMatcher
+import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import java.util.UUID
 
@@ -74,6 +77,10 @@ fun LinkifiedMessageText(
     overflow: TextOverflow = TextOverflow.Clip,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
+    keywordMatcher: KeywordAlertMatcher? = null,
+    keywordScope: KeywordAlertScope? = null,
+    keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
+    ignoreKeywordScope: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -94,17 +101,49 @@ fun LinkifiedMessageText(
     val clipboardLabelLink = stringResource(R.string.chat_link_clipboard_link_label)
 
     val parsed =
-        remember(messageId, rawText, linkColor) {
+        remember(
+            messageId,
+            rawText,
+            linkColor,
+            keywordMatcher,
+            keywordScope,
+            keywordHighlightColor,
+            ignoreKeywordScope,
+        ) {
             val detected = SlurlParser.extractInlineLinks(rawText)
+            val keywordStyle = SpanStyle(
+                color = keywordHighlightColor,
+                fontWeight = FontWeight.SemiBold,
+                background = keywordHighlightColor.copy(alpha = 0.14f),
+            )
             val annotated =
                 buildAnnotatedString {
+                    fun appendSegmentWithKeywords(segment: String) {
+                        if (segment.isEmpty()) return
+                        val matches = when {
+                            keywordMatcher == null -> emptyList()
+                            ignoreKeywordScope -> keywordMatcher.findMatchesForPreview(segment)
+                            keywordScope != null -> keywordMatcher.findMatches(segment, keywordScope)
+                            else -> emptyList()
+                        }
+                        val baseOffset = length
+                        append(segment)
+                        for (span in matches) {
+                            addStyle(
+                                style = keywordStyle,
+                                start = baseOffset + span.start,
+                                end = baseOffset + span.end,
+                            )
+                        }
+                    }
+
                     if (detected.isEmpty()) {
-                        append(rawText)
+                        appendSegmentWithKeywords(rawText)
                     } else {
                         var cursor = 0
                         detected.forEachIndexed { index, link ->
                             if (link.start > cursor) {
-                                append(rawText.substring(cursor, link.start))
+                                appendSegmentWithKeywords(rawText.substring(cursor, link.start))
                             }
                             val displayText =
                                 formatInlineLinkLabel(
@@ -144,7 +183,7 @@ fun LinkifiedMessageText(
                             cursor = link.end
                         }
                         if (cursor < rawText.length) {
-                            append(rawText.substring(cursor))
+                            appendSegmentWithKeywords(rawText.substring(cursor))
                         }
                     }
                 }

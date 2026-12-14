@@ -513,4 +513,24 @@
     <string name="settings_security_biometric_account_title">저장된 계정 생체 인식 잠금 해제</string>
     <string name="settings_security_biometric_account_summary_on">사용 — 저장된 계정 자동 입력 또는 로그인 전에 지문, 얼굴 인식 또는 기기 인증이 필요합니다</string>
     <string name="settings_security_biometric_account_summary_off">끔 — 생체 인식 확인 없이 저장된 계정이 자동 입력되고 전환됩니다</string>
+    <string name="sound_notif_channel_keyword_alerts_title">키워드 알림</string>
+    <string name="sound_notif_channel_keyword_alerts_desc">사용자 지정 채팅 키워드 일치 (음소거 채널 우회)</string>
+    <string name="settings_keyword_alerts_title">키워드 알림</string>
+    <string name="settings_keyword_alerts_subtitle">멘션을 강조하고 음소거된 채널을 우회합니다</string>
+    <string name="settings_keyword_alerts_enable_title">키워드 알림 사용</string>
+    <string name="settings_keyword_alerts_enable_summary">채팅에 사용자 지정 단어가 나타나면 알림</string>
+    <string name="settings_keyword_alerts_input_label">키워드</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, 음악, 이벤트, 텔레포트</string>
+    <string name="settings_keyword_alerts_input_hint">쉼표 또는 줄바꿈으로 키워드를 구분하세요</string>
+    <string name="settings_keyword_alerts_include_avatar_title">내 아바타 이름 포함</string>
+    <string name="settings_keyword_alerts_whole_words_title">전체 단어만 일치</string>
+    <string name="settings_keyword_alerts_watch_channels_label">감시할 채널</string>
+    <string name="settings_keyword_alerts_highlight_style_label">강조 색상</string>
+    <string name="settings_keyword_highlight_amber">호박색</string>
+    <string name="settings_keyword_highlight_primary">기본</string>
+    <string name="settings_keyword_highlight_tertiary">보조</string>
+    <string name="settings_keyword_highlight_alert">경고</string>
+    <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
+    <string name="settings_keyword_alerts_preview_time">오후 7:14</string>
+    <string name="settings_keyword_alerts_preview_body">안녕 Kalea, 광장에서 라이브 음악 이벤트가 5분 뒤에 시작해!</string>
 </resources>

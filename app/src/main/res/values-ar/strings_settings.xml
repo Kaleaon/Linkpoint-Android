@@ -548,4 +548,24 @@
     <string name="settings_security_biometric_account_title">فتح الحسابات المحفوظة بالقياسات الحيوية</string>
     <string name="settings_security_biometric_account_summary_on">مفعّل — يلزم التأكيد بالبصمة أو الوجه أو بيانات اعتماد الجهاز قبل الملء التلقائي أو تسجيل الدخول إلى الحسابات المحفوظة</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
+    <string name="sound_notif_channel_keyword_alerts_title">تنبيهات الكلمات المفتاحية</string>
+    <string name="sound_notif_channel_keyword_alerts_desc">تطابق كلمات الدردشة المخصصة (يتجاوز القنوات المكتومة)</string>
+    <string name="settings_keyword_alerts_title">تنبيهات الكلمات المفتاحية</string>
+    <string name="settings_keyword_alerts_subtitle">تمييز الإشارات وتجاوز القنوات المكتومة</string>
+    <string name="settings_keyword_alerts_enable_title">تفعيل تنبيهات الكلمات المفتاحية</string>
+    <string name="settings_keyword_alerts_enable_summary">التنبيه عند ظهور كلمات مخصصة في الدردشة</string>
+    <string name="settings_keyword_alerts_input_label">الكلمات المفتاحية</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea، موسيقى، فعالية، انتقال</string>
+    <string name="settings_keyword_alerts_input_hint">افصل الكلمات المفتاحية بفواصل أو أسطر جديدة</string>
+    <string name="settings_keyword_alerts_include_avatar_title">تضمين اسم الأفاتار الخاص بي</string>
+    <string name="settings_keyword_alerts_whole_words_title">مطابقة الكلمات الكاملة فقط</string>
+    <string name="settings_keyword_alerts_watch_channels_label">القنوات المراقبة</string>
+    <string name="settings_keyword_alerts_highlight_style_label">لون التمييز</string>
+    <string name="settings_keyword_highlight_amber">كهرماني</string>
+    <string name="settings_keyword_highlight_primary">أساسي</string>
+    <string name="settings_keyword_highlight_tertiary">ثالثي</string>
+    <string name="settings_keyword_highlight_alert">تنبيه</string>
+    <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
+    <string name="settings_keyword_alerts_preview_time">7:14 م</string>
+    <string name="settings_keyword_alerts_preview_body">مرحباً Kalea، تبدأ فعالية الموسيقى الحية في الساحة بعد خمس دقائق!</string>
 </resources>

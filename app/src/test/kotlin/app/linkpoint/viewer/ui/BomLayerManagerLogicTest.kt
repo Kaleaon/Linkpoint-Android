@@ -1,16 +1,24 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -195,6 +203,158 @@ class BomLayerManagerLogicTest {
         assertTrue(allMatches.none { it.targetItemId == trashTatId })
         assertTrue(allMatches.first { it.targetItemId == wornTatId }.isAlreadyWorn)
         assertNotNull(allMatches.firstOrNull { it.targetItemId == meshBagId })
+    }
+
+    @Test
+    fun attachmentSummariesCorrelateByAttachItemIdWithoutPropertiesIncludeHudsAndDetectPbrLinksetBom() {
+        val cofFolderId = UUID.randomUUID()
+        val bodyTargetId = UUID.randomUUID()
+        val bodyLinkId = UUID.randomUUID()
+        val hudTargetId = UUID.randomUUID()
+        val hudLinkId = UUID.randomUUID()
+        val shirtLinkId = UUID.randomUUID()
+        val shirtTargetId = UUID.randomUUID()
+        val pbrMatId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            folders = mapOf(cofFolderId to InventoryFolder(cofFolderId, null, "Current Outfit", 46, 1)),
+            items = mapOf(
+                cofFolderId to listOf(
+                    InventoryItem(bodyLinkId, cofFolderId, "Maitreya Body", 24, 6, "", bodyTargetId),
+                    InventoryItem(hudLinkId, cofFolderId, "AO HUD", 24, 6, "", hudTargetId),
+                    // Wearable AT_LINK (assetType=24, invType=18) not in wornWearableItemIds must be excluded via effectiveAssetType.
+                    InventoryItem(shirtLinkId, cofFolderId, "Unloaded Shirt Link", 24, 18, "", shirtTargetId, flags = 0),
+                ),
+            ),
+            loaded = setOf(cofFolderId),
+        )
+
+        val bodyRoot = SimObject(
+            localId = 901L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 2,
+            attachItemId = bodyTargetId,
+            textures = TextureEntry(solidFace(FaceAppearance.BLANK_ID), emptyMap()),
+        )
+        val bodyChildWithPbr = SimObject(
+            localId = 902L,
+            fullId = UUID.randomUUID(),
+            parentId = 901L,
+            attachmentPoint = 0,
+            textures = TextureEntry(solidFace(FaceAppearance.BLANK_ID), mapOf(0 to solidFace(AvatarTextureSlots.BOM_UPPER))),
+            materialIds = listOf(FaceAppearance.NULL_ID, pbrMatId),
+        )
+        val hudRoot = SimObject(
+            localId = 903L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 35, // HUD Top Right
+            attachItemId = hudTargetId,
+        )
+
+        val summaries = BomLayerManagerLogic.buildAttachmentSummaries(
+            cofItems = inv.items[cofFolderId].orEmpty(),
+            inv = inv,
+            sceneObjects = listOf(bodyRoot, bodyChildWithPbr, hudRoot),
+            objectProperties = emptyMap(), // Unfetched ObjectProperties
+            selfLocalId = 10L,
+            wornWearableItemIds = emptySet(),
+            baseColorResolver = { obj, faceIdx ->
+                if (obj.localId == bodyChildWithPbr.localId && faceIdx == 1) AvatarTextureSlots.BOM_LOWER else null
+            },
+            hasPbrOverrides = { false },
+        )
+
+        // Exactly 2 rows (body + HUD); no duplicate scene rows and no COF wearable link row.
+        assertEquals(2, summaries.size)
+
+        val bodySummary = summaries.first { it.detachItemId == bodyTargetId }
+        assertEquals("Maitreya Body", bodySummary.name)
+        assertEquals(2, bodySummary.attachmentPoint)
+        assertFalse(bodySummary.isHud)
+        assertEquals(listOf("Upper", "Lower"), bodySummary.bomChannelsBound)
+
+        val hudSummary = summaries.first { it.detachItemId == hudTargetId }
+        assertEquals("AO HUD", hudSummary.name)
+        assertEquals(35, hudSummary.attachmentPoint)
+        assertTrue(hudSummary.isHud)
+        assertTrue(hudSummary.bomChannelsBound.isEmpty())
+    }
+
+    @Test
+    fun unloadedWearableAtLinkWithZeroFlagsNeverDefaultsToShirtInWardrobePicker() {
+        val rootId = UUID.randomUUID()
+        val outfitsId = UUID.randomUUID()
+        val unloadedLinkTargetId = UUID.randomUUID()
+        val realShirtId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsId to InventoryFolder(outfitsId, rootId, "My Outfits", 48, 1),
+            ),
+            items = mapOf(
+                outfitsId to listOf(
+                    // Unloaded AT_LINK wearable with flags == 0
+                    InventoryItem(UUID.randomUUID(), outfitsId, "Mystery Wearable Link", 24, 18, "", unloadedLinkTargetId, flags = 0),
+                    InventoryItem(realShirtId, outfitsId, "Cotton Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                ),
+            ),
+            loaded = setOf(outfitsId),
+        )
+
+        val shirtCandidates = BomLayerManagerLogic.collectWardrobeCandidates(
+            inv = inv,
+            wornWearableIds = emptySet(),
+            attachedIds = emptySet(),
+            filterSlot = WearableType.SHIRT,
+        )
+        assertEquals(listOf(realShirtId), shirtCandidates.map { it.targetItemId })
+
+        val allCandidates = BomLayerManagerLogic.collectWardrobeCandidates(
+            inv = inv,
+            wornWearableIds = emptySet(),
+            attachedIds = emptySet(),
+        )
+        assertTrue(allCandidates.none { it.targetItemId == unloadedLinkTargetId })
+    }
+
+    @Test
+    fun moveWearableLayerResultReportsNotConnectedAndFormatsTypedErrors() {
+        val noopHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(500, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = ViewerSession(noopHttp, scope)
+            val layerId = UUID.randomUUID()
+
+            val offlineRes = session.moveWearableLayerResult(layerId, 1)
+            assertEquals(OutfitActionResult.NotConnected, offlineRes)
+            assertFalse(session.moveWearableLayer(layerId, 1))
+            assertTrue(
+                InventoryActionLogic.formatOutfitActionResult(offlineRes) { "ok" }
+                    .contains("Not connected", ignoreCase = true),
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
