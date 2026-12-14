@@ -2404,7 +2404,7 @@ data class ScriptPermissionPrompt(
 }
 
 /**
- * Active script control capture state updated from simulator `ScriptControlChange` (Low 193) packets.
+ * Active script control capture state updated from simulator `ScriptControlChange` (Low 189) packets.
  *
  * [capturedMask] records all `AgentControl` bit flags currently held by scripts. [passOnMask] is the
  * subset of [capturedMask] where `PassToAgent` is true (normal avatar movement still applies alongside

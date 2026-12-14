@@ -445,4 +445,100 @@ class AdaptiveVSyncControllerTest {
         }
         assertTrue("Expected <= 60 FPS on 90 Hz (got $rendered90Hz)", rendered90Hz in 40..60)
     }
+
+    @Test
+    fun `sliding window detects alternating 50 percent and 1-in-3 GPU drop patterns within 1 second at 60Hz`() {
+        // 50% alternating behind pattern (true/false) steps down within 60 frames (1s at 60Hz).
+        val alternating = AdaptiveVSyncController()
+        var alternatingTriggerFrame = -1
+        for (frame in 1..60) {
+            val behind = frame % 2 == 1
+            if (alternating.recordFrameHealth(gpuFallenBehind = behind)) {
+                alternatingTriggerFrame = frame
+                break
+            }
+        }
+        assertTrue(
+            "Expected alternating 50% drops to trigger within 60 frames (got $alternatingTriggerFrame)",
+            alternatingTriggerFrame in 1..60,
+        )
+        assertTrue(alternating.isSteppedDownForLoad)
+
+        // 1-in-3 (33%) drop pattern steps down within 60 frames even after a clean warm-up window.
+        val oneInThree = AdaptiveVSyncController()
+        repeat(60) { assertFalse(oneInThree.recordFrameHealth(gpuFallenBehind = false)) }
+        var oneInThreeTriggerFrame = -1
+        for (frame in 1..60) {
+            val behind = frame % 3 == 1
+            if (oneInThree.recordFrameHealth(gpuFallenBehind = behind)) {
+                oneInThreeTriggerFrame = frame
+                break
+            }
+        }
+        assertTrue(
+            "Expected 1-in-3 drops to trigger within 60 frames after warm-up (got $oneInThreeTriggerFrame)",
+            oneInThreeTriggerFrame in 1..60,
+        )
+        assertTrue(oneInThree.isSteppedDownForLoad)
+    }
+
+    @Test
+    fun `sliding window absorbs isolated single-frame misses and prevents oscillation during recovery`() {
+        val controller = AdaptiveVSyncController()
+
+        // Isolated single-frame misses spaced out over 2 seconds must never trigger step-down.
+        for (frame in 1..120) {
+            val isolatedGlitch = frame == 10 || frame == 50 || frame == 95
+            assertFalse(
+                "Isolated glitch at frame $frame should not trigger step-down",
+                controller.recordFrameHealth(gpuFallenBehind = isolatedGlitch),
+            )
+            assertFalse(controller.isSteppedDownForLoad)
+        }
+
+        // Engage load step-down via alternating drops.
+        var steppedDown = false
+        for (frame in 1..60) {
+            if (controller.recordFrameHealth(gpuFallenBehind = frame % 2 == 1)) {
+                steppedDown = true
+                break
+            }
+        }
+        assertTrue(steppedDown)
+        assertTrue(controller.isSteppedDownForLoad)
+
+        // Continued alternating or 1-in-3 drops must never oscillate back to healthy.
+        for (frame in 1..180) {
+            assertFalse(controller.recordFrameHealth(gpuFallenBehind = frame % 2 == 1))
+            assertTrue(controller.isSteppedDownForLoad)
+        }
+        for (frame in 1..180) {
+            assertFalse(controller.recordFrameHealth(gpuFallenBehind = frame % 3 == 1))
+            assertTrue(controller.isSteppedDownForLoad)
+        }
+
+        // A brief lull shorter than the recovery window + low-drop-ratio gate must not clear step-down.
+        repeat(AdaptiveVSyncController.DEFAULT_STEP_UP_HEALTHY_FRAMES / 2) {
+            assertFalse(controller.recordFrameHealth(gpuFallenBehind = false))
+            assertTrue(controller.isSteppedDownForLoad)
+        }
+
+        // Sustained healthy frames clear isSteppedDownForLoad once rolling ratio drops below recovery threshold.
+        var recovered = false
+        for (frame in 1..AdaptiveVSyncController.DEFAULT_STEP_UP_HEALTHY_FRAMES + AdaptiveVSyncController.DEFAULT_HEALTH_WINDOW_FRAMES) {
+            if (controller.recordFrameHealth(gpuFallenBehind = false)) {
+                recovered = true
+                break
+            }
+        }
+        assertTrue("Expected sustained healthy frames to clear load step-down", recovered)
+        assertFalse(controller.isSteppedDownForLoad)
+
+        // resetLoadState clears sliding window history as well.
+        repeat(10) { val _ = controller.recordFrameHealth(gpuFallenBehind = it % 2 == 0) }
+        assertTrue(controller.rollingBehindRatio > 0f)
+        controller.resetLoadState()
+        assertEquals(0f, controller.rollingBehindRatio, 0.0001f)
+        assertFalse(controller.isSteppedDownForLoad)
+    }
 }

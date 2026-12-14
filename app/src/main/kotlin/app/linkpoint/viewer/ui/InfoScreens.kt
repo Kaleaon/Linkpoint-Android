@@ -118,6 +118,7 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -201,6 +202,7 @@ fun InventoryScreen(host: ViewerHost) {
     var forceRefreshNonce by remember { mutableIntStateOf(0) }
     var lastHandledRefreshNonce by remember { mutableIntStateOf(0) }
     var canRetryInventoryLoad by remember { mutableStateOf(false) }
+    var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     var mutationBusy by remember { mutableStateOf(false) }
 
     // Organization & item action dialogs / sheets
@@ -221,6 +223,8 @@ fun InventoryScreen(host: ViewerHost) {
     var confirmLandmarkTeleport by remember { mutableStateOf<InventoryItem?>(null) }
     var readingNotecard by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardBody by remember { mutableStateOf<String?>(null) }
+    var notecardEmbeddedItemsBlock by remember { mutableStateOf<ByteArray?>(null) }
+    var notecardEmbeddedItemCount by remember { mutableIntStateOf(0) }
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
@@ -235,6 +239,7 @@ fun InventoryScreen(host: ViewerHost) {
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
     var showAssetUpload by remember { mutableStateOf(false) }
+    var uploadTargetFolderId by remember { mutableStateOf<UUID?>(null) }
     // Multi-select & bulk action state
     var selectionState by remember { mutableStateOf(InventorySelectionState()) }
     var bulkProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -312,11 +317,22 @@ fun InventoryScreen(host: ViewerHost) {
         return
     }
     if (showAssetUpload) {
-        val currentFolderId = path.lastOrNull() ?: root
+        val allTabFolderId = path.lastOrNull() ?: root
+        val uploadFolderId = uploadTargetFolderId
+            ?: InventoryActionLogic.resolveTabFolderContext(
+                state = inv,
+                tab = filterState.tab,
+                allTabFolderId = allTabFolderId,
+                visible = InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList()),
+            ).actionFolderId
+            ?: allTabFolderId
         AssetUploadScreen(
             host = host,
-            initialFolderId = currentFolderId,
-            onClose = { showAssetUpload = false },
+            initialFolderId = uploadFolderId,
+            onClose = {
+                showAssetUpload = false
+                uploadTargetFolderId = null
+            },
         )
         return
     }
@@ -382,6 +398,7 @@ fun InventoryScreen(host: ViewerHost) {
             bulkFailureDetails = emptyList()
             error = null
             canRetryInventoryLoad = false
+            lastFailedRefreshFolderId = null
             try {
                 val result = block { done, total ->
                     bulkProgress = done to total
@@ -425,9 +442,6 @@ fun InventoryScreen(host: ViewerHost) {
     val current = path.lastOrNull() ?: root
     val currentFolder = inv.folders[current]
     val trashId = inv.trashFolderId()
-    val isTrashRoot = currentFolder?.typeDefault == 14 || (trashId != null && current == trashId)
-    val isInTrashSubtree = isTrashRoot || (trashId != null && inv.isInSubtree(current, trashId))
-    val isInCurrentOutfitSubtree = inv.isCurrentOutfitFolder(current)
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
     fun runMutation(actionLabel: String, block: suspend () -> Unit) {
@@ -435,6 +449,7 @@ fun InventoryScreen(host: ViewerHost) {
             mutationBusy = true
             error = null
             canRetryInventoryLoad = false
+            lastFailedRefreshFolderId = null
             try {
                 block()
             } catch (e: CancellationException) {
@@ -456,11 +471,13 @@ fun InventoryScreen(host: ViewerHost) {
         if (!isForcedRefresh && current in inv.loaded) {
             error = null
             canRetryInventoryLoad = false
+            lastFailedRefreshFolderId = null
             return@LaunchedEffect
         }
         loading = true
         error = null
         canRetryInventoryLoad = false
+        lastFailedRefreshFolderId = null
         try {
             host.session.fetchInventoryFolder(current, force = isForcedRefresh)
         } catch (e: CancellationException) {
@@ -468,6 +485,7 @@ fun InventoryScreen(host: ViewerHost) {
         } catch (e: Exception) {
             error = e.message ?: defaultLoadError
             canRetryInventoryLoad = true
+            lastFailedRefreshFolderId = current
         } finally {
             loading = false
         }
@@ -479,8 +497,13 @@ fun InventoryScreen(host: ViewerHost) {
         notecardLoading = true
         notecardError = null
         notecardBody = null
+        notecardEmbeddedItemsBlock = null
+        notecardEmbeddedItemCount = 0
         try {
-            notecardBody = host.session.fetchNotecardText(card)
+            val parsed = host.session.fetchNotecard(card)
+            notecardBody = parsed.bodyText
+            notecardEmbeddedItemsBlock = parsed.embeddedItemsBlock
+            notecardEmbeddedItemCount = parsed.embeddedItemCount
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -496,9 +519,14 @@ fun InventoryScreen(host: ViewerHost) {
         editingNotecardLoading = true
         editingNotecardError = null
         try {
-            val existing = host.session.fetchNotecardText(card)
+            val existing = host.session.fetchNotecard(card)
             editingNotecardItem = null
-            notecardEditorMode = NotecardEditMode.Edit(card, existing)
+            notecardEditorMode = NotecardEditMode.Edit(
+                item = card,
+                initialText = existing.bodyText,
+                embeddedItemsBlock = existing.embeddedItemsBlock,
+                embeddedItemCount = existing.embeddedItemCount,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -597,6 +625,14 @@ fun InventoryScreen(host: ViewerHost) {
             },
         )
     }
+    val tabContext = remember(inv, filterState.tab, current, visible) {
+        InventoryActionLogic.resolveTabFolderContext(
+            state = inv,
+            tab = filterState.tab,
+            allTabFolderId = current,
+            visible = visible,
+        )
+    }
     val folders = visible.folders
     val items = visible.items
     val totalCount = folders.size + items.size
@@ -618,6 +654,7 @@ fun InventoryScreen(host: ViewerHost) {
             loading = true
             error = null
             canRetryInventoryLoad = false
+            lastFailedRefreshFolderId = null
             try {
                 host.session.fetchInventoryFolder(folderId, force = true)
             } catch (e: CancellationException) {
@@ -625,6 +662,7 @@ fun InventoryScreen(host: ViewerHost) {
             } catch (e: Exception) {
                 error = e.message ?: defaultLoadError
                 canRetryInventoryLoad = true
+                lastFailedRefreshFolderId = folderId
             } finally {
                 loading = false
             }
@@ -657,12 +695,16 @@ fun InventoryScreen(host: ViewerHost) {
         if (targetFolderId in inv.loaded) return@LaunchedEffect
         loading = true
         error = null
+        canRetryInventoryLoad = false
+        lastFailedRefreshFolderId = null
         try {
             host.session.fetchInventoryFolder(targetFolderId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             error = e.message ?: defaultLoadError
+            canRetryInventoryLoad = true
+            lastFailedRefreshFolderId = targetFolderId
         } finally {
             loading = false
         }
@@ -877,16 +919,21 @@ fun InventoryScreen(host: ViewerHost) {
                                 contentDescription = stringResource(R.string.inventory_multi_select_toggle),
                             )
                         }
+                        val manualRefreshFolderId = tabContext.manualRefreshFolderId
                         IconButton(
-                            onClick = { triggerManualRefresh(current) },
-                            enabled = !loading && !mutationBusy,
+                            onClick = {
+                                if (manualRefreshFolderId != null) {
+                                    triggerManualRefresh(manualRefreshFolderId)
+                                }
+                            },
+                            enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("inventory_refresh"),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
                         }
-                        if (!visible.isGlobalSearch && !visible.isRecentView && isTrashRoot) {
+                        if (tabContext.canEmptyTrash) {
                             IconButton(
                                 onClick = { confirmEmptyTrash = true },
                                 modifier = Modifier
@@ -895,33 +942,39 @@ fun InventoryScreen(host: ViewerHost) {
                             ) {
                                 Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
                             }
-                        } else if (!visible.isGlobalSearch && !visible.isRecentView && !isInTrashSubtree && !isInCurrentOutfitSubtree) {
-                            IconButton(
-                                onClick = { notecardEditorMode = NotecardEditMode.Create(current) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("inventory_new_notecard"),
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Notecard")
-                            }
-                            IconButton(
-                                onClick = { showAssetUpload = true },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("inventory_upload_asset"),
-                            ) {
-                                Icon(Icons.Filled.CloudUpload, contentDescription = "Upload local asset")
-                            }
-                            IconButton(
-                                onClick = {
-                                    newFolderName = ""
-                                    createFolderParentId = current
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("inventory_new_folder"),
-                            ) {
-                                Icon(Icons.Filled.CreateNewFolder, contentDescription = "New Folder")
+                        } else if (tabContext.canCreateInFolder) {
+                            val actionFolderId = tabContext.actionFolderId
+                            if (actionFolderId != null) {
+                                IconButton(
+                                    onClick = { notecardEditorMode = NotecardEditMode.Create(actionFolderId) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("inventory_new_notecard"),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Notecard")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        uploadTargetFolderId = actionFolderId
+                                        showAssetUpload = true
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("inventory_upload_asset"),
+                                ) {
+                                    Icon(Icons.Filled.CloudUpload, contentDescription = "Upload local asset")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        newFolderName = ""
+                                        createFolderParentId = actionFolderId
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("inventory_new_folder"),
+                                ) {
+                                    Icon(Icons.Filled.CreateNewFolder, contentDescription = "New Folder")
+                                }
                             }
                         }
                     }
@@ -1109,10 +1162,10 @@ fun InventoryScreen(host: ViewerHost) {
                             enabled = !mutationBusy,
                             onClick = {
                                 clearActiveSelection()
-                                baseFilterState = baseFilterState.copy(assetFilter = assetFilter)
-                                if (assetFilter == InventoryAssetFilter.ALL) {
-                                    selectedAssetTypes = emptySet()
-                                }
+                                val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                                    .selectAssetFilter(assetFilter)
+                                baseFilterState = next.filterState
+                                selectedAssetTypes = next.selectedAssetTypes
                             },
                             label = { Text(stringResource(labelRes)) },
                             leadingIcon = if (selected && assetFilter != InventoryAssetFilter.ALL) {
@@ -1137,11 +1190,10 @@ fun InventoryScreen(host: ViewerHost) {
                             enabled = !mutationBusy,
                             onClick = {
                                 clearActiveSelection()
-                                selectedAssetTypes = if (selected) {
-                                    selectedAssetTypes - chip.assetType
-                                } else {
-                                    selectedAssetTypes + chip.assetType
-                                }
+                                val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                                    .toggleExtraAssetType(chip.assetType)
+                                baseFilterState = next.filterState
+                                selectedAssetTypes = next.selectedAssetTypes
                             },
                             label = { Text(chip.label, maxLines = 1) },
                             leadingIcon = if (selected) {
@@ -1236,15 +1288,14 @@ fun InventoryScreen(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
+                        val unloadedRefreshFolderId = tabContext.unloadedRefreshFolderId
                         ThemedButton(
                             onClick = {
-                                val nextFolder = if (current !in inv.loaded) {
-                                    current
-                                } else {
-                                    inv.folders.keys.firstOrNull { it !in inv.loaded } ?: current
+                                if (unloadedRefreshFolderId != null) {
+                                    triggerManualRefresh(unloadedRefreshFolderId)
                                 }
-                                triggerManualRefresh(nextFolder)
                             },
+                            enabled = !loading && !mutationBusy && unloadedRefreshFolderId != null,
                             variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1255,14 +1306,15 @@ fun InventoryScreen(host: ViewerHost) {
                     }
                 }
                 InventoryUnpackStatusBanner(host = host)
-                val wearableCountInFolder = remember(inv, items, visible.isGlobalSearch, visible.isRecentView) {
-                    if (visible.isGlobalSearch || visible.isRecentView) {
+                val wearableCountInFolder = remember(inv, items, tabContext.canWearFolderOutfit) {
+                    if (!tabContext.canWearFolderOutfit) {
                         0
                     } else {
                         items.count { InventoryActionLogic.isWearableOrAttachable(inv, it) }
                     }
                 }
-                if (wearableCountInFolder > 0 && !isInTrashSubtree && !isInCurrentOutfitSubtree) {
+                val outfitFolderId = tabContext.actionFolderId
+                if (wearableCountInFolder > 0 && tabContext.canWearFolderOutfit && outfitFolderId != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1275,9 +1327,9 @@ fun InventoryScreen(host: ViewerHost) {
                             icon = Icons.Filled.Checkroom,
                             active = true,
                             onClick = {
-                                val folderName = currentFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: "folder"
                                 uiScope.launch {
-                                    val result = host.session.wearOutfitFolderResult(current, replace = true)
+                                    val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
                                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                                         if (ok.itemCount > 0) {
                                             "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
@@ -1293,9 +1345,9 @@ fun InventoryScreen(host: ViewerHost) {
                             label = "Add ($wearableCountInFolder)",
                             icon = Icons.Filled.Layers,
                             onClick = {
-                                val folderName = currentFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: "folder"
                                 uiScope.launch {
-                                    val result = host.session.wearOutfitFolderResult(current, replace = false)
+                                    val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
                                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                                         if (ok.itemCount > 0) {
                                             "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
@@ -1339,7 +1391,14 @@ fun InventoryScreen(host: ViewerHost) {
                         )
                         if (canRetryInventoryLoad) {
                             ThemedButton(
-                                onClick = { inventoryLoadAttempt++ },
+                                onClick = {
+                                    val failedFolderId = lastFailedRefreshFolderId
+                                    if (failedFolderId != null && failedFolderId != current) {
+                                        triggerManualRefresh(failedFolderId)
+                                    } else {
+                                        inventoryLoadAttempt++
+                                    }
+                                },
                                 modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
                                 variant = ThemedButtonVariant.TEXT,
                             ) { Text(stringResource(R.string.action_retry)) }
@@ -1558,8 +1617,10 @@ fun InventoryScreen(host: ViewerHost) {
             onOutfitNotice = { message -> outfitNotice = message },
             onOutfitError = { message -> error = message },
             onUnpackBox = { item ->
-                activeSheetTarget = null
-                host.unpackBoxItem(item)
+                if (host.unpackProgress.value !is UnpackProgressState.Working) {
+                    activeSheetTarget = null
+                    host.unpackBoxItem(item)
+                }
             },
             onRezItem = { item ->
                 activeSheetTarget = null
@@ -2079,7 +2140,12 @@ fun InventoryScreen(host: ViewerHost) {
                         onClick = {
                             val currentBody = notecardBody ?: return@ThemedButton
                             readingNotecard = null
-                            notecardEditorMode = NotecardEditMode.Edit(notecard, currentBody)
+                            notecardEditorMode = NotecardEditMode.Edit(
+                                item = notecard,
+                                initialText = currentBody,
+                                embeddedItemsBlock = notecardEmbeddedItemsBlock,
+                                embeddedItemCount = notecardEmbeddedItemCount,
+                            )
                         },
                         modifier = Modifier.testTag("inventory_notecard_edit_button"),
                     ) {
@@ -2925,6 +2991,8 @@ private fun InventoryActionBottomSheet(
     val activeGestures by host.session.activeGestures.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackRunning = unpackProgress is UnpackProgressState.Working
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -3276,13 +3344,20 @@ private fun InventoryActionBottomSheet(
                                 )
                             }
                             if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                                val workingUnpack = unpackProgress as? UnpackProgressState.Working
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
+                                    supportingContent = {
+                                        Text(
+                                            workingUnpack?.stepLabel
+                                                ?: stringResource(R.string.social_info_rezzes_box_copies_contents_into),
+                                        )
+                                    },
                                     leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) { onUnpackBox(resolved) }
+                                        .alpha(if (unpackRunning) 0.5f else 1f)
+                                        .clickable(enabled = !unpackRunning, role = Role.Button) { onUnpackBox(resolved) }
                                         .testTag("inventory_sheet_unpack_box"),
                                 )
                             }
