@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -28,15 +27,6 @@ class RezAndDeRezTest {
     private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
     private val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
     private val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000077")
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     private fun buildLogin(sim: FakeSim, seedUrl: String) = LoginResult(
         agentId = sim.agent.toString(),
@@ -285,7 +275,7 @@ class RezAndDeRezTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
             session.activateGroup(activeGroupId)
 
@@ -302,8 +292,8 @@ class RezAndDeRezTest {
             // Rez via AT_LINK (covers both direct inventory rez and unpackBoxItem delegation)
             session.rezInventoryItem(linkItem)
 
-            val rezPacket = eventually { sim.receivedPackets.firstOrNull { it.first == Msg.RezObject } }
-            val r = WireReader(rezPacket.second)
+            val rezPacketBody = sim.awaitPacket(Msg.RezObject)
+            val r = WireReader(rezPacketBody)
             assertEquals(sim.agent, r.uuid())
             r.uuid() // SessionID
             assertEquals(activeGroupId, r.uuid()) // AgentData.GroupID
@@ -381,8 +371,8 @@ class RezAndDeRezTest {
             session.returnObject(103L)
             session.trashObject(104L)
 
-            val packets = eventually {
-                val found = sim.receivedPackets.filter { it.first == Msg.DeRezObject }
+            val packets = sim.awaitState(what = "4 DeRezObject packets") { f ->
+                val found = f.receivedPackets.filter { it.first == Msg.DeRezObject }
                 if (found.size >= 4) found else null
             }
 

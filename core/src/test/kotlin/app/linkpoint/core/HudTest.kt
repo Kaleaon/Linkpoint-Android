@@ -9,20 +9,18 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPickPrim
 import app.linkpoint.core.scene.HudPrimPlacement
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +28,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * HUD support (Lumiya parity): the attachment-point decode of the ObjectUpdate
@@ -66,15 +65,16 @@ class HudTest {
 
     // --- Extents + fit ------------------------------------------------------
 
-    private fun prim(localId: Long, pos: Vec3, scale: Vec3, rot: Quat = Quat.IDENTITY) =
-        HudPrimPlacement(SimObject(localId = localId, scale = scale, position = pos, rotation = rot), pos, rot)
+    private fun prim(localId: Long, pos: Vec3, scale: Vec3, rot: Quat = Quat.IDENTITY) = HudPrimPlacement(SimObject(localId = localId, scale = scale, position = pos, rotation = rot), pos, rot)
 
     @Test fun extentsAccumulateOverTheLinkset() {
         // A 0.4 x 0.2 panel at the origin plus a 0.1 cube offset +0.3 in y (left).
-        val e = HudLayout.extents(listOf(
-            prim(1, Vec3.ZERO, Vec3(0.05f, 0.4f, 0.2f)),
-            prim(2, Vec3(0f, 0.3f, 0f), Vec3(0.1f, 0.1f, 0.1f)),
-        ))!!
+        val e = HudLayout.extents(
+            listOf(
+                prim(1, Vec3.ZERO, Vec3(0.05f, 0.4f, 0.2f)),
+                prim(2, Vec3(0f, 0.3f, 0f), Vec3(0.1f, 0.1f, 0.1f)),
+            ),
+        )!!
         assertEquals(-0.2f, e.min.y, 1e-6f)
         assertEquals(0.35f, e.max.y, 1e-6f)
         assertEquals(-0.1f, e.min.z, 1e-6f)
@@ -212,7 +212,8 @@ class HudTest {
     @Test fun pickHitsTheFrontFaceWithInterpolatedUv() {
         val placement = HudPrimPlacement(
             SimObject(localId = 7, scale = Vec3(0.05f, 0.4f, 0.2f)),
-            Vec3.ZERO, Quat.IDENTITY,
+            Vec3.ZERO,
+            Quat.IDENTITY,
         )
         val prim = HudPickPrim(7, placement, Vec3(0.05f, 0.4f, 0.2f), listOf(frontFace()))
         val e = HudExtents(Vec3(-0.025f, -0.2f, -0.1f), Vec3(0.025f, 0.2f, 0.1f))
@@ -236,22 +237,31 @@ class HudTest {
         assertEquals(Msg.ObjectGrab, out.id)
         assertTrue(out.reliable)
         val r = WireReader(out.body)
-        assertEquals(agent, r.uuid()); assertEquals(session, r.uuid())
+        assertEquals(agent, r.uuid())
+        assertEquals(session, r.uuid())
         assertEquals(4242L, r.u32())
         r.vec3() // grab offset
         assertEquals(1, r.u8())
         assertEquals(3, r.s32())
-        val pos = r.vec3(); assertEquals(0.25f, pos[1], 1e-6f); assertEquals(-0.5f, pos[2], 1e-6f)
-        val uv = r.vec3(); assertEquals(0.1f, uv[0], 1e-6f); assertEquals(0.2f, uv[1], 1e-6f)
-        val st = r.vec3(); assertEquals(0.3f, st[0], 1e-6f); assertEquals(0.4f, st[1], 1e-6f)
-        r.vec3(); r.vec3() // normal, binormal
+        val pos = r.vec3()
+        assertEquals(0.25f, pos[1], 1e-6f)
+        assertEquals(-0.5f, pos[2], 1e-6f)
+        val uv = r.vec3()
+        assertEquals(0.1f, uv[0], 1e-6f)
+        assertEquals(0.2f, uv[1], 1e-6f)
+        val st = r.vec3()
+        assertEquals(0.3f, st[0], 1e-6f)
+        assertEquals(0.4f, st[1], 1e-6f)
+        r.vec3()
+        r.vec3() // normal, binormal
     }
 
     @Test fun objectDeGrabMirrorsTheGrabWithoutTheOffset() {
         val out = Messages.objectDeGrab(agent, session, 99, 0, Vec3(0f, 0f, 0f), Vec3(0f, 0f, 0f), Vec3(0f, 0f, 0f))
         assertEquals(Msg.ObjectDeGrab, out.id)
         val r = WireReader(out.body)
-        r.uuid(); r.uuid()
+        r.uuid()
+        r.uuid()
         assertEquals(99L, r.u32())
         assertEquals(1, r.u8()) // SurfaceInfo count follows the local id directly
     }
@@ -281,10 +291,17 @@ class HudTest {
         assertEquals(64L, r.u32())
         assertEquals(1, r.u8())
         assertEquals(2, r.s32())
-        val pos = r.vec3(); assertEquals(0.15f, pos[1], 1e-6f); assertEquals(-0.35f, pos[2], 1e-6f)
-        val uv = r.vec3(); assertEquals(0.4f, uv[0], 1e-6f); assertEquals(0.6f, uv[1], 1e-6f)
-        val st = r.vec3(); assertEquals(0.8f, st[0], 1e-6f); assertEquals(0.2f, st[1], 1e-6f)
-        r.vec3(); r.vec3()
+        val pos = r.vec3()
+        assertEquals(0.15f, pos[1], 1e-6f)
+        assertEquals(-0.35f, pos[2], 1e-6f)
+        val uv = r.vec3()
+        assertEquals(0.4f, uv[0], 1e-6f)
+        assertEquals(0.6f, uv[1], 1e-6f)
+        val st = r.vec3()
+        assertEquals(0.8f, st[0], 1e-6f)
+        assertEquals(0.2f, st[1], 1e-6f)
+        r.vec3()
+        r.vec3()
     }
 
     @Test fun objectDetachEncodesLocalIds() {
@@ -299,15 +316,6 @@ class HudTest {
         assertEquals(502L, r.u32())
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 10_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
-
     @Test fun viewerSessionDragGrabSendsGrabThrottledUpdatesAndDeGrabIncludingCancel() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -319,7 +327,7 @@ class HudTest {
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "hud-grab-test"),
                 )
                 s.connect(login)
-                val pillar = eventually(what = "scene object #2") { s.scene.get(2L) }
+                val pillar = s.scene.awaitObject(2L)
                 val basePos = Vec3(0f, 0.2f, 0.3f)
                 assertTrue(s.beginTouchObject(pillar.localId, 0, basePos, Vec3(0.2f, 0.3f, 0f), Vec3(0.2f, 0.3f, 0f), nowMs = 1000L))
                 // Within 50ms throttle window -> suppressed.
@@ -329,8 +337,8 @@ class HudTest {
                 // Gesture release / cancel -> ObjectDeGrab sent.
                 assertTrue(s.endTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f)))
 
-                val touches = eventually(what = "ObjectGrab, ObjectGrabUpdate, ObjectDeGrab") {
-                    grid.touchesReceived.takeIf { it.size >= 3 }
+                val touches = grid.awaitState(what = "ObjectGrab, ObjectGrabUpdate, ObjectDeGrab") {
+                    it.touchesReceived.takeIf { t -> t.size >= 3 }
                 }
                 assertFalse(touches[0].isUpdate)
                 assertFalse(touches[0].isDeGrab)
@@ -359,11 +367,11 @@ class HudTest {
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "hud-detach-test"),
                 )
                 s.connect(login)
-                eventually(what = "connected scene") { s.scene.get(2L) }
+                val _ = s.scene.awaitObject(2L)
                 // Allowed when no RLVa detach restriction is active.
                 assertTrue(s.detachWornObject(777L, "Top Right"))
-                val detached = eventually(what = "ObjectDetach packet") {
-                    grid.detachedObjectsReceived.takeIf { 777L in it }
+                val detached = grid.awaitState(what = "ObjectDetach packet") {
+                    it.detachedObjectsReceived.takeIf { d -> 777L in d }
                 }
                 assertTrue(777L in detached)
 

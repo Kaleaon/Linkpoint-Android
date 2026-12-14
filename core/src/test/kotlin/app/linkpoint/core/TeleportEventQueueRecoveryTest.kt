@@ -15,25 +15,23 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Regression tests for Issue #89 (teleport timeout after TeleportProgress / EventQueue / reconnect).
@@ -62,53 +60,32 @@ class TeleportEventQueueRecoveryTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 8_000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
-    private fun collectNotices(s: ViewerSession, sc: CoroutineScope): CopyOnWriteArrayList<ViewerNotice> {
-        val list = CopyOnWriteArrayList<ViewerNotice>()
-        sc.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { list += it } }
-        return list
-    }
-
     @Test
     fun eventQueueTeleportFailedFailsImmediatelyWithoutTimingOut(): Unit = runBlocking {
         FakeSim("Clove", 1000, 1001).use { clove ->
             val sc = scope()
-            val eqEvents = ConcurrentLinkedQueue<Map<String, Any?>>()
+            val eqEvents = ScriptedEventQueue()
             val http = FakeHttp { url, _ ->
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
                         Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/clove/eq")).toByteArray(),
                     )
-                    url.endsWith("/eq") -> {
-                        val next = eqEvents.poll()
-                        if (next != null) {
-                            HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(next))).toByteArray())
-                        } else {
-                            Thread.sleep(30)
-                            HttpResponse(499, ByteArray(0))
-                        }
-                    }
+
+                    url.endsWith("/eq") -> eqEvents.pollResponse()
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
             val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(clove, "http://caps.test/clove/seed"))
-                eventually { s.region.value?.takeIf { it.name == "Clove" } }
-                eventually { s.capabilities.value["EventQueueGet"] }
+                val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
+                val _ = s.capabilities.awaitStateValue(what = "EventQueueGet") { it["EventQueueGet"] }
 
                 s.teleportHome()
-                eventually { clove.landmarkRequests.firstOrNull() }
+                val _ = clove.awaitState(what = "landmark request") { it.landmarkRequests.firstOrNull() }
                 clove.inject(Outgoing(Msg.TeleportStart, WireWriter().u32(0).toByteArray(), true))
                 clove.inject(
                     Outgoing(
@@ -117,8 +94,8 @@ class TeleportEventQueueRecoveryTest {
                         true,
                     ),
                 )
-                eventually {
-                    notices.filterIsInstance<ViewerNotice.Teleport>()
+                val _ = notices.awaitStateValue(what = "TeleportProgress notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Teleport>()
                         .firstOrNull { it.text == "Sending to destination." }
                 }
 
@@ -137,8 +114,8 @@ class TeleportEventQueueRecoveryTest {
                     ),
                 )
 
-                val err = eventually(timeoutMs = 3_000) {
-                    notices.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                val err = notices.awaitStateValue(timeoutMs = 3_000, what = "TeleportFailed error notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull()
                 }
                 assertEquals("Teleport failed: Destination region is full", err.text)
                 assertEquals(TeleportPhase.FAILED, s.teleportSession.value?.phase)
@@ -164,8 +141,7 @@ class TeleportEventQueueRecoveryTest {
                 val deliverFinishOnNextPoll = AtomicBoolean(false)
 
                 val http = object : Http {
-                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                        HttpResponse(404, ByteArray(0))
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
                     override suspend fun post(
                         url: String,
@@ -185,10 +161,12 @@ class TeleportEventQueueRecoveryTest {
                                 HttpResponse(404, ByteArray(0))
                             }
                         }
+
                         url.endsWith("/target/seed") -> HttpResponse(
                             200,
                             Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/target/eq")).toByteArray(),
                         )
+
                         url.endsWith("/origin/eq") -> {
                             val parsed = Llsd.parseXml(body) as? Map<*, *>
                             seenAcksOnOrigin += parsed?.get("ack")
@@ -197,6 +175,7 @@ class TeleportEventQueueRecoveryTest {
                                     200,
                                     Llsd.toXml(mapOf("id" to 7, "events" to emptyList<Any>())).toByteArray(),
                                 )
+
                                 2 -> {
                                     // Simulate a half-open TCP socket stuck waiting for the long-poll timeout.
                                     stalledPollStarted.complete(Unit)
@@ -207,6 +186,7 @@ class TeleportEventQueueRecoveryTest {
                                         stalledPollCancelled.set(true)
                                     }
                                 }
+
                                 else -> {
                                     if (deliverFinishOnNextPoll.compareAndSet(true, false)) {
                                         HttpResponse(
@@ -232,16 +212,14 @@ class TeleportEventQueueRecoveryTest {
                                             ).toByteArray(),
                                         )
                                     } else {
-                                        delay(30)
-                                        HttpResponse(499, ByteArray(0))
+                                        awaitCancellation()
                                     }
                                 }
                             }
                         }
-                        url.endsWith("/target/eq") -> {
-                            delay(30)
-                            HttpResponse(499, ByteArray(0))
-                        }
+
+                        url.endsWith("/target/eq") -> awaitCancellation()
+
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
@@ -249,20 +227,20 @@ class TeleportEventQueueRecoveryTest {
                 val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 try {
                     s.connect(login(origin, "http://caps.test/origin/seed"))
-                    eventually { s.region.value?.takeIf { it.name == "Clove" } }
+                    val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
                     withTimeout(3_000) { stalledPollStarted.await() }
 
                     // Handover rebind must cancel the stalled poll, preserve ack=7, never re-POST the consumed seed,
                     // and immediately allow TeleportFinish to arrive on the fresh poll.
                     deliverFinishOnNextPoll.set(true)
                     assertTrue(s.rebindActiveTransport())
-                    eventually { s.region.value?.takeIf { it.name == "Destination" } }
+                    val _ = s.region.awaitStateValue(what = "Destination region") { it?.takeIf { r -> r.name == "Destination" } }
 
                     assertTrue("Expected stalled EventQueue poll to be cancelled on handover", stalledPollCancelled.get())
                     assertEquals("Single-use seed must not be re-POSTed on handover", 1, seedFetches.get())
                     assertTrue("Expected restarted EventQueue poll to preserve ack=7: $seenAcksOnOrigin", seenAcksOnOrigin.drop(2).contains(7))
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
-                    eventually { s.capabilities.value["EventQueueGet"]?.takeIf { it == "http://caps.test/target/eq" } }
+                    val _ = s.capabilities.awaitStateValue(what = "target EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/target/eq" } }
                 } finally {
                     s.logout()
                     sc.cancel()
@@ -277,7 +255,7 @@ class TeleportEventQueueRecoveryTest {
             FakeSim("Arrival", 2000, 2001).use { arrival ->
                 val sc = scope()
                 val session1SeedFetches = AtomicInteger(0)
-                val session2EqEvents = ConcurrentLinkedQueue<Map<String, Any?>>()
+                val session2EqEvents = ScriptedEventQueue()
                 val http = FakeHttp { url, _ ->
                     when {
                         url.endsWith("/s1/seed") -> {
@@ -288,28 +266,23 @@ class TeleportEventQueueRecoveryTest {
                                 HttpResponse(404, ByteArray(0))
                             }
                         }
+
                         url.endsWith("/s1/eq") -> HttpResponse(404, ByteArray(0))
+
                         url.endsWith("/s2/seed") -> HttpResponse(
                             200,
                             Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/s2/eq")).toByteArray(),
                         )
-                        url.endsWith("/s2/eq") -> {
-                            val ev = session2EqEvents.poll()
-                            if (ev != null) {
-                                HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(ev))).toByteArray())
-                            } else {
-                                Thread.sleep(30)
-                                HttpResponse(499, ByteArray(0))
-                            }
-                        }
+
+                        url.endsWith("/s2/eq") -> session2EqEvents.pollResponse()
+
                         url.endsWith("/arrival/seed") -> HttpResponse(
                             200,
                             Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/arrival/eq")).toByteArray(),
                         )
-                        url.endsWith("/arrival/eq") -> {
-                            Thread.sleep(30)
-                            HttpResponse(499, ByteArray(0))
-                        }
+
+                        url.endsWith("/arrival/eq") -> awaitCancellation()
+
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
@@ -322,28 +295,28 @@ class TeleportEventQueueRecoveryTest {
                     errorRecoveryManager = recovery,
                     eventQueueBaseBackoffMs = 5L,
                     teleportTimeoutMs = 5_000L,
-                
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
-                val notices = collectNotices(s, sc)
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                val notices = s.notices.recordIn(sc)
                 try {
                     // 1) Initial session disconnects due to expired capabilities.
                     s.connect(login(clove, "http://caps.test/s1/seed"))
-                    eventually(timeoutMs = 5_000) {
-                        s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+                    val _ = s.state.awaitState(timeoutMs = 5_000, what = "DISCONNECTED") {
+                        it == ConnectionState.DISCONNECTED
                     }
                     assertTrue(
-                        notices.filterIsInstance<ViewerNotice.Disconnected>()
+                        notices.value.filterIsInstance<ViewerNotice.Disconnected>()
                             .any { it.reason.contains("expired", ignoreCase = true) },
                     )
-                    notices.clear()
+                    val noticesCountBeforeReconnect = notices.value.size
 
                     // 2) Auto-reconnect into Clove with a fresh seed and complete a teleport.
                     s.connect(login(clove, "http://caps.test/s2/seed"))
-                    eventually { s.region.value?.takeIf { it.name == "Clove" } }
-                    eventually { s.capabilities.value["EventQueueGet"]?.takeIf { it == "http://caps.test/s2/eq" } }
+                    val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
+                    val _ = s.capabilities.awaitStateValue(what = "s2 EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/s2/eq" } }
 
                     s.teleportHome()
-                    eventually { clove.landmarkRequests.firstOrNull() }
+                    val _ = clove.awaitState(what = "landmark request") { it.landmarkRequests.firstOrNull() }
                     clove.inject(Outgoing(Msg.TeleportStart, WireWriter().u32(0).toByteArray(), true))
                     clove.inject(
                         Outgoing(
@@ -367,10 +340,11 @@ class TeleportEventQueueRecoveryTest {
                         ),
                     )
 
-                    eventually { s.region.value?.takeIf { it.name == "Arrival" } }
+                    val _ = s.region.awaitStateValue(what = "Arrival region") { it?.takeIf { r -> r.name == "Arrival" } }
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
-                    eventually { s.capabilities.value["EventQueueGet"]?.takeIf { it == "http://caps.test/arrival/eq" } }
-                    assertTrue("No error notices expected after clean post-reconnect teleport: $notices", notices.none { it is ViewerNotice.Error })
+                    val _ = s.capabilities.awaitStateValue(what = "arrival EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/arrival/eq" } }
+                    val postReconnectNotices = notices.value.drop(noticesCountBeforeReconnect)
+                    assertTrue("No error notices expected after clean post-reconnect teleport: $postReconnectNotices", postReconnectNotices.none { it is ViewerNotice.Error })
                 } finally {
                     s.logout()
                     sc.cancel()
@@ -398,6 +372,7 @@ class TeleportEventQueueRecoveryTest {
                         ),
                     ).toByteArray(),
                 )
+
                 else -> HttpResponse(410, ByteArray(0))
             }
         }
@@ -427,30 +402,23 @@ class TeleportEventQueueRecoveryTest {
             FakeSim("LlsdDest", 2000, 2001).use { llsdDest ->
                 FakeSim("UdpDest", 3000, 3001).use { udpDest ->
                     val sc = scope()
-                    val originEvents = ConcurrentLinkedQueue<Map<String, Any?>>()
+                    val originEvents = ScriptedEventQueue()
                     val http = FakeHttp { url, _ ->
                         when {
                             url.endsWith("/origin/seed") -> HttpResponse(
                                 200,
                                 Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/origin/eq")).toByteArray(),
                             )
-                            url.endsWith("/origin/eq") -> {
-                                val ev = originEvents.poll()
-                                if (ev != null) {
-                                    HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(ev))).toByteArray())
-                                } else {
-                                    Thread.sleep(30)
-                                    HttpResponse(499, ByteArray(0))
-                                }
-                            }
+
+                            url.endsWith("/origin/eq") -> originEvents.pollResponse()
+
                             url.endsWith("/seed") -> HttpResponse(
                                 200,
                                 Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/dest/eq")).toByteArray(),
                             )
-                            url.endsWith("/dest/eq") -> {
-                                Thread.sleep(30)
-                                HttpResponse(499, ByteArray(0))
-                            }
+
+                            url.endsWith("/dest/eq") -> awaitCancellation()
+
                             else -> HttpResponse(404, ByteArray(0))
                         }
                     }
@@ -461,12 +429,12 @@ class TeleportEventQueueRecoveryTest {
                         scope = sc,
                         networkMonitor = monitor,
                         errorRecoveryManager = recovery,
-                    
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+                        endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    )
                     try {
                         s.connect(login(origin, "http://caps.test/origin/seed"))
-                        eventually { s.region.value?.takeIf { it.name == "Origin" } }
-                        eventually { s.capabilities.value["EventQueueGet"] }
+                        val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+                        val _ = s.capabilities.awaitStateValue(what = "EventQueueGet") { it["EventQueueGet"] }
 
                         // 1) Malformed TeleportFinish logs telemetry instead of failing silently.
                         originEvents.add(
@@ -475,8 +443,8 @@ class TeleportEventQueueRecoveryTest {
                                 "body" to mapOf("Info" to listOf(mapOf("SimIP" to byteArrayOf(127, 0)))),
                             ),
                         )
-                        eventually {
-                            recovery.telemetryLogs.value.firstOrNull { it.code == "TELEPORT_FINISH_INVALID" }
+                        val _ = recovery.telemetryLogs.awaitStateValue(what = "TELEPORT_FINISH_INVALID telemetry") { logs ->
+                            logs.firstOrNull { it.code == "TELEPORT_FINISH_INVALID" }
                         }
 
                         // 2) SimIP as 32-bit little-endian int (127.0.0.1 == 0x0100007F) and SimPort as string.
@@ -495,7 +463,7 @@ class TeleportEventQueueRecoveryTest {
                                 ),
                             ),
                         )
-                        eventually { s.region.value?.takeIf { it.name == "LlsdDest" } }
+                        val _ = s.region.awaitStateValue(what = "LlsdDest region") { it?.takeIf { r -> r.name == "LlsdDest" } }
 
                         // 3) UDP Msg.TeleportFinish fallback.
                         val udpBody = WireWriter()
@@ -510,7 +478,7 @@ class TeleportEventQueueRecoveryTest {
                             .u32(0)
                             .toByteArray()
                         llsdDest.inject(Outgoing(Msg.TeleportFinish, udpBody, true))
-                        eventually { s.region.value?.takeIf { it.name == "UdpDest" } }
+                        val _ = s.region.awaitStateValue(what = "UdpDest region") { it?.takeIf { r -> r.name == "UdpDest" } }
                         assertEquals(ConnectionState.CONNECTED, s.state.value)
                     } finally {
                         s.logout()
@@ -525,16 +493,24 @@ class TeleportEventQueueRecoveryTest {
     fun teleportTimeoutTelemetryReportsStallStageAndEventQueueHealth(): Unit = runBlocking {
         FakeSim("Clove", 1000, 1001).use { clove ->
             val sc = scope()
+            val eqPollCount = AtomicInteger(0)
+            val firstEq499Sent = CompletableDeferred<Unit>()
             val http = FakeHttp { url, _ ->
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
                         Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
                     )
+
                     url.endsWith("/eq") -> {
-                        Thread.sleep(30)
-                        HttpResponse(499, ByteArray(0))
+                        if (eqPollCount.incrementAndGet() == 1) {
+                            firstEq499Sent.complete(Unit)
+                            HttpResponse(499, ByteArray(0))
+                        } else {
+                            awaitCancellation()
+                        }
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -546,17 +522,18 @@ class TeleportEventQueueRecoveryTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 teleportTimeoutMs = 300L,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 s.connect(login(clove, "http://caps.test/seed"))
-                eventually { s.region.value?.takeIf { it.name == "Clove" } }
-                eventually { s.capabilities.value["EventQueueGet"] }
+                val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
+                val _ = s.capabilities.awaitStateValue(what = "EventQueueGet") { it["EventQueueGet"] }
+                withTimeout(5_000) { firstEq499Sent.await() }
 
                 // Case 1: Timeout before TeleportStart arrives.
                 s.teleportHome()
-                val timeout1 = eventually(timeoutMs = 3_000) {
-                    recovery.telemetryLogs.value.firstOrNull {
+                val timeout1 = recovery.telemetryLogs.awaitStateValue(timeoutMs = 3_000, what = "AWAITING_TELEPORT_START timeout") { logs ->
+                    logs.firstOrNull {
                         it.code == "TELEPORT_TIMEOUT" && it.message.contains("stage=AWAITING_TELEPORT_START")
                     }
                 }
@@ -575,8 +552,8 @@ class TeleportEventQueueRecoveryTest {
                         true,
                     ),
                 )
-                val timeout2 = eventually(timeoutMs = 3_000) {
-                    recovery.telemetryLogs.value.firstOrNull {
+                val timeout2 = recovery.telemetryLogs.awaitStateValue(timeoutMs = 3_000, what = "AWAITING_TELEPORT_FINISH timeout") { logs ->
+                    logs.firstOrNull {
                         it.code == "TELEPORT_TIMEOUT" && it.message.contains("stage=AWAITING_TELEPORT_FINISH")
                     }
                 }

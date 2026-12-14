@@ -28,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,15 +40,6 @@ import kotlin.math.PI
 import kotlin.math.sqrt
 
 class AvatarSitHandshakeTest {
-
-    private suspend fun <T> eventually(timeoutMs: Long = 8_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
 
     @Test
     fun avatarSitResponseDecodesAllFields() {
@@ -96,51 +86,46 @@ class AvatarSitHandshakeTest {
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Reject", "pw", deviceId = "sit-reject"),
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
-                val noticeJob = scope.launch { session.notices.collect { notices += it } }
-                try {
-                    session.connect(login)
-                    assertEquals(ConnectionState.CONNECTED, session.state.value)
-                    eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val _ = session.scene.awaitObject(40L)
 
-                    val benchId = UUID(0x1234, 1L)
-                    // First suppress AvatarSitResponse to verify AgentSit is NOT sent prematurely.
-                    grid.sitResponseProvider = { _, _ -> null }
-                    assertTrue(session.sitOn(benchId, Vec3(0.2f, -0.1f, 0.3f)))
-                    eventually(what = "AgentRequestSit received") {
-                        grid.sitRequestsReceived.firstOrNull { it.first == benchId }
-                    }
-                    delay(150)
-                    assertEquals("AgentSit must not be sent before AvatarSitResponse", 0, grid.agentSitCount.get())
-                    assertFalse("isSeated must not flip optimistically before approval", session.isSeated.value)
-
-                    // Now respond with NULL_UUID rejection.
-                    grid.sitResponseProvider = { _, _ ->
-                        Incoming.AvatarSitResponse(
-                            targetId = Messages.NULL_UUID,
-                            autoPilot = false,
-                            sitPosition = Vec3.ZERO,
-                            sitRotation = Quat.IDENTITY,
-                            cameraEyeOffset = Vec3.ZERO,
-                            cameraAtOffset = Vec3.ZERO,
-                            forceMouselook = false,
-                        )
-                    }
-                    assertTrue(session.sitOn(benchId))
-                    eventually(what = "sit rejection error notice") {
-                        notices.filterIsInstance<ViewerNotice.Error>().firstOrNull {
-                            it.text.contains("Unable to sit", ignoreCase = true)
-                        }
-                    }
-                    delay(100)
-                    assertEquals("AgentSit must not be sent on NULL_UUID rejection", 0, grid.agentSitCount.get())
-                    assertFalse(session.isSeated.value)
-                    assertNull(session.sitCamera.value)
-
-                    session.logout()
-                } finally {
-                    noticeJob.cancel()
+                val benchId = UUID(0x1234, 1L)
+                // First suppress AvatarSitResponse to verify AgentSit is NOT sent prematurely.
+                grid.sitResponseProvider = { _, _ -> null }
+                assertTrue(session.sitOn(benchId, Vec3(0.2f, -0.1f, 0.3f)))
+                val _ = grid.awaitState(what = "AgentRequestSit received") {
+                    it.sitRequestsReceived.firstOrNull { req -> req.first == benchId }
                 }
+                delay(150)
+                assertEquals("AgentSit must not be sent before AvatarSitResponse", 0, grid.agentSitCount.get())
+                assertFalse("isSeated must not flip optimistically before approval", session.isSeated.value)
+
+                // Now respond with NULL_UUID rejection.
+                grid.sitResponseProvider = { _, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = Messages.NULL_UUID,
+                        autoPilot = false,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+                assertTrue(session.sitOn(benchId))
+                val _ = notices.awaitStateValue(what = "sit rejection error notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text.contains("Unable to sit", ignoreCase = true)
+                    }
+                }
+                delay(100)
+                assertEquals("AgentSit must not be sent on NULL_UUID rejection", 0, grid.agentSitCount.get())
+                assertFalse(session.isSeated.value)
+                assertNull(session.sitCamera.value)
+
+                session.logout()
             } finally {
                 scope.cancel()
             }
@@ -159,7 +144,7 @@ class AvatarSitHandshakeTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
-                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                val _ = session.scene.awaitObject(40L)
 
                 // Start normal autopilot walking before sitting.
                 assertTrue(session.startAutoPilotTo(160f, 160f, 30f, label = "Far Hill"))
@@ -185,9 +170,8 @@ class AvatarSitHandshakeTest {
                 assertTrue(session.sitOn(benchId, requestedOffset))
                 assertEquals("sitOn must cancel active autopilot", AutoPilotState.Idle, session.autoPilot.value)
 
-                eventually(what = "AgentSit sent and avatar parented") {
-                    if (grid.agentSitCount.get() == 1 && session.isSeated.value) true else null
-                }
+                grid.awaitCondition(what = "AgentSit sent") { it.agentSitCount.get() == 1 }
+                val _ = session.isSeated.awaitState(what = "avatar parented and seated") { it }
                 val recordedOffset = grid.sitRequestsReceived.last().second
                 assertEquals(requestedOffset.x, recordedOffset.x, 1e-4f)
                 assertEquals(requestedOffset.y, recordedOffset.y, 1e-4f)
@@ -235,10 +219,8 @@ class AvatarSitHandshakeTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
-                eventually(what = "own avatar in scene") { session.scene.get(40L) }
-                eventually(what = "agent position initialized") { session.agentPosition.value }
-
-                val startPos = session.agentPosition.value!!
+                val _ = session.scene.awaitObject(40L)
+                val startPos = session.agentPosition.awaitStateValue(what = "agent position initialized") { it }
                 val farTarget = Vec3(startPos.x + 12f, startPos.y, startPos.z)
                 val benchId = UUID(0x1234, 1L)
 
@@ -256,8 +238,8 @@ class AvatarSitHandshakeTest {
 
                 // 1. AutoPilot sit starts walking without immediately sending AgentSit.
                 assertTrue(session.sitOn(benchId))
-                eventually(what = "walk-to-sit autopilot active") {
-                    (session.autoPilot.value as? AutoPilotState.WalkingTo)?.takeIf {
+                val _ = session.autoPilot.awaitStateValue(what = "walk-to-sit autopilot active") { state ->
+                    (state as? AutoPilotState.WalkingTo)?.takeIf {
                         kotlin.math.abs(it.targetX - farTarget.x) < 0.1f
                     }
                 }
@@ -285,9 +267,8 @@ class AvatarSitHandshakeTest {
                     )
                 }
                 assertTrue(session.sitOn(benchId))
-                eventually(what = "AgentSit sent on walk-to-sit arrival") {
-                    if (grid.agentSitCount.get() == 1 && session.isSeated.value) true else null
-                }
+                grid.awaitCondition(what = "AgentSit sent on walk-to-sit arrival") { it.agentSitCount.get() == 1 }
+                val _ = session.isSeated.awaitState(what = "avatar seated on walk-to-sit arrival") { it }
                 assertEquals(AutoPilotState.Idle, session.autoPilot.value)
 
                 session.logout()
@@ -309,11 +290,11 @@ class AvatarSitHandshakeTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
-                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                val _ = session.scene.awaitObject(40L)
 
                 val benchId = UUID(0x1234, 1L)
                 assertTrue(session.sitOn(benchId))
-                eventually(what = "avatar seated") { if (session.isSeated.value) true else null }
+                val _ = session.isSeated.awaitState(what = "avatar seated") { it }
 
                 // Idle seated state should use the 1000ms idle loop delay.
                 assertEquals(1_000L, session.agentUpdateDelayMs())
@@ -323,11 +304,11 @@ class AvatarSitHandshakeTest {
                 assertTrue(session.standUp())
                 assertEquals("Stand-up latch must keep agentUpdateLoop at 100ms", 100L, session.agentUpdateDelayMs())
 
-                eventually(what = "retransmitted STAND_UP succeeds after packet loss") {
-                    if (grid.standUpCount.get() >= 1 && grid.standUpPacketsSeen.get() >= 3) true else null
+                grid.awaitCondition(what = "retransmitted STAND_UP succeeds after packet loss") {
+                    it.standUpCount.get() >= 1 && it.standUpPacketsSeen.get() >= 3
                 }
-                eventually(what = "avatar unparented and loop returns to idle 1000ms") {
-                    val me = session.scene.get(40L)
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented and loop returns to idle 1000ms") {
+                    val me = it.get(40L)
                     if (me != null && me.parentId == 0L && session.agentUpdateDelayMs() == 1_000L) true else null
                 }
                 assertFalse(session.isSeated.value)
@@ -351,7 +332,7 @@ class AvatarSitHandshakeTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
-                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                val _ = session.scene.awaitObject(40L)
 
                 session.setRlvaEnabled(true)
                 assertTrue(session.startAutoPilotTo(160f, 160f, 30f, label = "Far Hill"))
@@ -363,8 +344,8 @@ class AvatarSitHandshakeTest {
                 grid.sitResponseProvider = { _, _ -> null }
                 grid.sendOwnerSay(collarId, "Collar", "@sit:$benchId=force")
 
-                eventually(what = "ForceSit sends AgentRequestSit") {
-                    grid.sitRequestsReceived.firstOrNull { it.first == benchId }
+                val _ = grid.awaitState(what = "ForceSit sends AgentRequestSit") {
+                    it.sitRequestsReceived.firstOrNull { req -> req.first == benchId }
                 }
                 assertEquals("ForceSit must cancel active autopilot", AutoPilotState.Idle, session.autoPilot.value)
                 delay(120)
@@ -374,17 +355,16 @@ class AvatarSitHandshakeTest {
                 // Now allow AvatarSitResponse and lock @unsit=n; ForceSit should succeed and seat avatar.
                 grid.sitResponseProvider = null
                 grid.sendOwnerSay(collarId, "Collar", "@sit:$benchId=force,unsit=n")
-                eventually(what = "ForceSit completes handshake and seats avatar") {
-                    if (grid.agentSitCount.get() == 1 && session.isSeated.value) true else null
-                }
+                grid.awaitCondition(what = "ForceSit completes handshake") { it.agentSitCount.get() == 1 }
+                val _ = session.isSeated.awaitState(what = "ForceSit seats avatar") { it }
                 assertFalse("User standUp must be blocked by @unsit=n", session.standUp())
 
                 // Scripted ForceUnsit bypasses user @unsit=n and uses the 100ms stand-up latch across packet loss.
                 grid.dropInitialStandUpPackets = 1
                 grid.sendOwnerSay(collarId, "Collar", "@unsit=force")
-                eventually(what = "ForceUnsit retransmits STAND_UP and unparents avatar") {
-                    val me = session.scene.get(40L)
-                    if (grid.standUpCount.get() >= 1 && me != null && me.parentId == 0L) true else null
+                grid.awaitCondition(what = "ForceUnsit retransmits STAND_UP") { it.standUpCount.get() >= 1 }
+                val _ = session.scene.awaitSceneValue(what = "ForceUnsit unparents avatar") {
+                    it.get(40L)?.takeIf { me -> me.parentId == 0L }
                 }
                 assertFalse(session.isSeated.value)
 
@@ -505,14 +485,14 @@ class AvatarSitHandshakeTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
                 session.connect(login)
-                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                val _ = session.scene.awaitObject(40L)
 
                 // Negative monotonic clock with inactive (0L) latch sentinels must stay at foreground idle (1000ms).
                 assertEquals(1_000L, session.agentUpdateDelayMs())
 
                 val benchId = UUID(0x1234, 1L)
                 assertTrue(session.sitOn(benchId))
-                eventually(what = "avatar seated") { if (session.isSeated.value) true else null }
+                val _ = session.isSeated.awaitState(what = "avatar seated") { it }
                 assertEquals(1_000L, session.agentUpdateDelayMs())
 
                 // Drop all STAND_UP packets so stand-up remains unconfirmed.
@@ -537,8 +517,8 @@ class AvatarSitHandshakeTest {
                 // when the pending sit/stand timeout clears the latch in followOwnAvatar().
                 session.setForeground(false)
                 monoClock.addAndGet(100L)
-                eventually(what = "session enters background paused state") {
-                    if (session.agentPaused.value && session.agentUpdateDelayMs() == 2_000L) true else null
+                val _ = session.agentPaused.awaitState(what = "session enters background paused state") {
+                    it && session.agentUpdateDelayMs() == 2_000L
                 }
 
                 assertTrue(session.standUp())
@@ -550,8 +530,8 @@ class AvatarSitHandshakeTest {
                 assertEquals(100L, session.agentUpdateDelayMs())
 
                 monoClock.addAndGet(3_000L)
-                eventually(what = "background idle 2000ms restored after stand-up timeout") {
-                    if (session.agentUpdateDelayMs() == 2_000L && session.isSeated.value) true else null
+                val _ = session.isSeated.awaitState(what = "background idle 2000ms restored after stand-up timeout") {
+                    it && session.agentUpdateDelayMs() == 2_000L
                 }
                 assertTrue("Avatar remains seated after unconfirmed stand-up timeout", session.isSeated.value)
 

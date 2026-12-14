@@ -9,10 +9,10 @@ import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.*
-import java.util.UUID
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 /**
  * End-to-end verification of 3D ray-picking, ObjectProperties metadata resolution, ObjectGrab /
@@ -20,15 +20,6 @@ import org.junit.Test
  * against [MockGrid] over real UDP sockets.
  */
 class WorldObjectInteractionTest {
-
-    private suspend fun <T> eventually(timeoutMs: Long = 10_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
 
     @Test
     fun pickTouchSitAndStandRoundTripAgainstMockGrid() = runBlocking {
@@ -44,13 +35,15 @@ class WorldObjectInteractionTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-                eventually(what = "scene objects") { if (session.scene.size >= 14) true else null }
-                val caps = eventually(what = "mesh capability") {
-                    session.capabilities.value.takeIf { "GetMesh2" in it }
+                val _ = session.scene.awaitSceneValue(what = "scene objects") { if (it.size >= 14) true else null }
+                val caps = session.capabilities.awaitStateValue(what = "mesh capability") {
+                    it.takeIf { c -> "GetMesh2" in c }
                 }
-                val meshes = MeshFetcher(http, scope, { caps["GetMesh2"] })
-                meshes.request(MockGrid.MESH_PYRAMID)
-                val pyramidDecoded = eventually(what = "pyramid mesh") { meshes.peek(MockGrid.MESH_PYRAMID) }
+                val fetcherScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default)
+                val meshes = MeshFetcher(http, fetcherScope, { caps["GetMesh2"] })
+                val _ = meshes.request(MockGrid.MESH_PYRAMID)
+                fetcherScope.awaitIdle(what = "pyramid mesh")
+                val pyramidDecoded = meshes.peek(MockGrid.MESH_PYRAMID)!!
 
                 val cpuProvider: (SimObject, Float) -> List<MeshFace>? = { obj, _ ->
                     when {
@@ -62,7 +55,7 @@ class WorldObjectInteractionTest {
                 assertTrue(pyramidDecoded.faces.isNotEmpty())
 
                 // 1. Ray-pick Object #2 (Checker Pillar, repeatU=2, repeatV=2) and trigger Touch.
-                val pillar = eventually(what = "pillar #2") { session.scene.get(2L) }
+                val pillar = session.scene.awaitObject(2L)
                 val pillarPos = session.scene.worldTransform(pillar)!!.first
                 val eye = pillarPos + Vec3(-4f, 0.25f, 0.35f)
                 val ray = WorldPicker.screenToRay(
@@ -83,8 +76,8 @@ class WorldObjectInteractionTest {
                 assertEquals(expectedSt.y, hit.st.y, 1e-5f)
 
                 session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                val touches = eventually(what = "ObjectGrab and ObjectDeGrab") {
-                    grid.touchesReceived.takeIf { it.size >= 2 }
+                val touches = grid.awaitState(what = "ObjectGrab and ObjectDeGrab") {
+                    it.touchesReceived.takeIf { t -> t.size >= 2 }
                 }
                 val grab = touches[0]
                 val deGrab = touches[1]
@@ -102,7 +95,7 @@ class WorldObjectInteractionTest {
                 assertEquals(hit.st.y, deGrab.st.y, 1e-5f)
 
                 // 2. Mesh triangle hit accuracy on Object #6 (Pyramid Shrine).
-                val pyramid = eventually(what = "pyramid #6") { session.scene.get(6L) }
+                val pyramid = session.scene.awaitObject(6L)
                 val pyrPos = session.scene.worldTransform(pyramid)!!.first
                 val pyrHitRay = Ray3(origin = pyrPos + Vec3(-5f, 0f, -0.3f), dir = Vec3(1f, 0f, 0f))
                 val pyrHit = WorldPicker.pick(pyrHitRay, session.scene, ignoreLocalId = 40L, geometryProvider = cpuProvider)
@@ -117,16 +110,16 @@ class WorldObjectInteractionTest {
                 // 3. ObjectProperties + owner name resolution for Object #1 (Mock Bench).
                 val benchId = UUID(0x1234, 1L)
                 session.requestObjectProperties(1L, benchId, force = true)
-                val benchProps = eventually(what = "Mock Bench properties") {
-                    session.objectProperties.value[benchId]
+                val benchProps = session.objectProperties.awaitStateValue(what = "Mock Bench properties") {
+                    it[benchId]
                 }
                 assertEquals("Mock Bench", benchProps.name)
                 assertEquals("Sit Here", benchProps.sitName)
                 assertEquals("Touch", benchProps.touchName)
                 val ownerUuid = benchProps.ownerId
                 assertNotNull(ownerUuid)
-                val ownerName = eventually(what = "owner name") {
-                    session.knownNames.value[ownerUuid]
+                val ownerName = session.knownNames.awaitStateValue(what = "owner name") {
+                    it[ownerUuid]
                 }
                 assertEquals("Friendly Pal", ownerName)
 
@@ -136,39 +129,37 @@ class WorldObjectInteractionTest {
                 // Simulate WorldScreen's 10 Hz idle movement loop ticking during sit handshake.
                 session.setMovement(forward = 0, strafe = 0)
 
-                eventually<Boolean>(what = "AgentRequestSit & AgentSit packets") {
-                    if (Msg.AgentRequestSit in grid.packetsReceived && Msg.AgentSit in grid.packetsReceived) true else null
+                grid.awaitCondition(what = "AgentRequestSit & AgentSit packets") {
+                    Msg.AgentRequestSit in it.packetsReceived && Msg.AgentSit in it.packetsReceived
                 }
                 assertTrue(grid.sitRequestsReceived.any { it.first == benchId })
-                eventually(what = "avatar parented to bench #1") {
-                    session.scene.get(40L)?.takeIf { it.parentId == 1L }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench #1") {
+                    it.get(40L)?.takeIf { o -> o.parentId == 1L }
                 }
-                eventually<Boolean>(what = "session marked seated after parenting") {
-                    if (session.isSeated.value) true else null
-                }
+                val _ = session.isSeated.awaitState(what = "session marked seated after parenting") { it }
                 assertTrue(session.isSeated.value)
 
                 // 5. Stand up -> sends STAND_UP, unparents avatar, and restores standing movement.
                 session.standUp()
                 session.setMovement(forward = 1, strafe = 0)
                 assertFalse("Stand must immediately clear seated state", session.isSeated.value)
-                eventually<Boolean>(what = "stand up packet at simulator") {
-                    if (grid.standUpCount.get() >= 1) true else null
+                grid.awaitCondition(what = "stand up packet at simulator") {
+                    it.standUpCount.get() >= 1
                 }
-                eventually(what = "avatar unparented on stand") {
-                    session.scene.get(40L)?.takeIf { it.parentId == 0L }
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented on stand") {
+                    it.get(40L)?.takeIf { o -> o.parentId == 0L }
                 }
                 session.setMovement(forward = 1, strafe = 0)
-                eventually<Boolean>(what = "standing forward movement control flag") {
-                    if (grid.controlFlagsReceived.any { (it and AgentControl.AT_POS) != 0L }) true else null
+                grid.awaitCondition(what = "standing forward movement control flag") {
+                    it.controlFlagsReceived.any { f -> (f and AgentControl.AT_POS) != 0L }
                 }
 
                 // 6. Nearby Objects list fallback helper (defaultTouchHit) sends valid touch coordinates.
                 val beforeCount = grid.touchesReceived.size
                 val listHit = WorldPicker.defaultTouchHit(pillar, pillarPos, distance = 5f)
                 session.touchObject(pillar.localId, listHit.faceIndex, listHit.worldPoint, listHit.uv, listHit.st)
-                eventually<Boolean>(what = "list fallback touch packets") {
-                    if (grid.touchesReceived.size >= beforeCount + 2) true else null
+                grid.awaitCondition(what = "list fallback touch packets") {
+                    it.touchesReceived.size >= beforeCount + 2
                 }
 
                 session.logout()

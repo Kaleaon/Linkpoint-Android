@@ -19,9 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,15 +36,6 @@ class InventoryStreamingAndShoppingTest {
     private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
     private val receivedId = UUID.fromString("00000000-0000-4000-8000-000000000050")
     private val createdFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     private fun buildLogin(sim: FakeSim, seedUrl: String) = LoginResult(
         agentId = sim.agent.toString(),
@@ -375,7 +364,9 @@ class InventoryStreamingAndShoppingTest {
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
+            }
 
             // 1. fetchInventoryFolder parses full metadata & CRC32
             session.fetchInventoryFolder(objectsId)
@@ -391,10 +382,7 @@ class InventoryStreamingAndShoppingTest {
 
             // 2. Live UpdateCreateInventoryItem merges into _inventory and emits inventoryDeliveries
             val deliveredItemId = UUID.randomUUID()
-            val deliveries = CopyOnWriteArrayList<app.linkpoint.core.model.InventoryDeliveryEvent>()
-            val collectorJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                session.inventoryDeliveries.collect { deliveries += it }
-            }
+            val deliveries = session.inventoryDeliveries.recordIn(scope)
             val uciPayload = WireWriter()
                 .uuid(sim.agent)
                 .bool(true)
@@ -416,8 +404,7 @@ class InventoryStreamingAndShoppingTest {
                 .toByteArray()
             sim.inject(app.linkpoint.core.net.Outgoing(Msg.UpdateCreateInventoryItem, uciPayload, true))
 
-            val delivery = eventually { deliveries.firstOrNull() }
-            collectorJob.cancel()
+            val delivery = deliveries.awaitStateValue(what = "inventory delivery") { it.firstOrNull() }
             assertTrue(receivedId in delivery.folderIds)
             assertTrue(session.inventory.value.items[receivedId].orEmpty().any { it.id == deliveredItemId && it.name == "Live Delivered Jacket" })
 
@@ -431,7 +418,7 @@ class InventoryStreamingAndShoppingTest {
                 .str1("")
                 .toByteArray()
             sim.inject(app.linkpoint.core.net.Outgoing(Msg.MoneyBalanceReply, balPayload, true))
-            eventually { session.balance.value.takeIf { it == 100 } }
+            val _ = session.balance.awaitState(what = "balance 100") { it == 100 }
 
             val rejected = session.buyObjectAsync(localId = 500L, saleType = 2, salePrice = 250, objectName = "Expensive Jacket")
             assertTrue(rejected is BuyObjectResult.InsufficientBalance)
@@ -446,8 +433,8 @@ class InventoryStreamingAndShoppingTest {
             assertEquals(PaymentDirection.OUTGOING, sentResult.notice?.direction)
             assertEquals(80, sentResult.notice?.amount)
 
-            val buyPacket = eventually { sim.receivedPackets.firstOrNull { it.first == Msg.ObjectBuy } }
-            val br = WireReader(buyPacket.second)
+            val buyBody = sim.awaitPacket(Msg.ObjectBuy)
+            val br = WireReader(buyBody)
             br.uuid()
             br.uuid()
             br.uuid() // AgentID, SessionID, GroupID
@@ -478,9 +465,13 @@ class InventoryStreamingAndShoppingTest {
                 sim.inject(app.linkpoint.core.net.Outgoing(Msg.ObjectProperties, w.toByteArray(), true))
             }
             sendObjProps(saleType = 1, salePrice = 50)
-            eventually { session.objectProperties.value[saleObjId]?.takeIf { it.saleType == 1 && it.salePrice == 50 } }
+            val _ = session.objectProperties.awaitStateValue(what = "for-sale ObjectProperties") {
+                it[saleObjId]?.takeIf { p -> p.saleType == 1 && p.salePrice == 50 }
+            }
             sendObjProps(saleType = 0, salePrice = 0)
-            val resetProps = eventually { session.objectProperties.value[saleObjId]?.takeIf { it.saleType == 0 && it.salePrice == 0 } }
+            val resetProps = session.objectProperties.awaitStateValue(what = "reset ObjectProperties") {
+                it[saleObjId]?.takeIf { p -> p.saleType == 0 && p.salePrice == 0 }
+            }
             assertFalse(resetProps.isForSale)
         } finally {
             val _ = runCatching { session.logout() }

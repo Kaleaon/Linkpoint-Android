@@ -2,7 +2,10 @@ package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.FakeSim
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
+import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -10,6 +13,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.recordIn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,16 +37,19 @@ class VoiceSessionTest {
         override var listener: VoiceDataChannelListener? = null
         override var isOpen: Boolean = false
         val sent = CopyOnWriteArrayList<String>()
+        val signal = TestSignal()
 
         @Volatile var closed = false
         override fun send(text: String): Boolean {
             if (!isOpen) return false
             sent += text
+            signal.signal()
             return true
         }
         override fun close() {
             closed = true
             isOpen = false
+            signal.signal()
         }
         fun open() {
             isOpen = true
@@ -55,6 +62,7 @@ class VoiceSessionTest {
         override var listener: VoicePeerListener? = null
         val calls = CopyOnWriteArrayList<String>()
         val channel = FakeDataChannel()
+        val signal = TestSignal()
         var localSdp: String? = null
         var remoteSdp: String? = null
         var updatedIceServers: List<IceServerConfig>? = null
@@ -84,6 +92,7 @@ class VoiceSessionTest {
             calls += if (iceRestart) "createOffer:iceRestart" else "createOffer"
             offerIceRestartFlags += iceRestart
             if (iceRestart) createOfferIceRestartCount++
+            signal.signal()
             duringOffer?.invoke()
             suspendOfferHook?.let { return it(iceRestart) }
             return if (iceRestart) RESTART_OFFER_SDP else OFFER_SDP
@@ -91,14 +100,17 @@ class VoiceSessionTest {
         override suspend fun setLocalDescription(sdp: String) {
             calls += "setLocalDescription"
             localSdp = sdp
+            signal.signal()
         }
         override fun updateIceServers(iceServers: List<IceServerConfig>) {
             calls += "updateIceServers"
             updatedIceServers = iceServers
+            signal.signal()
         }
         override suspend fun setRemoteDescription(sdp: String) {
             calls += "setRemoteDescription"
             remoteSdp = sdp
+            signal.signal()
         }
         override fun setMicrophoneEnabled(enabled: Boolean) {
             micEnabled = enabled
@@ -106,9 +118,11 @@ class VoiceSessionTest {
         override fun restartIce() {
             calls += "restartIce"
             restartIceCount++
+            signal.signal()
         }
         override fun close() {
             closed = true
+            signal.signal()
         }
         fun iceCandidate(candidate: String) = listener?.onIceCandidate(VoiceCandidate(candidate, "0", 0))
         fun iceComplete() = listener?.onIceGatheringComplete()
@@ -119,6 +133,7 @@ class VoiceSessionTest {
 
     private class FakeEngine : VoiceEngine {
         val peers = CopyOnWriteArrayList<FakePeer>()
+        val signal = TestSignal()
         var lastIceServers: List<IceServerConfig>? = null
         var configure: (FakePeer) -> Unit = {}
         val appliedProcessing = CopyOnWriteArrayList<VoiceProcessingSettings>()
@@ -130,6 +145,7 @@ class VoiceSessionTest {
             val peer = FakePeer()
             configure(peer)
             peers += peer
+            signal.signal()
             return peer
         }
     }
@@ -196,15 +212,6 @@ class VoiceSessionTest {
         spatialIntervalMs = 20,
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     private fun bodies(http: FakeHttp, url: String): List<Map<String, Any?>> = http.requests.filter { it.first == url }.map { Llsd.parseXml(it.second).asLlsdMap()!! }
 
     @Test fun joinLocalConnectsInTheMandatoryOrder() = runBlocking {
@@ -254,7 +261,10 @@ class VoiceSessionTest {
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
 
-        val trickle = eventually { bodies(http, "https://sim/signaling").firstOrNull() }
+        http.requestSignal.awaitCondition(what = "signaling trickle") {
+            bodies(http, "https://sim/signaling").isNotEmpty()
+        }
+        val trickle = bodies(http, "https://sim/signaling").first()
         assertEquals("vs-123", trickle["viewer_session"])
         val candidates = trickle["candidates"] as List<*>
         assertEquals("candidate:early", candidates[0].asLlsdMap()!!["candidate"])
@@ -272,9 +282,10 @@ class VoiceSessionTest {
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         engine.peers.single().iceComplete()
-        val sentinel = eventually {
-            bodies(http, "https://sim/signaling").firstOrNull { it["candidate"].asLlsdMap()?.get("completed") == true }
+        http.requestSignal.awaitCondition(what = "ICE completion sentinel") {
+            bodies(http, "https://sim/signaling").any { it["candidate"].asLlsdMap()?.get("completed") == true }
         }
+        val sentinel = bodies(http, "https://sim/signaling").first { it["candidate"].asLlsdMap()?.get("completed") == true }
         assertFalse(sentinel.containsKey("candidates"))
         s.leave()
         sc.cancel()
@@ -288,9 +299,9 @@ class VoiceSessionTest {
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
-        eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
+        channel.signal.awaitCondition(what = "join primary=true frame") { channel.sent.any { it == "{\"j\":{\"p\":true}}" } }
         s.setPrimary(false)
-        eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":false}}" } }
+        channel.signal.awaitCondition(what = "join primary=false frame") { channel.sent.any { it == "{\"j\":{\"p\":false}}" } }
         s.leave()
         sc.cancel()
     }
@@ -305,14 +316,14 @@ class VoiceSessionTest {
         channel.open()
         val peerId = UUID(7, 8)
         channel.incoming("{\"$peerId\":{\"j\":{\"p\":true}}}")
-        eventually { s.participants.value[peerId] }
+        val _ = s.participants.awaitState(what = "participant joined") { it.containsKey(peerId) }
         channel.incoming("{\"$peerId\":{\"p\":40.0,\"V\":true}}")
-        val p = eventually { s.participants.value[peerId]?.takeIf { it.speaking } }
+        val p = s.participants.awaitStateValue(what = "participant speaking") { it[peerId]?.takeIf { p -> p.speaking } }
         assertEquals(0.38f, p.level, 0.001f)
         channel.incoming("{\"m\":{\"$peerId\":true}}")
-        eventually { s.participants.value[peerId]?.takeIf { it.muted } }
+        val _ = s.participants.awaitState(what = "participant muted") { it[peerId]?.muted == true }
         channel.incoming("{\"$peerId\":{\"l\":true}}")
-        eventually { if (s.participants.value.isEmpty()) Unit else null }
+        val _ = s.participants.awaitState(what = "participants empty") { it.isEmpty() }
         s.leave()
         sc.cancel()
     }
@@ -328,7 +339,7 @@ class VoiceSessionTest {
         val pos = SlData.GlobalPos(100, 200, 300)
         val heading = SlData.Heading(0, 0, 0, 100)
         s.updateSpatial(pos, heading, pos, heading)
-        eventually { channel.sent.firstOrNull { it.startsWith("{\"sp\":") } }
+        channel.signal.awaitCondition(what = "spatial frame") { channel.sent.any { it.startsWith("{\"sp\":") } }
         s.leave()
         sc.cancel()
     }
@@ -341,7 +352,7 @@ class VoiceSessionTest {
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val peer = engine.peers.single()
         peer.channel.open()
-        eventually { peer.channel.sent.firstOrNull { it.contains("\"p\":true") } }
+        peer.channel.signal.awaitCondition(what = "join frame") { peer.channel.sent.any { it.contains("\"p\":true") } }
         s.leave()
         assertEquals(VoiceSessionState.CLOSED, s.state.value)
         assertTrue(peer.closed)
@@ -430,9 +441,11 @@ class VoiceSessionTest {
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         engine.peers.single().iceFailed()
-        eventually { if (s.state.value == VoiceSessionState.FAILED) Unit else null }
-        eventually { bodies(http, "https://sim/provision").firstOrNull { it["logout"] == true } }
-        eventually { if (engine.peers.single().closed) Unit else null }
+        val _ = s.state.awaitState(what = "FAILED state") { it == VoiceSessionState.FAILED }
+        http.requestSignal.awaitCondition(what = "logout provision") {
+            bodies(http, "https://sim/provision").any { it["logout"] == true }
+        }
+        engine.peers.single().signal.awaitCondition(what = "peer closed") { engine.peers.single().closed }
         assertTrue(engine.peers.single().closed)
         sc.cancel()
     }
@@ -490,7 +503,7 @@ class VoiceSessionTest {
         val engine = FakeEngine()
         controller.engine = engine
         controller.joinLocal()
-        eventually { if (controller.state.value == VoiceSessionState.CONNECTED) Unit else null }
+        val _ = controller.state.awaitState(what = "CONNECTED state") { it == VoiceSessionState.CONNECTED }
         controller.leave()
         assertEquals(VoiceSessionState.IDLE, controller.state.value)
         sc.cancel()
@@ -562,30 +575,28 @@ class VoiceSessionTest {
         val sc = scope()
         val self = UUID(31, 32)
         val s = modSession(http, engine, sc, local = self)
-        val seen = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { s.events.collect { seen += it } } // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
-        yield() // let the collector subscribe before any frame arrives: the events flow has replay=0
+        val seen = s.events.recordIn(sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
         channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
-        eventually { s.participants.value[self] }
+        val _ = s.participants.awaitState(what = "self participant") { it.containsKey(self) }
         channel.incoming("{\"m\":{\"$self\":true}}")
-        // The collector runs on the test scope (see above), so this wait
-        // is no longer hostage to the shared Default dispatcher — but it
-        // keeps the suite's 30 s tolerance for VM load all the same.
-        eventually(timeoutMs = 30_000) { seen.firstOrNull { it == VoiceEvent.SelfModeratorMuted(true) } }
+        val _ = seen.awaitState(timeoutMs = 30_000, what = "SelfModeratorMuted(true)") {
+            it.any { e -> e == VoiceEvent.SelfModeratorMuted(true) }
+        }
         assertEquals(false, engine.peers.single().micEnabled)
         assertTrue(s.participants.value[self]!!.muted)
         channel.incoming("{\"m\":{\"$self\":false}}")
-        eventually(timeoutMs = 30_000) { seen.firstOrNull { it == VoiceEvent.SelfModeratorMuted(false) } }
+        val _ = seen.awaitState(timeoutMs = 30_000, what = "SelfModeratorMuted(false)") {
+            it.any { e -> e == VoiceEvent.SelfModeratorMuted(false) }
+        }
         // Unmute never re-enables the microphone: the user presses push-to-talk again.
         assertEquals(false, engine.peers.single().micEnabled)
         // A repeat of the same value emits no second event.
         channel.incoming("{\"m\":{\"$self\":false}}")
         delay(100)
-        assertEquals(1, seen.count { it == VoiceEvent.SelfModeratorMuted(false) })
-        collector.cancel()
+        assertEquals(1, seen.value.count { it == VoiceEvent.SelfModeratorMuted(false) })
         s.leave()
         sc.cancel()
     }
@@ -603,7 +614,7 @@ class VoiceSessionTest {
         delay(100)
         assertNull(s.participants.value[peer]) // no phantom participant
         channel.incoming("{\"$peer\":{\"j\":{\"p\":true}}}")
-        val p = eventually { s.participants.value[peer]?.takeIf { it.muted } }
+        val p = s.participants.awaitStateValue(what = "muted participant") { it[peer]?.takeIf { p -> p.muted } }
         assertTrue(p.muted)
         s.leave()
         sc.cancel()
@@ -615,21 +626,19 @@ class VoiceSessionTest {
         val sc = scope()
         val self = UUID(51, 52)
         val s = modSession(http, engine, sc, local = self)
-        val seen = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { s.events.collect { seen += it } } // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
-        yield() // let the collector subscribe before any frame arrives: the events flow has replay=0
+        val seen = s.events.recordIn(sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
         // The moderator muted us before our participant frame arrived.
         channel.incoming("{\"m\":{\"$self\":true}}")
         delay(100)
-        assertTrue(seen.none { it is VoiceEvent.SelfModeratorMuted })
+        assertTrue(seen.value.none { it is VoiceEvent.SelfModeratorMuted })
         channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
-        // Same test-scope collector as the self-mute test above: 30 s tolerance.
-        eventually(timeoutMs = 30_000) { seen.firstOrNull { it == VoiceEvent.SelfModeratorMuted(true) } }
+        val _ = seen.awaitState(timeoutMs = 30_000, what = "SelfModeratorMuted(true)") {
+            it.any { e -> e == VoiceEvent.SelfModeratorMuted(true) }
+        }
         assertEquals(false, engine.peers.single().micEnabled)
-        collector.cancel()
         s.leave()
         sc.cancel()
     }
@@ -640,20 +649,17 @@ class VoiceSessionTest {
         val sc = scope()
         val self = UUID(61, 62)
         val s = modSession(http, engine, sc, local = self)
-        val seen = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { s.events.collect { seen += it } } // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
-        yield() // let the collector subscribe before any frame arrives: the events flow has replay=0
+        val seen = s.events.recordIn(sc)
         s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
         channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
-        eventually { s.participants.value[self] }
+        val _ = s.participants.awaitState(what = "self participant") { it.containsKey(self) }
         channel.incoming("{\"m\":{\"$self\":true}}")
-        eventually { s.participants.value[self]?.takeIf { it.muted } }
+        val _ = s.participants.awaitState(what = "self muted") { it[self]?.muted == true }
         // The proximal-channel rule only: group calls never cut the mic or notify.
         assertEquals(true, engine.peers.single().micEnabled)
-        assertTrue(seen.none { it is VoiceEvent.SelfModeratorMuted })
-        collector.cancel()
+        assertTrue(seen.value.none { it is VoiceEvent.SelfModeratorMuted })
         s.leave()
         sc.cancel()
     }
@@ -756,12 +762,13 @@ class VoiceSessionTest {
 
         // First ICE failure triggers a single automatic retry using the cached TURN servers.
         engine.peers[0].iceFailed()
-        eventually { if (engine.peers.size == 2 && controller.state.value == VoiceSessionState.CONNECTED) Unit else null }
+        engine.signal.awaitCondition(what = "2nd peer created") { engine.peers.size == 2 }
+        val _ = controller.state.awaitState(what = "CONNECTED after retry") { it == VoiceSessionState.CONNECTED }
         assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
 
         // A second ICE failure does NOT loop infinitely; the session ends FAILED.
         engine.peers[1].iceFailed()
-        eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
+        val _ = controller.state.awaitState(what = "FAILED after 2nd ICE failure") { it == VoiceSessionState.FAILED }
         delay(100)
         assertEquals(2, engine.peers.size)
         controller.leave()
@@ -789,7 +796,7 @@ class VoiceSessionTest {
         channel.open()
 
         s.updateSpatial(globalPos, east, globalPos, camEast)
-        eventually { channel.sent.firstOrNull { it.startsWith("{\"sp\":") } }
+        channel.signal.awaitCondition(what = "first spatial frame") { channel.sent.any { it.startsWith("{\"sp\":") } }
         val sentAfterFirst = channel.sent.count { it.startsWith("{\"sp\":") }
         // Re-offering identical coordinates must not send duplicate spatial frames.
         s.updateSpatial(globalPos, east, globalPos, camEast)
@@ -799,7 +806,9 @@ class VoiceSessionTest {
         // Changing listener position sends a new spatial frame.
         val movedCam = SlData.GlobalPos.fromRegionHandle(handle, 130.0f, 64.25f, 24.0f)
         s.updateSpatial(globalPos, east, movedCam, north)
-        eventually { if (channel.sent.count { it.startsWith("{\"sp\":") } > sentAfterFirst) Unit else null }
+        channel.signal.awaitCondition(what = "second spatial frame") {
+            channel.sent.count { it.startsWith("{\"sp\":") } > sentAfterFirst
+        }
         s.leave()
         sc.cancel()
     }
@@ -935,9 +944,10 @@ class VoiceSessionTest {
 
         // Inbound moderator mute sets microphoneMuted + selfModeratorMuted StateFlows to true and cuts mic.
         peer.channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
-        eventually { controller.participants.value[self] }
+        val _ = controller.participants.awaitState(what = "self participant") { it.containsKey(self) }
         peer.channel.incoming("{\"m\":{\"$self\":true}}")
-        eventually { if (controller.microphoneMuted.value && controller.selfModeratorMuted.value) Unit else null }
+        val _ = controller.microphoneMuted.awaitState(what = "microphoneMuted") { it }
+        val _ = controller.selfModeratorMuted.awaitState(what = "selfModeratorMuted") { it }
         assertEquals(false, peer.micEnabled)
 
         // While moderator-muted, user unmute attempts remain muted.
@@ -947,7 +957,7 @@ class VoiceSessionTest {
 
         // Inbound moderator unmute clears selfModeratorMuted but NEVER auto-unmutes the local mic.
         peer.channel.incoming("{\"m\":{\"$self\":false}}")
-        eventually { if (!controller.selfModeratorMuted.value) Unit else null }
+        val _ = controller.selfModeratorMuted.awaitState(what = "selfModeratorMuted cleared") { !it }
         assertTrue(controller.microphoneMuted.value)
         assertEquals(false, peer.micEnabled)
 
@@ -1007,7 +1017,7 @@ class VoiceSessionTest {
         s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
-        eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
+        channel.signal.awaitCondition(what = "multiagent join frame") { channel.sent.any { it == "{\"j\":{\"p\":true}}" } }
 
         val pos = SlData.GlobalPos(100, 200, 300)
         val heading = SlData.Heading.IDENTITY
@@ -1050,7 +1060,7 @@ class VoiceSessionTest {
         s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
-        eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
+        channel.signal.awaitCondition(what = "multiagent join frame") { channel.sent.any { it == "{\"j\":{\"p\":true}}" } }
 
         val pos = SlData.GlobalPos(100, 200, 300)
         val heading = SlData.Heading(0, 0, 0, 100)
@@ -1110,14 +1120,15 @@ class VoiceSessionTest {
         val peer = engine.peers.single()
         peer.channel.open()
         peer.channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
-        eventually { controller.participants.value[self] }
+        val _ = controller.participants.awaitState(what = "self participant") { it.containsKey(self) }
 
         peer.channel.incoming("{\"m\":{\"$self\":true}}")
-        eventually { if (controller.moderatorMuted.value && controller.microphoneMuted.value) Unit else null }
+        val _ = controller.moderatorMuted.awaitState(what = "moderatorMuted") { it }
+        val _ = controller.microphoneMuted.awaitState(what = "microphoneMuted") { it }
         assertEquals(false, peer.micEnabled)
 
         peer.channel.incoming("{\"m\":{\"$self\":false}}")
-        eventually { if (!controller.moderatorMuted.value) Unit else null }
+        val _ = controller.moderatorMuted.awaitState(what = "moderatorMuted cleared") { !it }
         // Moderator unmute clears moderatorMuted but leaves local mic muted until user action.
         assertTrue(controller.microphoneMuted.value)
         assertEquals(false, peer.micEnabled)
@@ -1193,7 +1204,7 @@ class VoiceSessionTest {
         val peer = engine.peers.single()
 
         peer.iceDisconnected()
-        eventually { if (peer.restartIceCount == 1) Unit else null }
+        peer.signal.awaitCondition(what = "restartIceCount == 1") { peer.restartIceCount == 1 }
         delay(50)
         peer.iceConnected()
 
@@ -1223,10 +1234,13 @@ class VoiceSessionTest {
         val peer = engine.peers.single()
 
         peer.iceDisconnected()
-        eventually { if (s.state.value == VoiceSessionState.FAILED) Unit else null }
+        val _ = s.state.awaitState(what = "FAILED after grace window") { it == VoiceSessionState.FAILED }
+        peer.signal.awaitCondition(what = "peer closed after grace window") { peer.closed }
         assertEquals(1, peer.restartIceCount)
         assertTrue(peer.closed)
-        eventually { bodies(http, "https://sim/provision").firstOrNull { it["logout"] == true } }
+        http.requestSignal.awaitCondition(what = "logout provision") {
+            bodies(http, "https://sim/provision").any { it["logout"] == true }
+        }
         sc.cancel()
     }
 
@@ -1243,20 +1257,15 @@ class VoiceSessionTest {
 
         // Complete initial ICE gathering so the initial trickle loop exits.
         peer.iceComplete()
-        eventually {
-            bodies(http, "https://sim/signaling").firstOrNull { it["candidate"].asLlsdMap()?.get("completed") == true }
+        http.requestSignal.awaitCondition(what = "initial ICE completion sentinel") {
+            bodies(http, "https://sim/signaling").any { it["candidate"].asLlsdMap()?.get("completed") == true }
         }
 
         // Network handover triggers ICE-restart offer/answer renegotiation and allows post-handover candidates to trickle.
         controller.onNetworkHandover()
-        eventually {
-            if (peer.restartIceCount == 1 && peer.createOfferIceRestartCount == 1 &&
+        peer.signal.awaitCondition(what = "reoffer renegotiation") {
+            peer.restartIceCount == 1 && peer.createOfferIceRestartCount == 1 &&
                 peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")
-            ) {
-                Unit
-            } else {
-                null
-            }
         }
         val reofferPost = bodies(http, "https://sim/signaling").first { it.containsKey("jsep") }
         assertEquals("vs-123", reofferPost["viewer_session"])
@@ -1266,8 +1275,8 @@ class VoiceSessionTest {
         assertTrue("ICE-restart offer must include SL stereo fmtp", reofferSdp.contains("stereo=1"))
 
         peer.iceCandidate("candidate:post-handover")
-        eventually {
-            bodies(http, "https://sim/signaling").firstOrNull { body ->
+        http.requestSignal.awaitCondition(what = "post-handover candidate trickle") {
+            bodies(http, "https://sim/signaling").any { body ->
                 (body["candidates"] as? List<*>)?.any {
                     it.asLlsdMap()?.get("candidate") == "candidate:post-handover"
                 } == true
@@ -1293,43 +1302,34 @@ class VoiceSessionTest {
             iceDisconnectGraceMs = 300,
             iceGatheringTimeoutMs = 90,
         )
-        val seenEvents = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { s.events.collect { seenEvents += it } }
-        yield()
+        val seenEvents = s.events.recordIn(sc)
 
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val peer = engine.peers.single()
         peer.iceComplete()
-        eventually {
-            bodies(http, "https://sim/signaling").firstOrNull { it["candidate"].asLlsdMap()?.get("completed") == true }
+        http.requestSignal.awaitCondition(what = "first ICE completion sentinel") {
+            bodies(http, "https://sim/signaling").any { it["candidate"].asLlsdMap()?.get("completed") == true }
         }
 
         // Trigger handover without ever calling peer.iceComplete() or peer.iceConnected().
         s.onNetworkHandover()
-        eventually {
-            if (peer.createOfferIceRestartCount == 1 &&
+        peer.signal.awaitCondition(what = "reoffer answer applied") {
+            peer.createOfferIceRestartCount == 1 &&
                 peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")
-            ) {
-                Unit
-            } else {
-                null
-            }
         }
         peer.iceCandidate("candidate:timeout-bound")
 
         // Trickle loop must flush the candidate and emit a second completion sentinel when iceGatheringTimeoutMs elapses.
-        eventually {
-            val completedCount = bodies(http, "https://sim/signaling").count {
+        http.requestSignal.awaitCondition(what = "second ICE completion sentinel") {
+            bodies(http, "https://sim/signaling").count {
                 it["candidate"].asLlsdMap()?.get("completed") == true
-            }
-            if (completedCount >= 2) Unit else null
+            } >= 2
         }
 
         // Because ICE never reconnected before iceDisconnectGraceMs, the grace timer escalates to FAILED.
-        eventually { if (s.state.value == VoiceSessionState.FAILED) Unit else null }
-        eventually { seenEvents.firstOrNull { it == VoiceEvent.IceConnectionFailed } }
+        val _ = s.state.awaitState(what = "FAILED state") { it == VoiceSessionState.FAILED }
+        val _ = seenEvents.awaitState(what = "IceConnectionFailed event") { it.any { e -> e == VoiceEvent.IceConnectionFailed } }
         assertTrue(peer.closed)
-        collector.cancel()
         sc.cancel()
     }
 
@@ -1378,7 +1378,7 @@ class VoiceSessionTest {
 
         // Release the first offer; the coalesced second renegotiation runs sequentially after it.
         releaseFirstOffer.complete(Unit)
-        eventually { if (peer.createOfferIceRestartCount == 2) Unit else null }
+        peer.signal.awaitCondition(what = "createOfferIceRestartCount == 2") { peer.createOfferIceRestartCount == 2 }
         assertFalse("Serialized renegotiations must never overlap", overlapDetected.get())
         assertEquals(VoiceSessionState.CONNECTED, s.state.value)
         s.leave()
@@ -1409,9 +1409,7 @@ class VoiceSessionTest {
             this.engine = engine
             gridKey = "agni"
         }
-        val seenEvents = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { controller.events.collect { seenEvents += it } }
-        yield()
+        val seenEvents = controller.events.recordIn(sc)
 
         controller.onRegionEntered("https://sim/seed")
         controller.joinLocal()
@@ -1423,8 +1421,9 @@ class VoiceSessionTest {
 
         // Handover re-offer returns HTTP 500 -> immediate IceConnectionFailed -> automatic re-provision with cached TURN.
         controller.onNetworkHandover()
-        eventually { seenEvents.firstOrNull { it == VoiceEvent.IceConnectionFailed } }
-        eventually { if (engine.peers.size == 2 && controller.state.value == VoiceSessionState.CONNECTED) Unit else null }
+        val _ = seenEvents.awaitState(what = "IceConnectionFailed") { it.any { e -> e == VoiceEvent.IceConnectionFailed } }
+        engine.signal.awaitCondition(what = "2nd peer created") { engine.peers.size == 2 }
+        val _ = controller.state.awaitState(what = "CONNECTED after reprovision") { it == VoiceSessionState.CONNECTED }
         assertTrue(firstPeer.closed)
         assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
 
@@ -1435,9 +1434,10 @@ class VoiceSessionTest {
         assertEquals(0.75f, controller.peerVolumes.value[remotePeerId]!!, 0.001f)
         secondPeer.channel.open()
         secondPeer.channel.incoming("{\"$remotePeerId\":{\"j\":{\"p\":true}}}")
-        eventually { secondPeer.channel.sent.firstOrNull { it == SlData.gainFrame(remotePeerId, 0.75f, initialJoin = true) } }
+        secondPeer.channel.signal.awaitCondition(what = "gain frame") {
+            secondPeer.channel.sent.any { it == SlData.gainFrame(remotePeerId, 0.75f, initialJoin = true) }
+        }
 
-        collector.cancel()
         controller.leave()
         sc.cancel()
     }
@@ -1466,9 +1466,7 @@ class VoiceSessionTest {
             this.engine = engine
             gridKey = "agni"
         }
-        val seenEvents = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { controller.events.collect { seenEvents += it } }
-        yield()
+        val seenEvents = controller.events.recordIn(sc)
 
         controller.onRegionEntered("https://sim/seed")
         controller.joinLocal()
@@ -1476,12 +1474,12 @@ class VoiceSessionTest {
 
         // Handover succeeds on signaling, but ICE never reconnects before the 100 ms grace window expires.
         controller.onNetworkHandover()
-        eventually { seenEvents.firstOrNull { it == VoiceEvent.IceConnectionFailed } }
-        eventually { if (engine.peers.size == 2 && controller.state.value == VoiceSessionState.CONNECTED) Unit else null }
+        val _ = seenEvents.awaitState(what = "IceConnectionFailed") { it.any { e -> e == VoiceEvent.IceConnectionFailed } }
+        engine.signal.awaitCondition(what = "2nd peer created") { engine.peers.size == 2 }
+        val _ = controller.state.awaitState(what = "CONNECTED after reprovision") { it == VoiceSessionState.CONNECTED }
         assertTrue(firstPeer.closed)
         assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
 
-        collector.cancel()
         controller.leave()
         sc.cancel()
     }
@@ -1511,7 +1509,8 @@ class VoiceSessionTest {
         assertEquals(1, engine.peers.size)
 
         controller.onDisconnected(preserveIntent = true)
-        eventually { if (engine.peers[0].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+        engine.peers[0].signal.awaitCondition(what = "peer 0 closed") { engine.peers[0].closed }
+        val _ = controller.state.awaitState(what = "IDLE state") { it == VoiceSessionState.IDLE }
 
         controller.resetForGridSwitch("agni")
         assertEquals("agni", controller.gridKey)
@@ -1526,7 +1525,8 @@ class VoiceSessionTest {
         assertEquals("Builders Call", controller.activeCallLabel.value)
 
         controller.onDisconnected(preserveIntent = true)
-        eventually { if (engine.peers[2].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+        engine.peers[2].signal.awaitCondition(what = "peer 2 closed") { engine.peers[2].closed }
+        val _ = controller.state.awaitState(what = "IDLE state") { it == VoiceSessionState.IDLE }
 
         controller.resetForGridSwitch("agni")
         assertEquals("Builders Call", controller.activeCallLabel.value)
@@ -1536,7 +1536,8 @@ class VoiceSessionTest {
 
         // 3. Cross-grid resetForGridSwitch("osgrid") clears rejoin intent and active call label immediately.
         controller.onDisconnected(preserveIntent = true)
-        eventually { if (engine.peers[3].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+        engine.peers[3].signal.awaitCondition(what = "peer 3 closed") { engine.peers[3].closed }
+        val _ = controller.state.awaitState(what = "IDLE state") { it == VoiceSessionState.IDLE }
 
         controller.resetForGridSwitch("osgrid")
         assertEquals("osgrid", controller.gridKey)
@@ -1619,8 +1620,8 @@ class VoiceSessionTest {
             // Connect with EQ temporarily healthy so we can join a multiagent call and populate metadata.
             allowEqOk.set(true)
             viewer.connect(makeLogin("https://sim/seed"), Grid.AGNI)
-            eventually { if (viewer.capabilities.value.containsKey("ProvisionVoiceAccountRequest")) Unit else null }
-            eventually { if (viewer.voice.availability.value == VoiceAvailability.WebRtc) Unit else null }
+            val _ = viewer.capabilities.awaitState(what = "ProvisionVoiceAccountRequest cap") { it.containsKey("ProvisionVoiceAccountRequest") }
+            val _ = viewer.voice.availability.awaitState(what = "WebRtc availability") { it == VoiceAvailability.WebRtc }
 
             // Start a multiagent call via ViewerSession's active call metadata path.
             val call = ActiveVoiceCall(
@@ -1647,9 +1648,9 @@ class VoiceSessionTest {
 
             // Now simulate EventQueue 404 exhaustion -> involuntary teardown(preserveVoiceIntent = true).
             allowEqOk.set(false)
-            eventually(timeoutMs = 10_000) {
-                if (viewer.state.value == ConnectionState.DISCONNECTED && eq404Count.get() >= 3) Unit else null
-            }
+            val _ = viewer.state.awaitState(timeoutMs = 10_000, what = "DISCONNECTED after EQ 404") { it == ConnectionState.DISCONNECTED }
+            http.requestSignal.awaitCondition(timeoutMs = 10_000, what = "3 EQ 404s") { eq404Count.get() >= 3 }
+            val _ = viewer.voice.state.awaitState(timeoutMs = 10_000, what = "voice IDLE after EQ 404") { it == VoiceSessionState.IDLE }
 
             // Active call metadata must be retained after involuntary EventQueue 404 teardown.
             assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
@@ -1659,9 +1660,8 @@ class VoiceSessionTest {
             // Same-grid auto-reconnect must preserve call metadata and automatically rejoin the multiagent call!
             allowEqOk.set(true)
             viewer.connect(makeLogin("https://sim/seed"), Grid.AGNI)
-            eventually(timeoutMs = 10_000) {
-                if (engine.peers.size == 2 && viewer.voice.state.value == VoiceSessionState.CONNECTED) Unit else null
-            }
+            engine.signal.awaitCondition(timeoutMs = 10_000, what = "2nd peer created") { engine.peers.size == 2 }
+            val _ = viewer.voice.state.awaitState(timeoutMs = 10_000, what = "voice CONNECTED") { it == VoiceSessionState.CONNECTED }
             assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
             assertEquals("Squad Comms", viewer.activeMultiagentCall.value?.label)
 
@@ -1669,13 +1669,13 @@ class VoiceSessionTest {
             viewer.logout()
             assertNull(viewer.activeVoiceChannelLabel.value)
             assertNull(viewer.activeMultiagentCall.value)
-            eventually { if (viewer.voice.state.value == VoiceSessionState.IDLE) Unit else null }
+            val _ = viewer.voice.state.awaitState(what = "voice IDLE") { it == VoiceSessionState.IDLE }
 
             // Rejoin multiagent call, trigger involuntary EventQueue 404 teardown, then switch grids -> metadata must clear.
             allowEqOk.set(true)
             viewer.connect(makeLogin("https://sim/seed"), Grid.AGNI)
-            eventually { if (viewer.capabilities.value.containsKey("ProvisionVoiceAccountRequest")) Unit else null }
-            eventually { if (viewer.voice.availability.value == VoiceAvailability.WebRtc) Unit else null }
+            val _ = viewer.capabilities.awaitState(what = "ProvisionVoiceAccountRequest cap") { it.containsKey("ProvisionVoiceAccountRequest") }
+            val _ = viewer.voice.availability.awaitState(what = "WebRtc availability") { it == VoiceAvailability.WebRtc }
             viewer.voice.onIncomingCallInvite(
                 IncomingVoiceCall(
                     sessionId = call.sessionId,
@@ -1690,9 +1690,8 @@ class VoiceSessionTest {
 
             allowEqOk.set(false)
             val eqBeforeSecond404 = eq404Count.get()
-            eventually(timeoutMs = 10_000) {
-                if (viewer.state.value == ConnectionState.DISCONNECTED && eq404Count.get() >= eqBeforeSecond404 + 3) Unit else null
-            }
+            val _ = viewer.state.awaitState(timeoutMs = 10_000, what = "DISCONNECTED after 2nd EQ 404") { it == ConnectionState.DISCONNECTED }
+            http.requestSignal.awaitCondition(timeoutMs = 10_000, what = "3 more EQ 404s") { eq404Count.get() >= eqBeforeSecond404 + 3 }
             assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
             assertEquals("Squad Comms", viewer.activeMultiagentCall.value?.label)
 
@@ -1739,15 +1738,14 @@ class VoiceSessionTest {
         for (attempt in 0 until VoiceController.MAX_ICE_REPROVISION_ATTEMPTS) {
             engine.peers[attempt].iceFailed()
             val expectedPeers = attempt + 2
-            eventually {
-                if (engine.peers.size == expectedPeers && controller.state.value == VoiceSessionState.CONNECTED) Unit else null
-            }
+            engine.signal.awaitCondition(what = "peer $expectedPeers created") { engine.peers.size == expectedPeers }
+            val _ = controller.state.awaitState(what = "CONNECTED after retry") { it == VoiceSessionState.CONNECTED }
         }
         assertEquals(4, engine.peers.size)
 
         // A 4th consecutive failure exhausts the budget and stops retrying.
         engine.peers[3].iceFailed()
-        eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
+        val _ = controller.state.awaitState(what = "FAILED after budget exhausted") { it == VoiceSessionState.FAILED }
         delay(200)
         assertEquals(4, engine.peers.size)
 
@@ -1756,7 +1754,7 @@ class VoiceSessionTest {
         val offlinePeerIdx = engine.peers.lastIndex
         online = false
         engine.peers[offlinePeerIdx].iceFailed()
-        eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
+        val _ = controller.state.awaitState(what = "FAILED when offline") { it == VoiceSessionState.FAILED }
         delay(150)
         assertEquals(offlinePeerIdx + 1, engine.peers.size)
         controller.leave()
@@ -1789,7 +1787,8 @@ class VoiceSessionTest {
         assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
 
         controller.onDisconnected(preserveIntent = true)
-        eventually { if (engine.peers[0].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+        engine.peers[0].signal.awaitCondition(what = "peer 0 closed") { engine.peers[0].closed }
+        val _ = controller.state.awaitState(what = "IDLE state") { it == VoiceSessionState.IDLE }
 
         controller.onRegionEntered("https://sim/seed")
         controller.refreshParcelVoice()
@@ -1800,7 +1799,8 @@ class VoiceSessionTest {
         controller.joinMultiagent("group-chan-42", "group-cred-42")
         assertEquals(3, engine.peers.size)
         controller.onDisconnected(preserveIntent = true)
-        eventually { if (engine.peers[2].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+        engine.peers[2].signal.awaitCondition(what = "peer 2 closed") { engine.peers[2].closed }
+        val _ = controller.state.awaitState(what = "IDLE state") { it == VoiceSessionState.IDLE }
 
         controller.onRegionEntered("https://sim/seed")
         assertEquals(4, engine.peers.size)
@@ -1812,7 +1812,8 @@ class VoiceSessionTest {
 
         // 3. Explicit disconnect (logout) clears rejoin intent and leaves voice IDLE after next login.
         controller.onDisconnected(preserveIntent = false)
-        eventually { if (engine.peers[3].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+        engine.peers[3].signal.awaitCondition(what = "peer 3 closed") { engine.peers[3].closed }
+        val _ = controller.state.awaitState(what = "IDLE state") { it == VoiceSessionState.IDLE }
 
         controller.onRegionEntered("https://sim/seed")
         controller.refreshParcelVoice()

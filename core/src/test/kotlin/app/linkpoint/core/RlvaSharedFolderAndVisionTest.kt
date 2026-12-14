@@ -263,12 +263,8 @@ class RlvaSharedFolderAndVisionTest {
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
                 // Wait for agent position so distance calculation has avatar coordinates.
-                val deadline = System.currentTimeMillis() + 5_000L
-                while (session.agentPosition.value == null && System.currentTimeMillis() < deadline) {
-                    delay(20)
-                }
-                val ownPos = session.agentPosition.value?.let { floatArrayOf(it.x, it.y, it.z) }
-                    ?: floatArrayOf(128f, 128f, 25f)
+                val pos = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
+                val ownPos = floatArrayOf(pos.x, pos.y, pos.z)
 
                 val collarId = UUID.randomUUID()
                 val exemptSender = UUID.randomUUID()
@@ -300,11 +296,9 @@ class RlvaSharedFolderAndVisionTest {
                 // Exempt sender's lure IS allowed.
                 val exemptLureId = UUID.randomUUID()
                 session.acceptOffer(PendingOffer.Lure(id = exemptLureId, fromName = "Trusted", text = "Come here", fromAgentId = exemptSender))
-                val lureDeadline = System.currentTimeMillis() + 3_000L
-                while (exemptLureId !in grid.lureAccepted && System.currentTimeMillis() < lureDeadline) {
-                    delay(20)
+                grid.awaitCondition(timeoutMs = 3_000L, what = "exempt lure accepted") {
+                    exemptLureId in it.lureAccepted
                 }
-                assertTrue(exemptLureId in grid.lureAccepted)
 
                 // 3. teleportHome is blocked by @tploc=n.
                 val homeBefore = grid.packetsReceived.count { it == Msg.TeleportLandmarkRequest }
@@ -425,14 +419,9 @@ class RlvaSharedFolderAndVisionTest {
                 session.setRlvaEnabled(true)
                 val relayId = UUID.randomUUID()
 
-                suspend fun awaitChannelReply(channel: Int, minCount: Int = 1): String {
-                    val deadline = System.currentTimeMillis() + 5_000L
-                    while (System.currentTimeMillis() < deadline) {
-                        val matches = grid.chatMessagesWithChannel.filter { it.first == channel }
-                        if (matches.size >= minCount) return matches.last().second
-                        delay(20)
-                    }
-                    error("Timed out waiting for reply on channel $channel; received=${grid.chatMessagesWithChannel.toList()}")
+                suspend fun awaitChannelReply(channel: Int, minCount: Int = 1): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    val matches = g.chatMessagesWithChannel.filter { it.first == channel }
+                    if (matches.size >= minCount) matches.last().second else null
                 }
 
                 // 1. @getinvworn on unloaded #RLV/Outfits hydrates Outfits, Formal, Casual, and COF, skipping .Private.
@@ -524,12 +513,9 @@ class RlvaSharedFolderAndVisionTest {
                 val relayId = UUID.randomUUID()
                 grid.sendOwnerSay(relayId, "Relay", "@getinvworn:=201")
 
-                val deadline = System.currentTimeMillis() + 5_000L
-                while (grid.chatMessagesWithChannel.none { it.first == 201 } && System.currentTimeMillis() < deadline) {
-                    delay(20)
+                val reply = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 201") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == 201 }?.second
                 }
-                val reply = grid.chatMessagesWithChannel.firstOrNull { it.first == 201 }?.second
-                assertNotNull("Query should still reply with best-effort state on HTTP 503", reply)
                 assertEquals("|00,Outfits|00", reply)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
@@ -599,11 +585,9 @@ class RlvaSharedFolderAndVisionTest {
                 val relayId = UUID.randomUUID()
                 grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Formal=force,attach:Outfits/Casual=force,getinvworn:Outfits=107")
 
-                val deadline = System.currentTimeMillis() + 4_000L
-                while (grid.chatMessagesWithChannel.none { it.first == 107 } && System.currentTimeMillis() < deadline) {
-                    delay(20)
+                val reply = grid.awaitState(timeoutMs = 4_000L, what = "reply on channel 107") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == 107 }?.second
                 }
-                val reply = grid.chatMessagesWithChannel.firstOrNull { it.first == 107 }?.second
                 assertEquals("|03,Casual|30,Formal|30", reply)
                 val worn = session.wornItemIdsSnapshot()
                 assertTrue(shirtId in worn)

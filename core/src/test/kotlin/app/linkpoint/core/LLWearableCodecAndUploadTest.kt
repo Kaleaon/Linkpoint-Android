@@ -27,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -452,7 +451,7 @@ class LLWearableCodecAndUploadTest {
         val session = ViewerSession(http, scope, assetDiskCache = cache, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
-            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
+            val _ = session.capabilities.awaitState(what = "ViewerAsset cap") { "ViewerAsset" in it }
             val fetchedShape = session.fetchWearableAsset(shapeAssetId, WearableType.SHAPE)
             assertEquals("Starter Shape", fetchedShape.name)
             assertEquals(WearableType.SHAPE, fetchedShape.wearableType)
@@ -502,7 +501,7 @@ class LLWearableCodecAndUploadTest {
             val login = buildLogin(sim)
             val secureId = UUID.fromString(login.secureSessionId)
             session.connect(login)
-            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
+            val _ = session.capabilities.awaitState(what = "ViewerAsset cap") { "ViewerAsset" in it }
             session.fetchInventoryFolder(bodyPartsFolderId)
             sendAgentWearablesUpdate(
                 sim,
@@ -511,7 +510,9 @@ class LLWearableCodecAndUploadTest {
                     WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "Locked Skin"),
                 ),
             )
-            assertTrue(waitUntil { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId == shapeAssetId })
+            val _ = session.wornWearables.awaitState(what = "worn shape") {
+                it[WearableType.SHAPE]?.firstOrNull()?.assetId == shapeAssetId
+            }
             assertTrue(session.canModifyWearable(WearableType.SHAPE))
             assertTrue(session.canSaveWearableInPlace(WearableType.SHAPE))
 
@@ -526,8 +527,7 @@ class LLWearableCodecAndUploadTest {
 
             var derivedAssetId: UUID? = null
             val responder = scope.launch {
-                assertTrue(waitUntil { sim.packets.any { it.first == Msg.AssetUploadRequest } })
-                val body = sim.packets.first { it.first == Msg.AssetUploadRequest }.second
+                val body = sim.awaitPacket(Msg.AssetUploadRequest)
                 val r = WireReader(body)
                 val txId = r.uuid()
                 val assetType = r.u8()
@@ -553,7 +553,7 @@ class LLWearableCodecAndUploadTest {
             assertEquals(0.33f, uploadedWearable.parameters[8888]!!, 1e-4f)
 
             // UpdateInventoryItem must be sent after AssetUploadComplete.
-            assertTrue(waitUntil { sim.received.any { it == Msg.UpdateInventoryItem } })
+            val _ = sim.awaitPacket(Msg.UpdateInventoryItem)
 
             // Inventory item keeps same itemId (preserving My Outfits links) with updated assetId.
             val invItem = session.inventory.value.findItem(shapeItemId)
@@ -564,18 +564,21 @@ class LLWearableCodecAndUploadTest {
             assertEquals(derivedAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
 
             // Outbound UDP packets include AgentIsNowWearing and AgentSetAppearance.
-            assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
-            assertTrue(waitUntil { sim.received.any { it == Msg.AgentSetAppearance } })
+            val _ = sim.awaitPacket(Msg.AgentIsNowWearing)
+            val _ = sim.awaitPacket(Msg.AgentSetAppearance)
 
             // Simulate server-side AvatarAppearance rebake echoing the saved visualParams.
             sendAvatarAppearance(sim, sim.agent, editedVisualParams, appearanceVersion = 2)
-            assertTrue(
-                waitUntil {
-                    val vp = session.scene.avatarAppearance(sim.agent)?.visualParams
-                    vp != null && vp.size > VisualParams.IDX_HEIGHT &&
-                        (vp[VisualParams.IDX_HEIGHT].toInt() and 0xFF) == (0.85f * 255f).toInt()
-                },
-            )
+            val _ = session.scene.awaitSceneValue(what = "rebaked avatar visualParams") { scene ->
+                val vp = scene.avatarAppearance(sim.agent)?.visualParams
+                if (vp != null && vp.size > VisualParams.IDX_HEIGHT &&
+                    (vp[VisualParams.IDX_HEIGHT].toInt() and 0xFF) == (0.85f * 255f).toInt()
+                ) {
+                    vp
+                } else {
+                    null
+                }
+            }
         } finally {
             session.logout()
             scope.cancel()
@@ -598,13 +601,17 @@ class LLWearableCodecAndUploadTest {
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
-            assertTrue(waitUntil { session.capabilities.value["NewFileAgentInventory"] != null })
+            val _ = session.capabilities.awaitState(what = "NewFileAgentInventory cap") {
+                "NewFileAgentInventory" in it
+            }
             session.fetchInventoryFolder(bodyPartsFolderId)
             sendAgentWearablesUpdate(
                 sim,
                 listOf(WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "Creator Skin")),
             )
-            assertTrue(waitUntil { session.wornWearables.value[WearableType.SKIN]?.firstOrNull()?.itemId == skinItemId })
+            val _ = session.wornWearables.awaitState(what = "worn skin") {
+                it[WearableType.SKIN]?.firstOrNull()?.itemId == skinItemId
+            }
 
             // Skin item in mock inventory lacks PERM_MODIFY.
             assertFalse(session.canModifyWearable(WearableType.SKIN))
@@ -660,13 +667,11 @@ class LLWearableCodecAndUploadTest {
             assertTrue(newFileBody.contains("wearable"))
 
             // Verify COF link swap was issued.
-            assertTrue(
-                waitUntil {
-                    session.inventory.value.items[cofId].orEmpty().any { it.assetId == copiedSkinItemId }
-                },
-            )
-            assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
-            assertTrue(waitUntil { sim.received.any { it == Msg.AgentSetAppearance } })
+            val _ = session.inventory.awaitState(what = "COF link to copied skin") { inv ->
+                inv.items[cofId].orEmpty().any { it.assetId == copiedSkinItemId }
+            }
+            val _ = sim.awaitPacket(Msg.AgentIsNowWearing)
+            val _ = sim.awaitPacket(Msg.AgentSetAppearance)
         } finally {
             session.logout()
             scope.cancel()
@@ -703,20 +708,26 @@ class LLWearableCodecAndUploadTest {
 
             // Wait for packet to be processed (appearanceVersion updates to 7),
             // while local visualParams[IDX_HEIGHT] remains 230!
-            assertTrue(waitUntil { session.scene.avatarAppearance(sim.agent)?.appearanceVersion == 7 })
+            val _ = session.scene.awaitSceneValue(what = "agent appearanceVersion 7") { scene ->
+                scene.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 7 }
+            }
             val preservedHeight = session.scene.avatarAppearance(sim.agent)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF
             assertEquals("Unsaved slider edit must not be overwritten while dirty", 230, preservedHeight)
 
             // Other avatars' AvatarAppearance packets are unaffected.
             val otherAvatar = UUID.randomUUID()
             sendAvatarAppearance(sim, otherAvatar, serverParams, appearanceVersion = 3)
-            assertTrue(waitUntil { session.scene.avatarAppearance(otherAvatar)?.appearanceVersion == 3 })
+            val _ = session.scene.awaitSceneValue(what = "otherAvatar appearanceVersion 3") { scene ->
+                scene.avatarAppearance(otherAvatar)?.takeIf { it.appearanceVersion == 3 }
+            }
             assertEquals(51, session.scene.avatarAppearance(otherAvatar)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
 
             // Once dirty state is cleared (Discard/Save), incoming AvatarAppearance updates visualParams again.
             session.setAppearanceEditingDirty(false)
             sendAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 8)
-            assertTrue(waitUntil { session.scene.avatarAppearance(sim.agent)?.appearanceVersion == 8 })
+            val _ = session.scene.awaitSceneValue(what = "agent appearanceVersion 8") { scene ->
+                scene.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 8 }
+            }
             val afterDiscardHeight = session.scene.avatarAppearance(sim.agent)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF
             assertEquals(51, afterDiscardHeight)
             assertNotEquals(230, afterDiscardHeight)
@@ -774,12 +785,14 @@ class LLWearableCodecAndUploadTest {
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
-            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
+            val _ = session.capabilities.awaitState(what = "ViewerAsset cap") { "ViewerAsset" in it }
             sendAgentWearablesUpdate(
                 sim,
                 listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId, "Desktop Tall Shape")),
             )
-            assertTrue(waitUntil { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId == shapeAssetId })
+            val _ = session.wornWearables.awaitState(what = "worn desktop shape") {
+                it[WearableType.SHAPE]?.firstOrNull()?.assetId == shapeAssetId
+            }
 
             val loaded = session.fetchWornWearable(WearableType.SHAPE)
             assertNotNull(loaded)
@@ -1002,14 +1015,5 @@ class LLWearableCodecAndUploadTest {
             .u8(1) // AppearanceHover block count
             .vec3(0f, 0f, 0f)
         sim.inject(Outgoing(Msg.AvatarAppearance, w.toByteArray(), true))
-    }
-
-    private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (predicate()) return true
-            delay(15)
-        }
-        return predicate()
     }
 }

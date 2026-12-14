@@ -60,6 +60,7 @@ class GroupAndOffersTest {
         val agentDataUpdateRequests = AtomicInteger(0)
         val moneyBalanceRequests = AtomicInteger(0)
         val knownGroupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+        val activitySignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -186,6 +187,7 @@ class GroupAndOffersTest {
                         )
                     }
                 }
+                activitySignal.signal()
             }
         }.apply {
             isDaemon = true
@@ -347,15 +349,6 @@ class GroupAndOffersTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("Condition was not satisfied within ${timeoutMs}ms")
-    }
-
     private val noHttp = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
         override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -380,7 +373,10 @@ class GroupAndOffersTest {
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = offeredItemId),
             )
 
-            val offer1 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull() }
+            val offer1 =
+                s.offers.awaitStateValue(what = "avatar inventory offer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull()
+                }
             assertFalse(offer1.isTaskOffer)
             assertEquals("Creator Friend", offer1.fromName)
             assertEquals("Cyberpunk Jacket", offer1.text)
@@ -388,7 +384,10 @@ class GroupAndOffersTest {
             assertEquals(offeredItemId, offer1.objectId)
 
             s.acceptOffer(offer1)
-            val acceptMsg = eventually { sim.imsReceived.firstOrNull { it.sessionId == offer1Id } }
+            val acceptMsg =
+                sim.activitySignal.awaitValue(what = "INVENTORY_ACCEPTED IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == offer1Id }
+                }
             assertEquals(ImDialog.INVENTORY_ACCEPTED, acceptMsg.dialog)
             assertEquals(giver, acceptMsg.toAgentId)
             assertArrayEquals(
@@ -405,7 +404,7 @@ class GroupAndOffersTest {
                 items = listOf(Triple(unwantedItem, notecardsFolder, "Promo Flyer")),
                 assetType = 7,
             )
-            eventually { s.inventory.value.findItem(unwantedItem) }
+            val _ = s.inventory.awaitStateValue(what = "unwantedItem in inventory") { it.findItem(unwantedItem) }
             sim.injectIm(
                 fromId = giver,
                 fromName = "Creator Friend",
@@ -414,13 +413,22 @@ class GroupAndOffersTest {
                 message = "Promo Flyer",
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 7, objectId = unwantedItem),
             )
-            val offer2 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offer2Id } }
+            val offer2 =
+                s.offers.awaitStateValue(what = "offer2") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offer2Id }
+                }
             s.declineOffer(offer2)
 
-            val declineMsg = eventually { sim.imsReceived.firstOrNull { it.sessionId == offer2Id } }
+            val declineMsg =
+                sim.activitySignal.awaitValue(what = "offer2 decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == offer2Id }
+                }
             assertEquals(ImDialog.INVENTORY_DECLINED, declineMsg.dialog)
             assertEquals(giver, declineMsg.toAgentId)
-            val movedItem = eventually { sim.movedItems.firstOrNull { it.first == unwantedItem } }
+            val movedItem =
+                sim.activitySignal.awaitValue(what = "unwantedItem moved to trash") {
+                    sim.movedItems.firstOrNull { it.first == unwantedItem }
+                }
             assertEquals(trashFolder, movedItem.second)
 
             // Decline a simulator-delivered non-system folder offer (typeDefault = -1) -> moves delivered folder to Trash.
@@ -429,7 +437,7 @@ class GroupAndOffersTest {
             sim.injectBulkUpdateInventory(
                 folders = listOf(InventoryFolder(deliveredGiftFolder, invRoot, "Gift Box Folder", -1, 1)),
             )
-            eventually { s.inventory.value.folders[deliveredGiftFolder] }
+            val _ = s.inventory.awaitStateValue(what = "deliveredGiftFolder in inventory") { it.folders[deliveredGiftFolder] }
             sim.injectIm(
                 fromId = giver,
                 fromName = "Creator Friend",
@@ -438,9 +446,15 @@ class GroupAndOffersTest {
                 message = "Gift Box Folder",
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = deliveredGiftFolder),
             )
-            val offer3 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offer3Id } }
+            val offer3 =
+                s.offers.awaitStateValue(what = "offer3") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offer3Id }
+                }
             s.declineOffer(offer3)
-            val movedFolder = eventually { sim.movedFolders.firstOrNull { it.first == deliveredGiftFolder } }
+            val movedFolder =
+                sim.activitySignal.awaitValue(what = "deliveredGiftFolder moved to trash") {
+                    sim.movedFolders.firstOrNull { it.first == deliveredGiftFolder }
+                }
             assertEquals(trashFolder, movedFolder.second)
 
             // Guardrail: declining an offer referencing a system folder (typeDefault >= 0) or rootId NEVER moves or mutates it.
@@ -453,9 +467,15 @@ class GroupAndOffersTest {
                 message = "Objects",
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = objectsFolder),
             )
-            val badOfferSys = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == badOfferSysId } }
+            val badOfferSys =
+                s.offers.awaitStateValue(what = "badOfferSys") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == badOfferSysId }
+                }
             s.declineOffer(badOfferSys)
-            eventually { sim.imsReceived.firstOrNull { it.sessionId == badOfferSysId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            val _ =
+                sim.activitySignal.awaitValue(what = "badOfferSys decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == badOfferSysId && it.dialog == ImDialog.INVENTORY_DECLINED }
+                }
             delay(150)
             assertTrue("System folder must never be moved to Trash", sim.movedFolders.none { it.first == objectsFolder || it.first == invRoot })
             assertTrue("System folder must never be moved as item", sim.movedItems.none { it.first == objectsFolder || it.first == invRoot })
@@ -539,7 +559,7 @@ class GroupAndOffersTest {
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val session = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
             session.fetchInventoryFolder(customUserFolder)
             assertNotNull(session.inventory.value.findItem(userExistingItem))
 
@@ -564,18 +584,26 @@ class GroupAndOffersTest {
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = userExistingItem),
             )
 
-            val folderOffer = eventually {
-                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofFolderOfferId }
-            }
-            val itemOffer = eventually {
-                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofItemOfferId }
-            }
+            val folderOffer =
+                session.offers.awaitStateValue(what = "spoofFolderOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofFolderOfferId }
+                }
+            val itemOffer =
+                session.offers.awaitStateValue(what = "spoofItemOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofItemOfferId }
+                }
 
             session.declineOffer(folderOffer)
             session.declineOffer(itemOffer)
 
-            eventually { sim.imsReceived.firstOrNull { it.sessionId == spoofFolderOfferId && it.dialog == ImDialog.INVENTORY_DECLINED } }
-            eventually { sim.imsReceived.firstOrNull { it.sessionId == spoofItemOfferId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            val _ =
+                sim.activitySignal.awaitValue(what = "spoofFolderOffer decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == spoofFolderOfferId && it.dialog == ImDialog.INVENTORY_DECLINED }
+                }
+            val _ =
+                sim.activitySignal.awaitValue(what = "spoofItemOffer decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == spoofItemOfferId && it.dialog == ImDialog.INVENTORY_DECLINED }
+                }
             assertTrue("Declined spoofed offers must still dismiss from banner", session.offers.value.isEmpty())
 
             delay(150)
@@ -615,16 +643,20 @@ class GroupAndOffersTest {
                 message = "Reordered Gift",
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = reorderedItemId),
             )
-            val reorderedOffer = eventually {
-                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == reorderedOfferId }
-            }
+            val reorderedOffer =
+                session.offers.awaitStateValue(what = "reorderedOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == reorderedOfferId }
+                }
             sim.injectBulkUpdateInventory(
                 items = listOf(Triple(reorderedItemId, objectsFolder, "Reordered Gift")),
                 assetType = 6,
             )
-            eventually { session.inventory.value.findItem(reorderedItemId) }
+            val _ = session.inventory.awaitStateValue(what = "reorderedItemId") { it.findItem(reorderedItemId) }
             session.declineOffer(reorderedOffer)
-            val reorderedMoved = eventually { sim.movedItems.firstOrNull { it.first == reorderedItemId } }
+            val reorderedMoved =
+                sim.activitySignal.awaitValue(what = "reorderedItemId moved") {
+                    sim.movedItems.firstOrNull { it.first == reorderedItemId }
+                }
             assertEquals(trashFolder, reorderedMoved.second)
 
             // 2. Accepting a delivered gift removes it from the incoming set so a later spoofed offer cannot trash it.
@@ -636,7 +668,7 @@ class GroupAndOffersTest {
                 name = "Accepted Gift",
                 assetType = 6,
             )
-            eventually { session.inventory.value.findItem(acceptedItemId) }
+            val _ = session.inventory.awaitStateValue(what = "acceptedItemId") { it.findItem(acceptedItemId) }
             sim.injectIm(
                 fromId = sender,
                 fromName = "Giver",
@@ -645,11 +677,15 @@ class GroupAndOffersTest {
                 message = "Accepted Gift",
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = acceptedItemId),
             )
-            val acceptedOffer = eventually {
-                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == acceptedOfferId }
-            }
+            val acceptedOffer =
+                session.offers.awaitStateValue(what = "acceptedOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == acceptedOfferId }
+                }
             session.acceptOffer(acceptedOffer)
-            eventually { sim.imsReceived.firstOrNull { it.sessionId == acceptedOfferId && it.dialog == ImDialog.INVENTORY_ACCEPTED } }
+            val _ =
+                sim.activitySignal.awaitValue(what = "acceptedOffer accept IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == acceptedOfferId && it.dialog == ImDialog.INVENTORY_ACCEPTED }
+                }
 
             val replaySpoofId = UUID.randomUUID()
             sim.injectIm(
@@ -660,20 +696,27 @@ class GroupAndOffersTest {
                 message = "Replay Accepted Gift",
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = acceptedItemId),
             )
-            val replayOffer = eventually {
-                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == replaySpoofId }
-            }
+            val replayOffer =
+                session.offers.awaitStateValue(what = "replayOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == replaySpoofId }
+                }
             session.declineOffer(replayOffer)
-            eventually { sim.imsReceived.firstOrNull { it.sessionId == replaySpoofId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            val _ =
+                sim.activitySignal.awaitValue(what = "replayOffer decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == replaySpoofId && it.dialog == ImDialog.INVENTORY_DECLINED }
+                }
             delay(150)
             assertTrue("Accepted gift must never be trashed by a later spoofed offer", sim.movedItems.none { it.first == acceptedItemId })
 
             // 3. Solicited local create (CreateInventoryItem -> UpdateCreateInventoryItem with matching txId)
             //    is treated as known local inventory, not an unsolicited incoming offer.
-            eventually { session.region.value }
+            val _ = session.region.awaitStateValue(what = "region") { it }
             val landmarkTxId = session.createLandmarkHere("My Home")
             assertNotNull(landmarkTxId)
-            eventually { sim.createdItemTxIds.firstOrNull { it.second == landmarkTxId } }
+            val _ =
+                sim.activitySignal.awaitValue(what = "landmark CreateInventoryItem") {
+                    sim.createdItemTxIds.firstOrNull { it.second == landmarkTxId }
+                }
             val serverLandmarkId = UUID.randomUUID()
             sim.injectUpdateCreateInventoryItem(
                 itemId = serverLandmarkId,
@@ -682,7 +725,7 @@ class GroupAndOffersTest {
                 assetType = 3,
                 transactionId = landmarkTxId!!,
             )
-            eventually { session.inventory.value.findItem(serverLandmarkId) }
+            val _ = session.inventory.awaitStateValue(what = "serverLandmarkId") { it.findItem(serverLandmarkId) }
 
             val spoofLocalCreateId = UUID.randomUUID()
             sim.injectIm(
@@ -693,11 +736,15 @@ class GroupAndOffersTest {
                 message = "Spoofed Landmark",
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 3, objectId = serverLandmarkId),
             )
-            val spoofLocalOffer = eventually {
-                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofLocalCreateId }
-            }
+            val spoofLocalOffer =
+                session.offers.awaitStateValue(what = "spoofLocalOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofLocalCreateId }
+                }
             session.declineOffer(spoofLocalOffer)
-            eventually { sim.imsReceived.firstOrNull { it.sessionId == spoofLocalCreateId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            val _ =
+                sim.activitySignal.awaitValue(what = "spoofLocalOffer decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == spoofLocalCreateId && it.dialog == ImDialog.INVENTORY_DECLINED }
+                }
             delay(150)
             assertTrue("Locally created item must never be trashed by a spoofed offer", sim.movedItems.none { it.first == serverLandmarkId })
 
@@ -724,12 +771,18 @@ class GroupAndOffersTest {
                 binaryBucket = byteArrayOf(7), // Notecard asset type
             )
 
-            val taskOffer = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == txAccept } }
+            val taskOffer =
+                s.offers.awaitStateValue(what = "taskOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == txAccept }
+                }
             assertTrue(taskOffer.isTaskOffer)
             assertEquals("Notecard", taskOffer.assetTypeLabel)
 
             s.acceptOffer(taskOffer)
-            val accepted = eventually { sim.imsReceived.firstOrNull { it.sessionId == txAccept } }
+            val accepted =
+                sim.activitySignal.awaitValue(what = "taskOffer accept IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == txAccept }
+                }
             assertEquals(ImDialog.TASK_INVENTORY_ACCEPTED, accepted.dialog)
             assertEquals(vendorPrim, accepted.toAgentId)
             assertArrayEquals("Task accept binaryBucket must carry Notecards folder UUID", Messages.uuidBytes(notecardsFolder), accepted.binaryBucket)
@@ -743,9 +796,15 @@ class GroupAndOffersTest {
                 message = "Spam Landmark",
                 binaryBucket = byteArrayOf(3),
             )
-            val taskOffer2 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == txDecline } }
+            val taskOffer2 =
+                s.offers.awaitStateValue(what = "taskOffer2") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == txDecline }
+                }
             s.declineOffer(taskOffer2)
-            val declined = eventually { sim.imsReceived.firstOrNull { it.sessionId == txDecline } }
+            val declined =
+                sim.activitySignal.awaitValue(what = "taskOffer2 decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == txDecline }
+                }
             assertEquals(ImDialog.TASK_INVENTORY_DECLINED, declined.dialog)
             assertEquals(vendorPrim, declined.toAgentId)
             assertTrue(sim.movedItems.isEmpty())
@@ -780,20 +839,30 @@ class GroupAndOffersTest {
             )
 
             // UUIDGroupNameRequest resolves "Mainland Architects" onto the pending invitation card.
-            val invite1 = eventually {
-                s.offers.value.filterIsInstance<PendingOffer.GroupInvitation>()
-                    .firstOrNull { it.id == inviteTx1 && it.groupName == "Mainland Architects" }
-            }
+            val invite1 =
+                s.offers.awaitStateValue(what = "invite1 resolved") { list ->
+                    list.filterIsInstance<PendingOffer.GroupInvitation>()
+                        .firstOrNull { it.id == inviteTx1 && it.groupName == "Mainland Architects" }
+                }
             assertEquals("Founder Resident", invite1.fromName)
             assertEquals(250, invite1.membershipFee)
             assertEquals(roleId, invite1.roleId)
 
             s.acceptOffer(invite1)
-            val acceptIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == inviteTx1 } }
+            val acceptIm =
+                sim.activitySignal.awaitValue(what = "invite1 accept IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == inviteTx1 }
+                }
             assertEquals(ImDialog.GROUP_INVITATION_ACCEPT, acceptIm.dialog)
             assertEquals(paidGroupId, acceptIm.toAgentId)
-            eventually { sim.agentDataUpdateRequests.get().takeIf { it >= 1 } }
-            eventually { sim.moneyBalanceRequests.get().takeIf { it > initialBalanceReqs } }
+            val _ =
+                sim.activitySignal.awaitValue(what = "AgentDataUpdateRequest") {
+                    sim.agentDataUpdateRequests.get().takeIf { it >= 1 }
+                }
+            val _ =
+                sim.activitySignal.awaitValue(what = "MoneyBalanceRequest") {
+                    sim.moneyBalanceRequests.get().takeIf { it > initialBalanceReqs }
+                }
             val joined = s.groups.value.firstOrNull { it.id == paidGroupId }
             assertNotNull("Accepted group must appear in resident group list", joined)
             assertEquals("Mainland Architects", joined!!.name)
@@ -809,12 +878,18 @@ class GroupAndOffersTest {
                 binaryBucket = Messages.encodeGroupInvitationBucket(membershipFee = 0),
                 fromGroup = true,
             )
-            val invite2 = eventually { s.offers.value.filterIsInstance<PendingOffer.GroupInvitation>().firstOrNull { it.id == inviteTx2 } }
+            val invite2 =
+                s.offers.awaitStateValue(what = "invite2") { list ->
+                    list.filterIsInstance<PendingOffer.GroupInvitation>().firstOrNull { it.id == inviteTx2 }
+                }
             assertEquals("Open Sandbox Crew", invite2.groupName)
             assertEquals(0, invite2.membershipFee)
 
             s.declineOffer(invite2)
-            val declineIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == inviteTx2 } }
+            val declineIm =
+                sim.activitySignal.awaitValue(what = "invite2 decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == inviteTx2 }
+                }
             assertEquals(ImDialog.GROUP_INVITATION_DECLINE, declineIm.dialog)
             assertEquals(freeGroupId, declineIm.toAgentId)
             assertFalse(s.groups.value.any { it.id == freeGroupId })
@@ -830,7 +905,19 @@ class GroupAndOffersTest {
             val groupA = UUID.randomUUID()
             val groupB = UUID.randomUUID()
             val chatCapCalls = CopyOnWriteArrayList<Pair<String, UUID>>()
-            val eqPolls = AtomicInteger(0)
+            val chatCapSignal = TestSignal()
+            val eq = ScriptedEventQueue()
+            eq.enqueue(
+                mapOf(
+                    "message" to "AgentGroupDataUpdate",
+                    "body" to mapOf(
+                        "GroupData" to listOf(
+                            mapOf("GroupID" to groupA, "GroupName" to "Builders Guild", "AcceptNotices" to true),
+                            mapOf("GroupID" to groupB, "GroupName" to "Sailors Club", "AcceptNotices" to true),
+                        ),
+                    ),
+                ),
+            )
 
             val capHttp = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -848,29 +935,11 @@ class GroupAndOffersTest {
                         val method = req["method"]?.toString().orEmpty()
                         val sid = req["session-id"] as? UUID ?: UUID(0, 0)
                         chatCapCalls += method to sid
+                        chatCapSignal.signal()
                         HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
                     }
 
-                    url.endsWith("/eq") -> {
-                        val n = eqPolls.getAndIncrement()
-                        if (n == 0) {
-                            val events = listOf(
-                                mapOf(
-                                    "message" to "AgentGroupDataUpdate",
-                                    "body" to mapOf(
-                                        "GroupData" to listOf(
-                                            mapOf("GroupID" to groupA, "GroupName" to "Builders Guild", "AcceptNotices" to true),
-                                            mapOf("GroupID" to groupB, "GroupName" to "Sailors Club", "AcceptNotices" to true),
-                                        ),
-                                    ),
-                                ),
-                            )
-                            HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                        } else {
-                            delay(2_000)
-                            HttpResponse(502, ByteArray(0))
-                        }
-                    }
+                    url.endsWith("/eq") -> eq.pollResponse()
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -880,7 +949,7 @@ class GroupAndOffersTest {
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
 
-            eventually { s.groups.value.takeIf { it.size == 2 } }
+            val _ = s.groups.awaitStateValue(what = "2 groups") { it.takeIf { list -> list.size == 2 } }
             delay(150)
             // Guardrail: zero group sessions started automatically at login.
             assertTrue("Groups must not auto-join at login", s.activeGroupSessions.value.isEmpty())
@@ -889,7 +958,10 @@ class GroupAndOffersTest {
             // Start groupA lazily when opened -> uses ChatSessionRequest capability.
             s.startGroupSession(groupA)
             assertTrue(groupA in s.activeGroupSessions.value)
-            val capStart = eventually { chatCapCalls.firstOrNull { it.first == "start session" && it.second == groupA } }
+            val capStart =
+                chatCapSignal.awaitValue(what = "start session cap call") {
+                    chatCapCalls.firstOrNull { it.first == "start session" && it.second == groupA }
+                }
             assertEquals(groupA, capStart.second)
 
             // Live incoming group message (dialog = 17) lands in groupChat[groupA], NEVER in 1-to-1 s.chat.
@@ -902,7 +974,7 @@ class GroupAndOffersTest {
                 message = "Anyone have spare sculpt maps?",
                 fromGroup = true,
             )
-            val receivedLine = eventually { s.groupChat.value[groupA]?.firstOrNull() }
+            val receivedLine = s.groupChat.awaitStateValue(what = "received group chat line") { it[groupA]?.firstOrNull() }
             assertEquals("Builder Bob", receivedLine.fromName)
             assertEquals("Anyone have spare sculpt maps?", receivedLine.text)
             assertFalse(receivedLine.outgoing)
@@ -910,7 +982,10 @@ class GroupAndOffersTest {
 
             // Outgoing reply sends dialog = 17 and deduplicates simulator echo.
             s.sendGroupChat(groupA, "I have a full perm pack!")
-            val sentGroupIm = eventually { sim.imsReceived.firstOrNull { it.dialog == ImDialog.SESSION_SEND && it.sessionId == groupA } }
+            val sentGroupIm =
+                sim.activitySignal.awaitValue(what = "outgoing group chat IM") {
+                    sim.imsReceived.firstOrNull { it.dialog == ImDialog.SESSION_SEND && it.sessionId == groupA }
+                }
             assertEquals(groupA, sentGroupIm.toAgentId)
             assertEquals("I have a full perm pack!", sentGroupIm.message)
 
@@ -931,7 +1006,10 @@ class GroupAndOffersTest {
             }
             assertEquals(MAX_ACTIVE_GROUP_SESSIONS, s.activeGroupSessions.value.size)
             assertFalse("Oldest session should be evicted past cap", groupA in s.activeGroupSessions.value)
-            val leaveMsg = eventually { sim.imsReceived.firstOrNull { it.dialog == ImDialog.SESSION_LEAVE && it.sessionId == groupA } }
+            val leaveMsg =
+                sim.activitySignal.awaitValue(what = "SESSION_LEAVE IM") {
+                    sim.imsReceived.firstOrNull { it.dialog == ImDialog.SESSION_LEAVE && it.sessionId == groupA }
+                }
             assertEquals(groupA, leaveMsg.toAgentId)
 
             s.logout()
@@ -965,9 +1043,10 @@ class GroupAndOffersTest {
                 fromGroup = true,
             )
 
-            val notice1 = eventually {
-                s.groupNotices.value.firstOrNull { it.id == notice1Id && it.groupName == "Live Music Collective" }
-            }
+            val notice1 =
+                s.groupNotices.awaitStateValue(what = "notice1 resolved") { list ->
+                    list.firstOrNull { it.id == notice1Id && it.groupName == "Live Music Collective" }
+                }
             assertEquals("Friday Rooftop Set", notice1.subject)
             assertEquals("DJ Aria", notice1.senderName)
             assertTrue(notice1.body.contains("secondlife://Mock%20Isle/128/64/40"))
@@ -979,7 +1058,10 @@ class GroupAndOffersTest {
 
             // One-tap attachment accept -> sends dialog = 33 with Landmarks folder UUID in binaryBucket.
             s.acceptGroupNoticeAttachment(notice1)
-            val acceptedNoticeIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == notice1Id } }
+            val acceptedNoticeIm =
+                sim.activitySignal.awaitValue(what = "notice1 accept IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == notice1Id }
+                }
             assertEquals(ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED, acceptedNoticeIm.dialog)
             assertEquals(groupId, acceptedNoticeIm.toAgentId)
             assertArrayEquals(Messages.uuidBytes(landmarksFolder), acceptedNoticeIm.binaryBucket)
@@ -1001,9 +1083,12 @@ class GroupAndOffersTest {
                 ),
                 fromGroup = true,
             )
-            val notice2 = eventually { s.groupNotices.value.firstOrNull { it.id == notice2Id } }
+            val notice2 = s.groupNotices.awaitStateValue(what = "notice2") { list -> list.firstOrNull { it.id == notice2Id } }
             s.declineGroupNoticeAttachment(notice2)
-            val declinedNoticeIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == notice2Id } }
+            val declinedNoticeIm =
+                sim.activitySignal.awaitValue(what = "notice2 decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == notice2Id }
+                }
             assertEquals(ImDialog.GROUP_NOTICE_INVENTORY_DECLINED, declinedNoticeIm.dialog)
             assertEquals(groupId, declinedNoticeIm.toAgentId)
             assertEquals(NoticeAttachmentState.DECLINED, s.groupNotices.value.first { it.id == notice2Id }.attachmentState)
@@ -1027,6 +1112,7 @@ class GroupAndOffersTest {
     fun decliningFolderOfferRoutesThroughAisv3InventoryRepositoryWhenAvailable() = runBlocking {
         GroupTestSim().use { sim ->
             val aisRequests = CopyOnWriteArrayList<Pair<String, String>>()
+            val aisSignal = TestSignal()
             val aisHttp = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
@@ -1056,6 +1142,7 @@ class GroupAndOffersTest {
                     maxResponseBytes: Int,
                 ): HttpResponse {
                     aisRequests += method to url
+                    aisSignal.signal()
                     return if (url.startsWith("http://127.0.0.1/ais/")) {
                         HttpResponse(200, """{"status":"ok"}""".toByteArray(Charsets.UTF_8))
                     } else {
@@ -1067,7 +1154,7 @@ class GroupAndOffersTest {
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val s = ViewerSession(aisHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
-            eventually { s.capabilities.value["InventoryAPIv3"] }
+            val _ = s.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
             val giver = UUID.randomUUID()
             val offerId = UUID.randomUUID()
@@ -1075,7 +1162,7 @@ class GroupAndOffersTest {
             sim.injectBulkUpdateInventory(
                 folders = listOf(InventoryFolder(deliveredGiftFolder, invRoot, "Gift Box Folder", typeDefault = -1, version = 1)),
             )
-            eventually { s.inventory.value.folders[deliveredGiftFolder] }
+            val _ = s.inventory.awaitStateValue(what = "deliveredGiftFolder") { it.folders[deliveredGiftFolder] }
             sim.injectIm(
                 fromId = giver,
                 fromName = "Creator Friend",
@@ -1085,12 +1172,21 @@ class GroupAndOffersTest {
                 binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = deliveredGiftFolder),
             )
 
-            val offer = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offerId } }
+            val offer =
+                s.offers.awaitStateValue(what = "folder offer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offerId }
+                }
             s.declineOffer(offer)
 
-            val moveCall = eventually { aisRequests.firstOrNull { it.second.contains(deliveredGiftFolder.toString()) } }
+            val moveCall =
+                aisSignal.awaitValue(what = "AIS move call") {
+                    aisRequests.firstOrNull { it.second.contains(deliveredGiftFolder.toString()) }
+                }
             assertEquals("PATCH", moveCall.first)
-            eventually { s.inventory.value.folders[deliveredGiftFolder]?.parentId?.takeIf { it == trashFolder } }
+            val _ =
+                s.inventory.awaitStateValue(what = "deliveredGiftFolder moved to trash") { inv ->
+                    inv.folders[deliveredGiftFolder]?.parentId?.takeIf { it == trashFolder }
+                }
             assertTrue("AISv3 folder move should not fall back to raw UDP MoveInventoryFolder", sim.movedFolders.isEmpty())
 
             s.logout()
@@ -1119,8 +1215,8 @@ class GroupAndOffersTest {
                 items = listOf(Triple(offeredItemId, objectsFolder, "Unwanted Notecard")),
                 assetType = 7,
             )
-            eventually { s.inventory.value.folders[offeredFolderId] }
-            eventually { s.inventory.value.findItem(offeredItemId) }
+            val _ = s.inventory.awaitStateValue(what = "offeredFolderId") { it.folders[offeredFolderId] }
+            val _ = s.inventory.awaitStateValue(what = "offeredItemId") { it.findItem(offeredItemId) }
             sim.injectIm(
                 fromId = mutedAvatar,
                 fromName = "Spam Resident",
@@ -1160,21 +1256,39 @@ class GroupAndOffersTest {
                 fromGroup = true,
             )
 
-            val declineItem = eventually { sim.imsReceived.firstOrNull { it.sessionId == itemOfferId } }
+            val declineItem =
+                sim.activitySignal.awaitValue(what = "itemOfferId decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == itemOfferId }
+                }
             assertEquals(ImDialog.INVENTORY_DECLINED, declineItem.dialog)
             assertEquals(mutedAvatar, declineItem.toAgentId)
-            val trashedItem = eventually { sim.movedItems.firstOrNull { it.first == offeredItemId } }
+            val trashedItem =
+                sim.activitySignal.awaitValue(what = "offeredItemId trashed") {
+                    sim.movedItems.firstOrNull { it.first == offeredItemId }
+                }
             assertEquals(trashFolder, trashedItem.second)
 
-            val declineFolder = eventually { sim.imsReceived.firstOrNull { it.sessionId == folderOfferId } }
+            val declineFolder =
+                sim.activitySignal.awaitValue(what = "folderOfferId decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == folderOfferId }
+                }
             assertEquals(ImDialog.INVENTORY_DECLINED, declineFolder.dialog)
-            val trashedFolder = eventually { sim.movedFolders.firstOrNull { it.first == offeredFolderId } }
+            val trashedFolder =
+                sim.activitySignal.awaitValue(what = "offeredFolderId trashed") {
+                    sim.movedFolders.firstOrNull { it.first == offeredFolderId }
+                }
             assertEquals(trashFolder, trashedFolder.second)
 
-            val declineSys = eventually { sim.imsReceived.firstOrNull { it.sessionId == sysFolderOfferId } }
+            val declineSys =
+                sim.activitySignal.awaitValue(what = "sysFolderOfferId decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == sysFolderOfferId }
+                }
             assertEquals(ImDialog.INVENTORY_DECLINED, declineSys.dialog)
 
-            val declineTask = eventually { sim.imsReceived.firstOrNull { it.sessionId == taskOfferId } }
+            val declineTask =
+                sim.activitySignal.awaitValue(what = "taskOfferId decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == taskOfferId }
+                }
             assertEquals(ImDialog.TASK_INVENTORY_DECLINED, declineTask.dialog)
             assertEquals(mutedGroup, declineTask.toAgentId)
 
@@ -1210,7 +1324,7 @@ class GroupAndOffersTest {
                 items = listOf(Triple(liveAvatarItemId, objectsFolder, "Live Gift")),
                 assetType = 6,
             )
-            eventually { s.inventory.value.findItem(liveAvatarItemId) }
+            val _ = s.inventory.awaitStateValue(what = "liveAvatarItemId") { it.findItem(liveAvatarItemId) }
             sim.injectIm(
                 fromId = giver,
                 fromName = "Busy Tester",
@@ -1232,12 +1346,21 @@ class GroupAndOffersTest {
                 offline = 0,
             )
 
-            val declinedAvatar = eventually { sim.imsReceived.firstOrNull { it.sessionId == liveAvatarOfferId } }
+            val declinedAvatar =
+                sim.activitySignal.awaitValue(what = "liveAvatarOfferId decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == liveAvatarOfferId }
+                }
             assertEquals(ImDialog.INVENTORY_DECLINED, declinedAvatar.dialog)
-            val trashedLiveItem = eventually { sim.movedItems.firstOrNull { it.first == liveAvatarItemId } }
+            val trashedLiveItem =
+                sim.activitySignal.awaitValue(what = "liveAvatarItemId trashed") {
+                    sim.movedItems.firstOrNull { it.first == liveAvatarItemId }
+                }
             assertEquals(trashFolder, trashedLiveItem.second)
 
-            val declinedTask = eventually { sim.imsReceived.firstOrNull { it.sessionId == liveTaskOfferId } }
+            val declinedTask =
+                sim.activitySignal.awaitValue(what = "liveTaskOfferId decline IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == liveTaskOfferId }
+                }
             assertEquals(ImDialog.TASK_INVENTORY_DECLINED, declinedTask.dialog)
             assertTrue("Live offers while Busy must not surface in pending offers", s.offers.value.isEmpty())
 
@@ -1254,9 +1377,10 @@ class GroupAndOffersTest {
                 offline = 1,
             )
 
-            val offlineOffer = eventually {
-                s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offlineOfferId }
-            }
+            val offlineOffer =
+                s.offers.awaitStateValue(what = "offlineOffer") { list ->
+                    list.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offlineOfferId }
+                }
             assertTrue("Offline offer must record isOffline = true", offlineOffer.isOffline)
             assertEquals(offlineItemId, offlineOffer.objectId)
             delay(100)
@@ -1296,9 +1420,10 @@ class GroupAndOffersTest {
                 fromGroup = true,
             )
 
-            val notice = eventually {
-                s.groupNotices.value.firstOrNull { it.id == historicalNoticeId && it.groupName == "Historical Guild" }
-            }
+            val notice =
+                s.groupNotices.awaitStateValue(what = "historical notice") { list ->
+                    list.firstOrNull { it.id == historicalNoticeId && it.groupName == "Historical Guild" }
+                }
             assertEquals("Archive Pack", notice.subject)
             assertEquals("Here is last week's landmark.", notice.body)
             assertTrue(notice.hasAttachment)
@@ -1311,7 +1436,10 @@ class GroupAndOffersTest {
             )
 
             s.acceptGroupNoticeAttachment(notice)
-            val accepted = eventually { sim.imsReceived.firstOrNull { it.sessionId == historicalNoticeId } }
+            val accepted =
+                sim.activitySignal.awaitValue(what = "historical notice accept IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == historicalNoticeId }
+                }
             assertEquals(ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED, accepted.dialog)
             assertEquals(groupId, accepted.toAgentId)
             assertArrayEquals(Messages.uuidBytes(landmarksFolder), accepted.binaryBucket)

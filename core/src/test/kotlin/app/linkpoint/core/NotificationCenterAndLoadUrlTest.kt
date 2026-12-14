@@ -21,19 +21,18 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class NotificationCenterAndLoadUrlTest {
 
@@ -58,23 +57,13 @@ class NotificationCenterAndLoadUrlTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     private fun alertMessageBody(message: String, extras: List<Pair<String, String>> = emptyList()): ByteArray {
         val w = WireWriter().str1(message).u8(extras.size)
         for ((k, v) in extras) w.str1(k).str1(v)
         return w.toByteArray()
     }
 
-    private fun agentAlertMessageBody(agentId: UUID, modal: Boolean, message: String): ByteArray =
-        WireWriter().uuid(agentId).bool(modal).str1(message).toByteArray()
+    private fun agentAlertMessageBody(agentId: UUID, modal: Boolean, message: String): ByteArray = WireWriter().uuid(agentId).bool(modal).str1(message).toByteArray()
 
     private fun loadUrlBody(
         objectName: String,
@@ -269,7 +258,7 @@ class NotificationCenterAndLoadUrlTest {
                     true,
                 ),
             )
-            eventually { session.typingPeers.value.takeIf { peerId in it } }
+            val _ = session.typingPeers.awaitState(what = "typingPeers contains peerId") { peerId in it }
             assertTrue("TYPING_START must never create PendingOffer.Friend", session.offers.value.none { it is PendingOffer.Friend })
 
             sim.inject(
@@ -279,7 +268,7 @@ class NotificationCenterAndLoadUrlTest {
                     true,
                 ),
             )
-            eventually { session.typingPeers.value.takeIf { peerId !in it } }
+            val _ = session.typingPeers.awaitState(what = "typingPeers excludes peerId") { peerId !in it }
             assertTrue(session.offers.value.isEmpty())
 
             session.logout()
@@ -367,7 +356,7 @@ class NotificationCenterAndLoadUrlTest {
                 ),
             )
 
-            val list = eventually { session.notifications.value.takeIf { it.size >= 9 } }
+            val list = session.notifications.awaitState(what = "9 notifications") { it.size >= 9 }
             assertEquals(3, list.count { it.kind == NotificationKind.WEB_LINK && it.category == NotificationCategory.LINKS })
             assertEquals(6, list.count { it.kind == NotificationKind.SIMULATOR_ALERT && it.category == NotificationCategory.ALERTS })
             assertTrue(list.any { it.host == "marketplace.secondlife.com" })
@@ -400,10 +389,10 @@ class NotificationCenterAndLoadUrlTest {
                 ),
             )
 
-            val prompt = eventually { session.scriptPermissions.value.firstOrNull() }
+            val prompt = session.scriptPermissions.awaitStateValue(what = "scriptPermission prompt") { it.firstOrNull() }
             assertTrue(prompt.requiresCaution)
-            val notif = eventually {
-                session.notifications.value.firstOrNull { it.kind == NotificationKind.SCRIPT_PERMISSION }
+            val notif = session.notifications.awaitStateValue(what = "SCRIPT_PERMISSION notification") {
+                it.firstOrNull { n -> n.kind == NotificationKind.SCRIPT_PERMISSION }
             }
             assertTrue(notif.requiresCaution)
             assertEquals(NotificationStatus.UNREAD, notif.status)
@@ -453,7 +442,7 @@ class NotificationCenterAndLoadUrlTest {
                 ),
             )
 
-            eventually { session1.notifications.value.takeIf { it.size == 3 } }
+            val _ = session1.notifications.awaitState(what = "3 notifications") { it.size == 3 }
             val alertId = session1.notifications.value.first { it.kind == NotificationKind.SIMULATOR_ALERT }.id
             session1.dismissNotification(alertId)
             assertEquals(NotificationStatus.DISMISSED, session1.notifications.value.first { it.id == alertId }.status)
@@ -531,7 +520,7 @@ class NotificationCenterAndLoadUrlTest {
             session.connect(login(sim))
             session.setDoNotDisturb(true)
             sim.inject(Outgoing(Msg.AlertMessage, alertMessageBody("Account A Alert"), true))
-            eventually { session.notifications.value.takeIf { it.size == 1 } }
+            val _ = session.notifications.awaitState(what = "1 notification") { it.size == 1 }
 
             // Logout persists Account A and clears in-memory notification state + notificationsAgentId.
             session.logout()
@@ -626,7 +615,7 @@ class NotificationCenterAndLoadUrlTest {
                 ),
             )
 
-            eventually { session.notifications.value.takeIf { it.size >= 4 } }
+            val _ = session.notifications.awaitState(what = "4 offer notifications") { it.size >= 4 }
             val byRef = session.notifications.value.associateBy { it.referenceId }
             assertEquals(NotificationOfferSubtype.FRIEND, byRef[friendOfferId.toString()]?.offerSubtype)
             assertEquals(NotificationOfferSubtype.INVENTORY, byRef[invOfferId.toString()]?.offerSubtype)
@@ -678,7 +667,7 @@ class NotificationCenterAndLoadUrlTest {
                 ),
             )
 
-            eventually { session1.notifications.value.takeIf { it.size == 3 } }
+            val _ = session1.notifications.awaitState(what = "3 notifications") { it.size == 3 }
             assertEquals(3, session1.unreadNotificationCount.value)
             assertTrue(session1.notifications.value.all { it.status == NotificationStatus.UNREAD })
 
@@ -771,18 +760,13 @@ class NotificationCenterAndLoadUrlTest {
 
             val sc = scope()
             val session = ViewerSession(noHttp, sc, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val liveEvents = java.util.Collections.synchronizedList(mutableListOf<NotificationRecord>())
-            val collector = sc.launch {
-                session.liveNotifications.collect { liveEvents.add(it) }
-            }
-            // Give collector a moment to subscribe before connecting.
-            delay(50)
+            val liveEvents = session.liveNotifications.recordIn(sc)
 
             session.connect(login(sim))
             // Restored history must populate session.notifications without emitting liveEvents.
-            eventually { session.notifications.value.takeIf { it.size == 2 } }
+            val _ = session.notifications.awaitState(what = "2 restored notifications") { it.size == 2 }
             delay(100)
-            assertTrue("Restored notification history must not emit live events", liveEvents.isEmpty())
+            assertTrue("Restored notification history must not emit live events", liveEvents.value.isEmpty())
 
             // Inject live non-modal AlertMessage, modal AgentAlertMessage, IM MESSAGE_BOX,
             // IM FROM_TASK_AS_ALERT, LoadURL, and IM GOTO_URL.
@@ -831,8 +815,7 @@ class NotificationCenterAndLoadUrlTest {
                 ),
             )
 
-            eventually { liveEvents.takeIf { it.size == 6 } }
-            val snapshot = synchronized(liveEvents) { liveEvents.toList() }
+            val snapshot = liveEvents.awaitState(what = "6 live notification events") { it.size == 6 }
             assertEquals(6, snapshot.size)
             assertTrue(snapshot.none { it.id.startsWith("hist_") })
 
@@ -859,7 +842,6 @@ class NotificationCenterAndLoadUrlTest {
             assertEquals(NotificationKind.WEB_LINK, gotoUrlEvent!!.kind)
             assertEquals("example.org", gotoUrlEvent.host)
 
-            collector.cancel()
             session.logout()
             sc.cancel()
         }

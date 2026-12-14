@@ -16,19 +16,15 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.tools.AoSlot
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * End-to-end verification of `ViewerSession.sitOnGround()`, animation-backed ground-sit tracking
@@ -36,15 +32,6 @@ import java.util.concurrent.CopyOnWriteArrayList
  * persistence until ground-sit animations clear, and RLVa `@sit`/`@unsit` enforcement.
  */
 class GroundSitTest {
-
-    private suspend fun <T> eventually(timeoutMs: Long = 10_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
 
     @Test
     fun groundSitAnimationTrackingStandUpLatchAndRlvaGates() = runBlocking {
@@ -61,7 +48,7 @@ class GroundSitTest {
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
                 val selfAgentId = UUID.fromString(login.agentId)
-                val avatarObj = eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                val avatarObj = session.scene.awaitObject(40L)
                 assertEquals(0L, avatarObj.parentId)
 
                 // 1. RLVa @sit=n blocks sitOnGround() without sending SIT_ON_GROUND.
@@ -82,17 +69,12 @@ class GroundSitTest {
                 assertEquals(AoSlot.GROUND_SIT, session.locomotion.value.detectSlot())
 
                 // Simulator receives AgentControl.SIT_ON_GROUND and replies with SIT_GROUND animation on unparented avatar.
-                eventually<Boolean>(what = "SIT_ON_GROUND received by grid") {
-                    if (grid.sitOnGroundCount.get() >= 1 &&
-                        grid.controlFlagsReceived.any { (it and AgentControl.SIT_ON_GROUND) != 0L }
-                    ) {
-                        true
-                    } else {
-                        null
-                    }
+                grid.awaitCondition(what = "SIT_ON_GROUND received by grid") {
+                    it.sitOnGroundCount.get() >= 1 &&
+                        it.controlFlagsReceived.any { flags -> (flags and AgentControl.SIT_ON_GROUND) != 0L }
                 }
-                eventually<Boolean>(what = "ground-sit animation in scene") {
-                    val anims = session.scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                val _ = session.scene.awaitSceneValue(what = "ground-sit animation in scene") {
+                    val anims = it.avatarAppearance(selfAgentId)?.animations.orEmpty()
                     if (AvatarAnimations.isGroundSitting(anims)) true else null
                 }
 
@@ -105,28 +87,21 @@ class GroundSitTest {
                 assertEquals(AoSlot.GROUND_SIT, session.locomotion.value.detectSlot())
 
                 // 2. RLVa @unsit=n blocks standUp() and sitOnGround() while seated.
-                val notices = CopyOnWriteArrayList<ViewerNotice>()
-                val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    session.notices.collect { notices.add(it) }
-                }
-                try {
-                    session.rlva.processCommand(controllerId, "Restrictor", "@unsit=n")
-                    assertFalse("RLVa @unsit=n must block sitOnGround() while seated", session.sitOnGround())
-                    eventually(what = "RLVa unsit error notice on sitOnGround()") {
-                        notices.filterIsInstance<ViewerNotice.Error>().firstOrNull {
-                            it.text == "Standing up is restricted by RLVa"
-                        }
+                val notices = session.notices.recordIn(scope)
+                session.rlva.processCommand(controllerId, "Restrictor", "@unsit=n")
+                assertFalse("RLVa @unsit=n must block sitOnGround() while seated", session.sitOnGround())
+                val _ = notices.awaitStateValue(what = "RLVa unsit error notice on sitOnGround()") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text == "Standing up is restricted by RLVa"
                     }
-                    assertTrue(session.isSeated.value)
-                    assertTrue(session.isGroundSitting.value)
-
-                    assertFalse("RLVa @unsit=n must block standUp() from ground sit", session.standUp())
-                    assertTrue(session.isSeated.value)
-                    assertTrue(session.isGroundSitting.value)
-                    session.rlva.processCommand(controllerId, "Restrictor", "@unsit=y")
-                } finally {
-                    noticeJob.cancel()
                 }
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+
+                assertFalse("RLVa @unsit=n must block standUp() from ground sit", session.standUp())
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+                session.rlva.processCommand(controllerId, "Restrictor", "@unsit=y")
 
                 // 3. Standing up maintains AgentControl.STAND_UP while simulator still holds SIT_GROUND animation.
                 grid.holdGroundSitOnStandUp = true
@@ -134,16 +109,16 @@ class GroundSitTest {
                 assertTrue(session.standUp())
                 assertFalse(session.isSeated.value)
                 assertFalse(session.isGroundSitting.value)
-                eventually<Boolean>(what = "repeated STAND_UP while ground-sit animation still active") {
-                    if (grid.standUpCount.get() >= standCountBefore + 2) true else null
+                grid.awaitCondition(what = "repeated STAND_UP while ground-sit animation still active") {
+                    it.standUpCount.get() >= standCountBefore + 2
                 }
 
                 // Once simulator clears ground-sit animation, avatar stays standing cleanly.
                 grid.holdGroundSitOnStandUp = false
                 grid.groundSeated = false
                 grid.sendAvatarAnimations(emptyList())
-                eventually<Boolean>(what = "ground-sit animation cleared") {
-                    val anims = session.scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                val _ = session.scene.awaitSceneValue(what = "ground-sit animation cleared") {
+                    val anims = it.avatarAppearance(selfAgentId)?.animations.orEmpty()
                     if (!AvatarAnimations.isGroundSitting(anims)) true else null
                 }
                 assertFalse(session.isSeated.value)
@@ -182,7 +157,7 @@ class GroundSitTest {
                 )
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
-                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                val _ = session.scene.awaitObject(40L)
                 assertEquals(1_000L, session.agentUpdateDelayMs())
 
                 // Suppress ground-sit confirmation so sitOnGround() remains unconfirmed.
@@ -207,8 +182,8 @@ class GroundSitTest {
                 // returns to 2000ms both on monotonic latch expiry and on pendingSitUntilMs timeout.
                 session.setForeground(false)
                 monoClock.addAndGet(100L)
-                eventually(what = "session enters background paused state") {
-                    if (session.agentPaused.value && session.agentUpdateDelayMs() == 2_000L) true else null
+                val _ = session.agentPaused.awaitState(what = "session enters background paused state") {
+                    it && session.agentUpdateDelayMs() == 2_000L
                 }
 
                 assertTrue(session.sitOnGround())
@@ -221,8 +196,8 @@ class GroundSitTest {
                 assertEquals(100L, session.agentUpdateDelayMs())
 
                 monoClock.addAndGet(3_000L)
-                eventually(what = "background idle 2000ms restored after ground-sit timeout") {
-                    if (session.agentUpdateDelayMs() == 2_000L && !session.isSeated.value) true else null
+                val _ = session.isSeated.awaitState(what = "background idle 2000ms restored after ground-sit timeout") {
+                    !it && session.agentUpdateDelayMs() == 2_000L
                 }
                 assertFalse("Avatar reverts to standing after unconfirmed ground-sit timeout", session.isSeated.value)
                 assertFalse(session.isGroundSitting.value)
@@ -289,8 +264,8 @@ class GroundSitTest {
             assertEquals(ConnectionState.CONNECTED, session.state.value)
             sim.close()
 
-            eventually(timeoutMs = 5_000L, what = "RECONNECTING state") {
-                session.state.value.takeIf { it == ConnectionState.RECONNECTING }
+            val _ = session.state.awaitState(timeoutMs = 5_000L, what = "RECONNECTING state") {
+                it == ConnectionState.RECONNECTING
             }
             assertFalse("sitOnGround() must return false when reconnecting", session.sitOnGround())
             assertFalse(session.isSeated.value)

@@ -22,16 +22,10 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +33,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AttachmentProtocolAndNameValueTest {
 
@@ -278,7 +277,10 @@ class AttachmentProtocolAndNameValueTest {
                 assertEquals(agentId, r.uuid())
                 val pt = r.u8()
                 assertTrue("0x80 stacking bit must be preserved", (pt and Messages.ATTACHMENT_ADD_FLAG) != 0)
-                r.u32(); r.u32(); r.u32(); r.u32()
+                r.u32()
+                r.u32()
+                r.u32()
+                r.u32()
                 val name = r.str1()
                 r.str1()
                 decodedItems += Triple(itemId, pt, name)
@@ -310,7 +312,9 @@ class AttachmentProtocolAndNameValueTest {
                 // Explicit add = false clears 0x80 (replace mode)
                 assertTrue(session.attachInventoryItem(hud2, attachmentPt = AttachmentPoint.HUD_TOP_RIGHT, add = false))
 
-                waitUntil { sim.singleRezzed.size >= 2 && sim.linkedItems.size >= 2 }
+                sim.activitySignal.awaitCondition(what = "2 single rezzed and 2 COF links") {
+                    sim.singleRezzed.size >= 2 && sim.linkedItems.size >= 2
+                }
 
                 assertEquals(hud1.id to (AttachmentPoint.HUD_TOP_RIGHT or 0x80), sim.singleRezzed[0])
                 assertEquals(hud2.id to AttachmentPoint.HUD_TOP_RIGHT, sim.singleRezzed[1])
@@ -341,7 +345,9 @@ class AttachmentProtocolAndNameValueTest {
 
                 val count = session.wearFolderOutfitItems(folderId)
                 assertEquals(3, count)
-                waitUntil { sim.multiRezzedBatches.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "multi-rez batch") {
+                    sim.multiRezzedBatches.isNotEmpty()
+                }
 
                 assertTrue("Folder wear must batch via RezMultipleAttachmentsFromInv, not single", sim.singleRezzed.isEmpty())
                 assertEquals(1, sim.multiRezzedBatches.size)
@@ -404,7 +410,9 @@ class AttachmentProtocolAndNameValueTest {
 
                 // Attach a rezzed world object -> sends ObjectAttach (Low 112) with 0x80
                 assertTrue(session.attachWorldObject(localId = 9001L, attachmentPt = 5, add = true, rotation = Quat.IDENTITY))
-                waitUntil { sim.objectAttaches.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "ObjectAttach") {
+                    sim.objectAttaches.isNotEmpty()
+                }
                 assertEquals(Pair(5 or 0x80, listOf(9001L)), sim.objectAttaches[0])
 
                 // Enable RLVa @detach:chest=n -> blocks detaching the Chest attachment
@@ -418,7 +426,9 @@ class AttachmentProtocolAndNameValueTest {
                 // Lift RLVa lock -> detaching child prim resolves to root localId (200L) and removes COF link
                 session.rlva.processCommand(collar, "Collar", "@clear")
                 assertTrue(session.detachSceneObject(attachChildLocalId))
-                waitUntil { sim.objectDetaches.isNotEmpty() && sim.removedItems.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "ObjectDetach and RemoveInventoryItem") {
+                    sim.objectDetaches.isNotEmpty() && sim.removedItems.isNotEmpty()
+                }
                 assertEquals(listOf(attachRootLocalId), sim.objectDetaches[0])
                 assertTrue(cofLinkId in sim.removedItems)
             } finally {
@@ -514,6 +524,8 @@ class AttachmentProtocolAndNameValueTest {
         val objectDetaches = CopyOnWriteArrayList<List<Long>>()
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>()
         val removedItems = CopyOnWriteArrayList<UUID>()
+        val activitySignal = TestSignal()
+
         @Volatile var running = true
         private var seq = 0
         private var client: java.net.SocketAddress? = null
@@ -548,17 +560,21 @@ class AttachmentProtocolAndNameValueTest {
                             zero = true,
                         )
                     }
+
                     Msg.RezSingleAttachmentFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val itemId = r.uuid()
                         r.uuid() // OwnerID
                         val pt = r.u8()
                         singleRezzed += itemId to pt
                     }
+
                     Msg.RezMultipleAttachmentsFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         r.uuid() // CompoundMsgID
                         r.u8() // TotalObjects
                         r.bool() // FirstDetachAll
@@ -567,33 +583,45 @@ class AttachmentProtocolAndNameValueTest {
                             val itemId = r.uuid()
                             r.uuid() // OwnerID
                             val pt = r.u8()
-                            r.u32(); r.u32(); r.u32(); r.u32()
-                            r.str1(); r.str1()
+                            r.u32()
+                            r.u32()
+                            r.u32()
+                            r.u32()
+                            r.str1()
+                            r.str1()
                             itemId to pt
                         }
                         multiRezzedBatches += batch
                     }
+
                     Msg.ObjectAttach -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val pt = r.u8()
                         val count = r.u8()
                         val ids = List(count) {
                             val id = r.u32()
-                            r.f32(); r.f32(); r.f32()
+                            r.f32()
+                            r.f32()
+                            r.f32()
                             id
                         }
                         objectAttaches += pt to ids
                     }
+
                     Msg.ObjectDetach -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val count = r.u8()
                         objectDetaches += List(count) { r.u32() }
                     }
+
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val callbackId = r.u32()
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
@@ -642,12 +670,15 @@ class AttachmentProtocolAndNameValueTest {
                             ),
                         )
                     }
+
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val count = r.u8()
                         repeat(count) { removedItems += r.uuid() }
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -658,8 +689,12 @@ class AttachmentProtocolAndNameValueTest {
                         )
                     }
                 }
+                activitySignal.signal()
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         private fun send(m: Outgoing, zero: Boolean = false) {
             val c = client ?: return
@@ -699,8 +734,7 @@ class AttachmentProtocolAndNameValueTest {
     )
 
     private fun noopHttp(): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
         override suspend fun post(
             url: String,
@@ -722,14 +756,5 @@ class AttachmentProtocolAndNameValueTest {
             items = cur.items + items,
             loaded = cur.loaded + items.keys,
         )
-    }
-
-    private suspend fun waitUntil(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (predicate()) return
-            delay(15)
-        }
-        assertTrue("Timed out waiting for condition", predicate())
     }
 }

@@ -3,69 +3,141 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import org.junit.Assert.*
+import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
-import org.junit.Assert.*
-import org.junit.Test
 
 /** A ScriptDialogReply the viewer sent, decoded: the object answered, its channel, the button index and the label sent. */
 data class DialogReplySeen(val objectId: UUID, val channel: Int, val buttonIndex: Int, val label: String)
+
+/** Circuit-level lifecycle events observed by [FakeSim]. */
+sealed interface FakeSimCircuitEvent {
+    data class ClientConnected(val address: java.net.SocketAddress, val ignored: Boolean) : FakeSimCircuitEvent
+    data object UseCircuitCode : FakeSimCircuitEvent
+    data object CompleteAgentMovement : FakeSimCircuitEvent
+    data object LogoutRequest : FakeSimCircuitEvent
+}
 
 /** A loopback "simulator" speaking just enough of the protocol to drive a ViewerSession. */
 class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val gridY: Int = 1001) : AutoCloseable {
     val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
     val received = java.util.concurrent.CopyOnWriteArrayList<Int>()
+
     /** Raw `(messageId, body)` pairs received from the viewer for payload inspection in tests. */
     val packets = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, ByteArray>>()
     val receivedPackets get() = packets
+
     /** Number of UseCircuitCode / CompleteAgentMovement messages seen, to tell a fresh circuit from a promoted one. */
     val circuitCodeCount get() = received.count { it == Msg.UseCircuitCode }
     val chatSeen = java.util.concurrent.CopyOnWriteArrayList<String>()
-    /** Region handles from TeleportLocationRequest messages. */
+
     /** Lure ids from TeleportLureRequest, and landmark ids from TeleportLandmarkRequest (all-zero means "home"). */
     val lureRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val landmarkRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
+
+    /** Event-driven streams publishing inbound packets, chat, teleport requests, and circuit events. */
+    private val _inboundPackets =
+        MutableSharedFlow<Pair<Int, ByteArray>>(
+            replay = 0,
+            extraBufferCapacity = 512,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    val inboundPackets: SharedFlow<Pair<Int, ByteArray>> = _inboundPackets.asSharedFlow()
+    private val _chatEvents =
+        MutableSharedFlow<String>(
+            replay = 0,
+            extraBufferCapacity = 64,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    val chatEvents: SharedFlow<String> = _chatEvents.asSharedFlow()
+    private val _teleportRequestEvents =
+        MutableSharedFlow<Long>(
+            replay = 0,
+            extraBufferCapacity = 64,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    val teleportRequestEvents: SharedFlow<Long> = _teleportRequestEvents.asSharedFlow()
+    private val _circuitEvents =
+        MutableSharedFlow<FakeSimCircuitEvent>(
+            replay = 0,
+            extraBufferCapacity = 64,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    val circuitEvents: SharedFlow<FakeSimCircuitEvent> = _circuitEvents.asSharedFlow()
+    private val _activityVersion = MutableStateFlow(0L)
+
+    /** Monotonic counter incremented after every inbound packet or client connection is recorded. */
+    val activityVersion: StateFlow<Long> = _activityVersion.asStateFlow()
+
     /** When true, the first thing a viewer sends us (UseCircuitCode) is answered with a chat line, like a real neighbour that accepted the child agent. */
     @Volatile var greetsOnUseCircuitCode = false
+
     /** When true, LogoutRequest is not answered with LogoutReply, simulating a slow/unresponsive simulator during logout. */
     @Volatile var suppressLogoutReply = false
+
     /** When true, StartPingCheck is not answered with CompletePingCheck, simulating a silent UDP drop for ping timeout tests. */
     @Volatile var suppressPingReply = false
+
+    /** When true, inbound packets are still recorded and signaled, but no replies/acks/resends are transmitted. */
+    @Volatile var silent = false
+
     /** Serial numbers received in AgentPause and AgentResume packets. */
     val agentPauses = java.util.concurrent.CopyOnWriteArrayList<Int>()
     val agentResumes = java.util.concurrent.CopyOnWriteArrayList<Int>()
+
     /** Ping IDs received in StartPingCheck packets. */
     val pingChecksSeen = java.util.concurrent.CopyOnWriteArrayList<Int>()
+
     /** When true, UUIDNameRequest is not auto-answered with "Pal Friendly", for tests that inject their own UUIDNameReply. */
     @Volatile var suppressUuidNameReply = false
+
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
     private val knownClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
+    private val welcomedClients = java.util.concurrent.ConcurrentHashMap.newKeySet<java.net.SocketAddress>()
+
     /** Number of distinct viewer endpoints (circuits) that have sent us anything. */
     val distinctClients get() = knownClients.size
+
     /** Instant messages the viewer sent: dialog, recipient, text. */
     val imsSent = java.util.concurrent.CopyOnWriteArrayList<Triple<Int, UUID, String>>()
+
     /** Script dialog answers the viewer sent. */
     val dialogReplies = java.util.concurrent.CopyOnWriteArrayList<DialogReplySeen>()
+
     /** Targets of StartLure (teleport offers) and their message. */
     val lureOffers = java.util.concurrent.CopyOnWriteArrayList<Pair<UUID, String>>()
+
     /** Raw bodies of AgentUpdate messages. */
     val agentUpdates = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
     val teleportRequests = java.util.concurrent.CopyOnWriteArrayList<Long>()
+
     /** Regions this sim answers map-name lookups with: name, grid x, grid y. */
     val knownRegions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Int, Int>>()
+
     @Volatile var running = true
+
     // Atomic: send() runs on both the sim thread (auto-replies, acks) and the
     // test thread (inject). A plain ++seq can hand both callers the same
     // sequence, and the viewer's Circuit then drops the second reliable
     // packet as a duplicate.
     private val seq = java.util.concurrent.atomic.AtomicInteger(0)
     private var client: java.net.SocketAddress? = null
+
     /** Reliable datagrams awaiting the viewer's PacketAck, by sequence: a real simulator resends
      * these until acked, so `inject(..., reliable = true)` must too — otherwise one lost loopback
      * datagram under CI load hangs the test's waitUntil with no recovery. The viewer's Circuit
@@ -78,14 +150,28 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
         val buf = ByteArray(2048)
         while (running) {
             val dp = DatagramPacket(buf, buf.size)
-            try { socket.receive(dp) } catch (_: java.net.SocketTimeoutException) { resendUnacked(); continue } catch (_: Exception) { return@Thread }
+            try {
+                socket.receive(dp)
+            } catch (_: java.net.SocketTimeoutException) {
+                resendUnacked()
+                continue
+            } catch (_: Exception) {
+                return@Thread
+            }
             val from = dp.socketAddress
-            if (from !in knownClients) { knownClients += from; if (ignoredClients.size < ignoreFirstClients) ignoredClients += from }
+            if (from !in knownClients) {
+                knownClients += from
+                val ignored = ignoredClients.size < ignoreFirstClients
+                if (ignored) ignoredClients += from
+                val _ = _circuitEvents.tryEmit(FakeSimCircuitEvent.ClientConnected(from, ignored))
+                _activityVersion.update { it + 1L }
+            }
             if (from in ignoredClients) continue
             client = from
             val p = PacketCodec.decode(buf, dp.length)
             received += p.messageId
-            packets += p.messageId to p.body
+            val packetPair = p.messageId to p.body
+            packets += packetPair
             for (a in p.acks) unackedReliable.remove(a)
             if (p.messageId == Msg.PacketAck) {
                 val _ = runCatching {
@@ -93,55 +179,166 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     repeat(r.u8()) { unackedReliable.remove(r.u32().toInt()) }
                 }
             }
+            if (silent) {
+                if (p.messageId == Msg.StartPingCheck && p.body.isNotEmpty()) {
+                    pingChecksSeen += p.body[0].toInt() and 0xFF
+                }
+                val _ = _inboundPackets.tryEmit(packetPair)
+                _activityVersion.update { it + 1L }
+                continue
+            }
             if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
             resendUnacked()
             when (p.messageId) {
                 Msg.CompleteAgentMovement -> {
-                    send(Outgoing(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(UUID.randomUUID()).vec3(10f, 20f, 30f).vec3(1f, 0f, 0f).u64((gridX * 256L shl 32) or (gridY * 256L)).u32(0).u16(0).toByteArray(), true), zero = true)
-                    // A real simulator starts streaming objects the moment it accepts the circuit.
-                    send(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(app.linkpoint.core.mock.ObjectSpec(5, position = app.linkpoint.core.scene.Vec3(1f, 2f, 3f))), false))
-                    send(Outgoing(Msg.RegionHandshake, WireWriter().u32(0).u8(13).str1(regionName).uuid(UUID.randomUUID()).bool(false).f32(20f).f32(1f).uuid(UUID.randomUUID()).also { w -> repeat(4) { w.uuid(UUID(0, 0)) }; repeat(4) { w.uuid(UUID(9, it.toLong())) }; repeat(4) { w.f32(10f + it) }; repeat(4) { w.f32(40f) } }.toByteArray(), true), zero = true)
-                    send(Outgoing(Msg.OnlineNotification, WireWriter().u8(1).uuid(friend).toByteArray(), true))
-                    send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Someone").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("welcome").toByteArray(), true))
+                    val _ = _circuitEvents.tryEmit(FakeSimCircuitEvent.CompleteAgentMovement)
+                    if (welcomedClients.add(from)) {
+                        send(Outgoing(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(UUID.randomUUID()).vec3(10f, 20f, 30f).vec3(1f, 0f, 0f).u64((gridX * 256L shl 32) or (gridY * 256L)).u32(0).u16(0).toByteArray(), true), zero = true)
+                        // A real simulator starts streaming objects the moment it accepts the circuit.
+                        send(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(app.linkpoint.core.mock.ObjectSpec(5, position = app.linkpoint.core.scene.Vec3(1f, 2f, 3f))), false))
+                        send(
+                            Outgoing(
+                                Msg.RegionHandshake,
+                                WireWriter().u32(0).u8(13).str1(regionName).uuid(UUID.randomUUID()).bool(false).f32(20f).f32(1f).uuid(UUID.randomUUID()).also { w ->
+                                    repeat(4) { w.uuid(UUID(0, 0)) }
+                                    repeat(4) { w.uuid(UUID(9, it.toLong())) }
+                                    repeat(4) { w.f32(10f + it) }
+                                    repeat(4) { w.f32(40f) }
+                                }.toByteArray(),
+                                true,
+                            ),
+                            zero = true,
+                        )
+                        send(Outgoing(Msg.OnlineNotification, WireWriter().u8(1).uuid(friend).toByteArray(), true))
+                        send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Someone").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("welcome").toByteArray(), true))
+                    }
                 }
+
                 Msg.ChatFromViewer -> {
-                    val r = WireReader(p.body); r.uuid(); r.uuid(); chatSeen += r.str2()
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    val msg = r.str2()
+                    chatSeen += msg
+                    val _ = _chatEvents.tryEmit(msg)
                 }
-                Msg.TeleportLocationRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); teleportRequests += r.u64() }
+
+                Msg.TeleportLocationRequest -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    val handle = r.u64()
+                    teleportRequests += handle
+                    val _ = _teleportRequestEvents.tryEmit(handle)
+                }
+
                 Msg.AgentUpdate -> agentUpdates += p.body
+
                 Msg.StartPingCheck -> if (p.body.isNotEmpty()) {
                     val pingId = p.body[0].toInt() and 0xFF
                     pingChecksSeen += pingId
                     if (!suppressPingReply) send(Messages.completePingCheck(pingId))
                 }
+
                 Msg.AgentPause -> {
-                    val r = WireReader(p.body); r.uuid(); r.uuid(); agentPauses += r.u32().toInt()
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    agentPauses += r.u32().toInt()
                 }
+
                 Msg.AgentResume -> {
-                    val r = WireReader(p.body); r.uuid(); r.uuid(); agentResumes += r.u32().toInt()
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    agentResumes += r.u32().toInt()
                 }
-                Msg.ImprovedInstantMessage -> { val r = WireReader(p.body); r.uuid(); r.uuid(); r.u8(); val to = r.uuid(); r.u32(); r.uuid(); r.vec3(); r.u8(); val dialog = r.u8(); r.uuid(); r.u32(); r.str1(); imsSent += Triple(dialog, to, r.str2()) }
-                Msg.StartLure -> { val r = WireReader(p.body); r.uuid(); r.uuid(); r.u8(); val text = r.str1(); r.u8(); lureOffers += r.uuid() to text }
-                Msg.UseCircuitCode -> if (greetsOnUseCircuitCode) send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Neighbour").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("hi neighbour").toByteArray(), true), zero = false)
-                Msg.TeleportLureRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); lureRequests += r.uuid() }
-                Msg.ScriptDialogReply -> { val r = WireReader(p.body); r.uuid(); r.uuid(); dialogReplies += DialogReplySeen(r.uuid(), r.s32(), r.s32(), r.str1()) }
-                Msg.TeleportLandmarkRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); landmarkRequests += r.uuid() }
+
+                Msg.ImprovedInstantMessage -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    r.u8()
+                    val to = r.uuid()
+                    r.u32()
+                    r.uuid()
+                    r.vec3()
+                    r.u8()
+                    val dialog = r.u8()
+                    r.uuid()
+                    r.u32()
+                    r.str1()
+                    imsSent += Triple(dialog, to, r.str2())
+                }
+
+                Msg.StartLure -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    r.u8()
+                    val text = r.str1()
+                    r.u8()
+                    lureOffers += r.uuid() to text
+                }
+
+                Msg.UseCircuitCode -> {
+                    val _ = _circuitEvents.tryEmit(FakeSimCircuitEvent.UseCircuitCode)
+                    if (greetsOnUseCircuitCode) send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Neighbour").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("hi neighbour").toByteArray(), true), zero = false)
+                }
+
+                Msg.TeleportLureRequest -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    lureRequests += r.uuid()
+                }
+
+                Msg.ScriptDialogReply -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    dialogReplies += DialogReplySeen(r.uuid(), r.s32(), r.s32(), r.str1())
+                }
+
+                Msg.TeleportLandmarkRequest -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    landmarkRequests += r.uuid()
+                }
+
                 Msg.MapNameRequest -> {
-                    val r = WireReader(p.body); r.uuid(); r.uuid(); r.u32(); r.u32(); r.u8(); val wanted = r.str1()
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    r.u32()
+                    r.u32()
+                    r.u8()
+                    val wanted = r.str1()
                     val hits = knownRegions.filter { it.first.equals(wanted, true) }
                     val w = WireWriter().uuid(agent).u32(0).u8(hits.size)
                     hits.forEach { w.u16(it.second).u16(it.third).str1(it.first).u8(13).u32(0).u8(20).u8(0).uuid(UUID(0, 0)) }
                     send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
                 }
-                Msg.LogoutRequest -> if (!suppressLogoutReply) send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
+
+                Msg.LogoutRequest -> {
+                    val _ = _circuitEvents.tryEmit(FakeSimCircuitEvent.LogoutRequest)
+                    if (!suppressLogoutReply) send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
+                }
+
                 Msg.UUIDNameRequest -> if (!suppressUuidNameReply) {
-                    val r = WireReader(p.body); val n = r.u8(); val ids = List(n) { r.uuid() }
-                    val w = WireWriter().u8(n); ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
+                    val r = WireReader(p.body)
+                    val n = r.u8()
+                    val ids = List(n) { r.uuid() }
+                    val w = WireWriter().u8(n)
+                    ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))
                 }
+
                 Msg.LinkInventoryItem -> {
                     val r = WireReader(p.body)
-                    r.uuid(); r.uuid()
+                    r.uuid()
+                    r.uuid()
                     val callbackId = r.u32()
                     val folderId = r.uuid()
                     val transactionId = r.uuid()
@@ -187,8 +384,62 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     )
                 }
             }
+            val _ = _inboundPackets.tryEmit(packetPair)
+            _activityVersion.update { it + 1L }
         }
-    }.apply { isDaemon = true; start() }
+    }.apply {
+        isDaemon = true
+        start()
+    }
+
+    /** Awaits an inbound packet with [messageId] (matching already-received or future arrivals). */
+    suspend fun awaitPacket(
+        messageId: Int,
+        timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
+    ): ByteArray = awaitState(timeoutMs = timeoutMs, what = "FakeSim packet $messageId") {
+        packets.firstOrNull { it.first == messageId }?.second
+    }
+
+    /** Awaits an inbound `(messageId, body)` packet matching [predicate]. */
+    suspend fun awaitPacketMatching(
+        timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
+        what: String = "FakeSim packet",
+        predicate: (Pair<Int, ByteArray>) -> Boolean,
+    ): Pair<Int, ByteArray> = awaitState(timeoutMs = timeoutMs, what = what) {
+        packets.firstOrNull(predicate)
+    }
+
+    /** Awaits a chat message from the viewer matching [predicate]. */
+    suspend fun awaitChat(
+        timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
+        predicate: (String) -> Boolean = { true },
+    ): String = awaitState(timeoutMs = timeoutMs, what = "FakeSim chat") {
+        chatSeen.firstOrNull(predicate)
+    }
+
+    /** Awaits a teleport request handle matching [predicate]. */
+    suspend fun awaitTeleportRequest(
+        timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
+        predicate: (Long) -> Boolean = { true },
+    ): Long = awaitState(timeoutMs = timeoutMs, what = "FakeSim teleport request") {
+        teleportRequests.firstOrNull(predicate)
+    }
+
+    /** Awaits [check] returning a non-null result, waking immediately on each inbound packet/client event. */
+    suspend fun <R : Any> awaitState(
+        timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
+        what: String = "FakeSim state",
+        check: (FakeSim) -> R?,
+    ): R = activityVersion.awaitStateValue(timeoutMs = timeoutMs, what = what) { check(this) }
+
+    /** Awaits [predicate] becoming true, waking immediately on each inbound packet/client event. */
+    suspend fun awaitCondition(
+        timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
+        what: String = "FakeSim condition",
+        predicate: (FakeSim) -> Boolean,
+    ) {
+        val _ = activityVersion.awaitState(timeoutMs = timeoutMs, what = what) { predicate(this) }
+    }
 
     /** Send a message to the connected viewer, as the simulator would. */
     fun inject(m: Outgoing) = send(m)
@@ -216,7 +467,10 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
             val _ = runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }
         }
     }
-    override fun close() { running = false; socket.close() }
+    override fun close() {
+        running = false
+        socket.close()
+    }
 }
 
 class SessionTest {
@@ -226,12 +480,6 @@ class SessionTest {
         regionX = 256000, regionY = 256256, message = "", buddies = listOf(app.linkpoint.core.login.Buddy(sim.friend.toString(), 1, 1)),
         inventoryRootId = null, mfaHash = null, raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) { f()?.let { return it }; delay(25) }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     @Test fun connectsChatsAndLogsOut() = runBlocking {
         FakeSim().use { sim ->
@@ -244,22 +492,25 @@ class SessionTest {
             assertTrue(sim.received.contains(Msg.CompleteAgentMovement))
 
             // Objects sent during the handshake must not be discarded when the connection completes.
-            eventually { s.scene.get(5) }
+            val _ = s.scene.awaitObject(5)
 
             // Region and movement data arrive from the (zero-coded) handshake.
-            val region = eventually { s.region.value?.takeIf { it.name == "Testville" } }
-            assertEquals(1000, region.gridX); assertEquals(1001, region.gridY); assertEquals(13, region.access)
-            eventually { sim.received.firstOrNull { it == Msg.RegionHandshakeReply } } // the reply travels to the fake sim asynchronously
+            val region = s.region.awaitStateValue(what = "Testville region") { it?.takeIf { r -> r.name == "Testville" } }
+            assertEquals(1000, region.gridX)
+            assertEquals(1001, region.gridY)
+            assertEquals(13, region.access)
+            val _ = sim.awaitPacket(Msg.RegionHandshakeReply) // the reply travels to the fake sim asynchronously
             assertEquals(20f, region.waterHeight!!, 0f)
-            assertEquals(UUID(9, 2), region.terrain!!.detailTextureIds[2]); assertEquals(13f, region.terrain.startHeights[3], 0f)
+            assertEquals(UUID(9, 2), region.terrain!!.detailTextureIds[2])
+            assertEquals(13f, region.terrain.startHeights[3], 0f)
 
             // Local chat from the simulator, friend presence, then a name lookup fills in the friend's name.
-            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
-            val friend = eventually { s.friends.value.firstOrNull { it.name != null && it.online == true } }
+            val _ = s.chat.awaitStateValue(what = "welcome chat") { it.firstOrNull { line -> line.text == "welcome" } }
+            val friend = s.friends.awaitStateValue(what = "friend name and online") { it.firstOrNull { f -> f.name != null && f.online == true } }
             assertEquals("Pal Friendly", friend.name)
 
             s.sendChat("hello world")
-            eventually { sim.chatSeen.firstOrNull { it == "hello world" } }
+            val _ = sim.awaitChat { it == "hello world" }
 
             s.logout()
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
@@ -275,14 +526,18 @@ class SessionTest {
         c.start()
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
         val buf = ByteArray(2048)
-        val first = DatagramPacket(buf, buf.size); sock.receive(first)
+        val first = DatagramPacket(buf, buf.size)
+        sock.receive(first)
         val p1 = PacketCodec.decode(buf, first.length)
-        val second = DatagramPacket(ByteArray(2048), 2048); sock.receive(second)
+        val second = DatagramPacket(ByteArray(2048), 2048)
+        sock.receive(second)
         val p2 = PacketCodec.decode(second.data, second.length)
         assertEquals(p1.sequence, p2.sequence)
         assertTrue(p2.flags and PacketFlags.RESENT != 0)
         assertEquals(0, p1.flags and PacketFlags.RESENT)
-        c.close(); sock.close(); scope.cancel()
+        c.close()
+        sock.close()
+        scope.cancel()
     }
 
     @Test fun datagramsFromOtherHostsAreIgnored() = runBlocking {
@@ -296,6 +551,9 @@ class SessionTest {
         val b = PacketCodec.encode(1, 0, Msg.KickUser, byteArrayOf(0))
         intruder.send(DatagramPacket(b, b.size, InetAddress.getByName("127.0.0.1"), c.localPort))
         assertNull(got.await())
-        c.close(); sim.close(); intruder.close(); scope.cancel()
+        c.close()
+        sim.close()
+        intruder.close()
+        scope.cancel()
     }
 }

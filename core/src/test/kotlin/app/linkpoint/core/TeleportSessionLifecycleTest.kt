@@ -218,6 +218,7 @@ class TeleportSessionLifecycleTest {
 
         val sim = FakeSim()
         val postedCalls = CopyOnWriteArrayList<Pair<String, String>>()
+        val postSignal = TestSignal()
         val http = object : Http {
             override suspend fun post(
                 url: String,
@@ -229,6 +230,7 @@ class TeleportSessionLifecycleTest {
             ): HttpResponse {
                 val text = body.toString(Charsets.UTF_8)
                 postedCalls += url to text
+                postSignal.signal()
                 return when (url) {
                     "http://sim.test/seed" -> HttpResponse(
                         200,
@@ -269,9 +271,8 @@ class TeleportSessionLifecycleTest {
             session.connect(login)
 
             // Wait for capabilities fetch so AgentPreferences URL is populated.
-            val capDeadline = System.currentTimeMillis() + 5_000L
-            while (session.capabilities.value["AgentPreferences"] == null && System.currentTimeMillis() < capDeadline) {
-                delay(20)
+            val _ = session.capabilities.awaitState(what = "AgentPreferences capability") {
+                it["AgentPreferences"] != null
             }
             assertEquals("http://sim.test/agent_prefs", session.capabilities.value["AgentPreferences"])
 
@@ -299,9 +300,8 @@ class TeleportSessionLifecycleTest {
 
             // Set local hover height and verify it posts LLSD XML to AgentPreferences without sending AgentSetAppearance.
             session.setLocalHoverHeight(0.25f, syncToGrid = true)
-            val postDeadline = System.currentTimeMillis() + 5_000L
-            while (postedCalls.none { it.first == "http://sim.test/agent_prefs" } && System.currentTimeMillis() < postDeadline) {
-                delay(20)
+            postSignal.awaitCondition(what = "POST to AgentPreferences capability") {
+                postedCalls.any { it.first == "http://sim.test/agent_prefs" }
             }
             val prefCall = postedCalls.lastOrNull { it.first == "http://sim.test/agent_prefs" }
             assertNotNull("Expected POST to AgentPreferences capability", prefCall)
@@ -319,10 +319,7 @@ class TeleportSessionLifecycleTest {
 
             // Verify syncAvatarAppearance encodes the avatar's actual bounding size.
             session.syncAvatarAppearance(serverParams)
-            val appDeadline = System.currentTimeMillis() + 5_000L
-            while (sim.packets.none { it.first == Msg.AgentSetAppearance } && System.currentTimeMillis() < appDeadline) {
-                delay(20)
-            }
+            val _ = sim.awaitPacket(Msg.AgentSetAppearance)
             val appearancePkt = sim.packets.lastOrNull { it.first == Msg.AgentSetAppearance }
             assertNotNull("Expected AgentSetAppearance packet", appearancePkt)
             val reader = WireReader(appearancePkt!!.second)

@@ -2,6 +2,7 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -17,9 +18,6 @@ import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +29,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryPermissionsAndPropertiesTest {
 
@@ -40,15 +41,6 @@ class InventoryPermissionsAndPropertiesTest {
     private val itemId = UUID.fromString("10000000-0000-4000-8000-000000000001")
     private val noTransferItemId = UUID.fromString("10000000-0000-4000-8000-000000000002")
     private val recipientId = UUID.fromString("20000000-0000-4000-8000-000000000099")
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     @Test
     fun inventoryItemPermissionBitmaskHelpersDecodeOwnerBaseNextOwnerGroupAndEveryone() {
@@ -235,11 +227,9 @@ class InventoryPermissionsAndPropertiesTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun request(
                     method: String,
@@ -249,53 +239,53 @@ class InventoryPermissionsAndPropertiesTest {
                     headers: Map<String, String>,
                     timeoutMs: Int,
                     maxResponseBytes: Int,
-                ): HttpResponse {
-                    return when {
-                        url.endsWith("/seed") -> HttpResponse(
-                            200,
-                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://fake.grid/fetch")).toByteArray(),
-                        )
-                        url.endsWith("/fetch") -> {
-                            val reply = mapOf(
-                                "folders" to listOf(
-                                    mapOf(
-                                        "folder_id" to userFolderId,
-                                        "categories" to emptyList<Any>(),
-                                        "items" to listOf(
-                                            mapOf(
-                                                "item_id" to itemId,
-                                                "parent_id" to userFolderId,
-                                                "name" to "Gift Landmark",
-                                                "type" to 3,
-                                                "inv_type" to 3,
-                                                "desc" to "Transferable",
-                                                "permissions" to mapOf(
-                                                    "base_mask" to InventoryPermissions.PERM_ALL,
-                                                    "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER),
-                                                    "next_owner_mask" to InventoryPermissions.PERM_TRANSFER,
-                                                ),
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://fake.grid/fetch")).toByteArray(),
+                    )
+
+                    url.endsWith("/fetch") -> {
+                        val reply = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to userFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to itemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Gift Landmark",
+                                            "type" to 3,
+                                            "inv_type" to 3,
+                                            "desc" to "Transferable",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER),
+                                                "next_owner_mask" to InventoryPermissions.PERM_TRANSFER,
                                             ),
-                                            mapOf(
-                                                "item_id" to noTransferItemId,
-                                                "parent_id" to userFolderId,
-                                                "name" to "Personal Jacket",
-                                                "type" to 5,
-                                                "inv_type" to 18,
-                                                "desc" to "No transfer",
-                                                "permissions" to mapOf(
-                                                    "base_mask" to InventoryPermissions.PERM_COPY,
-                                                    "owner_mask" to InventoryPermissions.PERM_COPY,
-                                                    "next_owner_mask" to 0L,
-                                                ),
+                                        ),
+                                        mapOf(
+                                            "item_id" to noTransferItemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Personal Jacket",
+                                            "type" to 5,
+                                            "inv_type" to 18,
+                                            "desc" to "No transfer",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_COPY,
+                                                "owner_mask" to InventoryPermissions.PERM_COPY,
+                                                "next_owner_mask" to 0L,
                                             ),
                                         ),
                                     ),
                                 ),
-                            )
-                            HttpResponse(200, Llsd.toXml(reply).toByteArray())
-                        }
-                        else -> HttpResponse(404, ByteArray(0))
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(reply).toByteArray())
                     }
+
+                    else -> HttpResponse(404, ByteArray(0))
                 }
             }
 
@@ -330,25 +320,41 @@ class InventoryPermissionsAndPropertiesTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             session.connect(login)
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                it["FetchInventoryDescendents2"] != null
+            }
             session.fetchInventoryFolder(userFolderId)
 
             // Share transferable item
             session.shareInventoryItem(itemId, recipientId, "Bob Resident")
-            val offerBody = eventually {
+            val offerBody = sim.awaitState(what = "ImprovedInstantMessage inventory offer") {
                 sim.packets.firstOrNull { (msgId, pktBody) ->
                     if (msgId != Msg.ImprovedInstantMessage) return@firstOrNull false
                     val r = WireReader(pktBody)
-                    r.uuid(); r.uuid() // AgentData
+                    r.uuid()
+                    r.uuid() // AgentData
                     r.bool() // fromGroup
                     val toId = r.uuid()
-                    r.u32(); r.uuid(); r.vec3(); r.u8()
+                    r.u32()
+                    r.uuid()
+                    r.vec3()
+                    r.u8()
                     val dialog = r.u8()
                     toId == recipientId && dialog == ImDialog.INVENTORY_OFFERED
                 }?.second
             }
             val r = WireReader(offerBody)
-            r.uuid(); r.uuid(); r.bool(); r.uuid(); r.u32(); r.uuid(); r.vec3(); r.u8(); r.u8(); r.uuid(); r.u32()
+            r.uuid()
+            r.uuid()
+            r.bool()
+            r.uuid()
+            r.u32()
+            r.uuid()
+            r.vec3()
+            r.u8()
+            r.u8()
+            r.uuid()
+            r.u32()
             r.str1() // fromName
             assertEquals("Gift Landmark", r.str2())
             val parsedBucket = Messages.parseInventoryOfferBucket(r.bin2())
@@ -410,11 +416,9 @@ class InventoryPermissionsAndPropertiesTest {
                 folderIds.mapIndexed { idx, id -> InventoryFolder(id, rootId, "Folder $idx", -1, 1) }
 
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun request(
                     method: String,
@@ -430,6 +434,7 @@ class InventoryPermissionsAndPropertiesTest {
                             200,
                             Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://fake.grid/fetch")).toByteArray(),
                         )
+
                         url.endsWith("/fetch") -> {
                             val current = inFlight.incrementAndGet()
                             maxInFlight.accumulateAndGet(current, ::maxOf)
@@ -471,6 +476,7 @@ class InventoryPermissionsAndPropertiesTest {
                                 inFlight.decrementAndGet()
                             }
                         }
+
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
@@ -502,12 +508,13 @@ class InventoryPermissionsAndPropertiesTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             session.connect(login)
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                it["FetchInventoryDescendents2"] != null
+            }
 
             session.startInventoryCrawl(batchSize = 8, maxConcurrentBatches = 2, batchDelayMs = 10L)
-            eventually(timeoutMs = 6000) {
-                val p = session.inventoryCrawlProgress.value
-                if (!p.isCrawling && p.loadedFolders >= skeleton.size) p else null
+            val _ = session.inventoryCrawlProgress.awaitState(timeoutMs = 6_000L, what = "inventory crawl complete") { p ->
+                !p.isCrawling && p.loadedFolders >= skeleton.size
             }
 
             assertTrue("All batches must be <= 8 folders", batchSizes.all { it in 1..8 })

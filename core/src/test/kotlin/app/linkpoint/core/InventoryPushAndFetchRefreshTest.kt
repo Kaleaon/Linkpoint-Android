@@ -43,15 +43,6 @@ class InventoryPushAndFetchRefreshTest {
     private val customSubfolderId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
     private val nestedLeafFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000bb")
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
     private fun buildLogin(sim: FakeSim, seedUrl: String) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
@@ -264,16 +255,16 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
+            }
 
             // 1. Landmark creation: sends unique callbackId and replaces synthetic txId item on push
             val syntheticLmId = session.createLandmarkHere(customName = "Plaza Landmark")
             assertNotNull(syntheticLmId)
-            val createLmPacket = eventually {
-                sim.packets.firstOrNull { it.first == Msg.CreateInventoryItem }
-            }
-            val lmReader = WireReader(createLmPacket.second)
+            val createLmBody = sim.awaitPacket(Msg.CreateInventoryItem)
+            val lmReader = WireReader(createLmBody)
             lmReader.uuid() // agentId
             lmReader.uuid() // sessionId
             val lmCallbackId = lmReader.u32()
@@ -300,8 +291,8 @@ class InventoryPushAndFetchRefreshTest {
                     true,
                 ),
             )
-            eventually {
-                session.inventory.value.items[landmarksId].orEmpty().firstOrNull { it.id == realLmItemId }
+            val _ = session.inventory.awaitState(what = "pushed landmark item") { inv ->
+                inv.items[landmarksId].orEmpty().any { it.id == realLmItemId }
             }
             val lmItems = session.inventory.value.items[landmarksId].orEmpty()
             assertFalse("Synthetic landmark txId must be replaced", lmItems.any { it.id == syntheticLmId })
@@ -314,10 +305,10 @@ class InventoryPushAndFetchRefreshTest {
             val createDeferred = async {
                 session.createNotecardAsync(notecardsId, name = "Meeting Notes")
             }
-            val createNcPacket = eventually {
-                sim.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(1)
+            val createNcBody = sim.awaitState(what = "2nd CreateInventoryItem packet") { s ->
+                s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(1)?.second
             }
-            val ncReader = WireReader(createNcPacket.second)
+            val ncReader = WireReader(createNcBody)
             ncReader.uuid() // agentId
             ncReader.uuid() // sessionId
             val ncCallbackId = ncReader.u32()
@@ -401,8 +392,10 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
+            }
 
             // Load folders into InventoryState.loaded
             session.fetchInventoryFolder(objectsId)
@@ -415,8 +408,8 @@ class InventoryPushAndFetchRefreshTest {
             // 1. takeObject marks Objects stale immediately and DeRezAck(success=true) also invalidates
             session.takeObject(localId = 1001L)
             assertFalse("takeObject should invalidate Objects folder", objectsId in session.inventory.value.loaded)
-            val derezPacket = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
-            val dr = WireReader(derezPacket.second)
+            val derezBody = sim.awaitPacket(Msg.DeRezObject)
+            val dr = WireReader(derezBody)
             dr.uuid()
             dr.uuid()
             dr.uuid()
@@ -427,7 +420,7 @@ class InventoryPushAndFetchRefreshTest {
             session.fetchInventoryFolder(objectsId)
             assertTrue(objectsId in session.inventory.value.loaded)
             sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(derezTxId).bool(true).toByteArray(), true))
-            eventually { if (objectsId !in session.inventory.value.loaded) true else null }
+            val _ = session.inventory.awaitState(what = "Objects folder invalidated") { objectsId !in it.loaded }
 
             // 2. buyObject marks destination folder stale
             session.fetchInventoryFolder(objectsId)
@@ -482,6 +475,7 @@ class InventoryPushAndFetchRefreshTest {
         val seedUrl = "http://fake.local/seed"
         val fetchCapUrl = "http://fake.local/fetch-descendents"
         val postCount = AtomicInteger(0)
+        val postSignal = TestSignal()
         val fetchGate = CompletableDeferred<Unit>()
         val mode = CopyOnWriteArrayList<String>()
         mode += "dedupe"
@@ -511,6 +505,7 @@ class InventoryPushAndFetchRefreshTest {
                     return HttpResponse(200, Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchCapUrl)).toByteArray())
                 }
                 postCount.incrementAndGet()
+                postSignal.signal()
                 return when (mode.last()) {
                     "dedupe" -> {
                         fetchGate.await()
@@ -648,13 +643,15 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
-            eventually { session.region.value }
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.region.awaitState(what = "region") { it != null }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
+            }
 
             // 1. Concurrent fetch deduplication + string UUID parsing + version/descendents metadata
             val f1 = async { session.fetchInventoryFolder(objectsId) }
             val f2 = async { session.fetchInventoryFolder(objectsId) }
-            eventually { if (postCount.get() == 1) true else null }
+            postSignal.awaitCondition(what = "1 deduplicated fetch POST") { postCount.get() == 1 }
             delay(50)
             assertEquals("Concurrent fetches for same folder must deduplicate to 1 HTTP POST", 1, postCount.get())
             fetchGate.complete(Unit)

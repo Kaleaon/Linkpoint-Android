@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,15 +28,6 @@ import java.util.UUID
 class AutoPilotStepTest {
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, f: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            f()?.let { return it }
-            delay(20)
-        }
-        error("Timed out after ${timeoutMs}ms waiting for condition")
-    }
 
     private suspend fun connectSession(sim: FakeSim): Pair<ViewerSession, CoroutineScope> {
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -62,7 +52,7 @@ class AutoPilotStepTest {
                 raw = emptyMap(),
             ),
         )
-        eventually { s.region.value?.takeIf { it.handle != 0L } }
+        val _ = s.region.awaitStateValue(what = "region handle") { it?.takeIf { r -> r.handle != 0L } }
         return s to sc
     }
 
@@ -170,7 +160,7 @@ class AutoPilotStepTest {
                         false,
                     ),
                 )
-                eventually { s.nearby.value.firstOrNull { it.id == targetId } }
+                val _ = s.nearby.awaitStateValue(what = "target avatar in nearby") { list -> list.firstOrNull { it.id == targetId } }
 
                 s.setAgentPositionForTest(Vec3(128f, 128f, 48f))
                 assertTrue(s.startFollowAvatar(targetId, "Lower Friend"))
@@ -295,7 +285,7 @@ class AutoPilotStepTest {
                         false,
                     ),
                 )
-                eventually { s.nearby.value.firstOrNull { it.id == orphanTargetId } }
+                val _ = s.nearby.awaitStateValue(what = "orphan target in nearby") { list -> list.firstOrNull { it.id == orphanTargetId } }
                 val fallbackPos = s.resolveAvatarWorldPosition(orphanTargetId)
                 assertEquals(Vec3(210f, 120f, 40f), fallbackPos)
             } finally {
@@ -357,12 +347,10 @@ class AutoPilotStepTest {
                     raw = emptyMap(),
                 ),
             )
-            eventually { s.region.value?.takeIf { it.handle != 0L } }
+            val _ = s.region.awaitStateValue(what = "region handle") { it?.takeIf { r -> r.handle != 0L } }
             sim.close()
 
-            eventually(timeoutMs = 5_000L) {
-                s.state.value.takeIf { it == ConnectionState.RECONNECTING }
-            }
+            val _ = s.state.awaitState(timeoutMs = 5_000L, what = "RECONNECTING state") { it == ConnectionState.RECONNECTING }
             assertFalse(
                 "startAutoPilotTo() must return false when reconnecting",
                 s.startAutoPilotTo(160f, 160f, z = null, label = "Mini-Map"),
