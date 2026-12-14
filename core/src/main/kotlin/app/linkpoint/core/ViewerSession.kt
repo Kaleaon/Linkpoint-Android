@@ -4225,12 +4225,12 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
-                movementDone?.complete(Unit)
                 sendAgentUpdate()
                 if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
                 completeTeleportSession(_region.value?.name)
+                movementDone?.complete(Unit)
             }
 
             is Incoming.SimulatorViewerTime -> _viewerTime.value = ViewerTime(
