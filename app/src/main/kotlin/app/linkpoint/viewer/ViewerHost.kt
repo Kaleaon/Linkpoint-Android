@@ -194,6 +194,7 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -1288,6 +1289,19 @@ class ViewerHost(
 
     /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
     val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
+
+    /** Build a snapshot of current graphics, power, V-Sync, and backend preferences for Linkpoint Worlds. */
+    fun currentPlanetRenderSettings(): PlanetRenderSettings = PlanetRenderSettings(
+        drawDistanceMeters = drawDistanceMeters.value,
+        maxDrawnObjects = maxDrawnObjects.value,
+        lodFactor = lodFactor.value,
+        dynamicResolutionEnabled = dynamicResolutionEnabled.value,
+        antiAliasingMode = antiAliasingMode.value,
+        batterySaverEnabled = batterySaverEnabled.value,
+        vsyncMode = vsyncMode.value,
+        renderEngineBackend = renderEngineBackend.value,
+        filamentGraphicsApi = filamentGraphicsApi.value,
+    )
 
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
