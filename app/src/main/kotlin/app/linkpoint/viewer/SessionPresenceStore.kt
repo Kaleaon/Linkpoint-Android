@@ -5,9 +5,14 @@ import androidx.core.content.edit
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.widgets.PresenceGlanceWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Compact, immutable presence snapshot published by [ViewerService] into [SessionPresenceStore]
@@ -68,6 +73,16 @@ internal class SessionPresenceThrottler(
     fun currentPublished(): SessionPresenceSnapshot? = lastPublished
 
     fun hasPending(): Boolean = pendingSnapshot != null
+
+    /**
+     * Returns the remaining milliseconds until a deferred snapshot becomes eligible to flush,
+     * or `null` when no snapshot is currently pending.
+     */
+    fun remainingDelayMs(nowMs: Long): Long? {
+        if (pendingSnapshot == null) return null
+        if (lastPublishedAtMs == Long.MIN_VALUE) return 0L
+        return (minIntervalMs - (nowMs - lastPublishedAtMs)).coerceIn(0L, minIntervalMs)
+    }
 
     /**
      * Evaluates [candidate] at [nowMs]. Returns the normalized snapshot if it should be published
@@ -156,12 +171,19 @@ object SessionPresenceStore {
 
     private val lock = Any()
     private val throttler = SessionPresenceThrottler()
+    private val flushScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _snapshot = MutableStateFlow(SessionPresenceSnapshot.OFFLINE)
+
+    private var scheduledFlushCancel: (() -> Unit)? = null
+    private var flushGeneration: Long = 0L
 
     @Volatile
     private var hydratedFromDisk = false
 
     internal var clockMs: () -> Long = { System.currentTimeMillis() }
+
+    internal var trailingFlushScheduler: (delayMs: Long, task: () -> Unit) -> () -> Unit =
+        ::defaultTrailingFlushScheduler
 
     internal var widgetRefreshDispatcher: (Context, SessionPresenceSnapshot) -> Unit = { context, _ ->
         PresenceGlanceWidget.pushUpdate(context)
@@ -186,27 +208,83 @@ object SessionPresenceStore {
     }
 
     /**
+     * Reads the effective presence snapshot gated on whether [ViewerService] is currently running.
+     * Returns [SessionPresenceSnapshot.OFFLINE] when [isServiceRunning] is `false`, and clears
+     * stale persisted `connected=true` preferences during cold hydration after process death.
+     */
+    fun readEffective(
+        context: Context,
+        isServiceRunning: Boolean = ViewerService.isRunning,
+    ): SessionPresenceSnapshot {
+        if (!isServiceRunning) {
+            val shouldClearStale = synchronized(lock) {
+                if (!hydratedFromDisk) {
+                    _snapshot.value = SessionPresenceSnapshot.OFFLINE
+                    hydratedFromDisk = true
+                    true
+                } else {
+                    false
+                }
+            }
+            if (shouldClearStale && loadFromPreferences(context).connected) {
+                saveToPreferences(context, SessionPresenceSnapshot.OFFLINE)
+            }
+            return SessionPresenceSnapshot.OFFLINE
+        }
+        return read(context)
+    }
+
+    /**
      * Publishes [candidate] if it passes deduplication and throttling.
      * Returns `true` when the store persisted and dispatched a push refresh.
+     * When throttled, schedules a cancellable trailing [flushPending] call using
+     * `context.applicationContext`.
      */
     fun publish(
         context: Context,
         candidate: SessionPresenceSnapshot,
         forceImmediate: Boolean = false,
     ): Boolean {
+        val nowMs = clockMs()
+        var cancelPrevious: (() -> Unit)? = null
+        var scheduleDelayMs: Long? = null
+        var scheduleGeneration = 0L
+
         val accepted = synchronized(lock) {
             hydratedFromDisk = true
-            throttler.submit(
+            val emitted = throttler.submit(
                 candidate = candidate,
-                nowMs = clockMs(),
+                nowMs = nowMs,
                 forceImmediate = forceImmediate,
             )
-        } ?: return false
+            if (emitted != null) {
+                _snapshot.value = emitted
+                flushGeneration++
+                cancelPrevious = scheduledFlushCancel
+                scheduledFlushCancel = null
+            } else if (!throttler.hasPending()) {
+                flushGeneration++
+                cancelPrevious = scheduledFlushCancel
+                scheduledFlushCancel = null
+            } else if (scheduledFlushCancel == null) {
+                flushGeneration++
+                scheduleGeneration = flushGeneration
+                scheduleDelayMs = throttler.remainingDelayMs(nowMs)
+            }
+            emitted
+        }
 
-        _snapshot.value = accepted
-        saveToPreferences(context, accepted)
-        val _ = runCatching { widgetRefreshDispatcher(context, accepted) }
-        val _ = runCatching { tileRefreshDispatcher(context, accepted) }
+        cancelPrevious?.invoke()
+
+        if (accepted == null) {
+            val delayMs = scheduleDelayMs
+            if (delayMs != null) {
+                scheduleTrailingFlush(context, delayMs, scheduleGeneration)
+            }
+            return false
+        }
+
+        commitPublished(context, accepted)
         return true
     }
 
@@ -214,26 +292,90 @@ object SessionPresenceStore {
      * Flushes any throttled trailing snapshot if its cooldown window has elapsed.
      */
     fun flushPending(context: Context, force: Boolean = false): Boolean {
-        val accepted = synchronized(lock) {
-            throttler.flushIfDue(nowMs = clockMs(), force = force)
-        } ?: return false
+        val nowMs = clockMs()
+        var cancelPrevious: (() -> Unit)? = null
+        var rescheduleDelayMs: Long? = null
+        var scheduleGeneration = 0L
 
-        _snapshot.value = accepted
-        saveToPreferences(context, accepted)
-        val _ = runCatching { widgetRefreshDispatcher(context, accepted) }
-        val _ = runCatching { tileRefreshDispatcher(context, accepted) }
+        val accepted = synchronized(lock) {
+            flushGeneration++
+            cancelPrevious = scheduledFlushCancel
+            scheduledFlushCancel = null
+            val flushed = throttler.flushIfDue(nowMs = nowMs, force = force)
+            if (flushed != null) {
+                _snapshot.value = flushed
+            } else if (throttler.hasPending()) {
+                scheduleGeneration = flushGeneration
+                rescheduleDelayMs = throttler.remainingDelayMs(nowMs)
+            }
+            flushed
+        }
+
+        cancelPrevious?.invoke()
+
+        if (accepted == null) {
+            val delayMs = rescheduleDelayMs
+            if (delayMs != null) {
+                scheduleTrailingFlush(context, delayMs, scheduleGeneration)
+            }
+            return false
+        }
+
+        commitPublished(context, accepted)
         return true
     }
 
     internal fun resetForTesting() {
-        synchronized(lock) {
+        val cancelPrevious = synchronized(lock) {
+            flushGeneration++
+            val prev = scheduledFlushCancel
+            scheduledFlushCancel = null
             throttler.reset()
             _snapshot.value = SessionPresenceSnapshot.OFFLINE
             hydratedFromDisk = false
+            prev
         }
+        cancelPrevious?.invoke()
         clockMs = { System.currentTimeMillis() }
+        trailingFlushScheduler = ::defaultTrailingFlushScheduler
         widgetRefreshDispatcher = { context, _ -> PresenceGlanceWidget.pushUpdate(context) }
         tileRefreshDispatcher = { context, _ -> requestQuickSettingsTilesRefresh(context) }
+    }
+
+    private fun defaultTrailingFlushScheduler(delayMs: Long, task: () -> Unit): () -> Unit {
+        val job = flushScope.launch {
+            if (delayMs > 0L) {
+                delay(delayMs)
+            }
+            task()
+        }
+        return { job.cancel() }
+    }
+
+    private fun scheduleTrailingFlush(context: Context, delayMs: Long, generation: Long) {
+        val appContext = context.applicationContext ?: context
+        var executed = false
+        val handle = trailingFlushScheduler(delayMs) {
+            executed = true
+            val _ = flushPending(appContext, force = false)
+        }
+        val shouldCancel = synchronized(lock) {
+            if (flushGeneration == generation && throttler.hasPending() && scheduledFlushCancel == null) {
+                scheduledFlushCancel = handle
+                false
+            } else {
+                !executed
+            }
+        }
+        if (shouldCancel) {
+            handle()
+        }
+    }
+
+    private fun commitPublished(context: Context, accepted: SessionPresenceSnapshot) {
+        saveToPreferences(context, accepted)
+        val _ = runCatching { widgetRefreshDispatcher(context, accepted) }
+        val _ = runCatching { tileRefreshDispatcher(context, accepted) }
     }
 
     private fun loadFromPreferences(context: Context): SessionPresenceSnapshot {
