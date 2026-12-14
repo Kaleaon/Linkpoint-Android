@@ -43,6 +43,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -388,8 +389,28 @@ errors << "main-protection.json: ref_name.include must contain refs/heads/main" 
 
 rules = ruleset["rules"] || []
 rule_types = rules.map { |r| r["type"] }
-%w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+%w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
+end
+
+mq = rules.find { |r| r["type"] == "merge_queue" }
+if mq
+  mq_params = mq["parameters"] || {}
+  expected_mq = {
+    "grouping_strategy" => "ALLGREEN",
+    "merge_method" => "SQUASH",
+    "check_response_timeout_minutes" => 60,
+    "max_entries_to_build" => 5,
+    "max_entries_to_merge" => 5,
+    "min_entries_to_merge" => 1,
+    "min_entries_to_merge_wait_minutes" => 2
+  }
+  expected_mq.each do |key, expected_val|
+    actual_val = mq_params[key]
+    unless actual_val == expected_val
+      errors << "main-protection.json: merge_queue.#{key} must be #{expected_val.inspect}, got #{actual_val.inspect}"
+    end
+  end
 end
 
 rsc = rules.find { |r| r["type"] == "required_status_checks" }

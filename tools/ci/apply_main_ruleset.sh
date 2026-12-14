@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Applies or verifies the declarative GitHub Repository Ruleset defined in
-# .github/rulesets/main-protection.json on refs/heads/main.
+# .github/rulesets/main-protection.json on refs/heads/main and enables
+# native automatic head-branch deletion (delete_branch_on_merge=true).
 #
 # Usage:
 #   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--dry-run | --verify]
@@ -55,7 +56,7 @@ RULESET_NAME="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("name"
 
 if [ "$MODE" = "dry-run" ]; then
     "$SCRIPT_DIR/check_repo_guardrails.sh"
-    echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${RULESET_NAME}'):"
+    echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${RULESET_NAME}', delete_branch_on_merge=true):"
     cat "$RULESET_FILE"
     exit 0
 fi
@@ -102,7 +103,7 @@ verify_live_ruleset() {
 
         live_rules = live["rules"] || []
         live_types = live_rules.map { |r| r["type"] }
-        %w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+        %w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
             errors << "missing rule type #{req_type}" unless live_types.include?(req_type)
         end
 
@@ -120,12 +121,43 @@ verify_live_ruleset() {
             end
         end
 
+        mq = live_rules.find { |r| r["type"] == "merge_queue" }
+        if mq
+            mq_params = mq["parameters"] || {}
+            exp_mq = expected["rules"].find { |r| r["type"] == "merge_queue" }
+            exp_mq_params = (exp_mq && exp_mq["parameters"]) || {}
+            %w[
+                grouping_strategy
+                merge_method
+                check_response_timeout_minutes
+                max_entries_to_build
+                max_entries_to_merge
+                min_entries_to_merge
+                min_entries_to_merge_wait_minutes
+            ].each do |key|
+                unless mq_params[key] == exp_mq_params[key]
+                    errors << "merge_queue.#{key}=#{mq_params[key].inspect} (expected #{exp_mq_params[key].inspect})"
+                end
+            end
+        end
+
         unless errors.empty?
             errors.each { |e| STDERR.puts "apply_main_ruleset verify error: #{e}" }
             exit 1
         end
         puts "[apply_main_ruleset] Verified active ruleset ##{live["id"]} (#{live["name"]}) on #{ARGV[1]}."
     ' "$RULESET_FILE" "$REPO"
+
+    local repo_json
+    repo_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}")"
+    printf '%s' "$repo_json" | ruby -rjson -e '
+        repo = JSON.parse(STDIN.read)
+        unless repo["delete_branch_on_merge"] == true
+            STDERR.puts "apply_main_ruleset verify error: delete_branch_on_merge=#{repo["delete_branch_on_merge"].inspect} (expected true)"
+            exit 1
+        end
+        puts "[apply_main_ruleset] Verified delete_branch_on_merge=true on #{ARGV[0]}."
+    ' "$REPO"
 }
 
 if [ "$MODE" = "verify" ]; then
@@ -141,5 +173,8 @@ else
     echo "[apply_main_ruleset] Creating ruleset '${RULESET_NAME}' on ${REPO}..."
     gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" --input "$RULESET_FILE" > /dev/null
 fi
+
+echo "[apply_main_ruleset] Enabling delete_branch_on_merge=true on ${REPO}..."
+gh api --method PATCH "${API_HEADERS[@]}" "/repos/${REPO}" -F delete_branch_on_merge=true > /dev/null
 
 verify_live_ruleset
