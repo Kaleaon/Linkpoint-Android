@@ -66,13 +66,9 @@ class ReflectionsManagerAsyncTest {
             releaseFirst.countDown()
             assertTrue("Second job must finish", secondDone.await(5, TimeUnit.SECONDS))
 
-            // Give worker thread a moment to publish pendingResult after latch.
-            var ready: AsyncCubemapScheduler.ReadyCubemap? = null
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-            while (ready == null && System.nanoTime() < deadline) {
-                ready = scheduler.takeReady()
-                if (ready == null) Thread.sleep(5)
-            }
+            // Drain single-thread executor so pendingResult is published before takeReady().
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val ready = scheduler.takeReady()
             assertNotNull("Latest generation cubemap must be delivered", ready)
             assertEquals("Stale first result must be dropped in favor of latest fingerprint", 2002L, ready!!.fingerprint)
             scheduler.markInstalled(ready.fingerprint)
@@ -111,13 +107,8 @@ class ReflectionsManagerAsyncTest {
             )
 
             fun awaitReady(): AsyncCubemapScheduler.ReadyCubemap {
-                var ready: AsyncCubemapScheduler.ReadyCubemap? = null
-                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-                while (ready == null && System.nanoTime() < deadline) {
-                    ready = scheduler.takeReady()
-                    if (ready == null) Thread.sleep(2)
-                }
-                return requireNotNull(ready) { "Expected worker to publish ReadyCubemap within timeout" }
+                executor.submit { }.get(5, TimeUnit.SECONDS)
+                return requireNotNull(scheduler.takeReady()) { "Expected worker to publish ReadyCubemap within timeout" }
             }
 
             // First rebuild warms the 7 per-level slabs (including the 96 KiB level-0 slab).

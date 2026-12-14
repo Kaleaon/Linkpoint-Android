@@ -780,6 +780,121 @@ class LocalGridServerTest {
         val stoodFromGround = LocalSimPhysics.step(afterGroundWalk, LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP), colliders, LocalGridServer.TERRAIN_HEIGHT)
         org.junit.Assert.assertFalse(stoodFromGround.isSeated)
         assertEquals(LocalGridServer.SPAWN_Z, stoodFromGround.z, 1e-4f)
+        assertTrue(stoodFromGround.grounded)
+
+        // Elevated prim ground sit and stand up use prim top support height (West Platform, localId = 3, top = 26m).
+        val platform = colliders.first { it.localId == 3L }
+        val onPlatform = LocalSimPhysics.AvatarPhysicsState(
+            x = platform.x,
+            y = platform.y,
+            z = platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            grounded = true,
+        )
+        val platformGroundSat = LocalSimPhysics.step(
+            onPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(platformGroundSat.sittingOnGround)
+        assertTrue(platformGroundSat.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.SIT_GROUND_HALF_HEIGHT, platformGroundSat.z, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, platformGroundSat.standZ, 1e-4f)
+
+        val platformStood = LocalSimPhysics.step(
+            platformGroundSat,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(platformStood.isSeated)
+        assertTrue(platformStood.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, platformStood.z, 1e-4f)
+
+        // Switching directly from ground sit on an elevated prim to sitting on another prim preserves standZ.
+        val primFromGroundSit = LocalSimPhysics.sitOnPrim(platformGroundSat, prim2)
+        assertEquals(prim2.localId, primFromGroundSit.seatedOnLocalId)
+        assertEquals(platform.x, primFromGroundSit.standX, 1e-4f)
+        assertEquals(platform.y, primFromGroundSit.standY, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, primFromGroundSit.standZ, 1e-4f)
+        val stoodBackToPlatform = LocalSimPhysics.step(
+            primFromGroundSit,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(stoodBackToPlatform.isSeated)
+        assertTrue(stoodBackToPlatform.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodBackToPlatform.z, 1e-4f)
+
+        // Crouching avatar sitting on an elevated prim aligns to prim top and saves full standing height.
+        val crouchingOnPlatform = LocalSimPhysics.step(
+            onPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_NEG),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(crouchingOnPlatform.crouching)
+        assertEquals(platform.maxZ + LocalSimPhysics.CROUCH_HALF_HEIGHT, crouchingOnPlatform.z, 1e-4f)
+
+        val crouchGroundSat = LocalSimPhysics.step(
+            crouchingOnPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(crouchGroundSat.sittingOnGround)
+        org.junit.Assert.assertFalse(crouchGroundSat.crouching)
+        assertEquals(platform.maxZ + LocalSimPhysics.SIT_GROUND_HALF_HEIGHT, crouchGroundSat.z, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, crouchGroundSat.standZ, 1e-4f)
+
+        val stoodFromCrouchSit = LocalSimPhysics.step(
+            crouchGroundSat,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(stoodFromCrouchSit.isSeated)
+        assertTrue(stoodFromCrouchSit.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodFromCrouchSit.z, 1e-4f)
+
+        // Airborne and flying avatars must ignore SIT_ON_GROUND instead of freezing in mid-air.
+        val airborne = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z + 4f,
+            vz = 0f,
+            grounded = false,
+            flying = false,
+        )
+        val airborneAttempt = LocalSimPhysics.step(
+            airborne,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(airborneAttempt.sittingOnGround)
+        org.junit.Assert.assertFalse(airborneAttempt.grounded)
+        assertTrue("Airborne avatar should continue falling under gravity", airborneAttempt.vz < 0f)
+        assertTrue("Airborne avatar should descend instead of freezing", airborneAttempt.z < airborne.z)
+
+        val flying = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z + 8f,
+            grounded = false,
+            flying = true,
+        )
+        val flyingAttempt = LocalSimPhysics.step(
+            flying,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.FLY or app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(flyingAttempt.sittingOnGround)
+        assertTrue(flyingAttempt.flying)
+        org.junit.Assert.assertFalse(flyingAttempt.grounded)
+        assertEquals(flying.z, flyingAttempt.z, 1e-4f)
     }
 
     @Test

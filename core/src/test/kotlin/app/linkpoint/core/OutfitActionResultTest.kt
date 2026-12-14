@@ -237,13 +237,14 @@ class OutfitActionResultTest {
                 // RLVa restriction -> BlockedByRlva
                 session.rlva.enabled = true
                 val rlvRelayId = UUID.randomUUID()
-                session.rlva.processCommand(rlvRelayId, "RLV Relay", "@addoutfit=n")
+                val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@addattach=n")
                 val rlvaBlocked = session.attachInventoryItemResult(meshItem, 2)
                 assertTrue(rlvaBlocked is OutfitActionResult.BlockedByRlva)
+                val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@addoutfit=n")
                 val moveBlocked = session.moveWearableLayerResult(tat2.id, 1)
                 assertTrue(moveBlocked is OutfitActionResult.BlockedByRlva)
 
-                session.rlva.processCommand(rlvRelayId, "RLV Relay", "@detach=n")
+                val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@remattach=n")
                 val detachBlocked = session.detachWornObjectResult(778L, "Top Left")
                 assertTrue(detachBlocked is OutfitActionResult.BlockedByRlva)
             } finally {

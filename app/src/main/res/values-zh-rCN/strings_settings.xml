@@ -567,4 +567,20 @@
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_maturity_title">账号分级</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · 最高可用 %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">当前：%1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">此网格不可用</string>
+    <string name="settings_maturity_option_general">普通 (G)</string>
+    <string name="settings_maturity_option_moderate">适度 (M)</string>
+    <string name="settings_maturity_option_adult">成人 (A)</string>
+    <string name="settings_maturity_desc_general">仅限普通分级的区域、地块和搜索结果。</string>
+    <string name="settings_maturity_desc_moderate">普通和适度分级的区域、活动和搜索结果。</string>
+    <string name="settings_maturity_desc_adult">普通、适度和成人分级的区域及搜索结果。</string>
+    <string name="settings_maturity_ineligible">此账号不可用（最高可用 %1$s）。</string>
+    <string name="settings_maturity_syncing">正在与网格同步账号分级…</string>
+    <string name="settings_maturity_synced">账号分级已同步为 %1$s。</string>
+    <string name="settings_maturity_sync_failed">无法更新账号分级：%1$s</string>
+    <string name="settings_maturity_notice_disconnected">连接到网格以查看或更改与服务器同步的账号分级。</string>
+    <string name="settings_maturity_notice_unsupported">此网格未提供分级偏好设置接口，无法在此更改分级。</string>
 </resources>
