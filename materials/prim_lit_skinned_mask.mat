@@ -19,16 +19,31 @@ material {
         { type : float,     name : glowStrength },
         { type : float4,    name : uvTransform },
         { type : float,     name : uvRotation },
+        { type : float4,    name : uKhrXform },
+        { type : float,     name : uKhrRotation },
         { type : float,     name : useNormalMap },
+        { type : float4,    name : uKhrNormalXform },
+        { type : float,     name : uKhrNormalRotation },
         { type : sampler2d, name : normalMap },
         { type : float,     name : useMrMap },
+        { type : float4,    name : uKhrMrXform },
+        { type : float,     name : uKhrMrRotation },
         { type : sampler2d, name : mrMap },
         { type : float,     name : useEmissiveMap },
+        { type : float4,    name : uKhrEmissiveXform },
+        { type : float,     name : uKhrEmissiveRotation },
         { type : sampler2d, name : emissiveMap }
     ]
 }
 
 fragment {
+    vec2 khrUv(vec2 uv, vec4 xform, float rotation) {
+        vec2 kuv = uv * xform.zw;
+        float kcs = cos(rotation);
+        float ksn = sin(rotation);
+        return vec2(kuv.x * kcs - kuv.y * ksn, kuv.x * ksn + kuv.y * kcs) + xform.xy;
+    }
+
     vec3 srgbToLinear(vec3 c) {
         vec3 low = c / vec3(12.92);
         vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
@@ -42,16 +57,19 @@ fragment {
         float sn = sin(materialParams.uvRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uvTransform.xy + vec2(0.5) + materialParams.uvTransform.zw;
         if (materialParams.useNormalMap > 0.5) {
-            material.normal = normalize(texture(materialParams_normalMap, uv).rgb * 2.0 - 1.0);
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_normalMap, nuv).rgb * 2.0 - 1.0);
         }
         prepareMaterial(material);
-        vec4 tex = texture(materialParams_baseColorMap, uv);
+        vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+        vec4 tex = texture(materialParams_baseColorMap, baseUv);
         tex.rgb = srgbToLinear(tex.rgb);
         vec4 base = materialParams.useBaseColorMap > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.baseColorFactor;
         material.baseColor = vec4(c.rgb, c.a);
         if (materialParams.useMrMap > 0.5) {
-            vec4 mr = texture(materialParams_mrMap, uv);
+            vec2 mruv = khrUv(uv, materialParams.uKhrMrXform, materialParams.uKhrMrRotation);
+            vec4 mr = texture(materialParams_mrMap, mruv);
             material.roughness = mr.g * materialParams.roughnessFactor;
             material.metallic = mr.b * materialParams.metallicFactor;
             material.ambientOcclusion = mr.r;
@@ -62,7 +80,8 @@ fragment {
         }
         vec3 emissive = materialParams.emissiveFactor;
         if (materialParams.useEmissiveMap > 0.5) {
-            emissive *= srgbToLinear(texture(materialParams_emissiveMap, uv).rgb);
+            vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);
+            emissive *= srgbToLinear(texture(materialParams_emissiveMap, euv).rgb);
         }
         emissive += c.rgb * materialParams.glowStrength;
         material.emissive = vec4(emissive, 0.0);

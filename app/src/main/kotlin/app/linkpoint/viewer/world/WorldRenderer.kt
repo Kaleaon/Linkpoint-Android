@@ -31,6 +31,8 @@ import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -41,8 +43,12 @@ import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import com.google.android.filament.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -409,6 +415,7 @@ class WorldRenderer(
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private var appliedColorGrading: ColorGrading? = null
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
+    private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
     private var lastWeatherShelterCheckNs: Long = 0L
     private var cachedWeatherSheltered: Boolean = false
     private var appliedLightningBoost: Float = 0f
@@ -606,6 +613,43 @@ class WorldRenderer(
 
     /** When true, taps on the 3D viewport cast a multi-hit diagnostic ray including self avatar & attachments. */
     @Volatile override var diagnosticPickMode: Boolean = false
+
+    private val _projectedWorldLabels = MutableStateFlow<List<ProjectedWorldLabel>>(emptyList())
+    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = _projectedWorldLabels.asStateFlow()
+    private var lastProjectedLabelsNanos = 0L
+
+    @Volatile override var showHoverTextLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile override var showAvatarNameplateLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile override var allowAvatarNameplateLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
 
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
     @Volatile override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
@@ -983,6 +1027,7 @@ class WorldRenderer(
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
 
     private var lastStructuralVersion = -1L
+    private var lastMaterialCompletionVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
 
@@ -1071,6 +1116,14 @@ class WorldRenderer(
         val telemetryChanged = telemetry != appliedDisplayTelemetry
         if (!telemetryChanged && !vsyncDirty) return
 
+        val previousTelemetry = appliedDisplayTelemetry
+        val colorOrPowerChanged =
+            previousTelemetry == null ||
+                telemetry.isWideColorGamut != previousTelemetry.isWideColorGamut ||
+                telemetry.powerState.osPowerSaveMode != previousTelemetry.powerState.osPowerSaveMode ||
+                telemetry.powerState.appBatterySaver != previousTelemetry.powerState.appBatterySaver ||
+                telemetry.powerState.thermalThrottling != previousTelemetry.powerState.thermalThrottling
+
         val thermalTier = telemetry.powerState.thermalTier
         val thermalTierChanged = thermalTier != appliedThermalTier
         if (thermalTierChanged) {
@@ -1079,6 +1132,8 @@ class WorldRenderer(
             syncDynamicResolution()
             syncGlow()
             syncQualityPostOptions()
+        } else if (colorOrPowerChanged) {
+            syncGlow()
         }
 
         if (telemetryChanged) {
@@ -1265,6 +1320,10 @@ class WorldRenderer(
         started = false
         lastFrame = 0L
         lastRenderedFrameNanos = 0L
+        lastProjectedLabelsNanos = 0L
+        if (_projectedWorldLabels.value.isNotEmpty()) {
+            _projectedWorldLabels.value = emptyList()
+        }
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
     }
@@ -1274,7 +1333,11 @@ class WorldRenderer(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!destroyed && holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
-            swapChainCoordinator.onSurfaceCreated { engine.createSwapChain(holder.surface) }
+            // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
+            // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
+            swapChainCoordinator.onSurfaceCreated {
+                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
         }
@@ -1823,6 +1886,8 @@ class WorldRenderer(
             forceSync = true
         }
         val structuralVer = session.scene.structuralVersion
+        val materialVer = materialFetcher.completionVersion
+        val materialChanged = materialVer != lastMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
         if (motionBatch.overflowed) {
             forceSync = true
@@ -1832,13 +1897,14 @@ class WorldRenderer(
             nowMs = now / 1_000_000L,
             lastSyncMs = lastSync / 1_000_000L,
             sceneVersionChanged = structuralVer != lastStructuralVersion,
-            forceSync = forceSync || (hasPendingStreams && now - lastSync > syncIntervalNs),
+            forceSync = forceSync || materialChanged || (hasPendingStreams && now - lastSync > syncIntervalNs),
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
         )
         var posesUpdatedThisFrame = false
         if (shouldSyncNow) {
             lastStructuralVersion = structuralVer
+            lastMaterialCompletionVersion = materialVer
             lastSync = now
             forceSync = false
             syncObjects(now, dt)
@@ -1860,7 +1926,6 @@ class WorldRenderer(
         syncLights(dt)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
-            terrain.setLight(lighting, targetX, targetY, targetZ)
             terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now)
             terrain.updateDetail(region.terrain)
         }
@@ -1945,6 +2010,63 @@ class WorldRenderer(
         syncQualityPostOptions()
         syncAuroraFog(auroraFrame)
         stepParticles(dt)
+        updateProjectedWorldLabels(pose, now)
+    }
+
+    private fun pruneProjectedLabelsImmediate() {
+        val current = _projectedWorldLabels.value
+        if (current.isEmpty()) return
+        val allowHover = showHoverTextLabels
+        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
+        val filtered = when {
+            !allowHover && !allowAvatars -> emptyList()
+            !allowHover -> current.filter { it.kind != ProjectedWorldLabelKind.HOVER_TEXT }
+            !allowAvatars -> current.filter { it.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE }
+            else -> current
+        }
+        if (filtered.size != current.size) {
+            _projectedWorldLabels.value = filtered
+        }
+    }
+
+    private fun updateProjectedWorldLabels(pose: CameraPose, nowNanos: Long) {
+        val allowHover = showHoverTextLabels
+        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
+        if (destroyed || cubemapPoseOverride != null || (!allowHover && !allowAvatars) || viewportWidth <= 0 || viewportHeight <= 0) {
+            if (_projectedWorldLabels.value.isNotEmpty()) {
+                _projectedWorldLabels.value = emptyList()
+            }
+            return
+        }
+        if (lastProjectedLabelsNanos != 0L &&
+            nowNanos - lastProjectedLabelsNanos < WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+        ) {
+            return
+        }
+        lastProjectedLabelsNanos = nowNanos
+        val isStereo = stereoPreviewEnabled && viewportWidth >= 2
+        val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
+        val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
+        val next = WorldLabelProjector.projectLabels(
+            session = session,
+            pose = activePose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = drawDistanceMeters,
+            selfLocalId = ownLocalId,
+            width = viewportWidth,
+            height = viewportHeight,
+            showHoverText = allowHover,
+            showAvatarNameplates = showAvatarNameplateLabels,
+            allowAvatarNames = allowAvatarNameplateLabels,
+            nowNanos = nowNanos,
+            derenderedIds = assetBlacklist.objectAndAvatarIds,
+            viewportOffsetX = 0,
+            viewportWidth = vpWidth,
+        )
+        if (WorldLabelProjector.labelsChanged(_projectedWorldLabels.value, next)) {
+            _projectedWorldLabels.value = next
+        }
     }
 
     private data class InteractiveSceneTarget(
@@ -2043,6 +2165,7 @@ class WorldRenderer(
 
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
         val readyVersionBeforeSync = readyAttachmentsVersion
+        val materialVersionBeforeSync = materialFetcher.completionVersion
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         avatarRenderer.updatePoses(
             scene = session.scene,
@@ -2052,7 +2175,7 @@ class WorldRenderer(
             cameraPos = camVec,
             readyAttachmentIds = drawn.keys,
             readyAttachmentsVersion = readyAttachmentsVersion,
-            materialVersion = materialFetcher.completionVersion,
+            materialVersion = materialVersionBeforeSync,
             baseColorResolver = ::resolveBaseColorNoFetch,
         )
         val keep = HashSet<Long>()
@@ -2195,7 +2318,8 @@ class WorldRenderer(
                     val uploaded = baseFaces.map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
                     sharedPool.consumeGeometryAfterGpuUpload(primKey, keepCpuFacesForSkinning = false)
                     d = buildDrawn(
-                        o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces, castShadows = castShadows,
+                        o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces,
+                        ownerAvatarLocalId = c.ownerAvatar?.localId, castShadows = castShadows,
                         isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
                         geometryKind = geomKind,
                     ) ?: continue
@@ -2301,15 +2425,16 @@ class WorldRenderer(
         }
         cpuSkinRequiredIds.retainAll(keep)
         syncAvatarJointOverrides()
-        // Re-evaluate progressive BoM classic-slot hiding only when drawn attachments changed during sync,
-        // avoiding duplicate BoM scans on steady-state sync frames while still hiding replaced classic slots
-        // on the exact frame a BoM mesh becomes visible.
-        if (readyAttachmentsVersion != readyVersionBeforeSync) {
+        // Re-evaluate progressive BoM classic-slot hiding when drawn attachments or PBR materials
+        // changed during sync, avoiding duplicate BoM scans on steady-state sync frames while still
+        // hiding replaced classic slots on the exact frame a BoM mesh or material becomes visible.
+        val currentMaterialVersion = materialFetcher.completionVersion
+        if (readyAttachmentsVersion != readyVersionBeforeSync || currentMaterialVersion != materialVersionBeforeSync) {
             val hiddenChangedAvatars = avatarRenderer.refreshHiddenClassicSlots(
                 session.scene,
                 drawn.keys,
                 readyAttachmentsVersion = readyAttachmentsVersion,
-                materialVersion = materialFetcher.completionVersion,
+                materialVersion = currentMaterialVersion,
                 baseColorResolver = ::resolveBaseColorNoFetch,
             )
             for (avId in hiddenChangedAvatars) {
@@ -2326,7 +2451,7 @@ class WorldRenderer(
         val hasPreviewMips = drawn.values.any { d ->
             d.appliedPreview.any { it } || d.appliedPbrPreview.any { it }
         }
-        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || hasPreviewMips
+        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || materialFetcher.pending > 0 || hasPreviewMips
         if (created >= budget.maxCreatePerSync || gpuTextures.uploadsDeferredThisFrame) {
             forceSync = true
         }
@@ -3470,6 +3595,11 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
         )
+        val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
+            ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
+        val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
+        val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
+        val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         if (!hud && f.isGpuSkinned) {
             // Non-PBR rigged bodies/clothing must default to matte skin/fabric PBR (metallic=0),
             // never ResolvedPbr.sDefault (metallic=1.0), which makes mesh avatars look chrome.
@@ -3484,9 +3614,13 @@ class WorldRenderer(
                         app = app,
                         texture = tex?.texture,
                         pbr = skinnedPbr,
+                        khr = khr,
                         normalTexture = normalTex?.texture,
+                        normalKhr = normalKhr,
                         mrTexture = mrTex?.texture,
+                        mrKhr = mrKhr,
                         emissiveTexture = emissiveTex?.texture,
+                        emissiveKhr = emissiveKhr,
                         cutoff = resolvedAlpha.alphaCutoff,
                     )?.let { return it to "prim_lit_skinned_mask" }
 
@@ -3495,9 +3629,13 @@ class WorldRenderer(
                         app = app,
                         texture = tex?.texture,
                         pbr = skinnedPbr,
+                        khr = khr,
                         normalTexture = normalTex?.texture,
+                        normalKhr = normalKhr,
                         mrTexture = mrTex?.texture,
+                        mrKhr = mrKhr,
                         emissiveTexture = emissiveTex?.texture,
+                        emissiveKhr = emissiveKhr,
                     )?.let { return it to "prim_lit_skinned" }
 
                 WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -3506,9 +3644,13 @@ class WorldRenderer(
                             app = app,
                             texture = tex?.texture,
                             pbr = skinnedPbr,
+                            khr = khr,
                             normalTexture = normalTex?.texture,
+                            normalKhr = normalKhr,
                             mrTexture = mrTex?.texture,
+                            mrKhr = mrKhr,
                             emissiveTexture = emissiveTex?.texture,
+                            emissiveKhr = emissiveKhr,
                         )?.let { it to "prim_lit_skinned_blend" }
                             ?: materials.faceUnlitSkinned(
                                 app = app,
@@ -3530,11 +3672,6 @@ class WorldRenderer(
             }
         }
         val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else null
-        val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
-            ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
-        val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
-        val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
-        val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
@@ -4462,7 +4599,17 @@ class WorldRenderer(
             filter = renderDebugFilter,
         )
         val grade = CinematicLook.resolve(cinematicLook)
-        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val telemetry = displayPowerMonitor.telemetry.value
+        val powerState = telemetry.powerState
+        val thermalThrottling = powerState.thermalThrottling
+        val colorGradingProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = grade.active,
+            displayWideColorGamut = telemetry.isWideColorGamut,
+            batterySaverEnabled = batterySaverEnabled,
+            osPowerSaveMode = powerState.osPowerSaveMode,
+            thermalThrottling = thermalThrottling,
+            thermalTier = appliedThermalTier,
+        )
         val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -4475,6 +4622,7 @@ class WorldRenderer(
         if (
             appliedPostProcessPlan == plan &&
             appliedCinematicGrade == grade &&
+            appliedColorGradingProfile == colorGradingProfile &&
             appliedQualityPostRequiresPost == qualityRequiresPost &&
             appliedPostFxCapped == capOptionalPostFx
         ) {
@@ -4482,6 +4630,7 @@ class WorldRenderer(
         }
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
+        appliedColorGradingProfile = colorGradingProfile
         appliedQualityPostRequiresPost = qualityRequiresPost
         appliedPostFxCapped = capOptionalPostFx
 
@@ -4522,7 +4671,14 @@ class WorldRenderer(
                 ToneMapperCurve.NEUTRAL -> ToneMapper.Linear()
             }
             val threeWay = CinematicLook.threeWayWeights(grade)
+            val lutQuality = when (colorGradingProfile.lutQuality) {
+                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+            }
             val newGrading = ColorGrading.Builder()
+                .quality(lutQuality)
+                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled && grade.active)
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
@@ -4536,6 +4692,11 @@ class WorldRenderer(
                 )
                 .build(engine)
             view.colorGrading = newGrading
+            view.dithering = if (colorGradingProfile.temporalDitheringEnabled) {
+                View.Dithering.TEMPORAL
+            } else {
+                View.Dithering.NONE
+            }
             appliedColorGrading = newGrading
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
@@ -4543,6 +4704,7 @@ class WorldRenderer(
             view.isPostProcessingEnabled = true
         } else {
             view.colorGrading = null
+            view.dithering = View.Dithering.NONE
             appliedColorGrading = null
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
@@ -5203,6 +5365,7 @@ class WorldRenderer(
         texAnimDrawnIds.clear()
         cpuSkinRequiredIds.clear()
         hasPendingStreams = false
+        lastMaterialCompletionVersion = -1L
         if (beaconEntity != 0) {
             if (beaconAddedToScene) scene.remove(beaconEntity)
             engine.destroyEntity(beaconEntity)
@@ -5299,9 +5462,9 @@ class WorldRenderer(
         /** Short single-tap max duration (ms) for 3D viewport & HUD tap detection. */
         const val TAP_MAX_MS = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS
 
-        /** HUD scale bounds (React-Linkpoint's HUD_SIZE range, cross-checked against Lumiya's model). */
+        /** HUD scale bounds (aligned with GLES and [MultiHudState.DEFAULT_HUD_SCALE_MAX]). */
         const val HUD_SCALE_MIN = 0.4f
-        const val HUD_SCALE_MAX = 1.9f
+        const val HUD_SCALE_MAX = MultiHudState.DEFAULT_HUD_SCALE_MAX
 
         /** HUD pan clamp, in view units — generous, but keeps the HUD recoverable. */
         const val HUD_OFFSET_MAX = 1.5f

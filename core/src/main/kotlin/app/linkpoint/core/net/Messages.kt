@@ -71,6 +71,15 @@ object ImDialog {
     const val TYPING_STOP = 42
 }
 
+/** `ChatFromViewer` / `ChatFromSimulator` chat type byte values. */
+object ChatType {
+    const val WHISPER = 0
+    const val NORMAL = 1
+    const val SHOUT = 2
+    const val START_TYPING = 4
+    const val STOP_TYPING = 5
+}
+
 /** A message ready to be sent on a circuit. */
 class Outgoing(val id: Int, val body: ByteArray, val reliable: Boolean, val zeroCoded: Boolean = false)
 
@@ -569,7 +578,7 @@ object Messages {
         return Outgoing(Msg.AgentUpdate, w.toByteArray(), false)
     }
 
-    /** chatType: 0 whisper, 1 normal, 2 shout. */
+    /** chatType: 0 whisper, 1 normal, 2 shout, 4 start typing, 5 stop typing (see [ChatType]). */
     fun chatFromViewer(agentId: UUID, sessionId: UUID, text: String, chatType: Int, channel: Int) = Outgoing(Msg.ChatFromViewer, agentData(agentId, sessionId).str2(text).u8(chatType).s32(channel).toByteArray(), true)
 
     /**
@@ -1244,7 +1253,8 @@ object Messages {
         rayEnd: Vec3,
         name: String,
         description: String = "",
-        groupId: UUID = NULL_UUID,
+        agentGroupId: UUID = NULL_UUID,
+        itemGroupId: UUID = NULL_UUID,
         creatorId: UUID = agentId,
         ownerId: UUID = agentId,
         lastOwnerId: UUID = NULL_UUID,
@@ -1277,7 +1287,7 @@ object Messages {
                 creatorId = effectiveCreatorId,
                 ownerId = effectiveOwnerId,
                 lastOwnerId = lastOwnerId,
-                groupId = groupId,
+                groupId = itemGroupId,
                 baseMask = baseMask,
                 ownerMask = ownerMask,
                 everyoneMask = everyoneMask,
@@ -1295,7 +1305,7 @@ object Messages {
         return Outgoing(
             Msg.RezObject,
             agentData(agentId, sessionId)
-                .uuid(groupId)
+                .uuid(agentGroupId)
                 // RezData
                 .uuid(NULL_UUID) // FromTaskID
                 .u8(if (bypassRaycast) 1 else 0) // BypassRaycast
@@ -1314,7 +1324,7 @@ object Messages {
                 .uuid(folderId)
                 .uuid(effectiveCreatorId) // CreatorID
                 .uuid(effectiveOwnerId) // OwnerID
-                .uuid(groupId) // GroupID
+                .uuid(itemGroupId) // GroupID
                 .u32(baseMask and 0xFFFFFFFFL) // BaseMask
                 .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
                 .u32(groupMask and 0xFFFFFFFFL) // GroupMask

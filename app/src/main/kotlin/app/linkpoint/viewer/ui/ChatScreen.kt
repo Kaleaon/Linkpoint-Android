@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -273,10 +274,27 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
-    var shout by remember { mutableStateOf(false) }
+    var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
+    var inputFocused by remember { mutableStateOf(false) }
     var slashStatusAnnouncement by remember { mutableStateOf("") }
     var slashErrorAnnouncement by remember { mutableStateOf("") }
     var commandError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(text, inputFocused) {
+        val shouldType = inputFocused && text.isNotBlank() && !text.trimStart().startsWith("/")
+        if (shouldType) {
+            host.session.setLocalChatTyping(true)
+            delay(TYPING_IDLE_TIMEOUT_MS)
+            host.session.setLocalChatTyping(false)
+        } else {
+            host.session.setLocalChatTyping(false)
+        }
+    }
+    DisposableEffect(host) {
+        onDispose {
+            host.session.setLocalChatTyping(false)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         if (slashStatusAnnouncement.isNotBlank()) {
             Box(
@@ -324,14 +342,34 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 text = it
                 commandError = null
             },
-            hint = if (shout) "Shout to region (or /tp, /home…)" else "Say nearby (or /tp, /home…)",
+            hint = when (range) {
+                LocalChatRange.SAY -> "Say nearby (or /tp, /home…)"
+                LocalChatRange.SHOUT -> "Shout to region (or /tp, /home…)"
+                LocalChatRange.WHISPER -> "Whisper nearby (or /tp, /home…)"
+            },
             errorMessage = commandError,
-            onFocusChange = { host.worldInput.textInputFocused = it },
+            onFocusChange = { focused ->
+                inputFocused = focused
+                host.worldInput.textInputFocused = focused
+            },
             leadingControl = {
                 val pillShape = MaterialTheme.shapes.small
-                val pillBg = if (shout) cs.tertiaryContainer else cs.surfaceContainerHigh
-                val pillFg = if (shout) cs.onTertiaryContainer else cs.onSurfaceVariant
-                val pillBorder = if (shout) cs.tertiary else cs.outlineVariant
+                val pillBg = when (range) {
+                    LocalChatRange.SAY -> cs.surfaceContainerHigh
+                    LocalChatRange.SHOUT -> cs.tertiaryContainer
+                    LocalChatRange.WHISPER -> cs.secondaryContainer
+                }
+                val pillFg = when (range) {
+                    LocalChatRange.SAY -> cs.onSurfaceVariant
+                    LocalChatRange.SHOUT -> cs.onTertiaryContainer
+                    LocalChatRange.WHISPER -> cs.onSecondaryContainer
+                }
+                val pillBorder = when (range) {
+                    LocalChatRange.SAY -> cs.outlineVariant
+                    LocalChatRange.SHOUT -> cs.tertiary
+                    LocalChatRange.WHISPER -> cs.secondary
+                }
+                val nextRange = range.next()
                 Surface(
                     shape = pillShape,
                     color = pillBg,
@@ -340,16 +378,12 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(pillShape)
                         .clickable(
-                            role = Role.Switch,
-                            onClickLabel = if (shout) "Switch to Say range" else "Switch to Shout range",
-                            onClick = { shout = !shout },
+                            role = Role.Button,
+                            onClickLabel = "Switch to ${nextRange.shortLabel} range",
+                            onClick = { range = range.next() },
                         )
                         .semantics {
-                            contentDescription = if (shout) {
-                                "Shout mode enabled. Tap to switch to Say."
-                            } else {
-                                "Say mode enabled. Tap to switch to Shout."
-                            }
+                            contentDescription = "${range.shortLabel} mode enabled. Tap to switch to ${nextRange.shortLabel}."
                         }
                         .testTag("chat_shout_switch"),
                 ) {
@@ -365,9 +399,9 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = if (shout) "Shout" else "Say",
+                            text = range.shortLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (shout) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                             color = pillFg,
                             maxLines = 1,
                         )
@@ -375,10 +409,10 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 }
             },
         ) {
-            val defaultRange = if (shout) LocalChatRange.SHOUT else LocalChatRange.SAY
-            when (val result = dispatchChatOrSlashCommand(host, text, defaultRange, scope)) {
+            host.session.setLocalChatTyping(false)
+            when (val result = dispatchChatOrSlashCommand(host, text, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
-                    commandError = validateSlashCommandError(text, defaultRange)
+                    commandError = validateSlashCommandError(text, range)
                 }
 
                 SlashCommandDispatchResult.ChatSent -> {
@@ -562,6 +596,21 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         val peerIsTyping = id in typingPeers
         val blocked = id in mutedIds
         var text by remember(id) { mutableStateOf("") }
+        var inputFocused by remember(id) { mutableStateOf(false) }
+        LaunchedEffect(id, text, inputFocused) {
+            if (inputFocused && text.isNotBlank()) {
+                host.session.setImTyping(id, true)
+                delay(TYPING_IDLE_TIMEOUT_MS)
+                host.session.setImTyping(id, false)
+            } else {
+                host.session.setImTyping(id, false)
+            }
+        }
+        DisposableEffect(host, id) {
+            onDispose {
+                host.session.setImTyping(id, false)
+            }
+        }
         val imCtx = LocalContext.current
         val imScope = rememberCoroutineScope()
         val imMicPermLauncher = rememberLauncherForActivityResult(
@@ -595,7 +644,9 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .linkpointHeading(),
             )
             if (id != me && sid != null) {
                 IconButton(
@@ -697,8 +748,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             text = text,
             onText = { text = it },
             hint = stringResource(R.string.chat_message_hint, openName),
-            onFocusChange = { host.worldInput.textInputFocused = it },
+            onFocusChange = { focused ->
+                inputFocused = focused
+                host.worldInput.textInputFocused = focused
+            },
         ) {
+            host.session.setImTyping(id, false)
             host.session.sendInstantMessage(id, text, peerName = openName)
             text = ""
         }
@@ -1042,6 +1097,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = if (gid in activeSessions) {

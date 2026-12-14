@@ -107,6 +107,7 @@ class InventoryStreamingAndShoppingTest {
         val crc = item.effectiveCrc32
         assertNotEquals(0L, crc)
 
+        val activeGroupId = UUID.randomUUID()
         val out = Messages.rezObject(
             agentId = agentId,
             sessionId = sessionId,
@@ -119,7 +120,8 @@ class InventoryStreamingAndShoppingTest {
             rayEnd = Vec3(130f, 128f, 25f),
             name = item.name,
             description = item.description,
-            groupId = item.groupId,
+            agentGroupId = activeGroupId,
+            itemGroupId = item.groupId,
             creatorId = item.creatorId,
             ownerId = item.ownerId,
             baseMask = item.baseMask,
@@ -138,7 +140,7 @@ class InventoryStreamingAndShoppingTest {
         val r = WireReader(out.body)
         assertEquals(agentId, r.uuid())
         assertEquals(sessionId, r.uuid())
-        assertEquals(groupId, r.uuid())
+        assertEquals(activeGroupId, r.uuid())
         // RezData
         assertEquals(Messages.NULL_UUID, r.uuid()) // FromTaskID
         assertEquals(1, r.u8()) // BypassRaycast
