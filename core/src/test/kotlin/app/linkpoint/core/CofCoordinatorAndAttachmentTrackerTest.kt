@@ -1822,7 +1822,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         var chunkCalls = 0
         val aisClient = app.linkpoint.core.inventory.AisClient(
-            transport = app.linkpoint.core.inventory.OkHttpAisTransport { _, _, _, _ ->
+            transport = app.linkpoint.core.inventory.FakeAisTransport { _, _, _, _ ->
                 chunkCalls++
                 if (chunkCalls == 1) {
                     app.linkpoint.core.inventory.AisHttpResponse(
