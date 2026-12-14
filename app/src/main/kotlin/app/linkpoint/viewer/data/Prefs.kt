@@ -111,6 +111,12 @@ class Prefs(private val sp: SharedPreferences) {
     var uiSoundsVolume: Float
         get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
+    var uiInteractionSoundsOn: Boolean
+        get() = sp.getBoolean("ui_interaction_sounds_on", true)
+        set(v) = sp.edit { putBoolean("ui_interaction_sounds_on", v) }
+    var uiPackAudioThemeEnabled: Boolean
+        get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
+        set(v) = sp.edit { putBoolean("ui_pack_audio_theme_enabled", v) }
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit { putBoolean("ears_at_camera", v) }
@@ -320,6 +326,7 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -846,6 +853,11 @@ class Prefs(private val sp: SharedPreferences) {
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
+    var notifyChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_CHAT_BUBBLES, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_CHAT_BUBBLES, v) }
 
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(

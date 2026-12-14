@@ -333,12 +333,8 @@ class WorldRenderer(
     private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
-    private var skybox: Skybox = Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine)
-    // The flat-colour skybox above is the background until the first cubemap skybox
-    // installs; ReflectionsManager owns its destruction from here on (WorldRenderer
-    // only keeps calling setColor on it while reflections.installed is false). The
-    // var (not val): turning the dynamic-sky flag off replaces it with the fresh
-    // flat skybox ReflectionsManager.uninstall returns.
+    // The flat-colour skybox is handed directly to ReflectionsManager below, which
+    // owns every world skybox transition (initial flat -> cubemap -> uninstalled flat).
 
     internal class Drawn(
         val entity: Int,
@@ -574,7 +570,10 @@ class WorldRenderer(
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
     private val ibl = IndirectLightManager()
-    private val reflections = ReflectionsManager(skybox, stagingPool = sharedPool.textureStagingPool)
+    private val reflections = ReflectionsManager(
+        Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
+        stagingPool = sharedPool.textureStagingPool,
+    )
 
     /**
      * The directional sun light for the lit material (design §6, Lumiya P3 s31 splice,
@@ -1107,6 +1106,32 @@ class WorldRenderer(
     @Volatile private var vsyncDirty: Boolean = true
     private var appliedThermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL
     private var appliedPostFxCapped: Boolean = false
+    private var sunShadowsDirty: Boolean = false
+
+    private fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+        userDrawDistanceMeters = drawDistanceMeters,
+        drawDistanceScale = currentBudget.drawDistanceScale,
+    )
+
+    private fun updateFrameGovernor(
+        frameDurationNanos: Long,
+        targetFps: Float,
+        thermalPressure: ThermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+    ) {
+        val previousTier = currentBudget.tier
+        val nextBudget = frameGovernor.recordFrameTimeNanos(
+            frameDurationNanos = frameDurationNanos,
+            targetFps = targetFps,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalPressure = thermalPressure,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+        )
+        currentBudget = nextBudget
+        if (nextBudget.tier != previousTier) {
+            dynamicResDirty = true
+            sunShadowsDirty = true
+        }
+    }
 
     @Volatile private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
         mode = VSyncMode.DEFAULT,
@@ -1146,7 +1171,7 @@ class WorldRenderer(
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.isPostProcessingEnabled = false // materials already output display-ready colour; syncGlow turns it on (with LINEAR tone mapping) iff glow is on, so bloom can run
-        scene.skybox = skybox
+        scene.skybox = reflections.activeSkybox
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
             .intensity(SUN_INTENSITY)
@@ -1188,6 +1213,8 @@ class WorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = appliedThermalTier,
+            governorMaxScale = currentBudget.dynamicResMaxScale,
+            governorMinScale = currentBudget.dynamicResMinScale,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -1218,6 +1245,11 @@ class WorldRenderer(
         val thermalTierChanged = thermalTier != appliedThermalTier
         if (thermalTierChanged) {
             appliedThermalTier = thermalTier
+            updateFrameGovernor(
+                frameDurationNanos = 0L,
+                targetFps = currentVSyncDecision.targetFps,
+                thermalPressure = telemetry.powerState.thermalPressure,
+            )
             dynamicResDirty = true
             syncDynamicResolution()
             syncGlow()
@@ -1355,7 +1387,9 @@ class WorldRenderer(
         viewportWidth = width
         viewportHeight = height
         aspect = width.toDouble() / height.coerceAtLeast(1)
-        camera.setProjection(60.0, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
+        val currentFov = fovDegrees.toDouble()
+        camera.setProjection(currentFov, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
+        lastAppliedFov = currentFov
         hudRenderer.setViewport(width, height)
         // Unbind before resizing so no water MaterialInstance retains a
         // reference to a texture destroyed inside RefractionPass.resize(),
@@ -1495,9 +1529,10 @@ class WorldRenderer(
                         stereoRefractionHeight = viewportHeight
                     }
                     val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-                    val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                    val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
+                        vsyncController.isSteppedDownForLoad ||
                         appliedThermalTier != ThermalHeadroomTier.NORMAL
+                    val effectiveWaterDrawDist = effectiveDrawDistanceMeters()
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
                     val runStereoRefractionBase = FilamentRenderPolicy.shouldRunRefractionPass(
@@ -1521,7 +1556,7 @@ class WorldRenderer(
                             pose = leftEye,
                             aspect = stereoAspect.toFloat(),
                             fovDegrees = fovDegrees,
-                            drawDistanceMeters = drawDistanceMeters,
+                            drawDistanceMeters = effectiveWaterDrawDist,
                             waterHeight = waterHeight,
                             waterPrimBounds = waterPrimBounds,
                             eyeInsideWaterPrim = eyeInsideWaterPrim,
@@ -1564,7 +1599,7 @@ class WorldRenderer(
                             pose = rightEye,
                             aspect = stereoAspect.toFloat(),
                             fovDegrees = fovDegrees,
-                            drawDistanceMeters = drawDistanceMeters,
+                            drawDistanceMeters = effectiveWaterDrawDist,
                             waterHeight = waterHeight,
                             waterPrimBounds = waterPrimBounds,
                             eyeInsideWaterPrim = eyeInsideWaterPrim,
@@ -1616,8 +1651,8 @@ class WorldRenderer(
                         }
                     }
                     val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-                    val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                    val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
+                        vsyncController.isSteppedDownForLoad ||
                         appliedThermalTier != ThermalHeadroomTier.NORMAL
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
@@ -1640,7 +1675,7 @@ class WorldRenderer(
                             pose = lastCameraPose,
                             aspect = aspect.toFloat(),
                             fovDegrees = fovDegrees,
-                            drawDistanceMeters = drawDistanceMeters,
+                            drawDistanceMeters = effectiveDrawDistanceMeters(),
                             waterHeight = environmentRenderer.currentRegionWaterHeight,
                             waterPrimBounds = activeWaterBounds,
                             eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
@@ -1683,26 +1718,23 @@ class WorldRenderer(
             }
             val workNanos = System.nanoTime() - workStartNs
             performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
-            currentBudget = frameGovernor.recordFrameTimeNanos(
-                frameDurationNanos = workNanos,
-                targetFps = decision.targetFps,
-                batterySaverEnabled = batterySaverEnabled,
-            )
-            if (vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled && cubemapPoseOverride == null) {
+            if (!batterySaverEnabled && cubemapPoseOverride == null) {
                 if (vsyncController.recordFrameHealth(renderer.hasGpuFallenBehind())) {
                     vsyncDirty = true
                 }
             }
+            updateFrameGovernor(frameDurationNanos = workNanos, targetFps = decision.targetFps)
             frames++
         } else {
             // Filament skipped this frame because the GPU/backend thread is still busy.
             // Do not enqueue more update() uploads onto the backed-up command stream,
-            // and notify adaptive VSync so it can step down cleanly.
-            if (vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled && cubemapPoseOverride == null) {
+            // and notify the frame-health tracker and governor across all VSync modes.
+            if (!batterySaverEnabled && cubemapPoseOverride == null) {
                 if (vsyncController.recordFrameHealth(true)) {
                     vsyncDirty = true
                 }
             }
+            updateFrameGovernor(frameDurationNanos = 0L, targetFps = decision.targetFps)
         }
         val windowNanos = frameTimeNanos - fpsClock
         if (windowNanos > 1_000_000_000L) {
@@ -1788,11 +1820,12 @@ class WorldRenderer(
             pose.center.x.toDouble(), pose.center.y.toDouble(), pose.center.z.toDouble(),
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
+        val effectiveDrawDist = effectiveDrawDistanceMeters()
         frustumCuller = FrustumCuller.fromCamera(
             pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(165f)),
             aspect = aspect.toFloat().coerceAtLeast(0.2f),
             near = CAMERA_NEAR,
-            far = drawDistanceMeters + 32f,
+            far = effectiveDrawDist + 32f,
         )
         syncDynamicResolution()
 
@@ -1824,7 +1857,7 @@ class WorldRenderer(
             lastSyncMs = lastSync / 1_000_000L,
             sceneVersionChanged = structuralVer != lastStructuralVersion,
             forceSync = forceSync || materialChanged || (hasPendingStreams && now - lastSync > syncIntervalNs),
-            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad || currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
             batterySaver = batterySaverEnabled,
         )
         var posesUpdatedThisFrame = false
@@ -1856,6 +1889,9 @@ class WorldRenderer(
             terrain.updateDetail(region.terrain)
         }
         syncEnvironment(now)
+        if (sunShadowsDirty) {
+            syncSunShadows()
+        }
         val waterH = session.region.value?.waterHeight ?: 20f
         val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
         val auroraFrame = AuroraAtmosphere.evaluate(
@@ -2127,7 +2163,7 @@ class WorldRenderer(
         var failed = 0
         var skippedSculpts = 0
         val culler = frustumCuller
-        val drawDist = drawDistanceMeters
+        val drawDist = effectiveDrawDistanceMeters()
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
@@ -3290,7 +3326,11 @@ class WorldRenderer(
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
         val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
-        val effectiveSpotShadowDetail = if (vsyncController.isSteppedDownForLoad || batterySaverEnabled) 0 else shadowDetail
+        val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || vsyncController.isSteppedDownForLoad || batterySaverEnabled) {
+            0
+        } else {
+            shadowDetail
+        }
         val shadowWinners = selectSpotShadowLights(specs.filter { it.localId != projector?.localId }, cam, camAt, effectiveSpotShadowDetail)
         val visibilityById = faded.associate { it.localId to it.visibility }
         val keep = HashSet<Long>()
@@ -4847,7 +4887,11 @@ class WorldRenderer(
 
     private fun applyReadyReflections() {
         if (!dynamicSkyIbl) return
-        val installed = reflections.pollAndInstall(engine, scene) ?: return
+        val installed = reflections.pollAndInstall(
+            engine,
+            scene,
+            attachToScene = !appliedStudioBackdrop.overridesWorldSky,
+        ) ?: return
         bindWaterEnvironmentMap(reflections.reflections)
         val iblRebuilt = ibl.update(
             engine,
@@ -4884,7 +4928,12 @@ class WorldRenderer(
             bindWaterEnvironmentMap(null)
             if (ibl.installed || reflections.installed) {
                 ibl.destroy(engine, scene)
-                skybox = reflections.uninstall(engine, scene, lighting.sky)
+                reflections.uninstall(
+                    engine,
+                    scene,
+                    lighting.sky,
+                    attachToScene = !appliedStudioBackdrop.overridesWorldSky,
+                )
             }
         } else {
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
@@ -4893,7 +4942,16 @@ class WorldRenderer(
             // Both rebuilds are fingerprint-gated on the same sample, so a still sky costs
             // nothing here; the flat-colour skybox keeps its setColor only until the first
             // cubemap skybox installs.
-            if (reflections.update(engine, scene, sample, lighting.ambient)) stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
+            if (reflections.update(
+                    engine,
+                    scene,
+                    sample,
+                    lighting.ambient,
+                    attachToScene = !appliedStudioBackdrop.overridesWorldSky,
+                )
+            ) {
+                stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
+            }
             // Water reflection env (design §6, W-3): the same cubemap feeds
             // water.mat's uEnvironmentMap — the region water and every
             // prim-water instance, in the same sync — bound after the
@@ -4959,7 +5017,9 @@ class WorldRenderer(
             lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
             lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
         }
-        if (!reflections.installed) skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
+        if (!reflections.installed) {
+            reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
+        }
     }
 
     /**
@@ -4980,11 +5040,14 @@ class WorldRenderer(
      * entity-vs-instance bug Joe's crash fix removed (design §6).
      */
     private fun syncSunShadows() {
-        val gpuOverloaded = vsyncController.isSteppedDownForLoad
+        sunShadowsDirty = false
+        val budget = currentBudget
+        val gpuOverloaded = vsyncController.isSteppedDownForLoad || budget.sunCascadeReduction > 0
         val cascades = FilamentRenderPolicy.resolveSunCascadeCount(
             shadowDetail = shadowDetail,
-            gpuOverloaded = gpuOverloaded,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
+            cascadeReduction = budget.sunCascadeReduction,
         )
         val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
@@ -5077,7 +5140,7 @@ class WorldRenderer(
         } else {
             val prev = studioSkybox
             studioSkybox = null
-            scene.skybox = skybox
+            scene.skybox = reflections.activeSkybox
             if (prev != null) engine.destroySkybox(prev)
         }
     }
@@ -5900,6 +5963,7 @@ class WorldRenderer(
         terrain.destroy()
         environmentRenderer.destroy()
         weatherRenderer.destroy()
+        scene.skybox = null
         studioSkybox?.let { engine.destroySkybox(it) }
         studioSkybox = null
         view.colorGrading = null
