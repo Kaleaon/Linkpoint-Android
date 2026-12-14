@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -737,6 +738,8 @@ fun PlacesDrawer(
                                     SlurlWebView(
                                         url = destinationsUrl,
                                         reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
+                                        gridCacheKey = GridCacheKey.fromGrid(activeGrid),
+                                        webViewStorage = host.webViewStorage,
                                         onSlurlSelected = { dest ->
                                             host.pendingTeleportPrompt.value = dest
                                             onDismiss()

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -65,6 +66,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -108,6 +110,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -407,6 +410,7 @@ fun SharedMediaSheet(
     val audioSettings by host.audioSettings.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
@@ -824,6 +828,8 @@ fun SharedMediaSheet(
                         resolvedPlugin == MediaPlugin.WEB -> {
                             SharedMediaWebViewCanvas(
                                 url = activeUrl,
+                                gridCacheKey = activeGridCacheKey,
+                                webViewStorage = host.webViewStorage,
                                 onWebViewReady = { wv -> webViewRef = wv },
                                 onPageTitleChanged = { title -> pageTitle = title },
                                 onNavStateChanged = { back, fwd, current ->
@@ -1268,15 +1274,17 @@ private fun ActionStripChip(
 @Composable
 private fun SharedMediaWebViewCanvas(
     url: String,
+    gridCacheKey: String,
+    webViewStorage: GridWebViewStorageManager?,
     onWebViewReady: (WebView) -> Unit,
     onPageTitleChanged: (String?) -> Unit,
     onNavStateChanged: (canGoBack: Boolean, canGoForward: Boolean, currentUrl: String) -> Unit,
     onInterceptNavigation: (String) -> Boolean,
     onError: (String) -> Unit,
 ) {
-    var createdWebView by remember { mutableStateOf<WebView?>(null) }
+    var createdWebView by remember(gridCacheKey) { mutableStateOf<WebView?>(null) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(gridCacheKey) {
         onDispose {
             createdWebView?.let { wv ->
                 wv.stopLoading()
@@ -1285,58 +1293,78 @@ private fun SharedMediaWebViewCanvas(
                 wv.clearHistory()
                 wv.removeAllViews()
                 wv.destroy()
+                webViewStorage?.detachWebView(wv, gridCacheKey)
             }
             createdWebView = null
         }
     }
 
-    AndroidView(
-        factory = { context ->
-            WebView(context).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-                configureSharedMediaWebView(this)
-                webChromeClient = object : WebChromeClient() {
-                    override fun onReceivedTitle(view: WebView?, title: String?) {
-                        onPageTitleChanged(title)
-                    }
-                }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val req = request ?: return false
-                        if (!req.isForMainFrame) return false
-                        val candidate = req.url?.toString() ?: return false
-                        return onInterceptNavigation(candidate)
-                    }
-
-                    override fun onPageFinished(view: WebView?, finishedUrl: String?) {
-                        val wv = view ?: return
-                        onNavStateChanged(wv.canGoBack(), wv.canGoForward(), finishedUrl.orEmpty())
-                    }
-
-                    override fun onReceivedError(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                        error: WebResourceError?,
-                    ) {
-                        if (request?.isForMainFrame == true) {
-                            onError("Page failed to load: ${error?.description ?: "network error"}")
+    key(gridCacheKey) {
+        AndroidView(
+            factory = { context ->
+                WebView(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    val _ = webViewStorage?.attachWebView(this, gridCacheKey)
+                    configureSharedMediaWebView(this)
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onReceivedTitle(view: WebView?, title: String?) {
+                            onPageTitleChanged(title)
                         }
                     }
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val req = request ?: return false
+                            if (!req.isForMainFrame) return false
+                            val candidate = req.url?.toString() ?: return false
+                            return onInterceptNavigation(candidate)
+                        }
+
+                        override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                            val wv = view ?: return
+                            onNavStateChanged(wv.canGoBack(), wv.canGoForward(), finishedUrl.orEmpty())
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?,
+                        ) {
+                            if (request?.isForMainFrame == true) {
+                                onError("Page failed to load: ${error?.description ?: "network error"}")
+                            }
+                        }
+
+                        override fun onRenderProcessGone(
+                            view: WebView?,
+                            detail: RenderProcessGoneDetail?,
+                        ): Boolean {
+                            if (view != null) {
+                                (view.parent as? ViewGroup)?.removeView(view)
+                                val _ = runCatching { view.destroy() }
+                                webViewStorage?.detachWebView(view, gridCacheKey)
+                            }
+                            if (createdWebView === view) {
+                                createdWebView = null
+                            }
+                            onError("Web renderer closed — reload to recover")
+                            return true
+                        }
+                    }
+                    createdWebView = this
+                    onWebViewReady(this)
+                    if (url.isNotBlank()) {
+                        loadUrl(url)
+                    }
                 }
-                createdWebView = this
-                onWebViewReady(this)
-                if (url.isNotBlank()) {
-                    loadUrl(url)
-                }
-            }
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("shared_media_webview"),
-    )
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("shared_media_webview"),
+        )
+    }
 }
 
 @OptIn(UnstableApi::class)
