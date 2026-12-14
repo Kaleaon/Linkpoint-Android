@@ -4,6 +4,7 @@ import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
@@ -15,6 +16,45 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.sqrt
+
+/**
+ * Shared power-of-two terrain stride selection policy used by both Filament ([TerrainRenderer])
+ * and OpenGL ES ([app.linkpoint.viewer.world.gles.GlesEnvironmentPasses]).
+ */
+internal object TerrainLodPolicy {
+    const val STEP_FULL = 1
+    const val STEP_MEDIUM = 2
+    const val STEP_COARSE = 4
+    const val MIN_STRIDE_REBUILD_INTERVAL_NANOS = 2_000_000_000L
+
+    fun sanitizeStep(step: Int): Int = when {
+        step <= STEP_FULL -> STEP_FULL
+        step <= STEP_MEDIUM -> STEP_MEDIUM
+        else -> STEP_COARSE
+    }
+
+    /**
+     * Select power-of-two terrain sample stride (`1`, `2`, or `4`) from [effectiveLodFactor] and
+     * [budgetTier], clamped to at least [minStep] (e.g. `2` on OpenGL ES 2.0 for 16-bit index safety).
+     */
+    fun selectStep(
+        effectiveLodFactor: Float,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier,
+        minStep: Int = STEP_FULL,
+    ): Int {
+        val lodStep = when {
+            effectiveLodFactor < 0.85f -> STEP_COARSE
+            effectiveLodFactor < 1.5f -> STEP_MEDIUM
+            else -> STEP_FULL
+        }
+        val tierStep = when (budgetTier) {
+            AdaptiveFrameGovernor.BudgetTier.FULL -> STEP_FULL
+            AdaptiveFrameGovernor.BudgetTier.BALANCED -> STEP_MEDIUM
+            AdaptiveFrameGovernor.BudgetTier.CONSERVE -> STEP_COARSE
+        }
+        return sanitizeStep(maxOf(lodStep, tierStep, minStep))
+    }
+}
 
 /**
  * Pure-Kotlin 8x8 chunk partitioning and mesh construction for a 256x256 region heightmap.
@@ -89,28 +129,37 @@ internal object TerrainChunkGrid {
 
     /**
      * Build one chunk's [MeshFace] with world positions, global UVs matching the 256x256
-     * composition texture, and central-difference normals sampled from the full [heights] grid.
+     * composition texture, and central-difference normals sampled from the full [heights] grid
+     * at power-of-two sample stride [step] (`1`, `2`, or `4`).
      */
-    fun buildChunkMesh(heights: FloatArray, cx: Int, cy: Int): MeshFace {
+    fun buildChunkMesh(
+        heights: FloatArray,
+        cx: Int,
+        cy: Int,
+        step: Int = TerrainLodPolicy.STEP_FULL,
+    ): MeshFace {
         val n = Heightmap.SIZE
         val invMax = 1f / (n - 1f)
+        val stride = TerrainLodPolicy.sanitizeStep(step)
         val bounds = chunkBounds(cx, cy)
-        val w = bounds.width
-        val h = bounds.height
-        val vertCount = bounds.vertexCount
+        val w = (bounds.xEnd - bounds.xStart + stride - 1) / stride + 1
+        val h = (bounds.yEnd - bounds.yStart + stride - 1) / stride + 1
+        val vertCount = w * h
         val pos = FloatArray(vertCount * 3)
         val nrm = FloatArray(vertCount * 3)
         val uv = FloatArray(vertCount * 2)
 
         var v = 0
-        for (j in bounds.yStart..bounds.yEnd) {
+        for (lj in 0 until h) {
+            val j = minOf(bounds.yStart + lj * stride, bounds.yEnd)
             val jDown = maxOf(j - 1, 0)
             val jUp = minOf(j + 1, n - 1)
             val dySpan = (jUp - jDown).toFloat()
             val rowOffset = j * n
             val downOffset = jDown * n
             val upOffset = jUp * n
-            for (i in bounds.xStart..bounds.xEnd) {
+            for (li in 0 until w) {
+                val i = minOf(bounds.xStart + li * stride, bounds.xEnd)
                 val iLeft = maxOf(i - 1, 0)
                 val iRight = minOf(i + 1, n - 1)
                 val hl = heights[rowOffset + iLeft]
@@ -183,6 +232,8 @@ class TerrainRenderer(
     )
     private var shownVersion = -1
     private var lastBuild = 0L
+    private var appliedStep = TerrainLodPolicy.STEP_FULL
+    private var lastStrideRebuildNanos = 0L
     private var hasBuiltAnyChunk = false
     private var visible = true
 
@@ -262,58 +313,91 @@ class TerrainRenderer(
         )
     }
 
-    /** Rebuild dirty terrain chunks and composition texture when new patches have arrived (at most about once a second). */
-    fun update(h: Heightmap, info: TerrainInfo?, gridX: Int, gridY: Int, nowNanos: Long) {
-        if (h.version == shownVersion || h.patchCount == 0) return
-        if (nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return
-        shownVersion = h.version
-        lastBuild = nowNanos
+    /** Rebuild dirty terrain chunks and composition texture when new patches have arrived or stride changed. */
+    fun update(
+        h: Heightmap,
+        info: TerrainInfo?,
+        gridX: Int,
+        gridY: Int,
+        nowNanos: Long,
+        step: Int = TerrainLodPolicy.STEP_FULL,
+    ) {
+        if (h.patchCount == 0) return
+        val sanitizedStep = TerrainLodPolicy.sanitizeStep(step)
+        val versionChanged = h.version != shownVersion
+        val strideChanged = hasBuiltAnyChunk && sanitizedStep != appliedStep
+        if (!versionChanged && !strideChanged) return
+        if (versionChanged && nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return
+        if (!versionChanged && strideChanged && nowNanos - lastStrideRebuildNanos < TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS) return
 
         val n = Heightmap.SIZE
-        val (heights, dirtyPatches) = h.snapshotHeightsAndConsumeDirty()
-        if (!hasBuiltAnyChunk && dirtyPatches.none { it }) {
-            // Renderer attached to a Heightmap whose patches were already consumed earlier.
-            val patchesPerEdge = Heightmap.PATCHES_PER_EDGE
-            for (py in 0 until patchesPerEdge) {
-                for (px in 0 until patchesPerEdge) {
-                    if (h.has(px, py)) dirtyPatches[py * patchesPerEdge + px] = true
+        val heights: FloatArray
+        val dirtyChunks: BooleanArray
+        if (versionChanged) {
+            shownVersion = h.version
+            lastBuild = nowNanos
+            val (snapHeights, dirtyPatches) = h.snapshotHeightsAndConsumeDirty()
+            heights = snapHeights
+            if (!hasBuiltAnyChunk && dirtyPatches.none { it }) {
+                // Renderer attached to a Heightmap whose patches were already consumed earlier.
+                val patchesPerEdge = Heightmap.PATCHES_PER_EDGE
+                for (py in 0 until patchesPerEdge) {
+                    for (px in 0 until patchesPerEdge) {
+                        if (h.has(px, py)) dirtyPatches[py * patchesPerEdge + px] = true
+                    }
                 }
             }
-        }
 
-        // Composition colours.
-        val values = if (info != null) {
-            TerrainComposition.compose(
-                heights,
-                n,
-                TerrainComposition.Params(info.startHeights, info.heightRanges, gridX * 256.0, gridY * 256.0),
-            )
+            // Composition colours.
+            val values = if (info != null) {
+                TerrainComposition.compose(
+                    heights,
+                    n,
+                    TerrainComposition.Params(info.startHeights, info.heightRanges, gridX * 256.0, gridY * 256.0),
+                )
+            } else {
+                FloatArray(n * n) { 1.5f }
+            }
+            val bytes = TerrainComposition.toBytes(values)
+            val oldComposition = composition
+            val tex = Texture.Builder().width(n).height(n).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
+            val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+            for (j in n - 1 downTo 0) {
+                buf.put(bytes, j * n, n)
+            }
+            buf.flip()
+            tex.uploadImage(engine, 0, buf, Texture.Format.R, Texture.Type.UBYTE)
+            composition = tex
+            instance.setParameter("uComposition", tex, clampSampler)
+            oldComposition?.let { engine.destroyTexture(it) }
+
+            dirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(dirtyPatches)
+            if (strideChanged) {
+                for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                    if (chunkEntities[idx] != 0) dirtyChunks[idx] = true
+                }
+            }
         } else {
-            FloatArray(n * n) { 1.5f }
+            heights = h.heights.copyOf()
+            dirtyChunks = BooleanArray(TerrainChunkGrid.CHUNK_COUNT) { idx -> chunkEntities[idx] != 0 }
         }
-        val bytes = TerrainComposition.toBytes(values)
-        val oldComposition = composition
-        val tex = Texture.Builder().width(n).height(n).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        for (j in n - 1 downTo 0) {
-            buf.put(bytes, j * n, n)
+        if (!hasBuiltAnyChunk || strideChanged) {
+            lastStrideRebuildNanos = nowNanos
         }
-        buf.flip()
-        tex.uploadImage(engine, 0, buf, Texture.Format.R, Texture.Type.UBYTE)
-        composition = tex
-        instance.setParameter("uComposition", tex, clampSampler)
-        oldComposition?.let { engine.destroyTexture(it) }
+        appliedStep = sanitizedStep
 
-        val dirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(dirtyPatches)
         val rm = engine.renderableManager
         for (cy in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
             for (cx in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
                 val idx = TerrainChunkGrid.chunkIndex(cx, cy)
                 if (!dirtyChunks[idx]) continue
-                val meshFace = TerrainChunkGrid.buildChunkMesh(heights, cx, cy)
+                val meshFace = TerrainChunkGrid.buildChunkMesh(heights, cx, cy, step = sanitizedStep)
                 val existingFace = chunkFaces[idx]
                 val existingEntity = chunkEntities[idx]
-                if (existingFace != null && existingEntity != 0) {
+                if (existingFace != null && existingEntity != 0 &&
+                    existingFace.vertexCount == meshFace.vertexCount &&
+                    existingFace.indexCount == meshFace.indices.size
+                ) {
                     val updatedBounds = Geometry.updateVertices(engine, existingFace, meshFace)
                     if (updatedBounds != null) {
                         val ri = rm.getInstance(existingEntity)
@@ -322,6 +406,17 @@ class TerrainRenderer(
                         }
                     }
                 } else {
+                    if (existingEntity != 0) {
+                        if (chunkInScene[idx]) {
+                            scene.remove(existingEntity)
+                            chunkInScene[idx] = false
+                        }
+                        engine.destroyEntity(existingEntity)
+                        EntityManager.get().destroy(existingEntity)
+                        chunkEntities[idx] = 0
+                    }
+                    existingFace?.destroy(engine)
+                    chunkFaces[idx] = null
                     val newFace = Geometry.upload(engine, meshFace)
                     val e = EntityManager.get().create()
                     RenderableManager.Builder(1)
@@ -369,6 +464,11 @@ class TerrainRenderer(
             detailIds[i] = null
             detailIsPreview[i] = false
         }
+        shownVersion = -1
+        lastBuild = 0L
+        appliedStep = TerrainLodPolicy.STEP_FULL
+        lastStrideRebuildNanos = 0L
+        hasBuiltAnyChunk = false
     }
 }
 

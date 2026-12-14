@@ -34,6 +34,7 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -124,6 +125,8 @@ internal class GlesEnvironmentPasses(
     private var terrainCompTex = 0
     private var terrainShownVersion = -1
     private var terrainLastBuildNanos = 0L
+    private var terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+    private var terrainLastStrideRebuildNanos = 0L
     private val detailGlIds = IntArray(4)
     private val detailApplied = BooleanArray(4)
     private val detailIds = arrayOfNulls<UUID>(4)
@@ -242,6 +245,7 @@ internal class GlesEnvironmentPasses(
         gridX: Int,
         gridY: Int,
         nowNanos: Long,
+        step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
     ) {
         if (info != null) {
             reconcileGlesTerrainDetailSlots(
@@ -253,41 +257,52 @@ internal class GlesEnvironmentPasses(
                 resolveTexture = { id -> textures.get(id)?.let { it.glId to it.isPreviewMip } },
             )
         }
-        if (h.version == terrainShownVersion || h.patchCount == 0) return
-        if (nowNanos - terrainLastBuildNanos < 1_000_000_000L && !h.isComplete) return
-        terrainShownVersion = h.version
-        terrainLastBuildNanos = nowNanos
+        if (h.patchCount == 0) return
+        // Subsample >= 2 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
+        val minStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+        val effectiveStep = TerrainLodPolicy.sanitizeStep(maxOf(step, minStep))
+        val versionChanged = h.version != terrainShownVersion
+        val strideChanged = terrainMesh != null && effectiveStep != terrainAppliedStep
+        if (!versionChanged && !strideChanged) return
+        if (versionChanged && nowNanos - terrainLastBuildNanos < 1_000_000_000L && !h.isComplete) return
+        if (!versionChanged && strideChanged && nowNanos - terrainLastStrideRebuildNanos < TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS) return
 
         val n = Heightmap.SIZE
         val heights = h.heights.copyOf()
-        val values =
-            if (info != null) {
-                TerrainComposition.compose(
-                    heights,
-                    n,
-                    TerrainComposition.Params(
-                        info.startHeights,
-                        info.heightRanges,
-                        gridX * 256.0,
-                        gridY * 256.0,
-                    ),
-                )
-            } else {
-                FloatArray(n * n) { 1.5f }
-            }
-        val bytes = TerrainComposition.toBytes(values)
-        uploadTerrainComposition(n, bytes)
+        if (versionChanged) {
+            terrainShownVersion = h.version
+            terrainLastBuildNanos = nowNanos
+            val values =
+                if (info != null) {
+                    TerrainComposition.compose(
+                        heights,
+                        n,
+                        TerrainComposition.Params(
+                            info.startHeights,
+                            info.heightRanges,
+                            gridX * 256.0,
+                            gridY * 256.0,
+                        ),
+                    )
+                } else {
+                    FloatArray(n * n) { 1.5f }
+                }
+            val bytes = TerrainComposition.toBytes(values)
+            uploadTerrainComposition(n, bytes)
+        }
+        if (terrainMesh == null || strideChanged) {
+            terrainLastStrideRebuildNanos = nowNanos
+        }
+        terrainAppliedStep = effectiveStep
 
-        // Subsample 256x256 -> 128x128 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
-        val step = if (isEs3) 1 else 2
-        val cols = (n - 1) / step + 1
+        val cols = (n - 1 + effectiveStep - 1) / effectiveStep + 1
         val pos = FloatArray(cols * cols * 3)
         val nrm = FloatArray(cols * cols * 3)
         val uv = FloatArray(cols * cols * 2)
         for (gj in 0 until cols) {
-            val j = (gj * step).coerceAtMost(n - 1)
+            val j = (gj * effectiveStep).coerceAtMost(n - 1)
             for (gi in 0 until cols) {
-                val i = (gi * step).coerceAtMost(n - 1)
+                val i = (gi * effectiveStep).coerceAtMost(n - 1)
                 val k = gj * cols + gi
                 val hk = j * n + i
                 pos[k * 3] = i.toFloat()
@@ -1255,6 +1270,10 @@ internal class GlesEnvironmentPasses(
         destroyShadowResources()
         terrainMesh?.destroy()
         terrainMesh = null
+        terrainShownVersion = -1
+        terrainLastBuildNanos = 0L
+        terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+        terrainLastStrideRebuildNanos = 0L
         if (terrainCompTex != 0) {
             GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0)
             terrainCompTex = 0
