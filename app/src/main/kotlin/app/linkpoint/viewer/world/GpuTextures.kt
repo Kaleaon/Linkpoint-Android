@@ -15,10 +15,10 @@ import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.Executor
 
@@ -60,6 +60,17 @@ class GpuTextures(
     /** Hardware-supported compressed texture target pair probed once from Filament at startup. */
     val compressionProfile: TextureCompressionProfile = probeCompressionProfile(engine)
 
+    /** Hardware support flags probed once at startup via `Texture.isTextureFormatSupported`. */
+    val supportsSrgb8A8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_A8)
+    val supportsRgb565: Boolean = probeFormatSupport(engine, Texture.InternalFormat.RGB565)
+    private val supportsSrgbAstc4x4: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
+    private val supportsSrgbEtc2Rgba8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_EAC_SRGBA8)
+    private val supportsSrgbEtc2Rgb8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_SRGB8)
+
+    /** Driven per-frame by [AdaptiveFrameGovernor.BudgetSnapshot.preferCompactOpaqueRgb565]. */
+    internal var preferCompactOpaqueRgb565: Boolean = false
+        private set
+
     init {
         if (compressionProfile.isEnabled && blockCompressor != null) {
             fetcher.configureCompression(compressionProfile, blockCompressor)
@@ -82,17 +93,61 @@ class GpuTextures(
      */
     var onBeforeDestroyTexture: ((textureId: UUID, oldTexture: Texture, replacement: Texture?) -> Unit)? = null
 
+    private fun isCompressedSrgbSupported(format: TexturePixelFormat): Boolean = when (format) {
+        TexturePixelFormat.ASTC_4X4 -> supportsSrgbAstc4x4
+        TexturePixelFormat.ETC2_EAC_RGBA8 -> supportsSrgbEtc2Rgba8
+        TexturePixelFormat.ETC2_RGB8 -> supportsSrgbEtc2Rgb8
+        TexturePixelFormat.RGBA8 -> supportsSrgb8A8
+    }
+
     private val backend = object : TextureCacheBackend<GpuTexture> {
         override fun isPreviewMip(texture: GpuTexture): Boolean = texture.isPreviewMip
         override fun targetMaxDimension(texture: GpuTexture): Int = texture.targetMaxDimension
         override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
         override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
-        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GpuTexture = uploadTexture(id, data, entry)
+
+        override fun estimateBytes(
+            data: TextureData,
+            colorSpace: TextureColorSpace,
+            allowCompactRgb565: Boolean,
+        ): Long = estimateGpuBytes(
+            data = data,
+            useCompactRgb565 = shouldUseCompactRgb565(
+                data = data,
+                preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+                allowCompactRgb565 = allowCompactRgb565,
+                supportsRgb565 = supportsRgb565,
+            ),
+        )
+
+        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GpuTexture = uploadTexture(id, data, entry, TextureColorSpace.LINEAR, allowCompactRgb565 = true)
+
+        override fun upload(
+            id: UUID,
+            data: TextureData,
+            entry: SharedTextureEntry?,
+            colorSpace: TextureColorSpace,
+            allowCompactRgb565: Boolean,
+        ): GpuTexture = uploadTexture(id, data, entry, colorSpace, allowCompactRgb565)
+
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GpuTexture = createFilamentMediaTexture(width, height, backgroundColorArgb)
 
         override fun uploadMediaSubRect(texture: GpuTexture, frame: MediaFrame) {
-            val buf = ByteBuffer.allocateDirect(frame.rgba.size).order(ByteOrder.nativeOrder()).put(frame.rgba).also { it.flip() }
-            texture.texture.uploadImage(engine, 0, frame.dirtyX, frame.dirtyY, frame.dirtyWidth, frame.dirtyHeight, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
+            val descriptor = createMediaSubRectPixelBufferDescriptor(frame, uploadStagingPool)
+            try {
+                texture.texture.setImage(
+                    engine,
+                    0,
+                    frame.dirtyX,
+                    frame.dirtyY,
+                    frame.dirtyWidth,
+                    frame.dirtyHeight,
+                    descriptor,
+                )
+            } catch (err: Throwable) {
+                uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                throw err
+            }
         }
 
         override fun destroyPromotedPreview(id: UUID, oldTexture: GpuTexture, replacement: GpuTexture) {
@@ -151,6 +206,7 @@ class GpuTextures(
 
     /** Called once per frame so a burst of arrivals does not stall one frame. */
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
+        preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
         coordinator.beginFrameBudget(budget)
         sharedPool?.pumpAsyncStreams(fetcher, prepareTopDownSlab = true)
     }
@@ -162,8 +218,18 @@ class GpuTextures(
         distanceSq: Float,
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
     ) {
-        coordinator.enqueuePriorityLocal(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
+        coordinator.enqueuePriorityLocal(
+            id = id,
+            priorityTier = priorityTier,
+            distanceSq = distanceSq,
+            targetMaxDimension = targetMaxDimension,
+            highPriority = highPriority,
+            colorSpace = colorSpace,
+            allowCompactRgb565 = allowCompactRgb565,
+        )
         sharedPool?.requestTextureAsync(
             fetcher = fetcher,
             id = id,
@@ -191,11 +257,17 @@ class GpuTextures(
     /** Warm already-decoded predictive preview mipmaps onto the GPU strictly within spare preload budget. */
     fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int = coordinator.warmReadyPrefetches(maxItems)
 
-    /** Inspect an already-uploaded GPU texture without triggering a fetch or upload. */
-    fun peekResident(id: UUID): GpuTexture? = coordinator.peekResident(id)
+    /** Inspect an already-uploaded GPU texture in [colorSpace] without triggering a fetch or upload. */
+    fun peekResident(id: UUID, colorSpace: TextureColorSpace = TextureColorSpace.LINEAR): GpuTexture? = coordinator.peekResident(id, colorSpace)
+
+    /** Inspect any already-uploaded GPU texture variant (media, SRGB, or LINEAR) without triggering a fetch. */
+    fun peekAnyResident(id: UUID): GpuTexture? = coordinator.peekAnyResident(id)
 
     /** True when this texture is already resident on the GPU at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
+
+    /** True when this texture is resident at full resolution in [colorSpace]. Thread-safe. */
+    fun isResidentFull(id: UUID, colorSpace: TextureColorSpace): Boolean = coordinator.isResidentFull(id, colorSpace)
 
     /** Test helper for concurrent [isResidentFull] verification on JVM without a native Filament Engine. */
     internal fun markResidentFullForTest(
@@ -207,7 +279,11 @@ class GpuTextures(
      * Proactively upload an already-decoded predictive preview mipmap onto the GPU when spare
      * per-frame count & byte upload budget remains, so the texture is ready before viewport entry.
      */
-    fun warmPreviewMip(id: UUID): Boolean = coordinator.warmPreviewMip(id)
+    fun warmPreviewMip(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.SRGB,
+        allowCompactRgb565: Boolean = true,
+    ): Boolean = coordinator.warmPreviewMip(id, colorSpace, allowCompactRgb565)
 
     /**
      * The uploaded texture, or null while downloading/decoding or failed.
@@ -220,7 +296,9 @@ class GpuTextures(
         id: UUID,
         highPriority: Boolean = false,
         targetMaxDimension: Int = fetcher.maxDimension,
-    ): GpuTexture? = coordinator.get(id, highPriority, targetMaxDimension)
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
+    ): GpuTexture? = coordinator.get(id, highPriority, targetMaxDimension, colorSpace, allowCompactRgb565)
 
     fun failed(id: UUID): Boolean = coordinator.failed(id)
 
@@ -259,26 +337,13 @@ class GpuTextures(
                 .sampler(Texture.Sampler.SAMPLER_2D)
                 .format(Texture.InternalFormat.RGBA8)
                 .build(engine)
-        val r = (backgroundColorArgb shr 16) and 0xFF
-        val g = (backgroundColorArgb shr 8) and 0xFF
-        val b = backgroundColorArgb and 0xFF
-        val a = (backgroundColorArgb ushr 24) and 0xFF
-        val pixels = ByteArray(width * height * 4)
-        var i = 0
-        while (i < pixels.size) {
-            pixels[i] = r.toByte()
-            pixels[i + 1] = g.toByte()
-            pixels[i + 2] = b.toByte()
-            pixels[i + 3] = a.toByte()
-            i += 4
+        val descriptor = createMediaClearPixelBufferDescriptor(width, height, backgroundColorArgb, uploadStagingPool)
+        try {
+            t.setImage(engine, 0, descriptor)
+        } catch (err: Throwable) {
+            uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+            throw err
         }
-        val buf =
-            ByteBuffer
-                .allocateDirect(pixels.size)
-                .order(ByteOrder.nativeOrder())
-                .put(pixels)
-                .also { it.flip() }
-        t.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
         return GpuTexture(t, true, width)
     }
 
@@ -289,12 +354,14 @@ class GpuTextures(
         id: UUID,
         d: TextureData,
         @Suppress("UNUSED_PARAMETER") entry: SharedTextureEntry?,
+        colorSpace: TextureColorSpace,
+        allowCompactRgb565: Boolean,
     ): GpuTexture {
-        val compressedType = filamentCompressedType(d.pixelFormat)
+        val compressedType = filamentCompressedType(d.pixelFormat, colorSpace, ::isCompressedSrgbSupported)
         val t =
             if (compressedType != null && d.levels.isNotEmpty()) {
                 val levels = d.levels.size.coerceAtLeast(1)
-                val internalFormat = filamentInternalFormat(d.pixelFormat)
+                val internalFormat = filamentInternalFormat(d.pixelFormat, colorSpace, ::isCompressedSrgbSupported)
                 val tex =
                     Texture
                         .Builder()
@@ -325,6 +392,17 @@ class GpuTextures(
                     } else {
                         Texture.Usage.DEFAULT
                     }
+                val useRgb565 = shouldUseCompactRgb565(
+                    data = d,
+                    preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+                    allowCompactRgb565 = allowCompactRgb565,
+                    supportsRgb565 = supportsRgb565,
+                )
+                val internalFormat = resolveUncompressedInternalFormat(
+                    colorSpace = colorSpace,
+                    useCompactRgb565 = useRgb565,
+                    supportsSrgb8A8 = supportsSrgb8A8,
+                )
                 val tex =
                     Texture
                         .Builder()
@@ -332,15 +410,20 @@ class GpuTextures(
                         .height(d.height)
                         .levels(levels)
                         .sampler(Texture.Sampler.SAMPLER_2D)
-                        .format(Texture.InternalFormat.RGBA8)
+                        .format(internalFormat)
                         .usage(usage)
                         .build(engine)
                 // Upload level 0 top-row-first (TextureOps stores rows bottom-up for legacy GL, while
                 // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
                 // Borrow a direct staging slab from textureStagingPool and return it strictly inside
                 // Filament's PixelBufferDescriptor completion callback once the render thread finishes reading.
-                // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance).
-                val descriptor = createTopDownPixelBufferDescriptor(d, uploadStagingPool)
+                // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance);
+                // when internalFormat is SRGB8_A8, hardware mipmap generation filters in linear space.
+                val descriptor = if (useRgb565) {
+                    createTopDownRgb565PixelBufferDescriptor(d, uploadStagingPool)
+                } else {
+                    createTopDownPixelBufferDescriptor(d, uploadStagingPool)
+                }
                 try {
                     tex.setImage(engine, 0, descriptor)
                 } catch (err: Throwable) {
@@ -375,6 +458,57 @@ class GpuTextures(
 
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
 
+        /** Safe runtime Filament format support query (returns false on JVM tests without native engine). */
+        internal fun probeFormatSupport(engine: Engine, format: Texture.InternalFormat): Boolean = runCatching { Texture.isTextureFormatSupported(engine, format) }.getOrDefault(false)
+
+        /**
+         * Whether an uncompressed texture is eligible for adaptive 16-bit `RGB565` compaction
+         * (2 bytes/pixel, half `RGBA8` VRAM). Normal and metallic-roughness data maps pass
+         * [allowCompactRgb565] = false so 5-6-5 quantization never corrupts shading data.
+         */
+        internal fun shouldUseCompactRgb565(
+            data: TextureData,
+            preferCompactOpaqueRgb565: Boolean,
+            allowCompactRgb565: Boolean,
+            supportsRgb565: Boolean,
+        ): Boolean = preferCompactOpaqueRgb565 &&
+            allowCompactRgb565 &&
+            supportsRgb565 &&
+            !data.hasAlpha &&
+            !data.isPreviewMip &&
+            !data.isFullyTransparent &&
+            !data.pixelFormat.isCompressed &&
+            data.levels.isNotEmpty() &&
+            data.width > 0 &&
+            data.height > 0 &&
+            data.levels[0].size == data.width * data.height * 4
+
+        /**
+         * Resolve the Filament uncompressed [Texture.InternalFormat] for an upload:
+         * 1. `RGB565` when adaptive compaction is active and eligible.
+         * 2. `SRGB8_A8` when [colorSpace] is [TextureColorSpace.SRGB] and supported by the GPU.
+         * 3. `RGBA8` fallback.
+         */
+        internal fun resolveUncompressedInternalFormat(
+            colorSpace: TextureColorSpace,
+            useCompactRgb565: Boolean,
+            supportsSrgb8A8: Boolean,
+        ): Texture.InternalFormat = when {
+            useCompactRgb565 -> Texture.InternalFormat.RGB565
+            colorSpace == TextureColorSpace.SRGB && supportsSrgb8A8 -> Texture.InternalFormat.SRGB8_A8
+            else -> Texture.InternalFormat.RGBA8
+        }
+
+        /** Exact GPU byte accounting for an uploaded texture (half of RGBA8 when compacted to RGB565). */
+        internal fun estimateGpuBytes(
+            data: TextureData,
+            useCompactRgb565: Boolean,
+        ): Long = if (useCompactRgb565) {
+            TextureEviction.gpuBytesRgb565(data)
+        } else {
+            TextureEviction.gpuBytes(data)
+        }
+
         /**
          * Select the highest-priority supported hardware compressed texture pair:
          * 1. `RGBA_ASTC_4x4` for both opaque and alpha textures (1.0 B/px, 4x VRAM savings).
@@ -403,7 +537,7 @@ class GpuTextures(
 
         /** Probe Filament's supported compressed texture formats once at startup (safe on JVM tests). */
         internal fun probeCompressionProfile(engine: Engine): TextureCompressionProfile = selectCompressionProfile { format ->
-            runCatching { Texture.isTextureFormatSupported(engine, format) }.getOrDefault(false)
+            probeFormatSupport(engine, format)
         }
 
         internal fun supportsFormat(
@@ -413,18 +547,45 @@ class GpuTextures(
             format == profile.opaqueFormat ||
             format == profile.alphaFormat
 
-        internal fun filamentInternalFormat(format: TexturePixelFormat): Texture.InternalFormat = when (format) {
-            TexturePixelFormat.ASTC_4X4 -> Texture.InternalFormat.RGBA_ASTC_4x4
-            TexturePixelFormat.ETC2_EAC_RGBA8 -> Texture.InternalFormat.ETC2_EAC_RGBA8
-            TexturePixelFormat.ETC2_RGB8 -> Texture.InternalFormat.ETC2_RGB8
-            TexturePixelFormat.RGBA8 -> Texture.InternalFormat.RGBA8
+        internal fun filamentInternalFormat(
+            format: TexturePixelFormat,
+            colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+            isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
+        ): Texture.InternalFormat {
+            val useSrgb = colorSpace == TextureColorSpace.SRGB && isSrgbSupported(format)
+            return when (format) {
+                TexturePixelFormat.ASTC_4X4 ->
+                    if (useSrgb) Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4 else Texture.InternalFormat.RGBA_ASTC_4x4
+
+                TexturePixelFormat.ETC2_EAC_RGBA8 ->
+                    if (useSrgb) Texture.InternalFormat.ETC2_EAC_SRGBA8 else Texture.InternalFormat.ETC2_EAC_RGBA8
+
+                TexturePixelFormat.ETC2_RGB8 ->
+                    if (useSrgb) Texture.InternalFormat.ETC2_SRGB8 else Texture.InternalFormat.ETC2_RGB8
+
+                TexturePixelFormat.RGBA8 ->
+                    if (useSrgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
+            }
         }
 
-        internal fun filamentCompressedType(format: TexturePixelFormat): Texture.CompressedType? = when (format) {
-            TexturePixelFormat.ASTC_4X4 -> Texture.CompressedType.RGBA_ASTC_4x4
-            TexturePixelFormat.ETC2_EAC_RGBA8 -> Texture.CompressedType.ETC2_EAC_RGBA8
-            TexturePixelFormat.ETC2_RGB8 -> Texture.CompressedType.ETC2_RGB8
-            TexturePixelFormat.RGBA8 -> null
+        internal fun filamentCompressedType(
+            format: TexturePixelFormat,
+            colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+            isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
+        ): Texture.CompressedType? {
+            val useSrgb = colorSpace == TextureColorSpace.SRGB && isSrgbSupported(format)
+            return when (format) {
+                TexturePixelFormat.ASTC_4X4 ->
+                    if (useSrgb) Texture.CompressedType.SRGB8_ALPHA8_ASTC_4x4 else Texture.CompressedType.RGBA_ASTC_4x4
+
+                TexturePixelFormat.ETC2_EAC_RGBA8 ->
+                    if (useSrgb) Texture.CompressedType.ETC2_EAC_SRGBA8 else Texture.CompressedType.ETC2_EAC_RGBA8
+
+                TexturePixelFormat.ETC2_RGB8 ->
+                    if (useSrgb) Texture.CompressedType.ETC2_SRGB8 else Texture.CompressedType.ETC2_RGB8
+
+                TexturePixelFormat.RGBA8 -> null
+            }
         }
 
         /**
@@ -458,6 +619,78 @@ class GpuTextures(
             stagingPool: NativeBufferPool,
         ) = run {
             val buf = SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d, stagingPool)
+            pixelBufferDescriptor(
+                buffer = buf,
+                format = Texture.Format.RGBA,
+                type = Texture.Type.UBYTE,
+                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                callback = Runnable { stagingPool.release(buf) },
+            )
+        }
+
+        /**
+         * Build a Filament `PixelBufferDescriptor` backed by a direct top-down RGB565 slab
+         * (`Texture.Format.RGB`, `Texture.Type.USHORT_565`) borrowed from [stagingPool].
+         * The slab is recycled strictly inside the descriptor's completion callback.
+         */
+        internal fun createTopDownRgb565PixelBufferDescriptor(
+            d: TextureData,
+            stagingPool: NativeBufferPool,
+        ) = run {
+            val buf = SharedTextureStreamer.createFilamentTopDownRgb565Level0Buffer(d, stagingPool)
+            pixelBufferDescriptor(
+                buffer = buf,
+                format = Texture.Format.RGB,
+                type = Texture.Type.USHORT_565,
+                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                callback = Runnable { stagingPool.release(buf) },
+            )
+        }
+
+        /**
+         * Build a Filament `PixelBufferDescriptor` for initializing a media texture with
+         * [backgroundColorArgb] using a direct staging slab borrowed from [stagingPool].
+         */
+        internal fun createMediaClearPixelBufferDescriptor(
+            width: Int,
+            height: Int,
+            backgroundColorArgb: Int,
+            stagingPool: NativeBufferPool,
+        ) = run {
+            val totalBytes = width * height * 4
+            val buf = stagingPool.acquire(totalBytes)
+            val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
+            val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
+            val b = (backgroundColorArgb and 0xFF).toByte()
+            val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
+            val pixelCount = width * height
+            for (i in 0 until pixelCount) {
+                val _ = buf.put(r)
+                val _ = buf.put(g)
+                val _ = buf.put(b)
+                val _ = buf.put(a)
+            }
+            val _ = buf.flip()
+            pixelBufferDescriptor(
+                buffer = buf,
+                format = Texture.Format.RGBA,
+                type = Texture.Type.UBYTE,
+                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                callback = Runnable { stagingPool.release(buf) },
+            )
+        }
+
+        /**
+         * Build a Filament `PixelBufferDescriptor` for uploading one media dirty-rect [frame]
+         * using a direct staging slab borrowed from [stagingPool].
+         */
+        internal fun createMediaSubRectPixelBufferDescriptor(
+            frame: MediaFrame,
+            stagingPool: NativeBufferPool,
+        ) = run {
+            val buf = stagingPool.acquire(frame.rgba.size)
+            val _ = buf.put(frame.rgba)
+            val _ = buf.flip()
             pixelBufferDescriptor(
                 buffer = buf,
                 format = Texture.Format.RGBA,
