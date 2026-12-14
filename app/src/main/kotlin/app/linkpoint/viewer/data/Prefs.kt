@@ -1095,6 +1095,24 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getInt("mcp_port", app.linkpoint.core.mcp.McpLocalServer.DEFAULT_PORT).coerceIn(1024, 65535)
         set(v) = sp.edit { putInt("mcp_port", v.coerceIn(1024, 65535)) }
 
+    var mcpApprovalTimeoutMs: Long
+        get() = sp.getLong(
+            "mcp_approval_timeout_ms",
+            app.linkpoint.core.mcp.McpPolicyController.DEFAULT_APPROVAL_TIMEOUT_MS,
+        ).coerceIn(
+            app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
+            app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
+        )
+        set(v) = sp.edit {
+            putLong(
+                "mcp_approval_timeout_ms",
+                v.coerceIn(
+                    app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
+                    app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
+                ),
+            )
+        }
+
     val mcpBearerToken: String
         get() {
             secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 }?.let { return it }
