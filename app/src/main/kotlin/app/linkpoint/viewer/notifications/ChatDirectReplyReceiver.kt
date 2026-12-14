@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
@@ -327,6 +328,8 @@ class ChatDirectReplyDispatcher(
     private val sendGroupChat: (groupId: UUID, text: String) -> Unit,
     private val onReplySent: (DirectReplyRequest) -> Unit,
     private val onReplyDisconnected: (DirectReplyRequest) -> Unit,
+    private val markImRead: (peerId: UUID, sessionId: UUID?) -> Unit = { _, _ -> },
+    private val markGroupRead: (groupId: UUID) -> Unit = {},
 ) {
     fun dispatch(request: DirectReplyRequest?): DirectReplyOutcome {
         if (request == null) return DirectReplyOutcome.Ignored
@@ -341,11 +344,13 @@ class ChatDirectReplyDispatcher(
                         ?: target.sessionId?.let(resolvePeerIdForSession)
                         ?: return DirectReplyOutcome.Ignored
                     sendPrivateIm(resolvedPeerId, request.replyText, target.peerName.ifBlank { null })
+                    markImRead(resolvedPeerId, target.sessionId)
                     true
                 }
 
                 is DirectReplyTarget.GroupChat -> {
                     sendGroupChat(target.groupId, request.replyText)
+                    markGroupRead(target.groupId)
                     true
                 }
             }
@@ -389,6 +394,18 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
             },
             sendGroupChat = { groupId, text ->
                 host?.session?.sendGroupChat(groupId, text)
+            },
+            markImRead = { peerId, sessionId ->
+                val session = host?.session ?: return@ChatDirectReplyDispatcher
+                val computedSessionId = session.selfId?.let { Messages.imSessionId(it, peerId) }
+                val primarySessionId = sessionId ?: computedSessionId ?: peerId
+                session.markImSessionRead(primarySessionId)
+                if (computedSessionId != null && computedSessionId != primarySessionId) {
+                    session.markImSessionRead(computedSessionId)
+                }
+            },
+            markGroupRead = { groupId ->
+                host?.session?.markGroupChatRead(groupId)
             },
             onReplySent = { req ->
                 val handledByManager = host?.backgroundNotifications?.onDirectReplySent(

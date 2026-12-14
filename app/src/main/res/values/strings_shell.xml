@@ -479,4 +479,9 @@
     </plurals>
     <string name="shell_login_invalid_uri_error">Enter a valid http:// or https:// login URI</string>
     <string name="shell_login_add_grid_failed_error">Could not add custom grid</string>
+    <string name="shell_login_unlock_saved_password">Unlock Saved Password</string>
+    <string name="shell_login_biometric_title">Unlock Saved Account</string>
+    <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
+    <string name="shell_login_biometric_cancelled">Biometric unlock cancelled. Enter your password manually or try again.</string>
+    <string name="shell_login_biometric_failed">Biometric unlock failed: %1$s</string>
 </resources>

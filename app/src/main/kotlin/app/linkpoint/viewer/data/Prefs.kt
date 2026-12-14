@@ -13,6 +13,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
@@ -200,6 +201,16 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
         set(v) = sp.edit { putBoolean("glow_on", v) }
 
+    /** Show projected in-world `llSetText` object hover text labels over the 3D viewport. */
+    var showHoverText: Boolean
+        get() = sp.getBoolean("show_hover_text", true)
+        set(v) = sp.edit { putBoolean("show_hover_text", v) }
+
+    /** Show projected nearby avatar nameplates over the 3D viewport (still gated by RLVa `shownames`). */
+    var showAvatarNameplates: Boolean
+        get() = sp.getBoolean("show_avatar_nameplates", true)
+        set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
+
     var antiAliasingMode: AntiAliasingMode
         get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", AntiAliasingMode.DEFAULT.key))
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
@@ -257,6 +268,11 @@ class Prefs(private val sp: SharedPreferences) {
         sp.edit { putBoolean("tos_accepted_$gridKey", accepted) }
     }
 
+    fun hasSavedPassword(grid: String, name: String): Boolean {
+        if (grid.isBlank() || name.isBlank()) return false
+        return secrets.contains(AccountKey.passwordStorageKey(grid, name))
+    }
+
     fun savedPassword(grid: String, name: String): String {
         if (grid.isBlank() || name.isBlank()) return ""
         return secrets.get(AccountKey.passwordStorageKey(grid, name))
@@ -276,12 +292,34 @@ class Prefs(private val sp: SharedPreferences) {
 
     fun savedPasswordCount(): Int = secrets.countWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
 
+    /** Opt-in biometric/device credential confirmation before sending L$ payments. */
+    var biometricPaymentConfirmEnabled: Boolean
+        get() = sp.getBoolean(KEY_BIOMETRIC_PAYMENT_CONFIRM, false)
+        set(v) = sp.edit { putBoolean(KEY_BIOMETRIC_PAYMENT_CONFIRM, v) }
+
+    /** Minimum L$ transfer amount requiring biometric confirmation (0 = every L$ transfer). */
+    var biometricPaymentThresholdLinden: Int
+        get() = BiometricGatePolicy.clampThreshold(
+            sp.getInt(KEY_BIOMETRIC_PAYMENT_THRESHOLD, BiometricGatePolicy.DEFAULT_PAYMENT_THRESHOLD_LINDEN),
+        )
+        set(v) = sp.edit {
+            putInt(KEY_BIOMETRIC_PAYMENT_THRESHOLD, BiometricGatePolicy.clampThreshold(v))
+        }
+
+    /** Opt-in biometric/device credential unlock before auto-filling or signing into saved accounts. */
+    var biometricSavedAccountUnlockEnabled: Boolean
+        get() = sp.getBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, false)
+        set(v) = sp.edit { putBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, v) }
+
     companion object {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+        const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
+        const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
+        const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
@@ -666,6 +704,18 @@ class Prefs(private val sp: SharedPreferences) {
      */
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
+
+    fun setUnacknowledgedCrashId(reportId: String?) {
+        val normalized = reportId?.takeIf { it.isNotBlank() }
+        if (normalized == unacknowledgedCrashId) return
+        sp.edit {
+            if (normalized == null) {
+                remove("bug_unacknowledged_crash_id")
+            } else {
+                putString("bug_unacknowledged_crash_id", normalized)
+            }
+        }
+    }
 
     @android.annotation.SuppressLint("ApplySharedPref")
     fun setUnacknowledgedCrashIdSync(reportId: String?) {

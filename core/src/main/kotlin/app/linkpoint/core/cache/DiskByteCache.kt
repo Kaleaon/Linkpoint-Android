@@ -83,8 +83,7 @@ data class PurgeResult(
     val filesRemoved: Int = 0,
     val bytesFreed: Long = 0L,
 ) {
-    operator fun plus(other: PurgeResult): PurgeResult =
-        PurgeResult(filesRemoved + other.filesRemoved, bytesFreed + other.bytesFreed)
+    operator fun plus(other: PurgeResult): PurgeResult = PurgeResult(filesRemoved + other.filesRemoved, bytesFreed + other.bytesFreed)
 }
 
 /**
@@ -170,9 +169,11 @@ class DiskByteCache(
     private var hits: Long = 0L
     private var misses: Long = 0L
     private var dirGeneration: Long = 0L
+
     @Volatile private var indexed: Boolean = false
     private val tmpCounter = AtomicLong(0L)
     private val activeTmpFiles = ConcurrentHashMap.newKeySet<String>()
+
     @Volatile var enabled: Boolean = initialEnabled
 
     /** Optional hook invoked after a new entry is persisted so background monitors can schedule threshold checks. */
@@ -526,29 +527,29 @@ class DiskByteCache(
         }
     }
 
-    private fun moveAtomically(tmp: File, target: File): Boolean {
-        return try {
-            Files.move(
-                tmp.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
+    private fun moveAtomically(tmp: File, target: File): Boolean = try {
+        Files.move(
+            tmp.toPath(),
+            target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        true
+    } catch (_: AtomicMoveNotSupportedException) {
+        try {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             true
-        } catch (_: AtomicMoveNotSupportedException) {
-            try {
-                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                true
-            } catch (_: Exception) {
-                if (tmp.renameTo(target)) true else {
-                    val _ = runCatching { tmp.delete() }
-                    false
-                }
-            }
         } catch (_: Exception) {
-            val _ = runCatching { tmp.delete() }
-            false
+            if (tmp.renameTo(target)) {
+                true
+            } else {
+                val _ = runCatching { tmp.delete() }
+                false
+            }
         }
+    } catch (_: Exception) {
+        val _ = runCatching { tmp.delete() }
+        false
     }
 
     companion object {
@@ -603,7 +604,36 @@ class AssetCacheManager(
     initialBucketEnabled: Map<CacheBucket, Boolean> = emptyMap(),
     eagerScan: Boolean = true,
 ) {
+    private data class InactiveGridSummary(
+        val bytesUsed: Long,
+        val populatedCount: Int,
+    )
+
+    private data class BucketOverviewSnapshot(
+        val bucket: CacheBucket,
+        val disk: DiskByteCache.StatsSnapshot?,
+        val limitBytes: Long,
+        val enabled: Boolean,
+    )
+
+    private data class OverviewSnapshot(
+        val buckets: List<BucketOverviewSnapshot>,
+        val totalLimitBytes: Long,
+        val externalLocation: Boolean,
+        val rootDir: File,
+        val gridsRoot: File,
+        val policy: DiskSpacePolicy,
+        val totalAutoPurgedFiles: Int,
+        val totalAutoPurgedBytes: Long,
+        val lastAutoPurgeMs: Long,
+        val lastPurgeReason: PurgeReason,
+        val activeGridKey: String,
+        val topologyGeneration: Long,
+        val cachedInactiveSummary: InactiveGridSummary?,
+    )
+
     private val lock = Any()
+    private val purgeLock = Any()
     private var baseRootDir: File = if (eagerScan) initialRootDir.apply { mkdirs() } else initialRootDir
     private var activeGridKey: String = GridCacheKey.sanitize(initialGridKey)
     private var rootDir: File = if (eagerScan) {
@@ -621,6 +651,11 @@ class AssetCacheManager(
     private var totalAutoPurgedBytes: Long = 0L
     private var lastAutoPurgeMs: Long = 0L
     private var lastPurgeReason: PurgeReason = PurgeReason.NONE
+    private var gridTopologyGeneration: Long = 0L
+    private var cachedInactiveGridSummary: InactiveGridSummary? = null
+
+    @Volatile
+    internal var inactiveGridDirectorySizeProvider: (File) -> Long = ::directorySizeBytes
 
     // Initialize each bucket with its real computed budget so cold launch never trims existing files to 1 byte.
     val sounds = DiskByteCache(
@@ -700,6 +735,7 @@ class AssetCacheManager(
             gltfAssets.switchDirectory(File(nextDir, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = false)
             downloads.switchDirectory(File(nextDir, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = false)
             recomputeLimitsLocked()
+            invalidateInactiveGridSummaryLocked()
             return true
         }
     }
@@ -712,8 +748,18 @@ class AssetCacheManager(
     }
 
     /** Total cached bytes across all grids on disk (active grid + inactive grid directories). */
-    fun allGridsTotalBytesUsed(): Long = synchronized(lock) {
-        allGridsBytesUsedLocked(activeGridBytes = totalBytesUsedLocked())
+    fun allGridsTotalBytesUsed(): Long {
+        val (gridsRoot, currentActiveKey, generation, cachedSummary) = synchronized(lock) {
+            InactiveScanRequest(
+                gridsRoot = File(baseRootDir, GRIDS_DIR_NAME),
+                activeGridKey = activeGridKey,
+                topologyGeneration = gridTopologyGeneration,
+                cachedSummary = cachedInactiveGridSummary,
+            )
+        }
+        val activeGridBytes = totalBytesUsedOffLock().coerceAtLeast(0L)
+        val inactiveSummary = resolveInactiveGridSummary(gridsRoot, currentActiveKey, generation, cachedSummary)
+        return activeGridBytes + inactiveSummary.bytesUsed
     }
 
     fun totalLimitBytes(): Long = synchronized(lock) { totalLimitBytes }
@@ -770,6 +816,7 @@ class AssetCacheManager(
                 val _ = runCatching { oldBaseRoot.deleteRecursively() }
             }
             recomputeLimitsLocked()
+            invalidateInactiveGridSummaryLocked()
         }
     }
 
@@ -810,6 +857,7 @@ class AssetCacheManager(
                     val _ = runCatching { targetDir.deleteRecursively() }
                 }
             }
+            invalidateInactiveGridSummaryLocked()
         }
     }
 
@@ -827,6 +875,7 @@ class AssetCacheManager(
                 }
             }
             cleanupLegacyUnnamespacedLocked()
+            invalidateInactiveGridSummaryLocked()
         }
     }
 
@@ -837,41 +886,113 @@ class AssetCacheManager(
         }
     }
 
-    fun overview(): CacheOverview = synchronized(lock) {
+    /**
+     * Zero-I/O startup snapshot reading only in-memory configuration, limits, and current bucket
+     * stats without invoking [externalBytesProvider], [freeSpaceProvider], or scanning `gridsRoot`.
+     */
+    fun initialOverview(): CacheOverview = synchronized(lock) {
         val buckets = CacheBucket.entries.map { bucket ->
             val disk = diskCacheFor(bucket)?.statsSnapshot()
-            val extBytes = externalBytesProvider(bucket).coerceAtLeast(0L)
-            val extCount = externalEntryCountProvider(bucket).coerceAtLeast(0)
             BucketStats(
                 bucket = bucket,
-                bytesUsed = (disk?.bytesUsed ?: 0L) + extBytes,
+                bytesUsed = disk?.bytesUsed ?: 0L,
                 limitBytes = bucketLimitBytesLocked(bucket),
-                entryCount = (disk?.entryCount ?: 0) + extCount,
+                entryCount = disk?.entryCount ?: 0,
                 hits = disk?.hits ?: 0L,
                 misses = disk?.misses ?: 0L,
                 enabled = bucketEnabled[bucket] ?: true,
             )
         }
         val totalUsed = buckets.sumOf { it.bytesUsed }
-        val allGridsBytes = allGridsBytesUsedLocked(activeGridBytes = totalUsed)
-        val gridCount = countPopulatedGridsLocked(activeGridBytes = totalUsed)
-        val freeDisk = queryFreeDiskBytesLocked()
-        val diskPressure = policy.minFreeDiskBytes > 0L && freeDisk < policy.minFreeDiskBytes
+        val inactiveSummary = cachedInactiveGridSummary
+        val allGridsBytes = totalUsed.coerceAtLeast(0L) + (inactiveSummary?.bytesUsed ?: 0L)
+        val gridCount = ((if (totalUsed > 0L) 1 else 0) + (inactiveSummary?.populatedCount ?: 0)).coerceAtLeast(1)
         CacheOverview(
             totalBytesUsed = totalUsed,
             totalLimitBytes = totalLimitBytes,
-            freeDiskBytes = freeDisk,
+            freeDiskBytes = 0L,
             externalLocation = externalLocation,
             rootPath = rootDir.absolutePath,
             buckets = buckets,
             minFreeDiskBytes = policy.minFreeDiskBytes,
             autoPurgeEnabled = policy.autoPurgeEnabled,
-            diskPressureActive = diskPressure,
+            diskPressureActive = false,
             totalAutoPurgedFiles = totalAutoPurgedFiles,
             totalAutoPurgedBytes = totalAutoPurgedBytes,
             lastAutoPurgeMs = lastAutoPurgeMs,
             lastPurgeReason = lastPurgeReason,
             activeGridKey = activeGridKey,
+            allGridsBytesUsed = allGridsBytes,
+            cachedGridCount = gridCount,
+        )
+    }
+
+    fun overview(): CacheOverview {
+        val snapshot = synchronized(lock) {
+            val bucketSnapshots = CacheBucket.entries.map { bucket ->
+                BucketOverviewSnapshot(
+                    bucket = bucket,
+                    disk = diskCacheFor(bucket)?.statsSnapshot(),
+                    limitBytes = bucketLimitBytesLocked(bucket),
+                    enabled = bucketEnabled[bucket] ?: true,
+                )
+            }
+            OverviewSnapshot(
+                buckets = bucketSnapshots,
+                totalLimitBytes = totalLimitBytes,
+                externalLocation = externalLocation,
+                rootDir = rootDir,
+                gridsRoot = File(baseRootDir, GRIDS_DIR_NAME),
+                policy = policy,
+                totalAutoPurgedFiles = totalAutoPurgedFiles,
+                totalAutoPurgedBytes = totalAutoPurgedBytes,
+                lastAutoPurgeMs = lastAutoPurgeMs,
+                lastPurgeReason = lastPurgeReason,
+                activeGridKey = activeGridKey,
+                topologyGeneration = gridTopologyGeneration,
+                cachedInactiveSummary = cachedInactiveGridSummary,
+            )
+        }
+
+        val buckets = snapshot.buckets.map { item ->
+            val extBytes = externalBytesProvider(item.bucket).coerceAtLeast(0L)
+            val extCount = externalEntryCountProvider(item.bucket).coerceAtLeast(0)
+            BucketStats(
+                bucket = item.bucket,
+                bytesUsed = (item.disk?.bytesUsed ?: 0L) + extBytes,
+                limitBytes = item.limitBytes,
+                entryCount = (item.disk?.entryCount ?: 0) + extCount,
+                hits = item.disk?.hits ?: 0L,
+                misses = item.disk?.misses ?: 0L,
+                enabled = item.enabled,
+            )
+        }
+        val totalUsed = buckets.sumOf { it.bytesUsed }
+        val inactiveSummary = resolveInactiveGridSummary(
+            gridsRoot = snapshot.gridsRoot,
+            currentActiveGridKey = snapshot.activeGridKey,
+            topologyGeneration = snapshot.topologyGeneration,
+            cachedSummary = snapshot.cachedInactiveSummary,
+        )
+        val allGridsBytes = totalUsed.coerceAtLeast(0L) + inactiveSummary.bytesUsed
+        val gridCount = ((if (totalUsed > 0L) 1 else 0) + inactiveSummary.populatedCount).coerceAtLeast(1)
+        val freeDisk = queryFreeDiskBytes(snapshot.rootDir)
+        val diskPressure = snapshot.policy.minFreeDiskBytes > 0L && freeDisk < snapshot.policy.minFreeDiskBytes
+        return CacheOverview(
+            totalBytesUsed = totalUsed,
+            totalLimitBytes = snapshot.totalLimitBytes,
+            freeDiskBytes = freeDisk,
+            externalLocation = snapshot.externalLocation,
+            rootPath = snapshot.rootDir.absolutePath,
+            buckets = buckets,
+            minFreeDiskBytes = snapshot.policy.minFreeDiskBytes,
+            autoPurgeEnabled = snapshot.policy.autoPurgeEnabled,
+            diskPressureActive = diskPressure,
+            totalAutoPurgedFiles = snapshot.totalAutoPurgedFiles,
+            totalAutoPurgedBytes = snapshot.totalAutoPurgedBytes,
+            lastAutoPurgeMs = snapshot.lastAutoPurgeMs,
+            lastPurgeReason = snapshot.lastPurgeReason,
+            activeGridKey = snapshot.activeGridKey,
             allGridsBytesUsed = allGridsBytes,
             cachedGridCount = gridCount,
         )
@@ -888,9 +1009,9 @@ class AssetCacheManager(
     fun autoPurgeIfNeeded(
         nowMs: Long = System.currentTimeMillis(),
         forceSweep: Boolean = false,
-    ): AutoPurgeSummary = synchronized(lock) {
-        val currentPolicy = policy
-        val freeDisk = queryFreeDiskBytesLocked()
+    ): AutoPurgeSummary = synchronized(purgeLock) {
+        val (currentPolicy, initialRootDir) = synchronized(lock) { policy to rootDir }
+        val freeDisk = queryFreeDiskBytes(initialRootDir)
         val diskPressure = currentPolicy.minFreeDiskBytes > 0L && freeDisk < currentPolicy.minFreeDiskBytes
         if (!currentPolicy.autoPurgeEnabled && !forceSweep) {
             return AutoPurgeSummary(diskPressureActive = diskPressure)
@@ -913,12 +1034,13 @@ class AssetCacheManager(
         }
 
         // 2. Low free disk space threshold: reclaim enough bytes to restore minFreeDiskBytes + 15% buffer.
-        val afterAgeFreeDisk = queryFreeDiskBytesLocked()
+        val afterAgeRootDir = synchronized(lock) { rootDir }
+        val afterAgeFreeDisk = queryFreeDiskBytes(afterAgeRootDir)
         val liveFreeDisk = maxOf(afterAgeFreeDisk, freeDisk + reclaimed.bytesFreed)
         if (currentPolicy.minFreeDiskBytes > 0L && liveFreeDisk < currentPolicy.minFreeDiskBytes) {
             val safetyHeadroom = (currentPolicy.minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
             val bytesNeeded = (currentPolicy.minFreeDiskBytes + safetyHeadroom - liveFreeDisk).coerceAtLeast(0L)
-            val freedForDisk = purgeOldestAcrossBucketsLocked(bytesNeeded)
+            val freedForDisk = purgeOldestAcrossBuckets(bytesNeeded)
             reclaimed += freedForDisk
             if (freedForDisk.filesRemoved > 0) {
                 reason = PurgeReason.LOW_DISK_SPACE
@@ -927,12 +1049,13 @@ class AssetCacheManager(
 
         // 3. Cache budget high-water mark: when total usage reaches highWaterRatio (or forceSweep),
         //    trim oldest assets down to lowWaterRatio so subsequent avatar bursts never stall.
-        val totalUsedNow = totalBytesUsedLocked()
-        val highWaterBytes = (totalLimitBytes.toDouble() * currentPolicy.highWaterRatio.toDouble()).roundToLong()
-        val lowWaterBytes = (totalLimitBytes.toDouble() * currentPolicy.lowWaterRatio.toDouble()).roundToLong()
-        if (totalLimitBytes > 0L && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes))) {
+        val currentTotalLimit = synchronized(lock) { totalLimitBytes }
+        val totalUsedNow = totalBytesUsedOffLock()
+        val highWaterBytes = (currentTotalLimit.toDouble() * currentPolicy.highWaterRatio.toDouble()).roundToLong()
+        val lowWaterBytes = (currentTotalLimit.toDouble() * currentPolicy.lowWaterRatio.toDouble()).roundToLong()
+        if (currentTotalLimit > 0L && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes))) {
             val overflow = (totalUsedNow - lowWaterBytes).coerceAtLeast(0L)
-            val freedForBudget = purgeOldestAcrossBucketsLocked(overflow)
+            val freedForBudget = purgeOldestAcrossBuckets(overflow)
             reclaimed += freedForBudget
             if (freedForBudget.filesRemoved > 0 && reason != PurgeReason.LOW_DISK_SPACE) {
                 reason = if (forceSweep && totalUsedNow <= highWaterBytes) {
@@ -943,14 +1066,17 @@ class AssetCacheManager(
             }
         }
 
-        if (reclaimed.filesRemoved > 0) {
-            totalAutoPurgedFiles += reclaimed.filesRemoved
-            totalAutoPurgedBytes += reclaimed.bytesFreed
-            lastAutoPurgeMs = nowMs
-            lastPurgeReason = reason
+        val finalRootDir = synchronized(lock) {
+            if (reclaimed.filesRemoved > 0) {
+                totalAutoPurgedFiles += reclaimed.filesRemoved
+                totalAutoPurgedBytes += reclaimed.bytesFreed
+                lastAutoPurgeMs = nowMs
+                lastPurgeReason = reason
+            }
+            rootDir
         }
 
-        val finalFree = maxOf(queryFreeDiskBytesLocked(), freeDisk + reclaimed.bytesFreed)
+        val finalFree = maxOf(queryFreeDiskBytes(finalRootDir), freeDisk + reclaimed.bytesFreed)
         AutoPurgeSummary(
             filesRemoved = reclaimed.filesRemoved,
             bytesFreed = reclaimed.bytesFreed,
@@ -962,15 +1088,16 @@ class AssetCacheManager(
 
     /** Enforces each bucket's allocated share of [totalLimitBytes] and trims overflow if external caches grew. */
     fun enforceGlobalBudget() {
-        synchronized(lock) {
+        val currentTotalLimit = synchronized(lock) {
             recomputeLimitsLocked()
-            val overflow = (totalBytesUsedLocked() - totalLimitBytes).coerceAtLeast(0L)
-            if (overflow <= 0L) return
-            purgeOldestAcrossBucketsLocked(overflow)
+            totalLimitBytes
         }
+        val overflow = (totalBytesUsedOffLock() - currentTotalLimit).coerceAtLeast(0L)
+        if (overflow <= 0L) return
+        val _ = purgeOldestAcrossBuckets(overflow)
     }
 
-    private fun purgeOldestAcrossBucketsLocked(bytesToFree: Long): PurgeResult {
+    private fun purgeOldestAcrossBuckets(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
         var remaining = bytesToFree
         var total = PurgeResult()
@@ -988,35 +1115,56 @@ class AssetCacheManager(
         return total
     }
 
-    private fun totalBytesUsedLocked(): Long = CacheBucket.entries.sumOf { b ->
+    private fun totalBytesUsedOffLock(): Long = CacheBucket.entries.sumOf { b ->
         val diskUsed = diskCacheFor(b)?.bytesUsed() ?: 0L
         val ext = externalBytesProvider(b).coerceAtLeast(0L)
         diskUsed + ext
     }
 
-    private fun gridDirectoryLocked(sanitizedKey: String): File =
-        File(File(baseRootDir, GRIDS_DIR_NAME), sanitizedKey)
+    private fun gridDirectoryLocked(sanitizedKey: String): File = File(File(baseRootDir, GRIDS_DIR_NAME), sanitizedKey)
 
-    private fun allGridsBytesUsedLocked(activeGridBytes: Long): Long {
-        var total = activeGridBytes.coerceAtLeast(0L)
-        val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
-        val children = gridsRoot.listFiles() ?: return total
-        for (child in children) {
-            if (!child.isDirectory || child.name == activeGridKey) continue
-            total += directorySizeBytes(child)
-        }
-        return total
+    private data class InactiveScanRequest(
+        val gridsRoot: File,
+        val activeGridKey: String,
+        val topologyGeneration: Long,
+        val cachedSummary: InactiveGridSummary?,
+    )
+
+    private fun invalidateInactiveGridSummaryLocked() {
+        gridTopologyGeneration++
+        cachedInactiveGridSummary = null
     }
 
-    private fun countPopulatedGridsLocked(activeGridBytes: Long): Int {
-        var count = if (activeGridBytes > 0L) 1 else 0
-        val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
-        val children = gridsRoot.listFiles() ?: return count.coerceAtLeast(1)
-        for (child in children) {
-            if (!child.isDirectory || child.name == activeGridKey) continue
-            if (directorySizeBytes(child) > 0L) count++
+    private fun resolveInactiveGridSummary(
+        gridsRoot: File,
+        currentActiveGridKey: String,
+        topologyGeneration: Long,
+        cachedSummary: InactiveGridSummary?,
+    ): InactiveGridSummary {
+        if (cachedSummary != null) return cachedSummary
+        val scanned = scanInactiveGrids(gridsRoot, currentActiveGridKey)
+        synchronized(lock) {
+            if (gridTopologyGeneration == topologyGeneration) {
+                cachedInactiveGridSummary = scanned
+            }
         }
-        return count.coerceAtLeast(1)
+        return scanned
+    }
+
+    private fun scanInactiveGrids(gridsRoot: File, currentActiveGridKey: String): InactiveGridSummary {
+        val children = gridsRoot.listFiles() ?: return InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
+        var totalBytes = 0L
+        var populatedCount = 0
+        val sizeProvider = inactiveGridDirectorySizeProvider
+        for (child in children) {
+            if (!child.isDirectory || child.name == currentActiveGridKey) continue
+            val size = sizeProvider(child).coerceAtLeast(0L)
+            if (size > 0L) {
+                totalBytes += size
+                populatedCount++
+            }
+        }
+        return InactiveGridSummary(bytesUsed = totalBytes, populatedCount = populatedCount)
     }
 
     private fun cleanupLegacyUnnamespacedLocked() {
@@ -1037,8 +1185,7 @@ class AssetCacheManager(
         return total
     }
 
-    private fun queryFreeDiskBytesLocked(): Long =
-        runCatching { freeSpaceProvider(rootDir).coerceAtLeast(0L) }.getOrDefault(0L)
+    private fun queryFreeDiskBytes(targetDir: File): Long = runCatching { freeSpaceProvider(targetDir).coerceAtLeast(0L) }.getOrDefault(0L)
 
     private fun recomputeLimitsLocked() {
         sounds.setMaxBytes(bucketLimitBytesLocked(CacheBucket.SOUNDS))
