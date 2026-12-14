@@ -97,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -671,8 +672,8 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "live_sim_telemetry") {
-                val fpsText = simTelemetry.simFps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "—"
-                val dilationText = simTelemetry.timeDilation?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
+                val fpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+                val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
                 val liveRtt = simTelemetry.pingRttMs ?: session.currentCircuit?.lastPingRttMs?.takeIf { it >= 0L }
                 val pingText = liveRtt?.let { "$it ms" } ?: "—"
                 val liveLoss = if (simTelemetry.hasLiveSample) {
@@ -680,7 +681,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                 } else {
                     session.currentCircuit?.packetLossRatio ?: 0f
                 }
-                val lossText = String.format(java.util.Locale.US, "%.1f%%", (liveLoss * 100f).coerceIn(0f, 100f))
+                val lossText = LocaleFormatters.formatDecimal((liveLoss * 100f).coerceIn(0f, 100f), decimals = 1, template = "%s%%")
                 val fpsHealthy = (simTelemetry.simFps ?: 45f) >= 35f
                 val dilationHealthy = (simTelemetry.timeDilation ?: 1f) >= 0.85f
                 val pingHealthy = (liveRtt ?: 0L) <= 250L
@@ -1387,16 +1388,18 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         }
                         ThemedButton(
                             onClick = {
-                                val snapshot = host.bugReporter.snapshotReports()
-                                val clearedCount = snapshot.reports.size
-                                host.bugReporter.clearAll()
-                                val msg = ctx.resources.getQuantityString(
-                                    R.plurals.shell_bug_report_cleared_undo,
-                                    clearedCount,
-                                    clearedCount,
-                                )
-                                val undoLabel = ctx.getString(R.string.shell_undo_action)
                                 scope.launch {
+                                    val snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        host.bugReporter.snapshotReports()
+                                    }
+                                    val clearedCount = snapshot.reports.size
+                                    host.bugReporter.clearAll()
+                                    val msg = ctx.resources.getQuantityString(
+                                        R.plurals.shell_bug_report_cleared_undo,
+                                        clearedCount,
+                                        clearedCount,
+                                    )
+                                    val undoLabel = ctx.getString(R.string.shell_undo_action)
                                     showUndoSnackbar(snack, msg, undoLabel) {
                                         host.bugReporter.restoreReports(snapshot)
                                     }
@@ -2123,12 +2126,12 @@ private fun MeshAssetReportRow(
                 HorizontalDivider(color = cs.outlineVariant)
                 Text(
                     text = "Asset ID: ${report.assetId}\n" +
-                        "Scale: (${String.format(java.util.Locale.US, "%.3f", report.objectScale.x)}, " +
-                        "${String.format(java.util.Locale.US, "%.3f", report.objectScale.y)}, " +
-                        "${String.format(java.util.Locale.US, "%.3f", report.objectScale.z)})" +
+                        "Scale: (${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.x)}, " +
+                        "${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.y)}, " +
+                        "${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.z)})" +
                         (
                             report.bindShapeDeterminant?.let {
-                                " · Bind-Shape Det: ${String.format(java.util.Locale.US, "%.3f", it)}"
+                                " · Bind-Shape Det: ${String.format(java.util.Locale.ROOT, "%.3f", it)}"
                             } ?: ""
                             ) +
                         (
@@ -2153,11 +2156,11 @@ private fun MeshAssetReportRow(
                     Text(
                         text = (if (faceFlagged) "[Flagged] " else "[OK] ") +
                             "Face ${f.faceIndex}: ${f.vertexCount}v/${f.triangleCount}t (degen=${f.degenerateTriangleCount}) · " +
-                            "revNormals=${String.format(java.util.Locale.US, "%.1f%%", f.reversedNormalRatio * 100f)} " +
+                            "revNormals=${String.format(java.util.Locale.ROOT, "%.1f%%", f.reversedNormalRatio * 100f)} " +
                             "(mismatch=${f.windingMismatchTriangleCount}, inward=${f.inwardCentroidTriangleCount}) · " +
-                            "invUVs=${String.format(java.util.Locale.US, "%.1f%%", f.invertedUvRatio * 100f)} (${f.invertedUvTriangleCount} tris) · " +
-                            "UV=[${String.format(java.util.Locale.US, "%.2f", f.uvMin[0])},${String.format(java.util.Locale.US, "%.2f", f.uvMin[1])}].." +
-                            "[${String.format(java.util.Locale.US, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.US, "%.2f", f.uvMax[1])}]",
+                            "invUVs=${String.format(java.util.Locale.ROOT, "%.1f%%", f.invertedUvRatio * 100f)} (${f.invertedUvTriangleCount} tris) · " +
+                            "UV=[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[1])}].." +
+                            "[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1])}]",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,

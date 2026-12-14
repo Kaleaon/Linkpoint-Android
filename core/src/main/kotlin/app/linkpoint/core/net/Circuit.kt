@@ -2,6 +2,7 @@ package app.linkpoint.core.net
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -14,6 +15,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -70,9 +72,13 @@ class Circuit @JvmOverloads constructor(
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
     private val seen = LinkedHashSet<Int>()
     private val sendQueue = Channel<ByteArray>(Channel.UNLIMITED)
-    private val jobs = ArrayList<Job>()
+    private val jobs = CopyOnWriteArrayList<Job>()
+
+    @Volatile private var scopeCompletionHandle: DisposableHandle? = null
 
     @Volatile private var closed = false
+    internal val isClosed: Boolean get() = closed
+    internal val isSocketClosed: Boolean get() = synchronized(socketLock) { socket.isClosed }
 
     @Volatile var lastReceivedAt: Long = monotonicClock()
         private set
@@ -123,6 +129,7 @@ class Circuit @JvmOverloads constructor(
     val localPort: Int get() = socket.localPort
 
     fun start() {
+        if (closed) return
         val now = monotonicClock()
         synchronized(pingLock) {
             pingSilenceAnchorAt = now
@@ -131,9 +138,21 @@ class Circuit @JvmOverloads constructor(
             unansweredPings = 0
             isTimedOut = false
         }
+        scopeCompletionHandle?.dispose()
+        scopeCompletionHandle = scope.coroutineContext[Job]?.invokeOnCompletion {
+            close()
+        }
+        if (closed) {
+            scopeCompletionHandle?.dispose()
+            scopeCompletionHandle = null
+            return
+        }
         jobs += scope.launch(Dispatchers.IO) { sendLoop() }
         jobs += scope.launch(Dispatchers.IO) { receiveLoop() }
         jobs += scope.launch(Dispatchers.IO) { maintenanceLoop() }
+        if (closed) {
+            jobs.forEach { it.cancel() }
+        }
     }
 
     /**
@@ -204,7 +223,7 @@ class Circuit @JvmOverloads constructor(
 
     private fun receiveLoop() {
         val buf = ByteArray(2048)
-        while (!closed) {
+        while (scope.isActive && !closed) {
             val dp = DatagramPacket(buf, buf.size)
             val s = socket
             try {
@@ -212,7 +231,7 @@ class Circuit @JvmOverloads constructor(
             } catch (_: java.net.SocketTimeoutException) {
                 continue
             } catch (_: java.io.IOException) {
-                if (closed) return else continue
+                if (closed || !scope.isActive) return else continue
             }
             // Only accept datagrams from the simulator this circuit talks to.
             if (dp.address != remote.address || dp.port != remote.port) continue
@@ -360,6 +379,8 @@ class Circuit @JvmOverloads constructor(
 
     fun close() {
         closed = true
+        scopeCompletionHandle?.dispose()
+        scopeCompletionHandle = null
         sendQueue.close()
         jobs.forEach { it.cancel() }
         synchronized(socketLock) {

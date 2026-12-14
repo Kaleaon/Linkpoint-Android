@@ -52,6 +52,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -61,7 +62,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Pure validation and formatting helpers for [ReportAbuseDialog]. */
@@ -76,8 +76,7 @@ object ReportAbuseValidation {
     fun formatLocation(regionName: String?, position: Vec3?): String {
         val region = regionName?.takeIf { it.isNotBlank() } ?: "—"
         val coords = position?.let {
-            String.format(
-                Locale.US,
+            LocaleFormatters.format(
                 "(%d, %d, %d)",
                 it.x.roundToInt(),
                 it.y.roundToInt(),

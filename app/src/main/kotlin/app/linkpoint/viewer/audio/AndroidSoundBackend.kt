@@ -11,10 +11,13 @@ import android.os.HandlerThread
 import android.os.Process
 import android.util.Log
 import app.linkpoint.core.audio.BinauralHrtfMixer
+import app.linkpoint.core.audio.ChannelSpatialState
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SpatialSourcePose
+import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -24,6 +27,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.max
 
 /**
  * 3D spatial sound backend for Second Life Ogg Vorbis sound assets.
@@ -57,6 +61,8 @@ class AndroidSoundBackend private constructor(
     private val callbackScheduler: CallbackScheduler,
     private val ioExecutor: ExecutorService,
     private val shutdownIoExecutorOnRelease: Boolean,
+    private val spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
+    private val spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
 ) : SoundBackend {
 
     internal interface PoolHandle {
@@ -119,6 +125,8 @@ class AndroidSoundBackend private constructor(
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build(),
+        spatializerMonitor = createPlatformSpatializerMonitor(context),
+        spatialAudioEngine = createPlatformSpatialAudioEngine(),
     )
 
     private constructor(
@@ -126,6 +134,8 @@ class AndroidSoundBackend private constructor(
         dir: File,
         sounds: SoundFetcher,
         audioAttrs: AudioAttributes,
+        spatializerMonitor: SpatializerMonitor,
+        spatialAudioEngine: SpatialAudioEngine,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -146,9 +156,11 @@ class AndroidSoundBackend private constructor(
             Thread(runnable, "SoundBackendIO").apply { isDaemon = true }
         },
         shutdownIoExecutorOnRelease = true,
+        spatializerMonitor = spatializerMonitor,
+        spatialAudioEngine = spatialAudioEngine,
     )
 
-    /** Legacy SoundPool/MediaPlayer constructor retained for fallback & lock-order unit tests. */
+    /** Legacy SoundPool/MediaPlayer constructor retained for fallback, spatializer, & lock-order unit tests. */
     internal constructor(
         dir: File,
         sounds: SoundFetcher,
@@ -157,6 +169,8 @@ class AndroidSoundBackend private constructor(
         callbackScheduler: CallbackScheduler,
         ioExecutor: ExecutorService,
         shutdownIoExecutorOnRelease: Boolean = true,
+        spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
+        spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -168,6 +182,8 @@ class AndroidSoundBackend private constructor(
         callbackScheduler = callbackScheduler,
         ioExecutor = ioExecutor,
         shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
+        spatializerMonitor = spatializerMonitor,
+        spatialAudioEngine = spatialAudioEngine,
     )
 
     /** Binaural HRTF constructor with injectable decoder, AudioTrack sink, and head tracker for unit tests. */
@@ -180,6 +196,8 @@ class AndroidSoundBackend private constructor(
         callbackScheduler: CallbackScheduler,
         ioExecutor: ExecutorService,
         shutdownIoExecutorOnRelease: Boolean = true,
+        spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
+        spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -191,6 +209,8 @@ class AndroidSoundBackend private constructor(
         callbackScheduler = callbackScheduler,
         ioExecutor = ioExecutor,
         shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
+        spatializerMonitor = spatializerMonitor,
+        spatialAudioEngine = spatialAudioEngine,
     )
 
     private val lock = Any()
@@ -237,13 +257,22 @@ class AndroidSoundBackend private constructor(
     /** Sounds that failed SoundPool load (e.g. exceeded PCM limit) and should route to MediaPlayer. */
     private val longSoundOverrides = HashSet<UUID>()
 
-    private class Chan(val soundId: UUID, val loop: Boolean, var left: Float, var right: Float) {
+    private class Chan(
+        val id: Int,
+        val soundId: UUID,
+        val loop: Boolean,
+        var left: Float,
+        var right: Float,
+    ) {
         var pose: SpatialSourcePose? = null
         var binauralActive = false
         var stream = 0
         var finish: Runnable? = null
         var mediaPlayer: PlayerHandle? = null
         var longReserved = false
+        var spatialReserved = false
+        var spatialActive = false
+        var spatialState: ChannelSpatialState? = null
     }
 
     private class DetachedResources {
@@ -253,7 +282,15 @@ class AndroidSoundBackend private constructor(
         val players = ArrayList<PlayerHandle>()
         val unloads = ArrayList<Int>()
         val deleteSoundIds = ArrayList<UUID>()
+        val spatialChannels = ArrayList<Int>()
     }
+
+    private class SpatialStageRequest(
+        val channel: Int,
+        val chan: Chan,
+        val soundId: UUID,
+        val bytes: ByteArray?,
+    )
 
     private class BinauralStartRequest(
         val channel: Int,
@@ -286,10 +323,23 @@ class AndroidSoundBackend private constructor(
 
     private val channels = HashMap<Int, Chan>()
 
+    @Volatile private var lastListener: Listener? = null
+
+    /** Live Android Spatializer and earbud head-tracking status. */
+    val spatializerStatus: StateFlow<SpatializerStatus>
+        get() = spatializerMonitor.status
+
+    /** Enable or disable head-tracked multichannel spatial audio routing (falls back to stereo when false). */
+    fun setSpatialAudioEnabled(enabled: Boolean) {
+        spatializerMonitor.setUserPreferenceEnabled(enabled)
+    }
+
     /** Called (on any thread) when a one-shot has finished, so the scene can free the channel. */
     @Volatile var onFinished: (Int) -> Unit = {}
 
     init {
+        spatialAudioEngine.setOnVoiceFinished(::onSpatialVoiceFinished)
+        spatializerMonitor.setOnActiveChanged(::onSpatializerActiveChanged)
         if (binauralEnabled && mixer != null) {
             mixer.onChannelFinished = ::onBinauralChannelFinished
             startBinauralEngine()
@@ -427,8 +477,22 @@ class AndroidSoundBackend private constructor(
     }
 
     override fun setListenerPose(listener: Listener) {
+        lastListener = listener
         if (binauralEnabled) {
             mixer?.setListenerPose(listener)
+        }
+    }
+
+    override fun setChannelSpatial(channel: Int, spatial: ChannelSpatialState) {
+        val forwardToSpatial =
+            synchronized(lock) {
+                if (released) return
+                val c = channels[channel] ?: return
+                c.spatialState = spatial
+                c.spatialActive
+            }
+        if (forwardToSpatial) {
+            spatialAudioEngine.updateSpatial(channel, spatial)
         }
     }
 
@@ -455,27 +519,41 @@ class AndroidSoundBackend private constructor(
 
     private fun playBinaural(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
         val detached = DetachedResources()
+        var spatialStageRequest: SpatialStageRequest? = null
         var startReq: BinauralStartRequest? = null
         var decodeReq: PcmDecodeRequest? = null
+        val useSpatial = spatializerMonitor.status.value.isActive && spatialAudioEngine.maxVoices > 0
 
         synchronized(lock) {
             if (released) return
             channels[channel]?.let { previous ->
                 stopChannelLocked(channel, previous, detached)
             }
-            val c = Chan(soundId, loop, left, right)
+            val c = Chan(channel, soundId, loop, left, right)
             channels[channel] = c
-            val cachedPcm = pcmCache[soundId]
-            if (cachedPcm != null) {
-                c.binauralActive = true
-                startReq = BinauralStartRequest(channel, c, cachedPcm)
-            } else if (soundId !in decodingPcm) {
-                decodingPcm += soundId
-                decodeReq = PcmDecodeRequest(soundId, sounds.peek(soundId)?.bytes)
+            val activeSpatialCount =
+                if (useSpatial) {
+                    channels.values.count { it.spatialReserved || it.spatialActive }
+                } else {
+                    0
+                }
+            if (useSpatial && activeSpatialCount < spatialAudioEngine.maxVoices) {
+                c.spatialReserved = true
+                spatialStageRequest = SpatialStageRequest(channel, c, soundId, sounds.peek(soundId)?.bytes)
+            } else {
+                val cachedPcm = pcmCache[soundId]
+                if (cachedPcm != null) {
+                    c.binauralActive = true
+                    startReq = BinauralStartRequest(channel, c, cachedPcm)
+                } else if (soundId !in decodingPcm) {
+                    decodingPcm += soundId
+                    decodeReq = PcmDecodeRequest(soundId, sounds.peek(soundId)?.bytes)
+                }
             }
         }
 
         cleanupDetached(detached)
+        spatialStageRequest?.let { scheduleSpatialStage(it) }
         startReq?.let { startBinauralChannelUnlocked(it) }
         decodeReq?.let { schedulePcmDecode(it) }
     }
@@ -532,14 +610,14 @@ class AndroidSoundBackend private constructor(
                 if (released) return@synchronized
                 if (decoded == null || decoded.isEmpty()) {
                     for ((channel, c) in channels.toMap()) {
-                        if (c.soundId == req.soundId && !c.binauralActive) {
+                        if (c.soundId == req.soundId && !c.binauralActive && !c.spatialActive && !c.spatialReserved) {
                             finishNowLocked(channel, c, finishedChannels, detached)
                         }
                     }
                 } else {
                     putPcmLocked(req.soundId, decoded)
                     for ((channel, c) in channels.toMap()) {
-                        if (c.soundId == req.soundId && !c.binauralActive) {
+                        if (c.soundId == req.soundId && !c.binauralActive && !c.spatialActive && !c.spatialReserved) {
                             c.binauralActive = true
                             startRequests += BinauralStartRequest(channel, c, decoded)
                         }
@@ -591,18 +669,29 @@ class AndroidSoundBackend private constructor(
     private fun playLegacy(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
         val finishedChannels = ArrayList<Int>(1)
         val detached = DetachedResources()
+        var spatialStageRequest: SpatialStageRequest? = null
         var poolPlayRequest: PoolPlayRequest? = null
         var shortStageRequest: ShortStageRequest? = null
         var longStageRequest: LongStageRequest? = null
+        val useSpatial = spatializerMonitor.status.value.isActive && spatialAudioEngine.maxVoices > 0
 
         synchronized(lock) {
             if (released) return
             channels[channel]?.let { previous ->
                 stopChannelLocked(channel, previous, detached)
             }
-            val c = Chan(soundId, loop, left, right)
+            val c = Chan(channel, soundId, loop, left, right)
             channels[channel] = c
-            if (shouldUseLongPlayerLocked(soundId)) {
+            val activeSpatialCount =
+                if (useSpatial) {
+                    channels.values.count { it.spatialReserved || it.spatialActive }
+                } else {
+                    0
+                }
+            if (useSpatial && activeSpatialCount < spatialAudioEngine.maxVoices) {
+                c.spatialReserved = true
+                spatialStageRequest = SpatialStageRequest(channel, c, soundId, sounds.peek(soundId)?.bytes)
+            } else if (shouldUseLongPlayerLocked(soundId)) {
                 longStageRequest = reserveLongChannelLocked(channel, c, finishedChannels, detached)
             } else {
                 val existingSample = samples[soundId]
@@ -619,6 +708,7 @@ class AndroidSoundBackend private constructor(
 
         cleanupDetached(detached)
         for (ch in finishedChannels) onFinished(ch)
+        spatialStageRequest?.let { scheduleSpatialStage(it) }
         poolPlayRequest?.let { startPoolChannelUnlocked(it) }
         shortStageRequest?.let { scheduleShortStage(it) }
         longStageRequest?.let { scheduleLongStage(it) }
@@ -691,6 +781,8 @@ class AndroidSoundBackend private constructor(
         mixer?.stopAll()
         activeTracker?.recenter()
         cleanupDetached(detached)
+        spatialAudioEngine.stopAllVoices()
+        spatialAudioEngine.clearCache()
         if (activePool != null && unloadedSampleIds.isNotEmpty()) {
             callbackScheduler.post {
                 for (sampleId in unloadedSampleIds) {
@@ -746,6 +838,8 @@ class AndroidSoundBackend private constructor(
             val _ = runCatching { it.join(RENDER_JOIN_TIMEOUT_MS) }
         }
 
+        spatializerMonitor.release()
+        spatialAudioEngine.release()
         for (finish in detached.finishes) {
             callbackScheduler.removeCallbacks(finish)
         }
@@ -768,6 +862,178 @@ class AndroidSoundBackend private constructor(
         }
     }
 
+    private fun scheduleSpatialStage(req: SpatialStageRequest) {
+        submitIo {
+            val initialSpatial: ChannelSpatialState =
+                synchronized(lock) {
+                    if (released || channels[req.channel] !== req.chan || !req.chan.spatialReserved) {
+                        return@submitIo
+                    }
+                    req.chan.spatialState ?: fallbackSpatialState(req.chan)
+                }
+
+            val file = ensureDiskFile(req.soundId, req.bytes)
+            if (file == null) {
+                val finishedChannels = ArrayList<Int>(1)
+                val detached = DetachedResources()
+                synchronized(lock) {
+                    finishNowLocked(req.channel, req.chan, finishedChannels, detached)
+                }
+                cleanupDetached(detached)
+                for (ch in finishedChannels) onFinished(ch)
+                return@submitIo
+            }
+
+            val started =
+                if (spatializerMonitor.status.value.isActive) {
+                    spatialAudioEngine.startVoice(
+                        channel = req.channel,
+                        soundId = req.soundId,
+                        oggFile = file,
+                        loop = req.chan.loop,
+                        initialSpatial = initialSpatial,
+                    )
+                } else {
+                    false
+                }
+
+            if (!started) {
+                fallbackToStereoAfterSpatialFailure(req.channel, req.chan)
+                return@submitIo
+            }
+
+            var stopOrphanSpatial = false
+            var latestSpatial: ChannelSpatialState? = null
+            synchronized(lock) {
+                if (released || channels[req.channel] !== req.chan || !spatializerMonitor.status.value.isActive) {
+                    stopOrphanSpatial = true
+                } else {
+                    req.chan.spatialActive = true
+                    latestSpatial = req.chan.spatialState
+                }
+            }
+            if (stopOrphanSpatial) {
+                spatialAudioEngine.stopVoice(req.channel)
+                if (!synchronized(lock) { released }) {
+                    fallbackToStereoAfterSpatialFailure(req.channel, req.chan)
+                }
+                return@submitIo
+            }
+            latestSpatial?.let { spatialAudioEngine.updateSpatial(req.channel, it) }
+        }
+    }
+
+    private fun fallbackToStereoAfterSpatialFailure(
+        channel: Int,
+        c: Chan,
+    ) {
+        val finishedChannels = ArrayList<Int>(1)
+        val detached = DetachedResources()
+        var binauralStartReq: BinauralStartRequest? = null
+        var pcmDecodeReq: PcmDecodeRequest? = null
+        var poolPlayRequest: PoolPlayRequest? = null
+        var shortStageRequest: ShortStageRequest? = null
+        var longStageRequest: LongStageRequest? = null
+
+        synchronized(lock) {
+            if (released || channels[channel] !== c) return
+            c.spatialReserved = false
+            c.spatialActive = false
+            if (binauralEnabled && mixer != null) {
+                val cachedPcm = pcmCache[c.soundId]
+                if (cachedPcm != null) {
+                    c.binauralActive = true
+                    binauralStartReq = BinauralStartRequest(channel, c, cachedPcm)
+                } else if (c.soundId !in decodingPcm) {
+                    decodingPcm += c.soundId
+                    pcmDecodeReq = PcmDecodeRequest(c.soundId, sounds.peek(c.soundId)?.bytes)
+                }
+            } else if (shouldUseLongPlayerLocked(c.soundId)) {
+                longStageRequest = reserveLongChannelLocked(channel, c, finishedChannels, detached)
+            } else {
+                val existingSample = samples[c.soundId]
+                if (existingSample != null) {
+                    if (existingSample in readySamples) {
+                        poolPlayRequest = PoolPlayRequest(channel, c, existingSample)
+                    }
+                } else if (c.soundId !in stagingSamples) {
+                    stagingSamples += c.soundId
+                    shortStageRequest = ShortStageRequest(c.soundId, sounds.peek(c.soundId)?.bytes)
+                }
+            }
+        }
+
+        cleanupDetached(detached)
+        for (ch in finishedChannels) onFinished(ch)
+        binauralStartReq?.let { startBinauralChannelUnlocked(it) }
+        pcmDecodeReq?.let { schedulePcmDecode(it) }
+        poolPlayRequest?.let { startPoolChannelUnlocked(it) }
+        shortStageRequest?.let { scheduleShortStage(it) }
+        longStageRequest?.let { scheduleLongStage(it) }
+    }
+
+    private fun onSpatialVoiceFinished(channel: Int) {
+        val finished =
+            synchronized(lock) {
+                val c = channels[channel]
+                if (c != null && (c.spatialActive || c.spatialReserved)) {
+                    channels.remove(channel)
+                    c.spatialActive = false
+                    c.spatialReserved = false
+                    true
+                } else {
+                    false
+                }
+            }
+        if (finished) onFinished(channel)
+    }
+
+    private fun onSpatializerActiveChanged(active: Boolean) {
+        val finishedChannels = ArrayList<Int>()
+        val detached = DetachedResources()
+        synchronized(lock) {
+            if (released) return
+            for ((ch, c) in channels.toMap()) {
+                val shouldReroute =
+                    if (active) {
+                        // Promote looping stereo/binaural channels on the next SoundScene tick.
+                        c.loop && !c.spatialActive && !c.spatialReserved
+                    } else {
+                        // Drop spatial channels so SoundScene immediately resumes them on binaural/stereo.
+                        c.spatialActive || c.spatialReserved
+                    }
+                if (shouldReroute) {
+                    finishNowLocked(ch, c, finishedChannels, detached)
+                }
+            }
+        }
+        cleanupDetached(detached)
+        if (!active) {
+            spatialAudioEngine.stopAllVoices()
+        }
+        for (ch in finishedChannels) onFinished(ch)
+    }
+
+    private fun fallbackSpatialState(c: Chan): ChannelSpatialState {
+        val atten = max(c.left, c.right).coerceIn(0f, 1f)
+        val pan =
+            if (atten > 1e-4f) {
+                ((c.right - c.left) / atten).coerceIn(-1f, 1f)
+            } else {
+                0f
+            }
+        return ChannelSpatialState(
+            worldPosition = lastListener?.position ?: Vec3.ZERO,
+            relativeRight = pan,
+            relativeForward = 1f,
+            relativeUp = 0f,
+            distanceMeters = 1f,
+            attenuation = atten,
+        )
+    }
+
+    private fun Chan.isAwaitingPoolLocked(): Boolean = stream == 0 && !longReserved && mediaPlayer == null && !spatialReserved && !spatialActive && !binauralActive
+
     private fun stopChannelLocked(channel: Int, c: Chan, detached: DetachedResources) {
         if (c.binauralActive) {
             detached.binauralStops += channel
@@ -786,6 +1052,11 @@ class AndroidSoundBackend private constructor(
             c.mediaPlayer = null
         }
         c.longReserved = false
+        if (c.spatialReserved || c.spatialActive) {
+            detached.spatialChannels += c.id
+            c.spatialReserved = false
+            c.spatialActive = false
+        }
     }
 
     private fun shouldUseLongPlayerLocked(soundId: UUID): Boolean {
@@ -829,7 +1100,7 @@ class AndroidSoundBackend private constructor(
                     readySamples.remove(sampleId)
                     longSoundOverrides += failedSoundId
                     for ((channel, c) in channels.toMap()) {
-                        if (c.stream == 0 && !c.longReserved && c.mediaPlayer == null && c.soundId == failedSoundId) {
+                        if (c.isAwaitingPoolLocked() && c.soundId == failedSoundId) {
                             reserveLongChannelLocked(channel, c, finishedChannels, detached)?.let { longRequests += it }
                         }
                     }
@@ -839,7 +1110,7 @@ class AndroidSoundBackend private constructor(
             } else {
                 readySamples += sampleId
                 for ((channel, c) in channels.toMap()) {
-                    if (c.stream == 0 && !c.longReserved && c.mediaPlayer == null && samples[c.soundId] == sampleId) {
+                    if (c.isAwaitingPoolLocked() && samples[c.soundId] == sampleId) {
                         playRequests += PoolPlayRequest(channel, c, sampleId)
                     }
                 }
@@ -1021,7 +1292,7 @@ class AndroidSoundBackend private constructor(
                 if (sampleId > 0) unloadOrphanSample = sampleId
             } else if (sampleId <= 0) {
                 for ((channel, c) in channels.toMap()) {
-                    if (c.soundId == soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
+                    if (c.soundId == soundId && c.isAwaitingPoolLocked()) {
                         finishNowLocked(channel, c, finishedChannels, detached)
                     }
                 }
@@ -1029,7 +1300,7 @@ class AndroidSoundBackend private constructor(
                 readySamples.remove(sampleId)
                 longSoundOverrides += soundId
                 for ((channel, c) in channels.toMap()) {
-                    if (c.soundId == soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
+                    if (c.soundId == soundId && c.isAwaitingPoolLocked()) {
                         reserveLongChannelLocked(channel, c, finishedChannels, detached)?.let { longRequests += it }
                     }
                 }
@@ -1037,7 +1308,7 @@ class AndroidSoundBackend private constructor(
                 samples[soundId] = sampleId
                 if (sampleId in readySamples) {
                     for ((channel, c) in channels.toMap()) {
-                        if (c.soundId == soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
+                        if (c.soundId == soundId && c.isAwaitingPoolLocked()) {
                             playRequests += PoolPlayRequest(channel, c, sampleId)
                         }
                     }
@@ -1278,6 +1549,11 @@ class AndroidSoundBackend private constructor(
         }
         if (detached.players.isNotEmpty()) {
             releasePlayersAsync(detached.players)
+        }
+        if (detached.spatialChannels.isNotEmpty()) {
+            for (ch in detached.spatialChannels) {
+                spatialAudioEngine.stopVoice(ch)
+            }
         }
         if (detached.deleteSoundIds.isNotEmpty()) {
             scheduleConditionalDeletes(detached.deleteSoundIds)

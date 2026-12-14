@@ -127,7 +127,7 @@ internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
 
     private val receiptTimeFmt: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
 
     fun filterNotices(
         notices: List<PaymentNotice>,
@@ -136,7 +136,7 @@ internal object TransactionsLogic {
     ): List<PaymentNotice> {
         val q = query.trim()
         return notices.filter { notice ->
-            val matchesTab = when (subView.lowercase(Locale.US)) {
+            val matchesTab = when (subView.lowercase(Locale.ROOT)) {
                 "payments" -> notice.direction == PaymentDirection.OUTGOING
                 "receipts" -> notice.direction == PaymentDirection.INCOMING
                 else -> true
