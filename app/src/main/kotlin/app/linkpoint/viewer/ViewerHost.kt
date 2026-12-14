@@ -390,6 +390,24 @@ class ScreenSubViewRegistry(
             SCREEN_SEARCH,
         )
 
+        /**
+         * Subset of [CSUB] keys whose active screens read `host.subViews.activeSubViews` and rely
+         * on shell-hosted or split-cockpit-hosted sub-view navigation. Screens with self-managed
+         * local tabs or single-list layouts are excluded so inert or duplicate bars are not shown.
+         */
+        val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
+            SCREEN_CHAT,
+            SCREEN_PEOPLE,
+            SCREEN_RADAR,
+            SCREEN_MAP,
+            SCREEN_OUTFITS,
+            SCREEN_OFFLINE_GRID,
+            SCREEN_GRID_CONSOLE,
+        )
+
+        /** Returns true when [screenKey] has an active screen consumer for shell/cockpit sub-views. */
+        fun hasLiveShellConsumer(screenKey: String?): Boolean = screenKey != null && screenKey.uppercase() in LIVE_SHELL_SCREENS
+
         /** Canonical screen-to-sub-view table (`CSUB`) shared across all layout packs. */
         val CSUB: Map<String, List<SubViewEntry>> = linkedMapOf(
             SCREEN_WORLD to listOf(
