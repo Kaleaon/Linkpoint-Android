@@ -15,8 +15,9 @@
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
 #   7. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
 #      .github/actions/setup-android-sdk/action.yml (SDK package and v2 cache key) and
-#      .github/workflows/reusable-verify.yml (key Gradle tasks and unconditional
-#      tools/ci/check_repo_guardrails.sh execution in every job).
+#      .github/workflows/reusable-verify.yml (key Gradle tasks, unconditional
+#      tools/ci/check_repo_guardrails.sh execution in preflight, and
+#      needs: [preflight] on every downstream verification job).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
@@ -518,20 +519,41 @@ reusable_jobs = reusable_verify.is_a?(Hash) && reusable_verify["jobs"].is_a?(Has
 if reusable_jobs.empty?
   errors << "reusable-verify.yml: must define at least one job"
 else
-  reusable_jobs.each do |job_id, job|
-    steps = job.is_a?(Hash) && job["steps"].is_a?(Array) ? job["steps"] : []
-    guardrail_steps = steps.each_with_index.select do |step, _idx|
+  preflight_job = reusable_jobs["preflight"]
+  if !preflight_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a preflight job"
+  else
+    if preflight_job.key?("if")
+      errors << "reusable-verify.yml (job preflight): must not set a job-level \"if\" condition (got #{preflight_job["if"].inspect})"
+    end
+    preflight_steps = preflight_job["steps"].is_a?(Array) ? preflight_job["steps"] : []
+    guardrail_steps = preflight_steps.each_with_index.select do |step, _idx|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
     end
     if guardrail_steps.empty?
-      errors << "reusable-verify.yml (job #{job_id}): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
+      errors << "reusable-verify.yml (job preflight): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
     else
       guardrail_steps.each do |step, idx|
         if step.key?("if")
           step_label = step["name"] || "step ##{idx + 1}"
-          errors << "reusable-verify.yml (job #{job_id}, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
+          errors << "reusable-verify.yml (job preflight, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
         end
       end
+    end
+  end
+
+  reusable_jobs.each do |job_id, job|
+    next if job_id == "preflight"
+    next unless job.is_a?(Hash)
+
+    raw_needs = job["needs"]
+    needs_list = case raw_needs
+                 when Array then raw_needs.map(&:to_s)
+                 when String then [raw_needs]
+                 else []
+                 end
+    unless needs_list.include?("preflight")
+      errors << "reusable-verify.yml (job #{job_id}): must declare needs: [preflight] (got #{raw_needs.inspect})"
     end
   end
 end
