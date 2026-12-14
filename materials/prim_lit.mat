@@ -8,6 +8,7 @@ material {
     name : prim_lit,
     shadingModel : lit,
     blending : opaque,
+    doubleSided : false,
     postLightingBlending : add,
     parameters : [
 //!include pbr_lit_params.glsl
