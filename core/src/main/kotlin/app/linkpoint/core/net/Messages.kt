@@ -163,11 +163,12 @@ sealed class Incoming {
         val attachments: List<Pair<UUID, Int>> = emptyList(),
     ) : Incoming()
 
-    /** AvatarAnimation (High 20): active animation UUIDs and source object UUIDs currently animating an avatar. */
+    /** AvatarAnimation (High 20): active animation UUIDs, sequence IDs, and source object UUIDs currently animating an avatar. */
     data class AvatarAnimation(
         val avatarId: UUID,
         val animations: List<UUID>,
         val animationSources: List<UUID> = emptyList(),
+        val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
     ) : Incoming()
 
     /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
@@ -4076,9 +4077,12 @@ object Messages {
                 val avatar = r.uuid()
                 val n = r.u8()
                 val anims = ArrayList<UUID>(n)
+                val animSeqs = ArrayList<Pair<UUID, Int>>(n)
                 repeat(n) {
-                    anims += r.uuid()
-                    r.s32() // AnimSequenceID
+                    val animId = r.uuid()
+                    val seqId = r.s32() // AnimSequenceID
+                    anims += animId
+                    animSeqs += animId to seqId
                 }
                 val sources = ArrayList<UUID>()
                 if (r.remaining >= 1) {
@@ -4088,7 +4092,7 @@ object Messages {
                         sources += r.uuid()
                     }
                 }
-                Incoming.AvatarAnimation(avatar, anims, sources)
+                Incoming.AvatarAnimation(avatar, anims, sources, animSeqs)
             }
 
             Msg.LayerData -> {

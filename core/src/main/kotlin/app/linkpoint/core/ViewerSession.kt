@@ -5053,7 +5053,7 @@ class ViewerSession(
             }
 
             is Incoming.AvatarAnimation -> {
-                scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources)
+                scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
                 if (m.avatarId == agentId) {
                     reconcileOwnAvatarAnimations(m.animations)
                     followOwnAvatar()
