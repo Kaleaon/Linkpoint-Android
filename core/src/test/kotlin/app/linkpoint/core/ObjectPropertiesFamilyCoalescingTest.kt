@@ -304,4 +304,137 @@ class ObjectPropertiesFamilyCoalescingTest {
             medianMs < 15.0,
         )
     }
+
+    @Test
+    fun enterSimulatorResetsRegionObjectMetadataAndRequestedPropsWhilePreservingKnownNames() = runBlocking<Unit> {
+        FakeSim().use { simA ->
+            FakeSim().use { simB ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val session = ViewerSession(
+                        http = noopHttp,
+                        scope = scope,
+                        objectMetadataFlushWindowMs = 5_000L,
+                        endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    )
+                    session.connect(fakeLogin(simA))
+                    assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                    val ownerReply = familyReply(1)
+                    val groupObjId = UUID(0x2000L, 500L)
+                    val groupId = UUID(0x4000L, 500L)
+                    val groupReply = familyReply(
+                        index = 500,
+                        objectId = groupObjId,
+                        ownerId = UUID(0L, 0L),
+                        groupId = groupId,
+                        name = "Departing Region Kiosk",
+                    )
+                    session.handleObjectPropertiesFamily(ownerReply)
+                    session.handleObjectPropertiesFamily(groupReply)
+                    session.flushPendingObjectMetadata()
+
+                    assertEquals(2, session.objectProperties.value.size)
+                    assertEquals(2, session.objectOwners.value.size)
+                    assertTrue(session.groupOwnedObjects.value.contains(groupObjId))
+                    assertEquals("Test Resident", session.knownNames.value[simA.agent])
+
+                    // Request properties for localId 77 once on simA; a second non-forced call is deduplicated.
+                    val baselineSelectA = simA.received.count { it == Msg.ObjectSelect }
+                    session.requestObjectProperties(77L)
+                    session.requestObjectProperties(77L)
+                    val sentSelectA = simA.awaitState(what = "single ObjectSelect on simA") { f ->
+                        val count = f.received.count { it == Msg.ObjectSelect } - baselineSelectA
+                        if (count >= 1) count else null
+                    }
+                    assertEquals(1, sentSelectA)
+
+                    // Enter a new simulator (region hop).
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = simB.socket.localPort,
+                        seedCapability = "",
+                        startCapabilities = false,
+                    )
+
+                    // Region-scoped object metadata must be cleared, while grid-wide knownNames remain populated.
+                    assertTrue("objectProperties must clear on enterSimulator", session.objectProperties.value.isEmpty())
+                    assertTrue("objectOwners must clear on enterSimulator", session.objectOwners.value.isEmpty())
+                    assertTrue("groupOwnedObjects must clear on enterSimulator", session.groupOwnedObjects.value.isEmpty())
+                    assertNull("backing objectProperties must clear on enterSimulator", session.objectPropertiesFor(0L, ownerReply.objectId))
+                    assertEquals(
+                        "Grid-wide resident names must remain populated across region hops",
+                        "Test Resident",
+                        session.knownNames.value[simA.agent],
+                    )
+                    assertEquals("Test Resident", session.knownName(simA.agent))
+
+                    // requestedObjectProps must also clear so localId 77 in the new region is not suppressed.
+                    val baselineSelectB = simB.received.count { it == Msg.ObjectSelect }
+                    session.requestObjectProperties(77L)
+                    val sentSelectB = simB.awaitState(what = "ObjectSelect on simB after requestedObjectProps reset") { f ->
+                        val count = f.received.count { it == Msg.ObjectSelect } - baselineSelectB
+                        if (count >= 1) count else null
+                    }
+                    assertEquals(1, sentSelectB)
+
+                    session.logout()
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun synchronizedLruCollectionsAndSessionMetadataMapsEnforceBounds() = runBlocking<Unit> {
+        val lruMap = SynchronizedLruMap<Int, String>(maxEntries = 2)
+        lruMap[1] = "one"
+        lruMap[2] = "two"
+        // Touch key 1 so key 2 becomes the least-recently-used entry.
+        assertEquals("one", lruMap[1])
+        lruMap[3] = "three"
+        assertEquals(2, lruMap.size)
+        assertEquals(mapOf(1 to "one", 3 to "three"), lruMap.toMap())
+        assertNull(lruMap[2])
+
+        val lruSet = SynchronizedLruSet<Long>(maxEntries = 2)
+        assertTrue(lruSet.add(10L))
+        assertTrue(lruSet.add(20L))
+        // Re-adding 10L refreshes its recency without returning true.
+        assertFalse(lruSet.add(10L))
+        assertTrue(lruSet.add(30L))
+        assertEquals(2, lruSet.size)
+        assertEquals(setOf(10L, 30L), lruSet.toSet())
+        assertFalse(20L in lruSet)
+
+        // Verify ViewerSession object metadata maps cap at MAX_OBJECT_PROPERTIES_ENTRIES / MAX_OBJECT_OWNERS_ENTRIES.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = ViewerSession(
+                http = noopHttp,
+                scope = scope,
+                objectMetadataFlushWindowMs = 5_000L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            val total = MAX_OBJECT_PROPERTIES_ENTRIES + 64
+            for (i in 1..total) {
+                session.handleObjectPropertiesFamily(familyReply(i))
+            }
+            session.flushPendingObjectMetadata()
+
+            assertEquals(MAX_OBJECT_PROPERTIES_ENTRIES, session.objectProperties.value.size)
+            assertEquals(MAX_OBJECT_OWNERS_ENTRIES, session.objectOwners.value.size)
+            assertFalse(
+                "Oldest object metadata entry must be evicted past cap",
+                session.objectProperties.value.containsKey(UUID(0x2000L, 1L)),
+            )
+            assertTrue(
+                "Newest object metadata entry must be retained",
+                session.objectProperties.value.containsKey(UUID(0x2000L, total.toLong())),
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
 }
