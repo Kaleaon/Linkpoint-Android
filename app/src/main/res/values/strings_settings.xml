@@ -400,6 +400,13 @@
     <string name="settings_notify_world_alerts_title">World Alert Notifications in Background</string>
     <string name="settings_notify_world_alerts_summary_on">Active — teleport lures, friend requests, offers, and script dialogs notify unless Do Not Disturb is on</string>
     <string name="settings_notify_world_alerts_summary_off">Off — world alerts stay inside the Notification Center drawer</string>
+    <string name="settings_notify_chat_bubbles_title">Floating chat bubbles</string>
+    <string name="settings_notify_chat_bubbles_summary_on">Active — pop out Private IM and Group Chat threads as floating bubbles on Android 11+</string>
+    <string name="settings_notify_chat_bubbles_summary_off">Off — Private IM and Group Chat notifications stay in the notification shade</string>
+    <string name="bubble_chat_title_default">Linkpoint Chat</string>
+    <string name="bubble_chat_open_in_app">Open in Linkpoint</string>
+    <string name="bubble_chat_disconnected_banner">Disconnected — open Linkpoint to reconnect</string>
+    <string name="bubble_chat_unavailable">Session unavailable. Open Linkpoint to connect.</string>
     <string name="settings_notifications_panel_title">Notifications</string>
     <plurals name="settings_notifications_panel_subtitle">
         <item quantity="one">%1$d of %2$d channel active</item>

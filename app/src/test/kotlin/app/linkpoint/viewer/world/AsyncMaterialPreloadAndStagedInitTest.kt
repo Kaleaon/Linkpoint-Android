@@ -5,6 +5,7 @@ import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import com.google.android.filament.Material
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -511,5 +512,227 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(GlesShaderProgramId.entries.size, eagerCount)
         assertEquals(4, stagedCount)
         assertTrue("Staged core init must compile strictly fewer shaders than eager compileAll", stagedCount * 3 <= eagerCount)
+    }
+
+    @Test
+    fun `variant warmup masks target active scene variants and add skinning only for skinned materials`() {
+        val expectedSceneMask =
+            Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
+                Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
+                Material.UserVariantFilterBit.SHADOW_RECEIVER or
+                Material.UserVariantFilterBit.FOG
+        val expectedSkinnedMask = expectedSceneMask or Material.UserVariantFilterBit.SKINNING
+        val unusedBits =
+            Material.UserVariantFilterBit.VSM or
+                Material.UserVariantFilterBit.SSR or
+                Material.UserVariantFilterBit.STE or
+                Material.UserVariantFilterBit.MOTION_VECTORS
+
+        assertEquals(
+            listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "terrain", "sky"),
+            MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
+        )
+        assertEquals(expectedSceneMask, MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK)
+        assertEquals(expectedSkinnedMask, MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK)
+
+        for (coreName in MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(coreName)
+            assertEquals("Core material $coreName must use active scene variant mask", expectedSceneMask, mask)
+            assertEquals("Core material $coreName must not include unused variant bits", 0, mask and unusedBits)
+            assertEquals("Non-skinned core material $coreName must not include SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
+        }
+
+        for (skinnedName in listOf("prim_lit_skinned", "prim_lit_skinned_mask", "prim_lit_skinned_blend", "prim_unlit_skinned")) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(skinnedName)
+            assertEquals("Skinned material $skinnedName must include SKINNING", expectedSkinnedMask, mask)
+            assertEquals("Skinned material $skinnedName must not include unused variant bits", 0, mask and unusedBits)
+        }
+    }
+
+    @Test
+    fun `warmup coordinator tracks completions and suppresses pending or late callbacks after disposal`() {
+        val coordinator = MaterialVariantWarmupCoordinator()
+        val pendingCallbacks = mutableListOf<Runnable>()
+        val removedCallbacks = mutableListOf<Runnable>()
+        val reportedProgress = mutableListOf<Pair<Int, Int>>()
+
+        // Schedule 3 warmups.
+        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_skinned")) {
+            val scheduled = coordinator.schedule(
+                name = name,
+                variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name),
+                cancelAction = { runnable -> removedCallbacks += runnable },
+                enqueueCompile = { _, callback -> pendingCallbacks += callback },
+                onCompleted = { completed, total -> reportedProgress += completed to total },
+            )
+            assertTrue(scheduled)
+        }
+        assertEquals(3, coordinator.scheduledCount)
+        assertEquals(0, coordinator.completedCount)
+
+        // Complete the first warmup while alive.
+        pendingCallbacks[0].run()
+        assertEquals(1, coordinator.completedCount)
+        assertEquals(listOf(1 to 3), reportedProgress)
+
+        // Cancel / dispose before remaining 2 callbacks fire.
+        coordinator.cancelAll()
+        assertTrue(coordinator.isCancelled)
+        assertEquals("Only the 2 still-pending callbacks must be removed on cancelAll", 2, removedCallbacks.size)
+        assertEquals(listOf(pendingCallbacks[1], pendingCallbacks[2]), removedCallbacks)
+
+        // Late-firing native callbacks after disposal must be no-ops.
+        pendingCallbacks[1].run()
+        pendingCallbacks[2].run()
+        assertEquals(1, coordinator.completedCount)
+        assertEquals(listOf(1 to 3), reportedProgress)
+
+        // Scheduling new warmups after disposal must be rejected cleanly.
+        var compileInvokedAfterDispose = false
+        val scheduledAfterDispose = coordinator.schedule(
+            name = "sky",
+            variantMask = MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK,
+            enqueueCompile = { _, _ -> compileInvokedAfterDispose = true },
+        )
+        assertFalse(scheduledAfterDispose)
+        assertFalse(compileInvokedAfterDispose)
+        assertEquals(3, coordinator.scheduledCount)
+    }
+
+    @Test
+    fun `warmup coordinator rolls back scheduled count when Material compile throws IllegalStateException`() {
+        val coordinator = MaterialVariantWarmupCoordinator()
+        var errorCaptured: String? = null
+        val scheduled = coordinator.schedule(
+            name = "prim_lit",
+            variantMask = MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK,
+            enqueueCompile = { _, _ -> throw IllegalStateException("material already destroyed") },
+            onError = { name, _ -> errorCaptured = name },
+        )
+        assertFalse(scheduled)
+        assertEquals("prim_lit", errorCaptured)
+        assertEquals(0, coordinator.scheduledCount)
+        assertEquals(0, coordinator.completedCount)
+    }
+
+    @Test
+    fun `staged preloader warms optional variants only after successful attach and cancels pending warmups on cancellation`() = runBlocking {
+        // 1. Successful attach triggers warmOptionalVariant in order; failed attach does not.
+        val events = mutableListOf<String>()
+        val warmed = mutableListOf<String>()
+        var cancelledCount = 0
+
+        val _ = StagedMaterialPreloader.initializeAndStageOptional(
+            needsCorePreload = false,
+            optionalNames = listOf("prim_lit_skinned", "beacon", "prim_lit_skinned_mask"),
+            preloadCore = { emptyMap() },
+            createEngine = { "filament-engine" },
+            onEngineReady = {},
+            shouldStageOptional = { true },
+            prepareOptional = { name ->
+                PreparedMaterialPayload(name, ByteArray(8) { 1 }, MobileMaterialCompiler.SOURCE_ASSET, 0L)
+            },
+            attachOptional = { _, name, _ ->
+                events += "attach:$name"
+                name != "beacon"
+            },
+            warmOptionalVariant = { _, name ->
+                events += "warm:$name"
+                warmed += name
+            },
+            cancelPendingWarmups = { cancelledCount++ },
+        )
+
+        assertEquals(listOf("prim_lit_skinned", "prim_lit_skinned_mask"), warmed)
+        assertEquals(
+            listOf(
+                "attach:prim_lit_skinned",
+                "warm:prim_lit_skinned",
+                "attach:beacon",
+                "attach:prim_lit_skinned_mask",
+                "warm:prim_lit_skinned_mask",
+            ),
+            events,
+        )
+        assertEquals(0, cancelledCount)
+
+        // 2. Cancelling mid-staging invokes cancelPendingWarmups on the engine.
+        val firstWarmed = CompletableDeferred<Unit>()
+        val secondBlocked = CompletableDeferred<Unit>()
+        val warmedBeforeCancel = mutableListOf<String>()
+        var cancelledEngine: String? = null
+
+        val job = launch(Dispatchers.Default) {
+            val _ = StagedMaterialPreloader.initializeAndStageOptional(
+                needsCorePreload = false,
+                optionalNames = listOf("prim_lit_skinned", "prim_lit_skinned_mask"),
+                preloadCore = { emptyMap() },
+                createEngine = { "filament-v2" },
+                onEngineReady = {},
+                shouldStageOptional = { true },
+                prepareOptional = { name ->
+                    if (name == "prim_lit_skinned_mask") {
+                        secondBlocked.complete(Unit)
+                        delay(5_000L)
+                    }
+                    PreparedMaterialPayload(name, ByteArray(8) { 1 }, MobileMaterialCompiler.SOURCE_ASSET, 0L)
+                },
+                attachOptional = { _, _, _ -> true },
+                warmOptionalVariant = { _, name ->
+                    warmedBeforeCancel += name
+                    firstWarmed.complete(Unit)
+                },
+                cancelPendingWarmups = { eng ->
+                    cancelledEngine = eng
+                },
+            )
+        }
+        firstWarmed.await()
+        secondBlocked.await()
+        job.cancel()
+        job.join()
+
+        assertEquals(listOf("prim_lit_skinned"), warmedBeforeCancel)
+        assertEquals("filament-v2", cancelledEngine)
+    }
+
+    @Test
+    fun `source contracts verify core and optional shader variant warmup wiring and disposal safety`() {
+        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldScreenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+
+        assertTrue(
+            "Materials must define warmCoreVariants helper",
+            materialsSrc.contains("fun warmCoreVariants("),
+        )
+        assertTrue(
+            "Materials must call Material.compile with CompilerPriorityQueue.HIGH",
+            materialsSrc.contains("material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)"),
+        )
+        assertTrue(
+            "Materials.destroy must cancel pending warmup callbacks",
+            materialsSrc.contains("cancelPendingWarmups()"),
+        )
+        assertTrue(
+            "WorldRenderer must warm core variants during init",
+            worldRendererSrc.contains("warmCoreMaterialVariants()"),
+        )
+        assertTrue(
+            "WorldRenderer.destroy must cancel pending material warmups",
+            worldRendererSrc.contains("cancelPendingMaterialWarmups()"),
+        )
+        assertTrue(
+            "WorldRenderer diagnostics must report shaderVariantsWarmed",
+            worldRendererSrc.contains("shaderVariantsWarmed = materials.warmedVariantCount"),
+        )
+        assertTrue(
+            "WorldScreen must wire warmOptionalVariant into StagedMaterialPreloader",
+            worldScreenSrc.contains("warmOptionalVariant = { (engine, _), name ->"),
+        )
+        assertTrue(
+            "WorldScreen must wire cancelPendingWarmups into StagedMaterialPreloader",
+            worldScreenSrc.contains("cancelPendingWarmups = { (engine, _) ->"),
+        )
     }
 }

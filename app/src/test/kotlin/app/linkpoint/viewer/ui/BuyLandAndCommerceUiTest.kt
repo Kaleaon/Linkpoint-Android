@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 class BuyLandAndCommerceUiTest {
@@ -59,13 +60,16 @@ class BuyLandAndCommerceUiTest {
 
     @Test
     fun formattingAndValidationSummariesCoverEdgeCases() {
-        assertEquals("12,500", BuyLandModalDefaults.formatWholeNumber(12_500))
-        assertEquals("1h", BuyLandModalDefaults.formatPassDuration(1f))
-        assertEquals("1.5h", BuyLandModalDefaults.formatPassDuration(1.5f))
-        assertEquals("—", BuyLandModalDefaults.formatPassDuration(0f))
+        assertEquals("12,500", BuyLandModalDefaults.formatWholeNumber(12_500, Locale.US))
+        assertEquals("12.500", BuyLandModalDefaults.formatWholeNumber(12_500, Locale.GERMANY))
+        assertEquals("1h", BuyLandModalDefaults.formatPassDuration(1f, Locale.US))
+        assertEquals("1.5h", BuyLandModalDefaults.formatPassDuration(1.5f, Locale.US))
+        assertEquals("1,5h", BuyLandModalDefaults.formatPassDuration(1.5f, Locale.GERMANY))
+        assertEquals("—", BuyLandModalDefaults.formatPassDuration(0f, Locale.US))
 
         val shortfallMsg = BuyLandModalDefaults.validationSummary(
             ParcelPurchaseValidationResult.InsufficientBalance(available = 8_000, required = 12_500),
+            locale = Locale.US,
         )
         assertTrue(shortfallMsg.contains("4,500"))
         assertNotNull(BuyLandModalDefaults.validationSummary(ParcelPurchaseValidationResult.CovenantNotAccepted))

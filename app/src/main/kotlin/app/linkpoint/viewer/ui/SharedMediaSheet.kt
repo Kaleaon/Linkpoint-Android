@@ -114,6 +114,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -290,17 +291,7 @@ object SharedMediaLogic {
     }
 
     /** Formats a millisecond playback position as `MM:SS` (or `H:MM:SS` when >= 1 hour). */
-    fun formatMediaTimestamp(positionMs: Long): String {
-        val totalSeconds = (positionMs.coerceAtLeast(0L)) / 1000L
-        val hours = totalSeconds / 3600L
-        val minutes = (totalSeconds % 3600L) / 60L
-        val seconds = totalSeconds % 60L
-        return if (hours > 0L) {
-            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format(Locale.US, "%02d:%02d", minutes, seconds)
-        }
-    }
+    fun formatMediaTimestamp(positionMs: Long): String = LocaleFormatters.formatMediaDuration(positionMs)
 
     /** Display URL stripped of scheme prefix for compact address bar readouts. */
     fun formatDisplayUrl(url: String): String = url.removePrefix("https://").removePrefix("http://").ifBlank { "—" }

@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -168,7 +169,15 @@ open class ViewerService : Service() {
     @Volatile
     internal var lastPresenceStatus: PresenceStatus = PresenceStatus.ONLINE
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    inner class LocalBinder : Binder() {
+        fun getService(): ViewerService = this@ViewerService
+
+        fun resolveViewerHost(): ViewerHost? = resolveHost()
+    }
+
+    private val localBinder = LocalBinder()
+
+    override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onCreate() {
         super.onCreate()
@@ -249,11 +258,13 @@ open class ViewerService : Service() {
     private fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&
         lastConnectionState != ConnectionState.LOGGING_OUT
 
+    private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
+
     private fun ensureWifiLockController(): WifiLockController {
         wifiLockController?.let { return it }
         val store = prefs ?: Prefs(this).also { prefs = it }
         return WifiLockController(
-            isKeepWifiOn = { store.keepWifiOn && isSessionActive() },
+            isKeepWifiOn = { store.keepWifiOn && isSessionActive() && !isAgentPaused() },
             registerListener = { store.registerOnSharedPreferenceChangeListener(it) },
             unregisterListener = { store.unregisterOnSharedPreferenceChangeListener(it) },
             acquireLock = {
@@ -262,11 +273,19 @@ open class ViewerService : Service() {
                         get() = resolveLockManager()?.isWifiLockHeld == true
 
                     override fun acquire() {
-                        resolveLockManager()?.syncWifiLock(keepWifiOn = true, sessionActive = isSessionActive())
+                        resolveLockManager()?.syncWifiLock(
+                            keepWifiOn = true,
+                            sessionActive = isSessionActive(),
+                            agentPaused = isAgentPaused(),
+                        )
                     }
 
                     override fun release() {
-                        resolveLockManager()?.syncWifiLock(keepWifiOn = false, sessionActive = isSessionActive())
+                        resolveLockManager()?.syncWifiLock(
+                            keepWifiOn = false,
+                            sessionActive = isSessionActive(),
+                            agentPaused = isAgentPaused(),
+                        )
                     }
                 }
             },
