@@ -646,6 +646,13 @@ class GlesWorldRenderer(
 
     override fun resetHudLayout() = hudControls.resetHudLayout()
 
+    override fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) = hudControls.setGlobalHudLayout(globalScale, paddingH, paddingTop, paddingBottom)
+
     override fun restoreHudLayout(
         displayedHudId: Long?,
         scaleFactor: Float,

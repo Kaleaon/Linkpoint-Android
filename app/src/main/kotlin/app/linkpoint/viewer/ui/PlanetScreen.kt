@@ -326,8 +326,8 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                     val renderer = sv.tag as? PlanetRenderer
                     if (renderer != null) {
                         sv.holder.removeCallback(renderer)
-                        renderer.destroy()
                         sv.tag = null
+                        renderer.destroy()
                     }
                 },
                 modifier = Modifier.fillMaxSize().testTag("planet_surface"),
