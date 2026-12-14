@@ -97,6 +97,9 @@ class MockGrid(
     /** When true, ignore incoming `SIT_ON_GROUND` flags (simulating unconfirmed ground-sit). */
     @Volatile var ignoreSitOnGround: Boolean = false
 
+    /** When true, do not immediately send a parented `ObjectUpdate` upon receiving `AgentSit`. */
+    @Volatile var deferAgentSitParenting: Boolean = false
+
     /** Optional hook to customize the `AvatarSitResponse` sent for `AgentRequestSit` (return null to suppress response). */
     @Volatile var sitResponseProvider: ((UUID, Vec3) -> Incoming.AvatarSitResponse?)? = null
 
@@ -893,21 +896,9 @@ class MockGrid(
                         agentSitCount.incrementAndGet()
                         val target = pendingSitTargetId
                         val parentLocalId = if (target != null && target.mostSignificantBits == 0x1234L) target.leastSignificantBits else 1L
-                        seatedOnLocalId = parentLocalId
-                        send(
-                            Msg.ObjectUpdate,
-                            ObjectPackets.full(
-                                ObjectSpec(
-                                    localId = 40,
-                                    fullId = agent,
-                                    parent = parentLocalId,
-                                    pcode = PCode.AVATAR,
-                                    position = Vec3(0f, 0f, 0.55f),
-                                    rotation = Quat.IDENTITY,
-                                    scale = Vec3(0.45f, 0.6f, 1.9f),
-                                ),
-                            ),
-                        )
+                        if (!deferAgentSitParenting) {
+                            sendAvatarParentUpdate(parentLocalId)
+                        }
                     }
 
                     Msg.AgentUpdate -> {
@@ -986,6 +977,25 @@ class MockGrid(
                 _activityVersion.update { it + 1L }
             }
         }
+    }
+
+    /** Push an `ObjectUpdate` for the connected agent with the given [parentLocalId]. */
+    fun sendAvatarParentUpdate(parentLocalId: Long) {
+        seatedOnLocalId = parentLocalId
+        send(
+            Msg.ObjectUpdate,
+            ObjectPackets.full(
+                ObjectSpec(
+                    localId = 40,
+                    fullId = agent,
+                    parent = parentLocalId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(0f, 0f, 0.55f),
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(0.45f, 0.6f, 1.9f),
+                ),
+            ),
+        )
     }
 
     /** Push an `AvatarAnimation` packet for the connected agent. */

@@ -63,6 +63,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.NotificationDeepLink
@@ -455,7 +456,8 @@ private fun LocalChat(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    val chatDrafts by host.chatDrafts.drafts.collectAsState()
+    val text = chatDrafts[ChatDraftKey.Local].orEmpty()
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
     var inputFocused by remember { mutableStateOf(false) }
     var slashStatusAnnouncement by remember { mutableStateOf("") }
@@ -542,7 +544,7 @@ private fun LocalChat(
         Composer(
             text = text,
             onText = {
-                text = it
+                host.chatDrafts.setDraft(ChatDraftKey.Local, it)
                 commandError = null
             },
             hint = when (range) {
@@ -624,7 +626,7 @@ private fun LocalChat(
                     if (enqueued != null) {
                         slashErrorAnnouncement = ""
                         commandError = null
-                        text = ""
+                        host.chatDrafts.clear(ChatDraftKey.Local)
                     } else {
                         slashErrorAnnouncement = queueFullMsg
                         commandError = queueFullMsg
@@ -640,20 +642,20 @@ private fun LocalChat(
                 SlashCommandDispatchResult.ChatSent -> {
                     slashErrorAnnouncement = ""
                     commandError = null
-                    text = ""
+                    host.chatDrafts.clear(ChatDraftKey.Local)
                 }
 
                 is SlashCommandDispatchResult.Status -> {
                     slashErrorAnnouncement = ""
                     slashStatusAnnouncement = result.message
                     commandError = null
-                    text = ""
+                    host.chatDrafts.clear(ChatDraftKey.Local)
                 }
 
                 is SlashCommandDispatchResult.Error -> {
                     slashErrorAnnouncement = result.message
                     commandError = result.message
-                    if (result.clearInput) text = ""
+                    if (result.clearInput) host.chatDrafts.clear(ChatDraftKey.Local)
                 }
             }
         }
@@ -821,6 +823,7 @@ private fun Messages(
                         onBack = { openConferenceId = null },
                         onLeave = {
                             host.session.leaveConferenceSession(activeConfId)
+                            host.chatDrafts.clear(ChatDraftKey.Conference(activeConfId))
                             openConferenceId = null
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -970,7 +973,9 @@ private fun Messages(
             return
         }
 
-        var text by remember(id) { mutableStateOf("") }
+        val chatDrafts by host.chatDrafts.drafts.collectAsState()
+        val imDraftKey = ChatDraftKey.Im(id)
+        val text = chatDrafts[imDraftKey].orEmpty()
         var imError by remember(id) { mutableStateOf<String?>(null) }
         val queueFullMsg = stringResource(R.string.chat_queue_full_error)
         val sendImMessage: () -> Unit = {
@@ -979,7 +984,7 @@ private fun Messages(
                 val enqueued = host.enqueuePrivateIm(peerId = id, text = text, peerName = openName)
                 if (enqueued != null) {
                     imError = null
-                    text = ""
+                    host.chatDrafts.clear(imDraftKey)
                 } else {
                     imError = queueFullMsg
                 }
@@ -992,7 +997,7 @@ private fun Messages(
                 }
             ) {
                 imError = null
-                text = ""
+                host.chatDrafts.clear(imDraftKey)
             }
         }
 
@@ -1243,7 +1248,7 @@ private fun Messages(
                 Composer(
                     text = text,
                     onText = {
-                        text = it
+                        host.chatDrafts.setDraft(imDraftKey, it)
                         imError = null
                     },
                     hint = stringResource(R.string.chat_message_hint, openName),
@@ -1342,7 +1347,9 @@ private fun ConferenceConversationView(
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(conference.sessionId) { mutableStateOf("") }
+    val chatDrafts by host.chatDrafts.drafts.collectAsState()
+    val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
+    val text = chatDrafts[conferenceDraftKey].orEmpty()
     var showRoster by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
@@ -1494,12 +1501,12 @@ private fun ConferenceConversationView(
 
         Composer(
             text = text,
-            onText = { text = it },
+            onText = { host.chatDrafts.setDraft(conferenceDraftKey, it) },
             hint = stringResource(R.string.chat_message_hint, conference.title),
             onFocusChange = { host.worldInput.textInputFocused = it },
         ) {
             host.session.sendConferenceChat(conference.sessionId, text)
-            text = ""
+            host.chatDrafts.clear(conferenceDraftKey)
         }
     }
 
@@ -1821,14 +1828,16 @@ private fun GroupsChat(
             val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
                 ?: openGroupName.ifBlank { "—" }
             val queueFullMsg = stringResource(R.string.chat_queue_full_error)
-            var text by remember(gid) { mutableStateOf("") }
+            val chatDrafts by host.chatDrafts.drafts.collectAsState()
+            val groupDraftKey = ChatDraftKey.Group(gid)
+            val text = chatDrafts[groupDraftKey].orEmpty()
             var groupError by remember(gid) { mutableStateOf<String?>(null) }
             val sendGroupMessage: () -> Unit = {
                 if (host.canQueueOutboundChat()) {
                     val enqueued = host.enqueueGroupChat(groupId = gid, text = text, groupName = resolvedGroupName)
                     if (enqueued != null) {
                         groupError = null
-                        text = ""
+                        host.chatDrafts.clear(groupDraftKey)
                     } else {
                         groupError = queueFullMsg
                     }
@@ -1841,7 +1850,7 @@ private fun GroupsChat(
                     }
                 ) {
                     groupError = null
-                    text = ""
+                    host.chatDrafts.clear(groupDraftKey)
                 }
             }
             Column(Modifier.fillMaxSize()) {
@@ -2029,6 +2038,7 @@ private fun GroupsChat(
                                                 host.session.leaveGroupSession(gid)
                                             }
                                         ) {
+                                            host.chatDrafts.clear(groupDraftKey)
                                             openGroupId = null
                                         }
                                     },
@@ -2199,7 +2209,7 @@ private fun GroupsChat(
                     Composer(
                         text = text,
                         onText = {
-                            text = it
+                            host.chatDrafts.setDraft(groupDraftKey, it)
                             groupError = null
                         },
                         hint = stringResource(R.string.chat_message_hint, resolvedGroupName),
