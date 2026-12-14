@@ -47,6 +47,51 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
+ * Pure-Kotlin sky color selection policy for [GlesEnvironmentPasses]:
+ * - Offscreen post-processing passes (`directToneMap == false`) receive raw linear radiance from
+ *   [Env.atmosphereColor] so `POST_BLOOM` performs tone mapping exactly once.
+ * - Direct-to-screen passes (`directToneMap == true`) receive pre-tone-mapped sky colors via
+ *   [Env.toneMapSky].
+ * - The sun disc/halo color uses `st.sunDiffuse` rather than `st.lightDiffuse` so night-time
+ *   moonlight never tints the sun disc.
+ */
+internal object GlesSkyColorPolicy {
+    private val HORIZON_DIR = doubleArrayOf(1.0, 0.0, 0.05)
+    private val ZENITH_DIR = doubleArrayOf(0.0, 0.0, 1.0)
+
+    data class ResolvedSkyColors(
+        val horizon: FloatArray,
+        val zenith: FloatArray,
+        val sunColor: FloatArray,
+        val sceneLightColor: FloatArray,
+    )
+
+    fun resolve(
+        sample: EnvSample,
+        directToneMap: Boolean,
+    ): ResolvedSkyColors {
+        val rawHorizon = Env.atmosphereColor(sample.sky, sample.state, HORIZON_DIR)
+        val rawZenith = Env.atmosphereColor(sample.sky, sample.state, ZENITH_DIR)
+        val horizon = if (directToneMap) Env.toneMapSky(rawHorizon) else rawHorizon
+        val zenith = if (directToneMap) Env.toneMapSky(rawZenith) else rawZenith
+        val st = sample.state
+        return ResolvedSkyColors(
+            horizon = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat()),
+            zenith = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat()),
+            sunColor = floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat()),
+            sceneLightColor =
+            floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat()),
+        )
+    }
+
+    fun selectHorizonZenith(
+        linearColor: FloatArray,
+        toneMappedColor: FloatArray,
+        directToneMap: Boolean,
+    ): FloatArray = if (directToneMap) toneMappedColor else linearColor
+}
+
+/**
  * Sky dome, 256x256 terrain heightmap + 4-band splat composition, animated region/prim water,
  * camera-facing billboard particles + 3D sky beacon, and orthographic worn HUD pass for the
  * OpenGL ES 3.0/2.0 viewer engine.
@@ -61,8 +106,11 @@ internal class GlesEnvironmentPasses(
     private var skyIndexCount = 0
     private var horizonColor = floatArrayOf(0.55f, 0.72f, 0.92f)
     private var zenithColor = floatArrayOf(0.18f, 0.36f, 0.74f)
+    private var horizonLinearColor = floatArrayOf(0.55f, 0.72f, 0.92f)
+    private var zenithLinearColor = floatArrayOf(0.18f, 0.36f, 0.74f)
     private var sunDir = floatArrayOf(0.4f, 0.3f, 0.85f)
     private var sunColor = floatArrayOf(1.0f, 0.95f, 0.85f)
+    private var sceneLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     private var moonDir = floatArrayOf(-0.4f, -0.3f, -0.85f)
     private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
     private var starIntensity = 0f
@@ -134,12 +182,18 @@ internal class GlesEnvironmentPasses(
     ) {
         val sky = sample.sky
         val st = sample.state
-        val horizon = Env.toneMapSky(Env.atmosphereColor(sky, st, doubleArrayOf(1.0, 0.0, 0.05)))
-        val zenith = Env.toneMapSky(Env.atmosphereColor(sky, st, doubleArrayOf(0.0, 0.0, 1.0)))
+        val rawHorizon = Env.atmosphereColor(sky, st, doubleArrayOf(1.0, 0.0, 0.05))
+        val rawZenith = Env.atmosphereColor(sky, st, doubleArrayOf(0.0, 0.0, 1.0))
+        val horizon = Env.toneMapSky(rawHorizon)
+        val zenith = Env.toneMapSky(rawZenith)
+        horizonLinearColor = floatArrayOf(rawHorizon[0].toFloat(), rawHorizon[1].toFloat(), rawHorizon[2].toFloat())
+        zenithLinearColor = floatArrayOf(rawZenith[0].toFloat(), rawZenith[1].toFloat(), rawZenith[2].toFloat())
         horizonColor = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat())
         zenithColor = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat())
         sunDir = floatArrayOf(st.sunDirection[0].toFloat(), st.sunDirection[1].toFloat(), st.sunDirection[2].toFloat())
         sunColor =
+            floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat())
+        sceneLightColor =
             floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
         moonDir =
             floatArrayOf(st.moonDirection[0].toFloat(), st.moonDirection[1].toFloat(), st.moonDirection[2].toFloat())
@@ -164,7 +218,7 @@ internal class GlesEnvironmentPasses(
 
         lighting.lightDir =
             floatArrayOf(st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
-        lighting.lightColor = sunColor
+        lighting.lightColor = sceneLightColor
         lighting.ambient =
             floatArrayOf(
                 sample.ambientColor[0].toFloat().coerceAtLeast(0.18f),
@@ -279,15 +333,20 @@ internal class GlesEnvironmentPasses(
         viewRotProj: FloatArray,
         timeSeconds: Float,
         aurora: AuroraAtmosphereFrame,
+        directToneMap: Boolean = true,
     ) {
         if (program == null || skyVbo == 0 || skyIbo == 0) return
+        val activeHorizon =
+            GlesSkyColorPolicy.selectHorizonZenith(horizonLinearColor, horizonColor, directToneMap)
+        val activeZenith =
+            GlesSkyColorPolicy.selectHorizonZenith(zenithLinearColor, zenithColor, directToneMap)
         GLES20.glDepthMask(false)
         GLES20.glDepthFunc(GLES20.GL_LEQUAL)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         program.use()
         GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewRotProj, 0)
-        GLES20.glUniform3fv(program.uniform("uHorizonColor"), 1, horizonColor, 0)
-        GLES20.glUniform3fv(program.uniform("uZenithColor"), 1, zenithColor, 0)
+        GLES20.glUniform3fv(program.uniform("uHorizonColor"), 1, activeHorizon, 0)
+        GLES20.glUniform3fv(program.uniform("uZenithColor"), 1, activeZenith, 0)
         GLES20.glUniform3fv(program.uniform("uSunDir"), 1, sunDir, 0)
         GLES20.glUniform3fv(program.uniform("uSunColor"), 1, sunColor, 0)
         GLES20.glUniform3fv(program.uniform("uMoonDir"), 1, moonDir, 0)
@@ -1167,7 +1226,9 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
 
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glDepthMask(true)
     }
 
@@ -1500,6 +1561,7 @@ internal class GlesHudPass(
                 anchorZ = point?.anchorZ ?: 0f,
                 aspect = aspect,
                 zOffset = orderIndex * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
+                maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
             )
             for (m in slot.members) {
                 val liveObj = session.scene.get(m.obj.localId) ?: m.obj

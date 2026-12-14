@@ -89,7 +89,8 @@ class RezAndDeRezUiContractTest {
         )
         assertTrue(
             "InventoryScreen must wire onRezItem to host.session.rezInventoryItemResult(item)",
-            infoSrc.contains("onRezItem = { item ->") && infoSrc.contains("host.session.rezInventoryItemResult(item)"),
+            infoSrc.contains("onRezItem = { item ->") &&
+                infoSrc.contains("host.session.rezInventoryItemResult(item)"),
         )
         assertEquals(
             "InventoryActionBottomSheet must render exactly one inventory_sheet_rez_item action",
