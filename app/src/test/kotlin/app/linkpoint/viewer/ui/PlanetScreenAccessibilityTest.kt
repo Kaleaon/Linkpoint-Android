@@ -236,6 +236,44 @@ class PlanetScreenAccessibilityTest {
     }
 
     @Test
+    fun planetInputControllerMergesKeyboardInputAndClearsHeldAxesOnBlur() {
+        val controller = PlanetInputController()
+        val pressedKeys = mutableSetOf<Key>()
+        var flyState = false
+
+        fun dispatch(key: Key, type: KeyEventType): Boolean = PlanetScreenAccessibility.handleKeyEvent(
+            key = key,
+            type = type,
+            pressedKeys = pressedKeys,
+            currentInput = controller.currentKeyboardInput(),
+            onInputUpdated = { controller.updateKeyboardInput(it) },
+            onFlyToggled = { nextFly ->
+                flyState = nextFly
+                controller.setFly(nextFly)
+            },
+        )
+
+        assertTrue(dispatch(Key.F, KeyEventType.KeyDown))
+        assertTrue(flyState)
+        assertTrue(dispatch(Key.W, KeyEventType.KeyDown))
+        assertTrue(dispatch(Key.DirectionLeft, KeyEventType.KeyDown))
+        assertTrue(dispatch(Key.Spacebar, KeyEventType.KeyDown))
+
+        val active = controller.consumeForTick()
+        assertTrue(active.fly)
+        assertEquals(1.0, active.forward, 1e-6)
+        assertEquals(PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC, active.yawRate, 1e-6)
+        assertTrue(active.jump)
+
+        controller.releaseHeldAxes()
+        val released = controller.consumeForTick()
+        assertTrue("Fly mode must be preserved when releasing held axes on blur", released.fly)
+        assertEquals(0.0, released.forward, 1e-6)
+        assertEquals(0.0, released.yawRate, 1e-6)
+        assertFalse(released.jump)
+    }
+
+    @Test
     fun planetScreenSourceUsesAccessibleHoldAndButtonControlsWithoutRawGesturesOrFixedSizes() {
         val source = resolvePlanetScreenSource().readText()
         assertFalse(

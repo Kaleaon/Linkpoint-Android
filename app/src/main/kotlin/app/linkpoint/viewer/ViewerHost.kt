@@ -60,8 +60,6 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
-import app.linkpoint.core.model.PaymentDirection
-import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -930,11 +928,32 @@ class ViewerHost(
         }
     }
 
+    /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
+    val foregroundAlertRouter = ForegroundAlertRouter(
+        scope = scope,
+        chat = session.chat,
+        groupChat = session.groupChat,
+        conferenceChat = session.conferenceChat,
+        offers = session.offers,
+        dialogs = session.dialogs,
+        scriptPermissions = session.scriptPermissions,
+        paymentNotices = session.paymentNotices,
+        groupNotices = session.groupNotices,
+        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+            playUiSound(
+                effect = effect,
+                senderId = senderId,
+                respectDoNotDisturb = respectDoNotDisturb,
+                channel = channel?.toNotificationChannel(),
+            )
+        },
+    )
+
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
         scope = scope,
         isDoNotDisturb = { session.doNotDisturb.value },
-        onPlayAlertSound = { playUiSound(UiSoundEffect.ALERT) },
+        onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) },
         onMarkNotificationRead = { session.markNotificationRead(it) },
     )
 
@@ -1221,7 +1240,7 @@ class ViewerHost(
 
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
-            prefs.notificationToneUri(ch.channelId)
+            normalizeNotificationToneUri(prefs.notificationToneUri(ch.channelId))
         },
     )
 
@@ -1840,6 +1859,7 @@ class ViewerHost(
                 title = "Background notification init failed",
             )
         }
+        foregroundAlertRouter.start()
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
@@ -2083,135 +2103,6 @@ class ViewerHost(
                 notificationPresentation.onLiveNotification(record)
             }
         }
-        // Play category-routed UI sound cues for unmuted incoming local chat, object IMs, and 1-to-1 IMs.
-        scope.launch {
-            var lastSoundedChatId = Long.MIN_VALUE
-            var firstEmission = true
-            session.chat.collect { entries ->
-                if (entries.isEmpty()) {
-                    lastSoundedChatId = Long.MIN_VALUE
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    lastSoundedChatId =
-                        entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
-                    return@collect
-                }
-                for (e in entries) {
-                    if (e.isHistorical) continue
-                    if (e.id <= lastSoundedChatId) continue
-                    lastSoundedChatId = e.id
-                    if (e.outgoing) continue
-                    when (e.kind) {
-                        ChatKind.IM -> playUiSound(UiSoundEffect.IM_RECEIVED, senderId = e.fromId)
-                        ChatKind.LOCAL, ChatKind.OBJECT_IM -> playUiSound(UiSoundEffect.CHAT_MESSAGE, senderId = e.fromId)
-                        ChatKind.SYSTEM -> Unit
-                    }
-                }
-            }
-        }
-        // Play IM_RECEIVED chime for unmuted incoming group chat messages after initial state replay.
-        scope.launch {
-            val lastSoundedGroupIds = HashMap<UUID, Long>()
-            var firstEmission = true
-            session.groupChat.collect { byGroup ->
-                if (byGroup.isEmpty()) {
-                    lastSoundedGroupIds.clear()
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
-                            lastSoundedGroupIds[gid] = maxId
-                        }
-                    }
-                    return@collect
-                }
-                for ((gid, list) in byGroup) {
-                    var lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
-                    for (entry in list) {
-                        if (entry.isHistorical) continue
-                        if (entry.id <= lastId) continue
-                        lastId = entry.id
-                        if (!entry.outgoing) {
-                            playUiSound(
-                                effect = UiSoundEffect.IM_RECEIVED,
-                                senderId = entry.fromId,
-                                channel = BackgroundNotificationChannel.GROUP_CHAT,
-                            )
-                        }
-                    }
-                    if (lastId != Long.MIN_VALUE) lastSoundedGroupIds[gid] = lastId
-                }
-            }
-        }
-        // Play OFFER_RECEIVED chime for newly arrived PendingOffer items after initial state replay.
-        scope.launch {
-            val seenOfferIds = HashSet<UUID>()
-            var firstEmission = true
-            session.offers.collect { offers ->
-                if (offers.isEmpty()) {
-                    seenOfferIds.clear()
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (offer in offers) {
-                        val _ = seenOfferIds.add(offer.id)
-                    }
-                    return@collect
-                }
-                for (offer in offers) {
-                    if (seenOfferIds.add(offer.id)) {
-                        playUiSound(UiSoundEffect.OFFER_RECEIVED, senderId = offer.fromAgentId)
-                    }
-                }
-            }
-        }
-        // Play PAYMENT chime for incoming L$ receipts and confirmed outgoing L$ payments.
-        scope.launch {
-            val seenReceivedIds = HashSet<Long>()
-            val seenConfirmedIds = HashSet<Long>()
-            var firstEmission = true
-            session.paymentNotices.collect { notices ->
-                if (notices.isEmpty()) {
-                    seenReceivedIds.clear()
-                    seenConfirmedIds.clear()
-                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (notice in notices) {
-                        if (notice.status == PaymentStatus.RECEIVED) {
-                            val _ = seenReceivedIds.add(notice.id)
-                        } else if (notice.status == PaymentStatus.CONFIRMED) {
-                            val _ = seenConfirmedIds.add(notice.id)
-                        }
-                    }
-                    return@collect
-                }
-                for (notice in notices) {
-                    when (notice.status) {
-                        PaymentStatus.RECEIVED -> if (seenReceivedIds.add(notice.id)) {
-                            val senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null
-                            playUiSound(UiSoundEffect.PAYMENT, senderId = senderId)
-                        }
-
-                        PaymentStatus.CONFIRMED -> if (seenConfirmedIds.add(notice.id)) {
-                            playUiSound(UiSoundEffect.PAYMENT, respectDoNotDisturb = false)
-                        }
-
-                        PaymentStatus.SENT, PaymentStatus.FAILED -> Unit
-                    }
-                }
-            }
-        }
         // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
         scope.launch {
             var initialized = false
@@ -2381,6 +2272,12 @@ class ViewerHost(
                             notice.text == "The simulator did not answer the circuit request"
                         if (isHandoverCircuitNoise) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
+                        } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
+                            playUiSound(UiSoundEffect.ALERT)
+                            bugReporter.recordBreadcrumb(
+                                "session",
+                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                            )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
@@ -3414,7 +3311,6 @@ class ViewerHost(
                             )
                         }
                     }
-                    playUiSound(UiSoundEffect.GROUP_NOTICE, senderId = notice.groupId)
                     backgroundNotifications.onIncomingGroupNotice(notice)
                 }
             }
@@ -4287,11 +4183,19 @@ class ViewerHost(
 
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
-     * counter, deletes the prior channel ID, and registers the new versioned channel with the
-     * selected sound URI so API 26+ devices immediately play the new tone.
+     * counter, creates the new versioned channel preserving OS customizations, and deletes the
+     * prior channel ID so API 26+ devices immediately play the new tone. Returns early without
+     * rotating when the normalized tone matches the currently active tone.
      */
     fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
-        val cleanUri = Prefs.normalizeNotificationToneUri(toneUri)
+        val cleanUri = normalizeNotificationToneUri(toneUri)
+        val currentRaw = if (notificationToneUris.value.containsKey(channel)) {
+            notificationToneUris.value[channel]
+        } else {
+            prefs.notificationToneUri(channel.channelId)
+        }
+        val currentUri = normalizeNotificationToneUri(currentRaw)
+        if (cleanUri == currentUri) return
         val previousRevision = (
             notificationChannelRevisions.value[channel]
                 ?: prefs.notificationChannelRevision(channel.channelId)
@@ -5221,6 +5125,7 @@ class ViewerHost(
         notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
         notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
+        syncNotificationTonesFromPrefs()
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
         rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
@@ -5283,6 +5188,33 @@ class ViewerHost(
                 newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
             )
             cacheOverview.value = caches.overview()
+        }
+    }
+
+    private fun syncNotificationTonesFromPrefs() {
+        val previousTones = notificationToneUris.value
+        val reloadedTones = BackgroundNotificationChannel.entries.associateWith { ch ->
+            normalizeNotificationToneUri(prefs.notificationToneUri(ch.channelId))
+        }
+        notificationToneUris.value = reloadedTones
+        for (channel in BackgroundNotificationChannel.entries) {
+            val previousTone = normalizeNotificationToneUri(previousTones[channel])
+            val nextTone = reloadedTones[channel]
+            if (previousTone != nextTone) {
+                val previousRevision = (
+                    notificationChannelRevisions.value[channel]
+                        ?: prefs.notificationChannelRevision(channel.channelId)
+                    ).coerceAtLeast(1)
+                val nextRevision = previousRevision + 1
+                prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                notificationChannelRevisions.update { it + (channel to nextRevision) }
+                backgroundNotifications.rotateChannelTone(
+                    channel = channel,
+                    previousRevision = previousRevision,
+                    newRevision = nextRevision,
+                    toneUri = nextTone,
+                )
+            }
         }
     }
 
@@ -6646,6 +6578,21 @@ internal fun removeSavedLookPreset(
     existing: List<SavedLookPreset>,
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
+
+/**
+ * Returns whether a [ViewerNotice.Error] emitted by [ViewerSession] should be filed as a
+ * non-fatal auto-bug report. Expected server-side rejections (such as an offline landmark
+ * destination returning `TeleportFailed: no_host`) and transient handover circuit noise are
+ * recorded as breadcrumbs instead of creating spurious GitHub auto-reports.
+ */
+internal fun shouldReportSessionErrorNotice(
+    state: ConnectionState,
+    notice: ViewerNotice.Error,
+): Boolean {
+    val isHandoverCircuitNoise = state == ConnectionState.RECONNECTING &&
+        notice.text == "The simulator did not answer the circuit request"
+    return !isHandoverCircuitNoise && !notice.expectedUserError
+}
 
 /**
  * Power-aware ticker for client-side AO stand cycling.
