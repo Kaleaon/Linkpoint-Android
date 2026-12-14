@@ -394,5 +394,120 @@ class SystemDialogAndCsubTest {
         assertTrue("GridConsoleScreen must wire SCREEN_GRID_CONSOLE", destinations.contains("ScreenSubViewRegistry.SCREEN_GRID_CONSOLE"))
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
         assertTrue("GridConsoleScreen must provide clear action", destinations.contains("grid_console_clear_button"))
+
+        assertTrue("Root must extract shared SubViewBarHost", root.contains("internal fun SubViewBarHost("))
+        assertTrue("Root must gate shell and LCARS bars on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
+
+        val cockpit = readAppSource("app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
+        assertTrue("AdaptiveSplitCockpitPane must mount SubViewBarHost", cockpit.contains("SubViewBarHost("))
+        assertTrue("AdaptiveSplitCockpitPane must show SubViewBarHost on LCARS", cockpit.contains("hideOnLcars = false"))
+        assertTrue("AdaptiveSplitCockpitPane must resolve split cockpit sub-view keys", cockpit.contains("resolveSplitCockpitSubViewKey("))
+    }
+
+    @Test
+    fun `live shell consumer gating includes only active shell consumers and excludes dead or self-managed keys`() {
+        val expectedLive = setOf(
+            ScreenSubViewRegistry.SCREEN_CHAT,
+            ScreenSubViewRegistry.SCREEN_PEOPLE,
+            ScreenSubViewRegistry.SCREEN_RADAR,
+            ScreenSubViewRegistry.SCREEN_MAP,
+            ScreenSubViewRegistry.SCREEN_OUTFITS,
+            ScreenSubViewRegistry.SCREEN_OFFLINE_GRID,
+            ScreenSubViewRegistry.SCREEN_GRID_CONSOLE,
+        )
+        assertEquals(expectedLive, ScreenSubViewRegistry.LIVE_SHELL_SCREENS)
+
+        for (liveKey in expectedLive) {
+            assertTrue("$liveKey must be a live shell consumer", ScreenSubViewRegistry.hasLiveShellConsumer(liveKey))
+            assertTrue(
+                "$liveKey must match case-insensitively",
+                ScreenSubViewRegistry.hasLiveShellConsumer(liveKey.lowercase()),
+            )
+            assertTrue("$liveKey must remain in CSUB", !ScreenSubViewRegistry.CSUB[liveKey].isNullOrEmpty())
+        }
+
+        val excludedKeys = listOf(
+            ScreenSubViewRegistry.SCREEN_INVENTORY,
+            ScreenSubViewRegistry.SCREEN_GROUPS,
+            ScreenSubViewRegistry.SCREEN_OBJECTS,
+            ScreenSubViewRegistry.SCREEN_PARCEL,
+            ScreenSubViewRegistry.SCREEN_TRANSACTIONS,
+            ScreenSubViewRegistry.SCREEN_MUTE_LIST,
+            ScreenSubViewRegistry.SCREEN_SEARCH,
+            ScreenSubViewRegistry.SCREEN_TELEPORT,
+            ScreenSubViewRegistry.SCREEN_SETTINGS,
+            ScreenSubViewRegistry.SCREEN_DIAGNOSTICS,
+            ScreenSubViewRegistry.SCREEN_WORLD,
+            ScreenSubViewRegistry.SCREEN_BUILD,
+            ScreenSubViewRegistry.SCREEN_PROFILE,
+            ScreenSubViewRegistry.SCREEN_NOTICES,
+            ScreenSubViewRegistry.SCREEN_CACHE,
+        )
+        for (excludedKey in excludedKeys) {
+            assertFalse(
+                "$excludedKey must NOT render a shell or LCARS spine sub-view bar",
+                ScreenSubViewRegistry.hasLiveShellConsumer(excludedKey),
+            )
+        }
+        assertFalse(ScreenSubViewRegistry.hasLiveShellConsumer(null))
+        assertFalse(ScreenSubViewRegistry.hasLiveShellConsumer("UNKNOWN"))
+    }
+
+    @Test
+    fun `resolveSplitCockpitSubViewKey maps live panes and hides bar for non-live panes`() {
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_CHAT,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.CHAT),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_PEOPLE,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, null),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_PEOPLE,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.FRIENDS.name),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_RADAR,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.NEARBY.name),
+        )
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.GROUPS.name))
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.CONTACTS.name))
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_MAP,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.MAP),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_OUTFITS,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.OUTFITS),
+        )
+
+        val nonLivePanes = listOf(
+            SplitCockpitPane.INVENTORY,
+            SplitCockpitPane.SEARCH,
+            SplitCockpitPane.VOICE,
+            SplitCockpitPane.OBJECTS,
+            SplitCockpitPane.PARCEL,
+            SplitCockpitPane.SOUND,
+        )
+        for (pane in nonLivePanes) {
+            val resolved = resolveSplitCockpitSubViewKey(pane)
+            assertNull("Pane $pane must not resolve a split-cockpit sub-view key", resolved)
+            assertFalse(ScreenSubViewRegistry.hasLiveShellConsumer(resolved))
+        }
+
+        // Verify every live split-cockpit key is accepted by hasLiveShellConsumer
+        for (pane in listOf(SplitCockpitPane.CHAT, SplitCockpitPane.PEOPLE, SplitCockpitPane.MAP, SplitCockpitPane.OUTFITS)) {
+            val resolved = resolveSplitCockpitSubViewKey(pane)
+            assertTrue("Pane $pane must resolve a live consumer key", ScreenSubViewRegistry.hasLiveShellConsumer(resolved))
+        }
+
+        // Verify Outfits <-> Appearance round-trip in the shared registry
+        val registry = ScreenSubViewRegistry()
+        assertEquals("outfits", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+        assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        assertEquals("outfits", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
     }
 }

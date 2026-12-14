@@ -23,12 +23,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: publish-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 jobs:
   verify:
+    concurrency:
+      group: publish-build-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     uses: ./.github/workflows/reusable-verify.yml
@@ -40,6 +39,9 @@ jobs:
     name: Build Release APK
     needs: [verify]
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: publish-build-${{ github.ref }}
+      cancel-in-progress: true
     environment: production-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -76,74 +78,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Locate Android SDK
+      - name: Set up Android SDK 37
         id: android-sdk
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          CACHE_DIR="${HOME}/.cache/android-sdk-37"
-          if command -v sudo >/dev/null 2>&1; then
-            sudo mkdir -p \
-              "$SDK_DIR/platforms" \
-              "$SDK_DIR/build-tools" \
-              "$SDK_DIR/licenses" 2>/dev/null || true
-            sudo chown "$(id -u):$(id -g)" \
-              "$SDK_DIR" \
-              "$SDK_DIR/platforms" \
-              "$SDK_DIR/build-tools" 2>/dev/null || true
-            sudo chown -R "$(id -u):$(id -g)" \
-              "$SDK_DIR/licenses" 2>/dev/null || true
-          fi
-          mkdir -p "$CACHE_DIR"
-          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
-          echo "cache_dir=$CACHE_DIR" >> "$GITHUB_OUTPUT"
-
-      # No setup-android action: GitHub's ubuntu runners ship the Android
-      # SDK preinstalled (ANDROID_HOME=/usr/local/lib/android/sdk), and
-      # android-actions/setup-android@v3 breaks on current runners — it
-      # asks sdkmanager for the long-removed legacy "tools" package and
-      # fails the job (first publish run, 2026-12-01). Cache the SDK 37
-      # platform and build-tools packages in a user-owned directory and
-      # symlink them into ANDROID_HOME so actions/cache restores cleanly.
-      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
-        id: cache-android-sdk
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: |
-            ${{ steps.android-sdk.outputs.cache_dir }}/platforms/android-37.0
-            ${{ steps.android-sdk.outputs.cache_dir }}/build-tools/37.0.0
-          key: android-sdk-linux-37.0-37.0.0-v2
-
-      - name: Accept Android SDK licenses and install SDK 37 packages
-        env:
-          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
-          SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
-          SDK_CACHE_DIR: ${{ steps.android-sdk.outputs.cache_dir }}
-        run: |
-          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
-          echo "sdkmanager: $SDKMANAGER"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -f "$SDK_CACHE_DIR/platforms/android-37.0/android.jar" ] || [ ! -f "$SDK_CACHE_DIR/build-tools/37.0.0/aapt2" ]; then
-            if command -v sudo >/dev/null 2>&1; then
-              sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-            else
-              rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-            fi
-            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
-            rm -rf "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
-            mkdir -p "$SDK_CACHE_DIR/platforms" "$SDK_CACHE_DIR/build-tools"
-            mv "$SDK_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/platforms/android-37.0"
-            mv "$SDK_DIR/build-tools/37.0.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
-          else
-            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
-          fi
-          if command -v sudo >/dev/null 2>&1; then
-            sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-          else
-            rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-          fi
-          ln -s "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37.0"
-          ln -s "$SDK_CACHE_DIR/build-tools/37.0.0" "$SDK_DIR/build-tools/37.0.0"
+        uses: ./.github/actions/setup-android-sdk
 
       - name: Compute version for this publish
         id: version
@@ -167,6 +104,19 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore and cache shared Gradle build cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-release
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
 
       - name: Decode release signing keystore
         id: release-keystore
@@ -335,6 +285,9 @@ jobs:
     name: Attest & Publish GitHub Release
     needs: [verify, build]
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: publish-release-main
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
