@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -30,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,8 +118,8 @@ internal fun PipBoyConsoleShell(
         Row(Modifier.fillMaxSize()) {
             if (state.isWide) {
                 ScrollableShellRail(
+                    baseWidth = 118.dp,
                     modifier = Modifier
-                        .width(118.dp)
                         .fillMaxHeight()
                         .background(cs.surface)
                         .testTag("shell_pipboy_rail"),
@@ -165,8 +165,10 @@ internal fun PipBoyConsoleShell(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
-                                maxLines = 1,
+                                softWrap = true,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                         }
                     }
@@ -199,11 +201,11 @@ internal fun PipBoyConsoleShell(
                         if (!state.isWide) {
                             val borderColor = cs.primary
                             val tabBg = cs.background
-                            Row(
+                            AdaptiveCompactNavBar(
+                                items = NavDestination.COMPACT_ITEMS,
+                                selectedItem = state.selectedDestination.compactSelection(),
+                                forceScroll = true,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .selectableGroup()
                                     .drawBehind {
                                         val stroke = 1.5.dp.toPx()
                                         drawLine(
@@ -213,51 +215,52 @@ internal fun PipBoyConsoleShell(
                                             strokeWidth = stroke,
                                         )
                                     }
-                                    .padding(horizontal = 6.dp)
                                     .testTag("shell_pipboy_top_tabs"),
+                                contentPadding = PaddingValues(horizontal = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                scrollHorizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.Bottom,
-                            ) {
-                                NavDestination.COMPACT_ITEMS.forEach { dest ->
-                                    val active = state.selectedDestination.compactSelection() == dest
-                                    Box(
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-                                            .drawBehind {
-                                                if (active) {
-                                                    val s = 1.5.dp.toPx()
-                                                    // Fill notched tab opening into console screen
-                                                    drawRect(
-                                                        color = tabBg,
-                                                        topLeft = Offset(0f, 4.dp.toPx()),
-                                                        size = Size(size.width, size.height - 4.dp.toPx()),
-                                                    )
-                                                    // Left, top, and right rising notch borders
-                                                    val topY = 4.dp.toPx()
-                                                    drawLine(borderColor, Offset(s / 2f, size.height), Offset(s / 2f, topY), s)
-                                                    drawLine(borderColor, Offset(0f, topY), Offset(size.width, topY), s)
-                                                    drawLine(borderColor, Offset(size.width - s / 2f, topY), Offset(size.width - s / 2f, size.height), s)
-                                                }
+                                minScrollItemWidth = 56.dp,
+                            ) { dest, itemModifier, _ ->
+                                val active = state.selectedDestination.compactSelection() == dest
+                                Box(
+                                    modifier = itemModifier
+                                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                                        .drawBehind {
+                                            if (active) {
+                                                val s = 1.5.dp.toPx()
+                                                // Fill notched tab opening into console screen
+                                                drawRect(
+                                                    color = tabBg,
+                                                    topLeft = Offset(0f, 4.dp.toPx()),
+                                                    size = Size(size.width, size.height - 4.dp.toPx()),
+                                                )
+                                                // Left, top, and right rising notch borders
+                                                val topY = 4.dp.toPx()
+                                                drawLine(borderColor, Offset(s / 2f, size.height), Offset(s / 2f, topY), s)
+                                                drawLine(borderColor, Offset(0f, topY), Offset(size.width, topY), s)
+                                                drawLine(borderColor, Offset(size.width - s / 2f, topY), Offset(size.width - s / 2f, size.height), s)
                                             }
-                                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
-                                            .padding(horizontal = 10.dp, vertical = 10.dp)
-                                            .testTag("nav_tab_${dest.testTagKey}"),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Text(
-                                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                letterSpacing = 1.1.sp,
-                                                color = if (active) cs.primary else cs.onSurfaceVariant,
-                                                maxLines = 1,
-                                            )
-                                            ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                         }
+                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                        .testTag("nav_tab_${dest.testTagKey}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            letterSpacing = 1.1.sp,
+                                            color = if (active) cs.primary else cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                     }
                                 }
                             }
@@ -424,8 +427,8 @@ internal fun StargateCommandShell(
     ) {
         if (state.isWide) {
             ScrollableShellRail(
+                baseWidth = 96.dp,
                 modifier = Modifier
-                    .width(96.dp)
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
                     .testTag("shell_stargate_rail"),
@@ -475,7 +478,9 @@ internal fun StargateCommandShell(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                softWrap = true,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -547,59 +552,57 @@ internal fun StargateCommandShell(
                             .navigationBarsPadding(),
                     ) {
                         HorizontalDivider(thickness = 1.25.dp, color = cs.primary.copy(alpha = 0.5f))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .selectableGroup(),
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            NavDestination.COMPACT_ITEMS.forEach { dest ->
-                                val active = state.selectedDestination.compactSelection() == dest
-                                val tabShape = ChamferedCornerShape(5.dp)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 52.dp)
-                                        .clip(tabShape)
-                                        .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
-                                        .border(
-                                            width = if (active) 1.25.dp else 0.75.dp,
-                                            color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
-                                            shape = tabShape,
-                                        )
-                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
-                                        .padding(vertical = 6.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${dest.testTagKey}"),
-                                    contentAlignment = Alignment.Center,
+                            scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            val tabShape = ChamferedCornerShape(5.dp)
+                            Box(
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 52.dp)
+                                    .clip(tabShape)
+                                    .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
+                                    .border(
+                                        width = if (active) 1.25.dp else 0.75.dp,
+                                        color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
+                                        shape = tabShape,
+                                    )
+                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                    .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(if (active) 18.dp else 8.dp)
-                                                .height(2.5.dp)
-                                                .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
-                                        )
-                                        ShellBadgedTabIcon(
-                                            destination = dest,
-                                            badgeCount = state.badgeCount(dest),
-                                            tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                            iconSize = 18.dp,
-                                            active = active,
-                                        )
-                                        Text(
-                                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) cs.primary else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(if (active) 18.dp else 8.dp)
+                                            .height(2.5.dp)
+                                            .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+                                    )
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                        iconSize = 18.dp,
+                                        active = active,
+                                    )
+                                    Text(
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 9.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) cs.primary else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = !isScrollable,
+                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -670,7 +673,7 @@ internal fun LiquidGlassShell(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(84.dp)
+                        .width(rememberAdaptiveRailWidth(84.dp))
                         .fillMaxHeight()
                         .themedLiquidGlass(
                             cornerRadius = 28.dp,
@@ -726,7 +729,9 @@ internal fun LiquidGlassShell(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = true,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -787,57 +792,55 @@ internal fun LiquidGlassShell(
                             )
                             .border(1.dp, cs.outlineVariant, RoundedCornerShape(28.dp)),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 5.dp)
-                                .selectableGroup(),
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            NavDestination.COMPACT_ITEMS.forEach { dest ->
-                                val active = state.selectedDestination.compactSelection() == dest
-                                val pillShape = RoundedCornerShape(22.dp)
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .then(
-                                            if (active) {
-                                                Modifier
-                                                    .clip(pillShape)
-                                                    .background(cs.primaryContainer.copy(alpha = 0.85f))
-                                                    .border(
-                                                        1.dp,
-                                                        cs.outlineVariant,
-                                                        pillShape,
-                                                    )
-                                            } else {
-                                                Modifier.clip(pillShape)
-                                            },
-                                        )
-                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
-                                        .padding(vertical = 6.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${dest.testTagKey}"),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        iconSize = 19.dp,
-                                        active = active,
+                            scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            val pillShape = RoundedCornerShape(22.dp)
+                            Column(
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .then(
+                                        if (active) {
+                                            Modifier
+                                                .clip(pillShape)
+                                                .background(cs.primaryContainer.copy(alpha = 0.85f))
+                                                .border(
+                                                    1.dp,
+                                                    cs.outlineVariant,
+                                                    pillShape,
+                                                )
+                                        } else {
+                                            Modifier.clip(pillShape)
+                                        },
                                     )
-                                    Text(
-                                        text = localizedTabLabel(dest),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                    .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
+                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    iconSize = 19.dp,
+                                    active = active,
+                                )
+                                Text(
+                                    text = localizedTabLabel(dest),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = !isScrollable,
+                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -898,7 +901,10 @@ internal fun M3ExpressiveShell(
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = true,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             colors = NavigationRailItemDefaults.colors(
@@ -956,44 +962,105 @@ internal fun M3ExpressiveShell(
                 }
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = cs.surfaceContainerHigh,
-                    tonalElevation = 4.dp,
-                    modifier = Modifier.testTag("shell_m3_expressive_dock"),
-                ) {
-                    NavDestination.COMPACT_ITEMS.forEach { dest ->
-                        val active = state.selectedDestination.compactSelection() == dest
-                        NavigationBarItem(
-                            selected = active,
-                            onClick = { state.onSelectDestination(dest) },
-                            icon = {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    iconSize = 24.dp,
-                                    active = active,
-                                )
-                            },
-                            label = {
+                if (rememberShouldScrollCompactNavBar()) {
+                    Surface(
+                        color = cs.surfaceContainerHigh,
+                        tonalElevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shell_m3_expressive_dock"),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            forceScroll = true,
+                            modifier = Modifier.navigationBarsPadding(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            scrollHorizontalArrangement = Arrangement.spacedBy(6.dp),
+                            minScrollItemWidth = 64.dp,
+                        ) { dest, itemModifier, _ ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            Column(
+                                modifier = itemModifier
+                                    .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .selectable(
+                                        selected = active,
+                                        onClick = { state.onSelectDestination(dest) },
+                                        role = Role.Tab,
+                                    )
+                                    .semantics { selected = active }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (active) cs.primaryContainer else Color.Transparent)
+                                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        iconSize = 24.dp,
+                                        active = active,
+                                    )
+                                }
                                 Text(
                                     text = localizedTabLabel(dest),
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) cs.primary else cs.onSurfaceVariant,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false,
                                 )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = cs.onPrimaryContainer,
-                                selectedTextColor = cs.primary,
-                                indicatorColor = cs.primaryContainer,
-                                unselectedIconColor = cs.onSurfaceVariant,
-                                unselectedTextColor = cs.onSurfaceVariant,
-                            ),
-                            modifier = Modifier
-                                .semantics { selected = active }
-                                .testTag("nav_tab_${dest.testTagKey}"),
-                        )
+                            }
+                        }
+                    }
+                } else {
+                    NavigationBar(
+                        containerColor = cs.surfaceContainerHigh,
+                        tonalElevation = 4.dp,
+                        modifier = Modifier.testTag("shell_m3_expressive_dock"),
+                    ) {
+                        NavDestination.COMPACT_ITEMS.forEach { dest ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            NavigationBarItem(
+                                selected = active,
+                                onClick = { state.onSelectDestination(dest) },
+                                icon = {
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        iconSize = 24.dp,
+                                        active = active,
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = localizedTabLabel(dest),
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = cs.onPrimaryContainer,
+                                    selectedTextColor = cs.primary,
+                                    indicatorColor = cs.primaryContainer,
+                                    unselectedIconColor = cs.onSurfaceVariant,
+                                    unselectedTextColor = cs.onSurfaceVariant,
+                                ),
+                                modifier = Modifier
+                                    .semantics { selected = active }
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                            )
+                        }
                     }
                 }
             },
