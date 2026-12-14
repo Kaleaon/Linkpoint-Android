@@ -612,6 +612,9 @@ fun WorldScreen(
         }
     }
     val connectionState by host.session.state.collectAsState()
+    val currentRegion by host.session.region.collectAsState()
+    val regionIdentity = currentRegion?.let { it.regionId to it.handle }
+    var lastRegionIdentity by remember { mutableStateOf(regionIdentity) }
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
     var hudPanExpanded by remember { mutableStateOf(false) }
@@ -735,14 +738,48 @@ fun WorldScreen(
             touchFirePressed = false
         }
     }
+    LaunchedEffect(currentRegion?.regionId, currentRegion?.handle) {
+        val previous = lastRegionIdentity
+        if (regionIdentity != null) {
+            val regionChanged = previous != null && (
+                previous.second != regionIdentity.second ||
+                    (previous.first != null && regionIdentity.first != null && previous.first != regionIdentity.first)
+                )
+            if (regionChanged) {
+                selectedPick = null
+                sharedMediaTarget = null
+                buildStudioTarget = null
+                buildMultiSelectMode = false
+                buildMultiSelectedIds = emptyList()
+                quickTouchBanner = null
+                if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
+                    activeTool = ActiveWorldTool.NONE
+                }
+            }
+            lastRegionIdentity = regionIdentity
+        }
+    }
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
-            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
-                activeTool = ActiveWorldTool.NONE
-            }
+            applyOverlayState(WorldHudOverlayState(), nextPick = null)
+            buildStudioTarget = null
+            buildMultiSelectMode = false
+            buildMultiSelectedIds = emptyList()
+            sharedMediaTarget = null
+            quickTouchBanner = null
+            hudPanExpanded = false
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
-            sharedMediaTarget = null
+            captureStatus = null
+            movementPadRevealed = false
+            showToolsTeleports = false
+            lastRegionIdentity = null
+        }
+    }
+    LaunchedEffect(captureStatus, capturingPhoto, capturing360) {
+        if (!captureStatus.isNullOrBlank() && !capturingPhoto && !capturing360) {
+            delay(4_000L)
+            captureStatus = null
         }
     }
     LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
@@ -2373,6 +2410,7 @@ fun WorldScreen(
                             TopCenterBannerKind.CAPTURE_STATUS -> {
                                 val activeStatus = captureStatus
                                 if (!activeStatus.isNullOrBlank()) {
+                                    val captureInProgress = capturingPhoto || capturing360
                                     Surface(
                                         shape = MaterialTheme.shapes.small,
                                         color = cs.secondaryContainer.copy(alpha = 0.92f),
@@ -2381,11 +2419,34 @@ fun WorldScreen(
                                             .semantics { liveRegion = LiveRegionMode.Polite }
                                             .testTag("world_capture_status"),
                                     ) {
-                                        Text(
-                                            text = activeStatus,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = activeStatus,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                modifier = Modifier.padding(
+                                                    start = 10.dp,
+                                                    end = if (captureInProgress) 10.dp else 2.dp,
+                                                    top = 6.dp,
+                                                    bottom = 6.dp,
+                                                ),
+                                            )
+                                            if (!captureInProgress) {
+                                                IconButton(
+                                                    onClick = { captureStatus = null },
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("world_capture_status_dismiss_button"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Close,
+                                                        contentDescription = stringResource(R.string.capture_status_dismiss_cd),
+                                                        tint = cs.onSecondaryContainer,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
