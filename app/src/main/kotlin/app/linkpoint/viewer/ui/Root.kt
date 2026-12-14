@@ -3718,6 +3718,7 @@ internal fun SubViewBarHost(
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
     val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
+    val isInventory = screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
     val unreadLocal: Int
     val unreadImTotal: Int
     val unreadGroupTotal: Int
@@ -3731,6 +3732,12 @@ internal fun SubViewBarHost(
         unreadLocal = 0
         unreadImTotal = 0
         unreadGroupTotal = 0
+    }
+    val inventoryInboxCount = if (isInventory) {
+        val inv by host.session.inventory.collectAsState()
+        inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
+    } else {
+        0
     }
 
     ThemedSegmentedSubViewBar(
@@ -3752,6 +3759,14 @@ internal fun SubViewBarHost(
                     else -> stringResource(R.string.social_chat_groups)
                 }
 
+                ScreenSubViewRegistry.SCREEN_INVENTORY -> when (entry.id) {
+                    "all" -> stringResource(R.string.inventory_tab_all)
+                    "recent" -> stringResource(R.string.inventory_tab_recent)
+                    "worn" -> stringResource(R.string.inventory_tab_worn)
+                    "inbox" -> stringResource(R.string.inventory_tab_inbox)
+                    else -> entry.label
+                }
+
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                     "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
                     else -> stringResource(R.string.settings_outfits_appearance_body_shape)
@@ -3761,25 +3776,37 @@ internal fun SubViewBarHost(
             }
         },
         badgeCountProvider = { entry ->
-            if (isChat) {
-                when (entry.id) {
+            when (screenKey) {
+                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
                     "local" -> unreadLocal
                     "im" -> unreadImTotal
                     else -> unreadGroupTotal
                 }
-            } else {
-                0
+
+                ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
+                    inventoryInboxCount
+                } else {
+                    0
+                }
+
+                else -> 0
             }
         },
         badgeTagProvider = { entry ->
-            if (isChat) {
-                when (entry.id) {
+            when (screenKey) {
+                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
                     "local" -> "chat_tab_local_badge"
                     "im" -> "chat_tab_messages_badge"
                     else -> "chat_tab_groups_badge"
                 }
-            } else {
-                null
+
+                ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
+                    "inventory_tab_inbox_badge"
+                } else {
+                    null
+                }
+
+                else -> null
             }
         },
         testTagProvider = { entry ->
@@ -3795,6 +3822,14 @@ internal fun SubViewBarHost(
                 ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
 
                 ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
 
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"

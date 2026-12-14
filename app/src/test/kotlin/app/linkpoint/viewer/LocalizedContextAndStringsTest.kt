@@ -14,10 +14,8 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.notifications.DirectReplyTarget
-import app.linkpoint.viewer.tiles.QuickSettingsTileStrings
 import app.linkpoint.viewer.tiles.mapAwayTileState
 import app.linkpoint.viewer.tiles.mapVoiceMuteTileState
-import app.linkpoint.viewer.widgets.PresenceWidgetStrings
 import app.linkpoint.viewer.widgets.mapWidgetPresentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -324,16 +322,6 @@ class LocalizedContextAndStringsTest {
 
     @Test
     fun widgetAndQuickSettingsTileMappersRenderLocalizedStrings() {
-        val deWidgetStrings = PresenceWidgetStrings(
-            appName = "Linkpoint",
-            statusOffline = "Offline",
-            statusOnline = "Online",
-            statusAway = "Abwesend",
-            statusBusy = "Beschaftigt",
-            friendsOnline = { count -> "$count Freunde online" },
-            unreadImBadge = { badge -> "$badge IM" },
-            chipWithBadge = { label, badge -> "$label ($badge)" },
-        )
         val presentation = mapWidgetPresentation(
             SessionPresenceSnapshot(
                 connected = true,
@@ -342,37 +330,22 @@ class LocalizedContextAndStringsTest {
                 unreadImCount = 2,
                 presenceStatus = PresenceStatus.AWAY,
             ),
-            deWidgetStrings,
         )
-        assertEquals("Ahern", presentation.regionTitle)
-        assertEquals("Abwesend", presentation.statusBadge)
-        assertEquals("3 Freunde online", presentation.friendsSummary)
+        assertEquals("Ahern", presentation.regionName)
+        assertEquals(R.string.presence_status_away, presentation.statusBadgeRes)
+        assertEquals(3, presentation.onlineFriendsCount)
 
-        val deTileStrings = QuickSettingsTileStrings(
-            voiceLabel = "Sprache stumm",
-            awayLabel = "Abwesend",
-            busyLabel = "Beschaftigt",
-            subtitleOffline = "Offline",
-            subtitleVoiceOff = "Sprache aus",
-            subtitleMuted = "Stumm",
-            subtitleMicLive = "Mikro aktiv",
-            subtitleOnline = "Online",
-            subtitleAway = "Abwesend",
-            subtitleBusy = "Beschaftigt",
-        )
         val voiceState = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, voiceActive = true, voiceMuted = true),
-            deTileStrings,
         )
-        assertEquals("Sprache stumm", voiceState.label)
-        assertEquals("Stumm", voiceState.subtitle)
+        assertEquals(R.string.qs_tile_voice_mute_label, voiceState.labelRes)
+        assertEquals(R.string.voice_status_muted, voiceState.subtitleRes)
 
         val awayState = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
-            deTileStrings,
         )
-        assertEquals("Abwesend", awayState.label)
-        assertEquals("Online", awayState.subtitle)
+        assertEquals(R.string.qs_tile_away_label, awayState.labelRes)
+        assertEquals(R.string.presence_status_online, awayState.subtitleRes)
     }
 
     @Test

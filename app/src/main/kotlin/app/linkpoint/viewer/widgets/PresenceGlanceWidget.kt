@@ -54,12 +54,11 @@ import kotlinx.coroutines.launch
 enum class PresenceWidgetDestination(
     val wireValue: String,
     val tabName: String,
-    val label: String,
     @param:StringRes val labelRes: Int,
 ) {
-    WORLD(wireValue = "world", tabName = "WORLD", label = "World", labelRes = R.string.presence_widget_dest_world),
-    CHAT(wireValue = "chat", tabName = "CHAT", label = "Chat", labelRes = R.string.presence_widget_dest_chat),
-    PEOPLE(wireValue = "people", tabName = "PEOPLE", label = "People", labelRes = R.string.presence_widget_dest_people),
+    WORLD(wireValue = "world", tabName = "WORLD", labelRes = R.string.tab_world),
+    CHAT(wireValue = "chat", tabName = "CHAT", labelRes = R.string.tab_chat),
+    PEOPLE(wireValue = "people", tabName = "PEOPLE", labelRes = R.string.tab_people),
     ;
 
     companion object {
@@ -84,52 +83,14 @@ object PresenceWidgetDeepLink {
     }
 }
 
-/**
- * Localized string model for [PresenceGlanceWidget] so [mapWidgetPresentation] stays pure and
- * deterministic on JVM while Android resolves all labels and plurals via [LocalizedContextProvider].
- */
-internal data class PresenceWidgetStrings(
-    val appName: String = "Linkpoint",
-    val statusOffline: String = "Offline",
-    val statusOnline: String = "Online",
-    val statusAway: String = "Away",
-    val statusBusy: String = "Busy",
-    val friendsOnline: (count: Int) -> String = { count ->
-        if (count == 1) "1 friend online" else "$count friends online"
-    },
-    val unreadImBadge: (badge: String) -> String = { badge -> "$badge IM" },
-    val chipWithBadge: (label: String, badge: String) -> String = { label, badge -> "$label ($badge)" },
-    val destinationLabel: (PresenceWidgetDestination) -> String = { it.label },
-) {
-    companion object {
-        fun fromContext(context: Context): PresenceWidgetStrings {
-            val localized = LocalizedContextProvider.wrap(context)
-            return PresenceWidgetStrings(
-                appName = localized.getString(R.string.app_name),
-                statusOffline = localized.getString(R.string.presence_widget_status_offline),
-                statusOnline = localized.getString(R.string.presence_widget_status_online),
-                statusAway = localized.getString(R.string.presence_widget_status_away),
-                statusBusy = localized.getString(R.string.presence_widget_status_busy),
-                friendsOnline = { count ->
-                    localized.resources.getQuantityString(R.plurals.presence_widget_friends_online, count, count)
-                },
-                unreadImBadge = { badge ->
-                    localized.getString(R.string.presence_widget_unread_im_badge, badge)
-                },
-                chipWithBadge = { label, badge ->
-                    localized.getString(R.string.presence_widget_chip_with_badge, label, badge)
-                },
-                destinationLabel = { dest -> localized.getString(dest.labelRes) },
-            )
-        }
-    }
-}
+internal const val PRESENCE_UNKNOWN_PLACEHOLDER = "—"
 
 /** Pure, JVM-testable view model for [PresenceGlanceWidget]. */
 internal data class PresenceWidgetPresentation(
-    val regionTitle: String,
-    val statusBadge: String,
-    val friendsSummary: String,
+    val regionName: String?,
+    @param:StringRes val regionFallbackRes: Int?,
+    @param:StringRes val statusBadgeRes: Int,
+    val onlineFriendsCount: Int?,
     val unreadImBadge: String?,
     val isConnected: Boolean,
     val isAway: Boolean,
@@ -137,16 +98,14 @@ internal data class PresenceWidgetPresentation(
     val isVoiceMuted: Boolean,
 )
 
-internal fun mapWidgetPresentation(
-    snapshot: SessionPresenceSnapshot,
-    strings: PresenceWidgetStrings = PresenceWidgetStrings(),
-): PresenceWidgetPresentation {
+internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceWidgetPresentation {
     val normalized = snapshot.normalized()
     if (!normalized.connected) {
         return PresenceWidgetPresentation(
-            regionTitle = strings.statusOffline,
-            statusBadge = strings.statusOffline,
-            friendsSummary = "—",
+            regionName = null,
+            regionFallbackRes = R.string.presence_status_offline,
+            statusBadgeRes = R.string.presence_status_offline,
+            onlineFriendsCount = null,
             unreadImBadge = null,
             isConnected = false,
             isAway = false,
@@ -154,22 +113,21 @@ internal fun mapWidgetPresentation(
             isVoiceMuted = false,
         )
     }
-    val regionTitle = normalized.regionName ?: "—"
-    val statusBadge = when (normalized.presenceStatus) {
-        PresenceStatus.ONLINE -> strings.statusOnline
-        PresenceStatus.AWAY -> strings.statusAway
-        PresenceStatus.BUSY -> strings.statusBusy
+    val statusBadgeRes = when (normalized.presenceStatus) {
+        PresenceStatus.ONLINE -> R.string.presence_status_online
+        PresenceStatus.AWAY -> R.string.presence_status_away
+        PresenceStatus.BUSY -> R.string.presence_status_busy
     }
-    val friendsSummary = strings.friendsOnline(normalized.onlineFriendsCount)
     val unreadBadge = when {
         normalized.unreadImCount <= 0 -> null
         normalized.unreadImCount > 99 -> "99+"
         else -> normalized.unreadImCount.toString()
     }
     return PresenceWidgetPresentation(
-        regionTitle = regionTitle,
-        statusBadge = statusBadge,
-        friendsSummary = friendsSummary,
+        regionName = normalized.regionName,
+        regionFallbackRes = null,
+        statusBadgeRes = statusBadgeRes,
+        onlineFriendsCount = normalized.onlineFriendsCount,
         unreadImBadge = unreadBadge,
         isConnected = true,
         isAway = normalized.isAway,
@@ -178,23 +136,12 @@ internal fun mapWidgetPresentation(
     )
 }
 
-/** Formats the TalkBack content description for the widget's status badge. */
-internal fun formatStatusBadgeContentDescription(statusBadge: String): String = "Status: $statusBadge"
-
-/** Formats the TalkBack phrase for the unread IM count badge (e.g. "1 unread IM", "3 unread IMs"). */
-internal fun formatUnreadImAccessibilityText(unreadImBadge: String): String = when (unreadImBadge) {
-    "1" -> "1 unread IM"
-    else -> "$unreadImBadge unread IMs"
-}
-
-/** Formats the TalkBack content description for a quick-launch widget chip. */
-internal fun formatQuickLinkContentDescription(
-    destination: PresenceWidgetDestination,
-    badge: String?,
-): String = if (badge != null) {
-    "${destination.label}, ${formatUnreadImAccessibilityText(badge)}"
+/** Selects the localized TalkBack string resource for the unread IM count badge. */
+@StringRes
+internal fun unreadImAccessibilityRes(unreadImBadge: String): Int = if (unreadImBadge == "1") {
+    R.string.presence_widget_unread_im_cd_one
 } else {
-    destination.label
+    R.string.presence_widget_unread_im_cd_other
 }
 
 /**
@@ -254,10 +201,9 @@ class PresenceGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val localizedContext = LocalizedContextProvider.wrap(context)
         val snapshot = SessionPresenceStore.readEffective(localizedContext, ViewerService.isRunning)
-        val strings = PresenceWidgetStrings.fromContext(localizedContext)
-        val model = mapWidgetPresentation(snapshot, strings)
+        val model = mapWidgetPresentation(snapshot)
         provideContent {
-            PresenceWidgetContent(context = localizedContext, model = model, strings = strings)
+            PresenceWidgetContent(context = localizedContext, model = model)
         }
     }
 
@@ -287,7 +233,6 @@ class PresenceGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun PresenceWidgetContent(
     context: Context,
     model: PresenceWidgetPresentation,
-    strings: PresenceWidgetStrings,
 ) {
     val size = LocalSize.current
     val isCompact = size.height < PresenceGlanceWidget.EXPANDED_SIZE.height
@@ -296,7 +241,14 @@ private fun PresenceWidgetContent(
         model.isAway -> PresenceWidgetColors.accentAway to PresenceWidgetColors.textOnAwayBadge
         else -> PresenceWidgetColors.accentOnline to PresenceWidgetColors.textOnOnlineBadge
     }
-    val statusBadgeDescription = formatStatusBadgeContentDescription(model.statusBadge)
+    val regionTitle = model.regionName
+        ?: model.regionFallbackRes?.let(context::getString)
+        ?: PRESENCE_UNKNOWN_PLACEHOLDER
+    val statusBadge = context.getString(model.statusBadgeRes)
+    val friendsSummary = model.onlineFriendsCount?.let { count ->
+        context.resources.getQuantityString(R.plurals.presence_widget_friends_online, count, count)
+    } ?: PRESENCE_UNKNOWN_PLACEHOLDER
+    val statusBadgeDescription = context.getString(R.string.presence_widget_status_badge_cd, statusBadge)
 
     Box(
         modifier = GlanceModifier
@@ -317,7 +269,7 @@ private fun PresenceWidgetContent(
                     ) {
                         Column(modifier = GlanceModifier.defaultWeight()) {
                             Text(
-                                text = strings.appName,
+                                text = context.getString(R.string.app_name),
                                 style = TextStyle(
                                     color = ColorProvider(PresenceWidgetColors.secondaryTextOnSurface),
                                     fontSize = 11.sp,
@@ -326,7 +278,7 @@ private fun PresenceWidgetContent(
                                 maxLines = 2,
                             )
                             Text(
-                                text = model.regionTitle,
+                                text = regionTitle,
                                 style = TextStyle(
                                     color = ColorProvider(PresenceWidgetColors.textOnSurface),
                                     fontSize = 15.sp,
@@ -345,7 +297,7 @@ private fun PresenceWidgetContent(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = model.statusBadge,
+                                text = statusBadge,
                                 style = TextStyle(
                                     color = ColorProvider(badgeForeground),
                                     fontSize = 11.sp,
@@ -366,7 +318,7 @@ private fun PresenceWidgetContent(
                         verticalAlignment = Alignment.Vertical.CenterVertically,
                     ) {
                         Text(
-                            text = model.friendsSummary,
+                            text = friendsSummary,
                             modifier = GlanceModifier.defaultWeight(),
                             style = TextStyle(
                                 color = ColorProvider(PresenceWidgetColors.secondaryTextOnSurface),
@@ -375,7 +327,10 @@ private fun PresenceWidgetContent(
                             maxLines = 2,
                         )
                         if (model.unreadImBadge != null) {
-                            val unreadImDescription = formatUnreadImAccessibilityText(model.unreadImBadge)
+                            val unreadImDescription = context.getString(
+                                unreadImAccessibilityRes(model.unreadImBadge),
+                                model.unreadImBadge,
+                            )
                             Spacer(modifier = GlanceModifier.width(8.dp))
                             Box(
                                 modifier = GlanceModifier
@@ -386,7 +341,7 @@ private fun PresenceWidgetContent(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = strings.unreadImBadge(model.unreadImBadge),
+                                    text = context.getString(R.string.presence_widget_unread_im_badge, model.unreadImBadge),
                                     style = TextStyle(
                                         color = ColorProvider(PresenceWidgetColors.textOnUnreadBadge),
                                         fontSize = 11.sp,
@@ -410,7 +365,6 @@ private fun PresenceWidgetContent(
                         context = context,
                         destination = PresenceWidgetDestination.WORLD,
                         badge = null,
-                        strings = strings,
                         modifier = GlanceModifier.defaultWeight(),
                     )
                     Spacer(modifier = GlanceModifier.width(8.dp))
@@ -418,7 +372,6 @@ private fun PresenceWidgetContent(
                         context = context,
                         destination = PresenceWidgetDestination.CHAT,
                         badge = model.unreadImBadge,
-                        strings = strings,
                         modifier = GlanceModifier.defaultWeight(),
                     )
                     Spacer(modifier = GlanceModifier.width(8.dp))
@@ -426,7 +379,6 @@ private fun PresenceWidgetContent(
                         context = context,
                         destination = PresenceWidgetDestination.PEOPLE,
                         badge = null,
-                        strings = strings,
                         modifier = GlanceModifier.defaultWeight(),
                     )
                 }
@@ -440,12 +392,20 @@ private fun WidgetQuickLinkChip(
     context: Context,
     destination: PresenceWidgetDestination,
     badge: String?,
-    strings: PresenceWidgetStrings,
     modifier: GlanceModifier = GlanceModifier,
 ) {
-    val baseLabel = strings.destinationLabel(destination)
-    val label = if (badge != null) strings.chipWithBadge(baseLabel, badge) else baseLabel
-    val accessibleLabel = formatQuickLinkContentDescription(destination, badge)
+    val baseLabel = context.getString(destination.labelRes)
+    val label = if (badge != null) {
+        context.getString(R.string.presence_widget_quick_link_with_badge, baseLabel, badge)
+    } else {
+        baseLabel
+    }
+    val accessibleLabel = if (badge != null) {
+        val unreadImDescription = context.getString(unreadImAccessibilityRes(badge), badge)
+        context.getString(R.string.presence_widget_quick_link_cd, baseLabel, unreadImDescription)
+    } else {
+        baseLabel
+    }
     val intent = PresenceWidgetDeepLink.createLaunchIntent(context, destination)
     Box(
         modifier = modifier

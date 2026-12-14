@@ -563,11 +563,33 @@ fun PostCrashLoginBanner(
 }
 
 /**
+ * Matches a diagnostic report's [gridName] against a `SCREEN_DIAGNOSTICS` sub-view profile
+ * (`agni` for Main Grid or `aditi` for Beta Grid).
+ */
+internal fun matchesDiagnosticsGridProfile(
+    gridName: String,
+    profileId: String?,
+): Boolean {
+    val normalizedProfile = profileId?.trim()?.lowercase()
+    if (normalizedProfile.isNullOrEmpty()) return true
+    val normalizedGrid = gridName.trim().lowercase()
+    val isAditi = normalizedGrid.contains("aditi") || normalizedGrid.contains("beta")
+    return when (normalizedProfile) {
+        "aditi" -> isAditi
+        "agni" -> !isAditi
+        else -> true
+    }
+}
+
+/**
  * Full Diagnostics, Mobile `.filamat` Shader Status, and Automatic Bug Reporting console.
  * Adapts to all 6 Linkpoint Layout Packs via [ThemedToolPanel] and [ThemedSectionTitle].
  */
 @Composable
-fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
+fun DiagnosticsAndBugReportsContent(
+    host: ViewerHost,
+    gridProfileFilter: String? = null,
+) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
@@ -648,12 +670,15 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
 
     val activeSnapshot = pickedSnapshot ?: if (includeSnapshotAttachment) cachedViewportSnap else null
 
-    val pendingCount = remember(reports) { reports.count { it.status == BugReportStatus.PENDING } }
-    val sentCount = remember(reports) { reports.count { it.status == BugReportStatus.SENT } }
-    val failedCount = remember(reports) { reports.count { it.status == BugReportStatus.FAILED } }
+    val profileReports = remember(reports, gridProfileFilter) {
+        reports.filter { matchesDiagnosticsGridProfile(it.gridName, gridProfileFilter) }
+    }
+    val pendingCount = remember(profileReports) { profileReports.count { it.status == BugReportStatus.PENDING } }
+    val sentCount = remember(profileReports) { profileReports.count { it.status == BugReportStatus.SENT } }
+    val failedCount = remember(profileReports) { profileReports.count { it.status == BugReportStatus.FAILED } }
 
-    val filteredReports = remember(reports, severityFilter) {
-        if (severityFilter == null) reports else reports.filter { it.severity == severityFilter }
+    val filteredReports = remember(profileReports, severityFilter) {
+        if (severityFilter == null) profileReports else profileReports.filter { it.severity == severityFilter }
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -668,10 +693,29 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
             item(key = "session_diagnostics") {
                 val context = LocalContext.current
                 val appVersion = remember(context) { app.linkpoint.viewer.AppVersion.read(context) }
+                val profileLabel = when (gridProfileFilter?.lowercase()) {
+                    "aditi" -> "Aditi (Beta Grid)"
+                    "agni" -> "Agni (Main Grid)"
+                    else -> null
+                }
                 ThemedToolPanel(
-                    title = "Session Diagnostics",
+                    title = if (profileLabel != null) "Session Diagnostics · $profileLabel" else "Session Diagnostics",
                     subtitle = "${connState.name} · ${region?.name ?: "No region"}",
+                    modifier = Modifier.testTag(
+                        if (gridProfileFilter != null) {
+                            "diagnostics_profile_${gridProfileFilter.lowercase()}"
+                        } else {
+                            "diagnostics_session_panel"
+                        },
+                    ),
                 ) {
+                    if (profileLabel != null) {
+                        Text(
+                            text = "Environment Profile: $profileLabel · ${profileReports.size} matching report${if (profileReports.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                        )
+                    }
                     Text(stringResource(R.string.shell_bug_report_viewer, app.linkpoint.core.ViewerIdentity.CHANNEL, appVersion.versionName, appVersion.versionCode), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.shell_bug_report_circuit, session.currentCircuit?.remote ?: "—"), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.shell_bug_report_region_handle, region?.name ?: "—", region?.handle ?: "—"), style = MaterialTheme.typography.bodySmall)
@@ -765,7 +809,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
             item(key = "bug_reporting_settings") {
                 ThemedToolPanel(
                     title = "Automatic Bug Reporting",
-                    subtitle = "${reports.size} captured · $pendingCount pending · $sentCount sent · $failedCount failed",
+                    subtitle = "${profileReports.size} captured · $pendingCount pending · $sentCount sent · $failedCount failed",
                     accentColor = cs.primary,
                 ) {
                     ThemedSwitchRow(
