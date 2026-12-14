@@ -404,6 +404,8 @@
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
     <string name="shortcut_upload_texture_long">텍스처 업로드</string>
+    <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
+    <string name="shortcut_teleport_landmark_long">%1$s(으)로 텔레포트</string>
     <string name="inbound_share_banner_from_app">%1$s에서 공유됨 · JPEG2000 (.j2c) 준비 완료</string>
     <string name="inbound_share_banner_generic">공유된 이미지 · JPEG2000 (.j2c) 준비 완료</string>
     <string name="inbound_share_text_banner">공유된 텍스트 · 노트카드 (.txt) 준비 완료</string>
