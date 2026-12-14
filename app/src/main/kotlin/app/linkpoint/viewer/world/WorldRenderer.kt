@@ -3414,7 +3414,7 @@ class WorldRenderer(
                     )?.let { return it to "prim_unlit_skinned" }
             }
         }
-        val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else null
+        val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else LEGACY_PRIM_PBR
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
         val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
@@ -5194,6 +5194,7 @@ class WorldRenderer(
             textures = emptyMap(),
             transforms = emptyMap(),
         )
+        val LEGACY_PRIM_PBR = LitMaterial.LEGACY_PRIM_PBR
     }
 }
 

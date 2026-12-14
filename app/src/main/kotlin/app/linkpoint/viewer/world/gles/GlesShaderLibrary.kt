@@ -1554,7 +1554,7 @@ object GlesShaderCatalog {
 
             vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
                 vec2 kuv = uv * xform.zw;
-                return vec2(kuv.x * rot.x - kuv.y * rot.y, kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+                return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
             }
 
             vec3 srgbToLinear(vec3 c) {
