@@ -103,6 +103,23 @@ class DestructiveActionGuardsTest {
             "WorldActionSheet delete must use ConfirmDestructiveDialog",
             worldActionSheet.contains("deleteObject") && worldActionSheet.contains("ConfirmDestructiveDialog("),
         )
+        assertTrue(
+            "WorldActionSheet returnObject must be confirmed via ConfirmDestructiveDialog",
+            worldActionSheet.contains("session.returnObject(") &&
+                worldActionSheet.contains("world_action_return_confirm") &&
+                worldActionSheet.contains("ConfirmDestructiveDialog("),
+        )
+        assertTrue(
+            "WorldActionSheet derenderPermanent must be confirmed via ConfirmDestructiveDialog",
+            worldActionSheet.contains("host.derenderPermanent(") &&
+                worldActionSheet.contains("world_action_derender_perm_confirm") &&
+                worldActionSheet.contains("ConfirmDestructiveDialog("),
+        )
+        assertEquals(
+            "WorldActionSheet must gate permanent delete, return, and permanent derender behind ConfirmDestructiveDialog",
+            3,
+            Regex("""ConfirmDestructiveDialog\(""").findAll(worldActionSheet).count(),
+        )
 
         val buildStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue(
