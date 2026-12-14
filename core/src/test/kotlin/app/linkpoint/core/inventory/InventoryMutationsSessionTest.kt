@@ -985,11 +985,13 @@ class InventoryMutationsSessionTest {
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val observedVersions = CopyOnWriteArrayList<Int>()
+                val versionsSignal = TestSignal()
                 val collectJob = scope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                     session.inventory.collect { st ->
                         st.folders[serverFolderId]?.version?.let { ver ->
                             if (observedVersions.lastOrNull() != ver) {
                                 observedVersions += ver
+                                versionsSignal.signal()
                             }
                         }
                     }
@@ -1004,8 +1006,8 @@ class InventoryMutationsSessionTest {
                     )
                     assertEquals(2, chunkIndex)
                     // Ensure the collector has observed the final merged version without timing races.
-                    val settledVersions = eventually {
-                        observedVersions.takeIf { it.lastOrNull() == 9 }
+                    val settledVersions = versionsSignal.awaitValue(what = "observed merged version 9") {
+                        observedVersions.toList().takeIf { it.lastOrNull() == 9 }
                     }
                     assertEquals(
                         "Observed versions should progress monotonically without oscillations: $settledVersions",
