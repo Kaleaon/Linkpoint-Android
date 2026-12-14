@@ -504,6 +504,7 @@ class GlesWorldRenderer(
     private val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     private val modulatedSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     private var forceSync = true
+    private var lastAppliedMaxBonesSupported: Int = -1
     private var lastFrameNanos = 0L
     private var lastBackgroundWarmupNanos = 0L
 
@@ -915,6 +916,7 @@ class GlesWorldRenderer(
         glInitialized = false
         lastEnvSyncNanos = 0L
         lastStructuralVersion = -1L
+        lastAppliedMaxBonesSupported = -1
         forceSync = true
 
         glContext.destroy()
@@ -1176,6 +1178,9 @@ class GlesWorldRenderer(
         if (motionBatch.overflowed) {
             forceSync = true
         }
+        if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
+            forceSync = true
+        }
         if (forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
@@ -1387,6 +1392,7 @@ class GlesWorldRenderer(
         var created = 0
         var gpuSkinnedCount = 0
         val maxBonesSupported = shaders?.maxBonesForRiggedMesh() ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
+        lastAppliedMaxBonesSupported = maxBonesSupported
         val canGpuSkin = gpuSkinningEnabled && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
 
@@ -1404,7 +1410,7 @@ class GlesWorldRenderer(
                 } else {
                     null
                 }
-            val sig = objectSignature(o, lod, ownerAv?.localId ?: 0L)
+            val sig = objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported)
 
             var d = drawn[o.localId]
             if (d != null && d.signature != sig) {
@@ -2605,6 +2611,10 @@ class GlesWorldRenderer(
         if (lib.hasPendingDeferredPrograms) {
             lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
         }
+        val currentMaxBones = lib.maxBonesForRiggedMesh()
+        if (lastAppliedMaxBonesSupported >= 0 && currentMaxBones != lastAppliedMaxBonesSupported) {
+            forceSync = true
+        }
     }
 
     private fun renderWorldViewport(
@@ -3509,17 +3519,14 @@ class GlesWorldRenderer(
         o: SimObject,
         lod: String?,
         ownerKey: Long,
-    ): Int {
-        var h = o.pcode.hashCode()
-        h = h * 31 + (o.sculpt?.hashCode() ?: o.params.hashCode())
-        h = h * 31 + (lod?.hashCode() ?: 0)
-        h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-        h = h * 31 + ownerKey.hashCode()
-        h = h * 31 + (if (o.flexible != null) 1 else 0)
-        h = h * 31 + (if (o.isAnimesh) 1 else 0)
-        h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
-        return h
-    }
+        maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
+    ): Int = computeGlesObjectSignature(
+        o = o,
+        lod = lod,
+        ownerKey = ownerKey,
+        gpuSkinningEnabled = gpuSkinningEnabled,
+        maxBonesSupported = maxBonesSupported,
+    )
 
     override fun trimMemory(aggressive: Boolean) {
         trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
@@ -3860,3 +3867,28 @@ internal fun shouldInvalidateDrawCacheForTextures(
     materialVersion: Long,
     lastMaterialVersion: Long,
 ): Boolean = preUploadedCount > 0 || (hasPendingDrawTextures && materialVersion != lastMaterialVersion)
+
+/**
+ * Pure-Kotlin geometry signature helper for [GlesWorldRenderer] and [GlesHudPass].
+ * Keyed by [maxBonesSupported] so rigged VBOs rebuild immediately if deferred `RIGGED_MESH`
+ * compilation falls back from ES 3.0 (56 bones) to ES 2.0 (24 bones), while callers that omit
+ * [maxBonesSupported] (such as HUD prims) keep a stable default signature.
+ */
+internal fun computeGlesObjectSignature(
+    o: SimObject,
+    lod: String?,
+    ownerKey: Long,
+    gpuSkinningEnabled: Boolean,
+    maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
+): Int {
+    var h = o.pcode.hashCode()
+    h = h * 31 + (o.sculpt?.hashCode() ?: o.params.hashCode())
+    h = h * 31 + (lod?.hashCode() ?: 0)
+    h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    h = h * 31 + ownerKey.hashCode()
+    h = h * 31 + (if (o.flexible != null) 1 else 0)
+    h = h * 31 + (if (o.isAnimesh) 1 else 0)
+    h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
+    h = h * 31 + maxBonesSupported
+    return h
+}
