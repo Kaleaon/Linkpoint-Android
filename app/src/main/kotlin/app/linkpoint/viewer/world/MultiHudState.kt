@@ -41,6 +41,7 @@ class MultiHudState(
     private val lock = Any()
     private val visible = LinkedHashSet<Long>()
     private val layouts = HashMap<Long, HudLayoutTransform>()
+    private val manuallyHiddenIds = HashSet<Long>()
     private var lastWornIds: Set<Long> = emptySet()
     private var globalScaleFactor: Float = 1f
     private var globalPaddingH: Float = 0f
@@ -141,14 +142,15 @@ class MultiHudState(
                 layoutIter.remove()
             }
         }
+        manuallyHiddenIds.retainAll(wornSet)
         if (activeEditHudId != null && activeEditHudId !in visible) {
             activeEditHudId = visible.lastOrNull()
             changed = true
         }
 
-        // Auto-show every newly worn HUD (including multiple HUDs at login).
+        // Auto-show every newly worn HUD (including multiple HUDs at login) unless manually hidden.
         for (id in wornIds) {
-            if (id !in lastWornIds) {
+            if (id !in lastWornIds && id !in manuallyHiddenIds) {
                 if (visible.add(id)) {
                     changed = true
                 }
@@ -167,17 +169,32 @@ class MultiHudState(
         changed
     }
 
-    /** Clear worn-HUD tracking when own avatar is not yet present. */
-    fun clearWornTracking() = synchronized(lock) {
+    /**
+     * Clear active worn-HUD visibility and tracking when own avatar is not present.
+     * Preserves manually hidden HUD choices so they remain hidden when the avatar returns.
+     *
+     * Returns `true` if visibility or active target changed.
+     */
+    fun clearWornTracking(): Boolean = synchronized(lock) {
+        val changed = visible.isNotEmpty() || activeEditHudId != null
+        visible.clear()
+        activeEditHudId = null
         lastWornIds = emptySet()
+        if (changed) {
+            visibleHudIds = emptyList()
+            stateRevision++
+        }
+        changed
     }
 
     fun setVisible(id: Long, show: Boolean): Boolean = synchronized(lock) {
         val changed = if (show) {
+            manuallyHiddenIds.remove(id)
             val added = visible.add(id)
             if (activeEditHudId == null) activeEditHudId = id
             added
         } else {
+            manuallyHiddenIds.add(id)
             val removed = visible.remove(id)
             if (activeEditHudId == id) {
                 activeEditHudId = visible.lastOrNull()
@@ -198,6 +215,7 @@ class MultiHudState(
     fun showAll(wornIds: List<Long>): Boolean = synchronized(lock) {
         var changed = false
         for (id in wornIds) {
+            manuallyHiddenIds.remove(id)
             if (visible.add(id)) changed = true
         }
         if (activeEditHudId == null && visible.isNotEmpty()) {
@@ -212,6 +230,8 @@ class MultiHudState(
     }
 
     fun hideAll(): Boolean = synchronized(lock) {
+        manuallyHiddenIds.addAll(lastWornIds)
+        manuallyHiddenIds.addAll(visible)
         if (visible.isEmpty() && activeEditHudId == null) return false
         visible.clear()
         activeEditHudId = null
@@ -222,6 +242,7 @@ class MultiHudState(
 
     /** Ensure [id] is visible and select it as the active HUD for Adjust mode. */
     fun focusForEdit(id: Long) = synchronized(lock) {
+        manuallyHiddenIds.remove(id)
         val added = visible.add(id)
         val activeChanged = activeEditHudId != id
         activeEditHudId = id
@@ -236,6 +257,8 @@ class MultiHudState(
     /** Legacy single-HUD selector compatibility: `null` hides all; non-null shows and focuses [id]. */
     fun selectHud(id: Long?) = synchronized(lock) {
         if (id == null) {
+            manuallyHiddenIds.addAll(lastWornIds)
+            manuallyHiddenIds.addAll(visible)
             if (visible.isNotEmpty() || activeEditHudId != null) {
                 visible.clear()
                 activeEditHudId = null
@@ -243,6 +266,7 @@ class MultiHudState(
                 stateRevision++
             }
         } else {
+            manuallyHiddenIds.remove(id)
             val added = visible.add(id)
             val activeChanged = activeEditHudId != id
             activeEditHudId = id
@@ -331,11 +355,22 @@ class MultiHudState(
                 )
             }
             if (displayedHudId != null && displayedHudId !in layouts) {
-                layouts[displayedHudId] = HudLayoutTransform(
-                    scaleFactor = scaleFactor.coerceIn(minScale, maxScale),
-                    offsetX = offsetX.coerceIn(-maxOffset, maxOffset),
-                    offsetY = offsetY.coerceIn(-maxOffset, maxOffset),
-                )
+                val clampedScale = if (scaleFactor.isFinite()) scaleFactor.coerceIn(minScale, maxScale) else 1f
+                val clampedOffsetX = if (offsetX.isFinite()) offsetX.coerceIn(-maxOffset, maxOffset) else 0f
+                val clampedOffsetY = if (offsetY.isFinite()) offsetY.coerceIn(-maxOffset, maxOffset) else 0f
+                if (clampedScale != 1f || clampedOffsetX != 0f || clampedOffsetY != 0f) {
+                    layouts[displayedHudId] = HudLayoutTransform(
+                        scaleFactor = clampedScale,
+                        offsetX = clampedOffsetX,
+                        offsetY = clampedOffsetY,
+                    )
+                }
+            }
+            manuallyHiddenIds.clear()
+            for (id in knownWornIds) {
+                if (id !in visible) {
+                    manuallyHiddenIds.add(id)
+                }
             }
             activeEditHudId = displayedHudId ?: visible.lastOrNull()
             visibleHudIds = visible.toList()

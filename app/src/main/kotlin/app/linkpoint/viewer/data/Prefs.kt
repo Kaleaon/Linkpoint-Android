@@ -15,6 +15,8 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.viewer.KeywordAlertConfig
+import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
@@ -389,6 +391,14 @@ class Prefs(
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+        internal const val KEY_KEYWORD_ALERTS_ENABLED = "keyword_alerts_enabled"
+        internal const val KEY_KEYWORD_ALERTS_LIST = "keyword_alerts_list"
+        internal const val KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME = "keyword_alerts_include_avatar_name"
+        internal const val KEY_KEYWORD_ALERTS_WHOLE_WORDS = "keyword_alerts_whole_words"
+        internal const val KEY_KEYWORD_ALERTS_WATCH_LOCAL = "keyword_alerts_watch_local"
+        internal const val KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM = "keyword_alerts_watch_private_im"
+        internal const val KEY_KEYWORD_ALERTS_WATCH_GROUP = "keyword_alerts_watch_group"
+        internal const val KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE = "keyword_alerts_highlight_style"
         internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
 
@@ -1030,6 +1040,58 @@ class Prefs(
     var notifyChatBubbles: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_CHAT_BUBBLES, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_CHAT_BUBBLES, v) }
+
+    /** Master toggle for custom chat keyword highlighting, chimes, and background bypass alerts. */
+    var keywordAlertsEnabled: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_ENABLED, v) }
+
+    /** Comma- or newline-separated custom chat alert keywords. */
+    var keywordAlertsList: String
+        get() = sp.getString(KEY_KEYWORD_ALERTS_LIST, "").orEmpty()
+        set(v) = sp.edit { putString(KEY_KEYWORD_ALERTS_LIST, v) }
+
+    /** Automatically match the signed-in resident's avatar name in watched chat channels. */
+    var keywordAlertsIncludeAvatarName: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, v) }
+
+    /** Restrict keyword matching to whole-word boundaries (punctuation-safe). */
+    var keywordAlertsWholeWords: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WHOLE_WORDS, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WHOLE_WORDS, v) }
+
+    /** Match keywords in Local Chat (including background bypass when notifyLocalChat is off). */
+    var keywordAlertsWatchLocal: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WATCH_LOCAL, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WATCH_LOCAL, v) }
+
+    /** Match keywords in Private IMs, Object IMs, and Conference chats. */
+    var keywordAlertsWatchPrivateIm: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, v) }
+
+    /** Match keywords in Group Chat messages. */
+    var keywordAlertsWatchGroup: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WATCH_GROUP, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WATCH_GROUP, v) }
+
+    /** Themed highlight accent token used for matched chat bubbles and inline keyword spans. */
+    var keywordAlertsHighlightStyle: KeywordHighlightStyle
+        get() = KeywordHighlightStyle.fromKey(sp.getString(KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, null))
+        set(v) = sp.edit { putString(KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, v.key) }
+
+    /** Loads the complete [KeywordAlertConfig] snapshot from preferences. */
+    fun loadKeywordAlertConfig(): KeywordAlertConfig = KeywordAlertConfig(
+        enabled = keywordAlertsEnabled,
+        rawKeywords = keywordAlertsList,
+        includeAvatarName = keywordAlertsIncludeAvatarName,
+        wholeWordsOnly = keywordAlertsWholeWords,
+        watchLocalChat = keywordAlertsWatchLocal,
+        watchPrivateIm = keywordAlertsWatchPrivateIm,
+        watchGroupChat = keywordAlertsWatchGroup,
+        highlightStyle = keywordAlertsHighlightStyle,
+    )
 
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(
