@@ -3,6 +3,7 @@ package app.linkpoint.viewer.locale
 import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import app.linkpoint.viewer.data.Prefs
@@ -15,8 +16,31 @@ import java.util.Locale
  *   [wrapContext] using [Context.createConfigurationContext].
  */
 object AppLocaleController {
-    @Volatile
-    private var initialSystemLocale: Locale = Locale.getDefault()
+    /**
+     * Resolves the live OS system [Locale] independently of any per-app locale override.
+     * - API 33+: reads the first entry of [LocaleManager.getSystemLocales] (ignoring
+     *   `applicationLocales`), falling back to [Resources.getSystem] if unavailable or empty.
+     * - API 26–32: reads the first entry of [Resources.getSystem] configuration locales.
+     * - Falls back to [Locale.getDefault] only when system locale sources are empty or unavailable.
+     */
+    fun resolveSystemLocale(context: Context): Locale = resolveSystemLocaleInternal(
+        sdkInt = Build.VERSION.SDK_INT,
+        readPlatformSystemLocale = { readPlatformSystemLocale(context) },
+        readSystemResourcesLocale = { readSystemResourcesLocale() },
+        fallbackLocale = { Locale.getDefault() },
+    )
+
+    internal fun resolveSystemLocaleInternal(
+        sdkInt: Int,
+        readPlatformSystemLocale: () -> Locale?,
+        readSystemResourcesLocale: () -> Locale?,
+        fallbackLocale: () -> Locale = { Locale.getDefault() },
+    ): Locale {
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            readPlatformSystemLocale()?.let { return it }
+        }
+        return readSystemResourcesLocale() ?: fallbackLocale()
+    }
 
     /**
      * Reconciles the stored preference tag with platform [LocaleManager] on API 33+.
@@ -106,6 +130,20 @@ object AppLocaleController {
         return AppLanguages.normalizeTag(readStoredTag())
     }
 
+    private fun readPlatformSystemLocale(context: Context): Locale? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return runCatching {
+            val manager = context.getSystemService(LocaleManager::class.java) ?: return null
+            val systemLocales = manager.systemLocales
+            if (systemLocales.isEmpty) null else systemLocales[0]
+        }.getOrNull()
+    }
+
+    private fun readSystemResourcesLocale(): Locale? = runCatching {
+        val locales = Resources.getSystem().configuration.locales
+        if (locales.isEmpty) null else locales[0]
+    }.getOrNull()
+
     private fun readPlatformLocaleTag(context: Context): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         return runCatching {
@@ -148,7 +186,7 @@ object AppLocaleController {
             }
         }
         val targetLocale = if (normalized.isEmpty()) {
-            initialSystemLocale
+            resolveSystemLocale(context)
         } else {
             AppLanguages.toLocale(normalized)
         }
