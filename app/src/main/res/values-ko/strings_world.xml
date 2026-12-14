@@ -587,7 +587,8 @@
     <string name="world_confirm_derender_perm_message">3D 보기에서 \"%1$s\"을(를) 영구적으로 숨기고, 제거할 때까지 로컬 에셋 차단 목록에 추가합니다.</string>
     <string name="world_confirm_derender_perm_action">렌더링 해제 (영구)</string>
     <string name="world_quick_prefs_audio_section">오디오 및 차임</string>
-    <string name="world_quick_prefs_audio_master_mute">모두 음소거</string>
+    <string name="world_quick_prefs_audio_master_mute">월드 오디오 음소거</string>
+    <string name="world_quick_prefs_audio_ui_chimes">UI 효과음</string>
     <string name="world_quick_prefs_audio_chat">채팅</string>
     <string name="world_quick_prefs_audio_im_groups">IM 및 그룹</string>
     <string name="world_quick_prefs_audio_offers">제안</string>

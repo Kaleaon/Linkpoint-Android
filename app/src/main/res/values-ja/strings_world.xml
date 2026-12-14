@@ -587,7 +587,8 @@
     <string name="world_confirm_derender_perm_message">3Dビューから「%1$s」を完全に非表示にし、解除するまでローカルのアセットブラックリストに追加します。</string>
     <string name="world_confirm_derender_perm_action">非表示（永続）</string>
     <string name="world_quick_prefs_audio_section">オーディオとチャイム</string>
-    <string name="world_quick_prefs_audio_master_mute">すべてミュート</string>
+    <string name="world_quick_prefs_audio_master_mute">ワールド音声をミュート</string>
+    <string name="world_quick_prefs_audio_ui_chimes">UIチャイム</string>
     <string name="world_quick_prefs_audio_chat">チャット</string>
     <string name="world_quick_prefs_audio_im_groups">IMとグループ</string>
     <string name="world_quick_prefs_audio_offers">提供</string>

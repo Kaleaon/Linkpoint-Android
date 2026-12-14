@@ -396,14 +396,22 @@ internal fun ToolPanelCloseButton(
     tint: Color,
     iconSize: Dp?,
     closeTestTag: String? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
+    val handleClose = {
+        if (playInteractionSound) {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        }
+        onClose()
+    }
     val tagModifier = Modifier
         .testTag("tool_panel_close")
         .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> IconButton(
-            onClick = onClose,
+            onClick = handleClose,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
@@ -420,7 +428,7 @@ internal fun ToolPanelCloseButton(
         PanelCloseStyle.BEVELED_SQUARE -> Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = onClose)
+                .clickable(role = Role.Button, onClick = handleClose)
                 .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -710,6 +718,7 @@ fun ThemedToolPanel(
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     embeddedInSheet: Boolean = false,
+    playCloseSound: Boolean = !embeddedInSheet,
     fillHeight: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
@@ -815,6 +824,7 @@ fun ThemedToolPanel(
                         tint = style.closeIconTint,
                         iconSize = style.closeIconSize,
                         closeTestTag = closeTestTag,
+                        playInteractionSound = playCloseSound,
                     )
                 }
             }
@@ -1072,13 +1082,11 @@ fun ThemedHudChip(
                 },
             )
             if (playInteractionSound) {
-                performUiAudio(
-                    if (isStateful) {
-                        UiInteractionSound.SELECTION_TICK
-                    } else {
-                        UiInteractionSound.BUTTON_TAP
-                    },
-                )
+                when {
+                    checked != null -> LinkpointUiAudio.performToggle(performUiAudio, !checked)
+                    isStateful -> performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    else -> performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
             }
             onClick()
         }
