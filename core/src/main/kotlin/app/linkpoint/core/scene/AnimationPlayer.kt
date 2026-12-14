@@ -34,27 +34,64 @@ data class BlendedPose(
 class AnimationPlayer {
     internal class ActiveTrack(
         val id: UUID,
-        val startTimeSec: Float,
+        var sequenceId: Int,
+        var startTimeSec: Float? = null,
+        var assetResolved: Boolean = false,
         var stopTimeSec: Float? = null,
     )
 
     private val tracks = LinkedHashMap<UUID, ActiveTrack>()
+    private var nextSyntheticSeq = 0
 
     /** Sync the player's track set against the simulator's currently active animation UUID list. */
     fun syncActive(activeIds: List<UUID>, nowSec: Float) {
-        val incoming = activeIds.toSet()
+        val pairs = ArrayList<Pair<UUID, Int>>(activeIds.size)
         for (id in activeIds) {
             val existing = tracks[id]
+            val seq = existing?.sequenceId ?: ++nextSyntheticSeq
+            pairs += id to seq
+        }
+        syncActiveSequenced(pairs, nowSec)
+    }
+
+    /**
+     * Sync the player's track set against `(UUID, AnimSequenceID)` pairs from `AvatarAnimation`.
+     *
+     * When an already-active UUID arrives with a strictly higher `sequenceId`, its playback timer
+     * resets so the re-triggered animation plays from `t = 0`. Tracks removed before their `.anim`
+     * asset ever resolves are pruned immediately instead of entering ease-out.
+     */
+    fun syncActiveSequenced(activeAnims: List<Pair<UUID, Int>>, nowSec: Float) {
+        val incoming = LinkedHashMap<UUID, Int>(activeAnims.size)
+        for ((id, seqId) in activeAnims) {
+            val prev = incoming[id]
+            if (prev == null || seqId > prev) {
+                incoming[id] = seqId
+            }
+        }
+        for ((id, seqId) in incoming) {
+            val existing = tracks[id]
             if (existing == null) {
-                tracks[id] = ActiveTrack(id, startTimeSec = nowSec)
+                tracks[id] = ActiveTrack(id = id, sequenceId = seqId, startTimeSec = nowSec)
+            } else if (seqId > existing.sequenceId) {
+                existing.sequenceId = seqId
+                existing.startTimeSec = nowSec
+                existing.assetResolved = false
+                existing.stopTimeSec = null
             } else if (existing.stopTimeSec != null) {
                 // Re-triggered before ease-out finished: resume cleanly.
                 existing.stopTimeSec = null
             }
         }
-        for ((id, track) in tracks) {
-            if (id !in incoming && track.stopTimeSec == null) {
-                track.stopTimeSec = nowSec
+        val it = tracks.entries.iterator()
+        while (it.hasNext()) {
+            val (id, track) = it.next()
+            if (id !in incoming) {
+                if (!track.assetResolved) {
+                    it.remove()
+                } else if (track.stopTimeSec == null) {
+                    track.stopTimeSec = nowSec
+                }
             }
         }
     }
@@ -67,12 +104,9 @@ class AnimationPlayer {
      * pruning finished non-looping / fully-eased-out tracks.
      *
      * [baseRotations] is the underlying procedural pose (see
-     * [AvatarRig.proceduralLocalRotations]): a partially-eased track cross-fades
-     * from the procedural rotation for each joint, not from bind pose — so a
-     * joint mid-ease-in sits between locomotion and the clip, and at full ease
-     * the clip wins exactly. Joints absent from [baseRotations] fall back to
-     * bind pose ([Quat.IDENTITY]); callers that pass no base keep the old
-     * bind-pose cross-fade.
+     * [AvatarRig.proceduralLocalRotations]): animation tracks accumulate strictly in descending
+     * `(jointPriority, sequenceId)` order, and only the leftover `remaining` weight after all
+     * active tracks is blended from [baseRotations] (falling back to [Quat.IDENTITY]).
      */
     fun evaluate(
         nowSec: Float,
@@ -83,6 +117,7 @@ class AnimationPlayer {
 
         data class Sample(
             val anim: KeyframeAnim,
+            val sequenceId: Int,
             val sampleTime: Float,
             val weight: Float,
         )
@@ -91,12 +126,22 @@ class AnimationPlayer {
         val it = tracks.entries.iterator()
         while (it.hasNext()) {
             val (_, track) = it.next()
-            val anim = resolve(track.id) ?: continue
-            val elapsed = (nowSec - track.startTimeSec).coerceAtLeast(0f)
+            val anim = resolve(track.id)
+            if (anim == null) {
+                // Asset is still downloading/decoding: clear any tentative start timestamp so
+                // playback starts from t = 0 on the first frame the decoded clip resolves.
+                if (!track.assetResolved) {
+                    track.startTimeSec = null
+                }
+                continue
+            }
+            track.assetResolved = true
+            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
+            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
 
             // Non-looping animations auto-stop once they reach their end.
             if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
-                track.stopTimeSec = track.startTimeSec + anim.duration
+                track.stopTimeSec = startAt + anim.duration
             }
 
             val easeInW = if (anim.easeInDuration > 1e-4f) {
@@ -119,47 +164,44 @@ class AnimationPlayer {
 
             val weight = (easeInW * easeOutW).coerceIn(0f, 1f)
             if (weight <= 1e-4f) continue
-            live += Sample(anim, anim.sampleTime(elapsed), weight)
+            live += Sample(anim, track.sequenceId, anim.sampleTime(elapsed), weight)
         }
 
         if (live.isEmpty()) return BlendedPose()
 
-        // Sort highest priority first (tie-break by later track so newer overrides older).
-        data class JointRotContrib(val priority: Int, val weight: Float, val rot: Quat)
-        data class JointPosContrib(val priority: Int, val weight: Float, val pos: Vec3)
+        // Sort highest joint priority first, then highest AnimSequenceID so newer overrides older.
+        data class JointRotContrib(val priority: Int, val sequenceId: Int, val weight: Float, val rot: Quat)
+        data class JointPosContrib(val priority: Int, val sequenceId: Int, val weight: Float, val pos: Vec3)
 
         val rotContribs = HashMap<String, ArrayList<JointRotContrib>>()
         val posContribs = HashMap<String, ArrayList<JointPosContrib>>()
 
         for (s in live) {
             for (jt in s.anim.joints) {
-                val pri = maxOf(jt.priority, s.anim.basePriority)
+                val pri = if (jt.priority >= 0) jt.priority else s.anim.basePriority
                 s.anim.sampleRotation(jt, s.sampleTime)?.let { q ->
                     rotContribs.getOrPut(jt.name) { ArrayList(2) }
-                        .add(JointRotContrib(pri, s.weight, q))
+                        .add(JointRotContrib(pri, s.sequenceId, s.weight, q))
                 }
                 s.anim.samplePosition(jt, s.sampleTime)?.let { p ->
                     posContribs.getOrPut(jt.name) { ArrayList(2) }
-                        .add(JointPosContrib(pri, s.weight, p))
+                        .add(JointPosContrib(pri, s.sequenceId, s.weight, p))
                 }
             }
         }
 
         val finalRots = HashMap<String, Quat>(rotContribs.size)
         for ((joint, list) in rotContribs) {
-            list.sortByDescending { it.priority }
+            list.sortWith(compareByDescending<JointRotContrib> { it.priority }.thenByDescending { it.sequenceId })
             var acc = Quat.IDENTITY
             var remaining = 1f
             var totalApplied = 0f
             for (c in list) {
                 if (remaining <= 1e-4f) break
                 val take = (c.weight * remaining).coerceIn(0f, remaining)
+                if (take <= 1e-6f) continue
                 if (totalApplied <= 1e-4f) {
-                    // First (highest-priority) contribution: cross-fade from the
-                    // underlying procedural pose, not from bind pose — a joint
-                    // mid-ease-in holds between locomotion and the clip.
-                    val base = baseRotations[joint] ?: Quat.IDENTITY
-                    acc = KeyframeAnim.slerpQuat(base, c.rot, take)
+                    acc = c.rot
                 } else {
                     val ratio = take / (totalApplied + take)
                     acc = KeyframeAnim.slerpQuat(acc, c.rot, ratio)
@@ -168,13 +210,17 @@ class AnimationPlayer {
                 remaining -= take
             }
             if (totalApplied > 1e-4f) {
+                if (remaining > 1e-4f) {
+                    val base = baseRotations[joint] ?: Quat.IDENTITY
+                    acc = KeyframeAnim.slerpQuat(base, acc, totalApplied.coerceIn(0f, 1f))
+                }
                 finalRots[joint] = acc
             }
         }
 
         val finalPos = HashMap<String, Vec3>(posContribs.size)
         for ((joint, list) in posContribs) {
-            list.sortByDescending { it.priority }
+            list.sortWith(compareByDescending<JointPosContrib> { it.priority }.thenByDescending { it.sequenceId })
             var rx = 0f
             var ry = 0f
             var rz = 0f
@@ -206,5 +252,6 @@ class AnimationPlayer {
 
     fun clear() {
         tracks.clear()
+        nextSyntheticSeq = 0
     }
 }
