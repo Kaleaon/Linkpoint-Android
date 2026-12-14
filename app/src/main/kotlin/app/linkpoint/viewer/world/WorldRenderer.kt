@@ -3798,6 +3798,11 @@ class WorldRenderer(
             legacyMaterial = legacyMat,
             hud = hud,
         )
+        val legacyNormalUv = normalTex != null && resolveLegacyNormalUv(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            hud = hud,
+        )
         val isolationKey = materialIsolationKeyForFace(o, f.faceIndex, hud)
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
@@ -3817,6 +3822,7 @@ class WorldRenderer(
                     emissiveTex?.texture, emissiveKhr,
                     cutoff = resolvedAlpha.alphaCutoff,
                     emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
                     isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
@@ -3827,6 +3833,7 @@ class WorldRenderer(
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
                     isolationKey = isolationKey,
                 ) to "prim_lit"
 
@@ -3837,6 +3844,7 @@ class WorldRenderer(
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 
@@ -6601,6 +6609,17 @@ internal fun resolveDiffuseAlphaEmissiveMask(
     legacyMaterial: LegacyMaterial?,
     hud: Boolean = false,
 ): Boolean = !hud && pbr == null && legacyMaterial?.isEmissiveMask == true
+
+/**
+ * True when a non-HUD, non-glTF-PBR face samples a legacy Blinn-Phong `RenderMaterials` normal map
+ * (`NormMap`), so the lit shader transforms raw `getUV0()` with Second Life TextureEntry math
+ * instead of composing `khrUv` on top of the diffuse TextureEntry transform.
+ */
+internal fun resolveLegacyNormalUv(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+): Boolean = !hud && pbr == null && legacyMaterial?.normMap != null
 
 internal fun resolveWorldMeshLod(
     distance: Float,
