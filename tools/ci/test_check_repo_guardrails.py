@@ -58,22 +58,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
     def test_fails_when_guardrail_step_is_gated_by_code_output(self) -> None:
-        job_markers = (
-            ("core-and-mockgrid", 'echo "Docs-only pull request detected; skipping JVM Gradle checks."'),
-            ("app-test-and-lint", 'echo "Docs-only pull request detected; skipping Android SDK and Gradle checks."'),
-            ("app-build", 'echo "Docs-only pull request detected; skipping Android SDK and APK build."'),
-        )
-        for job_id, marker in job_markers:
+        for job_id in ("core-and-mockgrid", "app-test-and-lint", "app-build"):
             with self.subTest(job_id=job_id):
                 fixture = self._create_repo_fixture()
                 workflow_path = fixture / ".github/workflows/reusable-verify.yml"
                 content = workflow_path.read_text(encoding="utf-8")
                 target = (
-                    f"            {marker}\n"
-                    '            echo "code=false" >> "$GITHUB_OUTPUT"\n'
-                    "          else\n"
-                    '            echo "code=true" >> "$GITHUB_OUTPUT"\n'
-                    "          fi\n"
+                    f'        run: python3 tools/ci/detect_ci_changes.py --event "${{{{ github.event_name }}}}" --job {job_id}\n'
                     "\n"
                     "      - name: Verify repository guardrails\n"
                     "        run: |"
