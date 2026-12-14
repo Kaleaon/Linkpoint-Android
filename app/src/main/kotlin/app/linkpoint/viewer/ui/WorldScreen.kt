@@ -419,6 +419,10 @@ fun WorldScreen(
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
     val ssrEnabled by host.ssrEnabled.collectAsState()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
+    val bounceLightLevel by host.bounceLightLevel.collectAsState()
+    LaunchedEffect(renderer, bounceLightLevel) { renderer.bounceLightLevel = bounceLightLevel }
+    val adaptiveExposure by host.adaptiveExposure.collectAsState()
+    LaunchedEffect(renderer, adaptiveExposure) { renderer.adaptiveExposureEnabled = adaptiveExposure }
     val auroraSettings by host.auroraSettings.collectAsState()
     LaunchedEffect(renderer, auroraSettings) { renderer.auroraSettings = auroraSettings }
     val weatherSettings by host.weatherSettings.collectAsState()

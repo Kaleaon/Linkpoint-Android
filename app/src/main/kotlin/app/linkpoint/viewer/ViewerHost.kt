@@ -984,6 +984,12 @@ class ViewerHost(
     /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
     val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
 
+    /** Interior bounce-light level 0..2 (Afterlight study; preset-driven). */
+    val bounceLightLevel = MutableStateFlow(prefs.bounceLightLevel)
+
+    /** Adaptive exposure + filmic tonemap (Afterlight study; preset-driven). */
+    val adaptiveExposure = MutableStateFlow(prefs.adaptiveExposure)
+
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
 
@@ -3434,6 +3440,14 @@ class ViewerHost(
         prefs.glowOn = on
         glowOn.value = on
     }
+    fun setBounceLightLevel(v: Int) {
+        prefs.bounceLightLevel = v
+        bounceLightLevel.value = prefs.bounceLightLevel
+    }
+    fun setAdaptiveExposure(on: Boolean) {
+        prefs.adaptiveExposure = on
+        adaptiveExposure.value = on
+    }
 
     fun setShowHoverText(enabled: Boolean) {
         prefs.showHoverText = enabled
@@ -4259,6 +4273,8 @@ class ViewerHost(
         shadowDetail = shadowDetail.value,
         shadowResolutionScale = shadowResolutionScale.value,
         glowOn = glowOn.value,
+        bounceLightLevel = bounceLightLevel.value,
+        adaptiveExposure = adaptiveExposure.value,
         dynamicSkyIbl = dynamicSkyIbl.value,
         gpuSkinningEnabled = gpuSkinningEnabled.value,
         vramBudgetMb = vramBudgetMb.value,
@@ -4277,6 +4293,8 @@ class ViewerHost(
         setShadowDetail(s.shadowDetail)
         setShadowResolutionScale(s.shadowResolutionScale)
         setGlowOn(s.glowOn)
+        setBounceLightLevel(s.bounceLightLevel)
+        setAdaptiveExposure(s.adaptiveExposure)
         setDynamicSkyIbl(s.dynamicSkyIbl)
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
         setVramBudgetMb(s.vramBudgetMb)
