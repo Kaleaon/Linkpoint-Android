@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -12,6 +15,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -27,10 +33,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -50,7 +60,213 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import kotlinx.coroutines.launch
 import java.util.UUID
+
+internal const val SHELL_LARGE_FONT_SCALE_THRESHOLD: Float = 1.3f
+internal val SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD: Dp = 360.dp
+internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
+internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
+
+/**
+ * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
+ * Enables horizontal scrolling on compact bottom bars and segmented sub-view bars when
+ * Android font scale exceeds `1.3f` or the viewport width is below `360.dp`.
+ */
+internal fun shouldScrollCompactNavBar(
+    windowWidthDp: Dp,
+    fontScale: Float,
+): Boolean = fontScale > SHELL_LARGE_FONT_SCALE_THRESHOLD || windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD
+
+internal fun shouldScrollCompactNavBar(
+    screenWidthDp: Int,
+    fontScale: Float,
+): Boolean = shouldScrollCompactNavBar(windowWidthDp = screenWidthDp.dp, fontScale = fontScale)
+
+@Composable
+internal fun rememberWindowWidthDp(): Dp {
+    val density = LocalDensity.current
+    val containerWidthPx = LocalWindowInfo.current.containerSize.width
+    return with(density) { containerWidthPx.toDp() }
+}
+
+@Composable
+internal fun rememberShouldScrollCompactNavBar(): Boolean {
+    val density = LocalDensity.current
+    val windowWidthDp = rememberWindowWidthDp()
+    return shouldScrollCompactNavBar(windowWidthDp = windowWidthDp, fontScale = density.fontScale)
+}
+
+/**
+ * Scales a side navigation rail's [baseWidth] proportionally with [fontScale] (for `fontScale > 1f`),
+ * capped at the lesser of [maxWidth] (`148.dp`) and `windowWidthDp * maxViewportFraction` (`35%`),
+ * while preserving [baseWidth] at default `1.0f` font scale.
+ */
+internal fun computeAdaptiveRailWidth(
+    baseWidth: Dp,
+    fontScale: Float,
+    windowWidthDp: Dp,
+    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+    maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
+): Dp {
+    val effectiveScale = fontScale.coerceAtLeast(1f)
+    val scaled = baseWidth * effectiveScale
+    val viewportCap = if (windowWidthDp > 0.dp) windowWidthDp * maxViewportFraction else maxWidth
+    val cap = minOf(maxWidth, viewportCap).coerceAtLeast(baseWidth)
+    return scaled.coerceIn(baseWidth, cap)
+}
+
+@Composable
+internal fun rememberAdaptiveRailWidth(
+    baseWidth: Dp,
+    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+    maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
+): Dp {
+    val density = LocalDensity.current
+    val windowWidthDp = rememberWindowWidthDp()
+    return computeAdaptiveRailWidth(
+        baseWidth = baseWidth,
+        fontScale = density.fontScale,
+        windowWidthDp = windowWidthDp,
+        maxWidth = maxWidth,
+        maxViewportFraction = maxViewportFraction,
+    )
+}
+
+/**
+ * Scope provided to callers of the container-form [AdaptiveCompactNavBar] overload, allowing
+ * standard `forEach` item loops while inheriting adaptive scrolling and bring-into-view behavior.
+ */
+internal interface AdaptiveCompactNavBarScope : RowScope {
+    val isScrollable: Boolean
+
+    @Composable
+    fun Modifier.adaptiveItemModifier(
+        selected: Boolean,
+        minScrollItemWidth: Dp = 48.dp,
+    ): Modifier
+}
+
+@Composable
+internal fun AdaptiveCompactNavBar(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.SpaceEvenly,
+    scrollHorizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(4.dp),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    forceScroll: Boolean = false,
+    content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
+) {
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+            .padding(contentPadding)
+            .selectableGroup(),
+        horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+    ) {
+        val navScope = object : AdaptiveCompactNavBarScope, RowScope by this {
+            override val isScrollable: Boolean = isScrollable
+
+            @Composable
+            override fun Modifier.adaptiveItemModifier(
+                selected: Boolean,
+                minScrollItemWidth: Dp,
+            ): Modifier {
+                val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                LaunchedEffect(selected, isScrollable) {
+                    if (isScrollable && selected) {
+                        bringIntoViewRequester.bringIntoView()
+                    }
+                }
+                return if (isScrollable) {
+                    this
+                        .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                        .bringIntoViewRequester(bringIntoViewRequester)
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                scope.launch { bringIntoViewRequester.bringIntoView() }
+                            }
+                        }
+                } else {
+                    this
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                }
+            }
+        }
+        navScope.content()
+    }
+}
+
+/**
+ * Shared compact navigation bar primitive across Linkpoint shells.
+ *
+ * At default font scale (`<= 1.3f`) on standard viewports (`>= 360.dp`), items occupy equal-width
+ * `weight(1f)` slots preserving each shell's exact default layout. When [shouldScrollCompactNavBar]
+ * triggers (or [forceScroll] is true), the bar switches to a horizontally scrollable [Row] where
+ * tabs size to their intrinsic label width (minimum [minScrollItemWidth] x `48.dp`) and
+ * automatically bring the selected or keyboard/TalkBack-focused tab into view.
+ */
+@Composable
+internal fun <T> AdaptiveCompactNavBar(
+    items: List<T>,
+    selectedItem: T?,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.SpaceEvenly,
+    scrollHorizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(4.dp),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    minScrollItemWidth: Dp = 48.dp,
+    forceScroll: Boolean = false,
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
+) {
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+            .padding(contentPadding)
+            .selectableGroup(),
+        horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+    ) {
+        leadingContent?.invoke(this)
+        items.forEach { item ->
+            val isSelected = item == selectedItem
+            val bringIntoViewRequester = remember { BringIntoViewRequester() }
+            LaunchedEffect(isSelected, isScrollable) {
+                if (isScrollable && isSelected) {
+                    bringIntoViewRequester.bringIntoView()
+                }
+            }
+            val slotModifier = if (isScrollable) {
+                Modifier
+                    .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                    .bringIntoViewRequester(bringIntoViewRequester)
+                    .onFocusChanged { focusState ->
+                        if (focusState.isFocused) {
+                            scope.launch { bringIntoViewRequester.bringIntoView() }
+                        }
+                    }
+            } else {
+                Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+            }
+            itemContent(item, slotModifier, isScrollable)
+        }
+    }
+}
 
 /**
  * Shared navigation and chrome state passed from [Main] to all 17 Linkpoint layout-pack shells.
@@ -360,14 +576,21 @@ internal fun ShellBadgedTabIcon(
 @Composable
 internal fun ScrollableShellRail(
     modifier: Modifier = Modifier,
+    baseWidth: Dp? = null,
     applySystemBarPadding: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val adaptiveWidthModifier = if (baseWidth != null) {
+        Modifier.width(rememberAdaptiveRailWidth(baseWidth))
+    } else {
+        Modifier
+    }
     Column(
         modifier = modifier
+            .then(adaptiveWidthModifier)
             .then(
                 if (applySystemBarPadding) {
                     Modifier.statusBarsPadding().navigationBarsPadding()
