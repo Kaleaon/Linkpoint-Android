@@ -19,6 +19,7 @@ import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.VoiceCallAcceptActivity
 import java.util.UUID
 
@@ -205,16 +206,87 @@ object VoiceCallNotifications {
         if (!canPostNotifications(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         ensureChannels(context, nm)
-        val notification = buildIncomingCallNotification(context, call)
-        return runCatching {
-            nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
-            true
-        }.getOrDefault(false)
+        return routeIncomingCallNotification(
+            isServiceAvailable = { ViewerService.isRunning && ViewerService.activeInstance != null },
+            buildCallStyle = { buildIncomingCallNotification(context, call) },
+            showInService = { notification -> ViewerService.showIncomingCallNotification(notification) },
+            buildFallback = { buildIncomingCallFallbackNotification(context, call) },
+            postFallback = { notification ->
+                runCatching {
+                    nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
+                    true
+                }.getOrDefault(false)
+            },
+        )
     }
 
     fun dismissIncomingCall(context: Context) {
+        val _ = ViewerService.dismissIncomingCallNotification()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
+    }
+
+    /**
+     * Builds a standard high-priority incoming-call notification without `CallStyle` for use
+     * when [ViewerService] is unavailable so Android 14+ does not reject the alert.
+     */
+    fun buildIncomingCallFallbackNotification(context: Context, call: IncomingVoiceCall): Notification {
+        val localized = LocalizedContextProvider.wrap(context)
+        val text = formatIncomingCallNotificationText(
+            call = call,
+            incomingCallTitle = localized.getString(R.string.voice_incoming_call_title),
+            incomingGroupCallTitle = localized.getString(R.string.voice_incoming_group_call_title),
+        )
+        val acceptPending = acceptIncomingCallPendingIntent(
+            context = context,
+            callId = call.callId,
+        )
+        val rejectPending = actionBroadcastPendingIntent(
+            context = context,
+            action = ACTION_REJECT_INCOMING_CALL,
+            callId = call.callId,
+        )
+        val notification = NotificationCompat.Builder(localized, CHANNEL_INCOMING_CALL)
+            .setContentTitle(text.title)
+            .setContentText(text.subtitle)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(openVoiceUiPendingIntent(context))
+            .addAction(
+                android.R.drawable.ic_menu_call,
+                localized.getString(R.string.social_voice_call_accept),
+                acceptPending,
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                localized.getString(R.string.social_voice_call_decline),
+                rejectPending,
+            )
+            .build()
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        return notification
+    }
+
+    internal fun routeIncomingCallNotification(
+        isServiceAvailable: () -> Boolean,
+        buildCallStyle: () -> Notification,
+        showInService: (Notification) -> Boolean,
+        buildFallback: () -> Notification,
+        postFallback: (Notification) -> Boolean,
+    ): Boolean {
+        if (isServiceAvailable()) {
+            val hosted = runCatching {
+                showInService(buildCallStyle())
+            }.getOrDefault(false)
+            if (hosted) return true
+        }
+        return runCatching {
+            postFallback(buildFallback())
+        }.getOrDefault(false)
     }
 
     /** Deterministic notification ID for a missed voice call keyed by session ID. */

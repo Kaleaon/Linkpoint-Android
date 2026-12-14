@@ -288,6 +288,10 @@
     <string name="settings_reduce_motion">Reduce motion</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — decorative branding and recovery animations snap to static frames immediately</string>
     <string name="settings_reduce_motion_disabled_summary">Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint</string>
+    <string name="settings_large_type_title">Large type</string>
+    <string name="settings_large_type_summary_on">Enabled — scales body text to 18sp and raises small labels to 14sp across all layout packs</string>
+    <string name="settings_large_type_summary_off">Default type scale — turn on for larger 18sp body text and 14sp small labels across all layout packs</string>
+    <string name="settings_large_type_badge_on">LARGE TYPE: ON</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard API)</string>
     <string name="settings_lovense_subtitle_disabled">Disabled (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Paused · Panic stop active</string>
@@ -579,4 +583,20 @@
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">7:14 PM</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_maturity_title">Account maturity</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · Eligible up to %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">Active: %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">Unavailable on this grid</string>
+    <string name="settings_maturity_option_general">General</string>
+    <string name="settings_maturity_option_moderate">Moderate</string>
+    <string name="settings_maturity_option_adult">Adult</string>
+    <string name="settings_maturity_desc_general">General-rated regions, parcels, and search results only.</string>
+    <string name="settings_maturity_desc_moderate">General and Moderate regions, events, and search results.</string>
+    <string name="settings_maturity_desc_adult">General, Moderate, and Adult regions and search results.</string>
+    <string name="settings_maturity_ineligible">Unavailable for this account (eligible up to %1$s).</string>
+    <string name="settings_maturity_syncing">Syncing account maturity with grid…</string>
+    <string name="settings_maturity_synced">Account maturity synced to %1$s.</string>
+    <string name="settings_maturity_sync_failed">Could not update account maturity: %1$s</string>
+    <string name="settings_maturity_notice_disconnected">Connect to a grid to view or update your server-synced account maturity rating.</string>
+    <string name="settings_maturity_notice_unsupported">This grid did not advertise maturity preference controls. Rating changes are unavailable here.</string>
 </resources>

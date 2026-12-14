@@ -7,12 +7,15 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentAntiAliasing
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.SpotProjector
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterAabb
 import org.junit.Assert.assertEquals
@@ -124,7 +127,7 @@ class FilamentRenderPolicyTest {
         assertTrue("Post-processing must stay enabled when bloom is disabled by debug filter", disabledByFilter.postProcessingEnabled)
         assertFalse(disabledByFilter.bloomEnabled)
         assertEquals(0f, disabledByFilter.bloomStrength, 0.0001f)
-        assertEquals("LINEAR", disabledByFilter.toneMappingLabel)
+        assertEquals("GENERIC", disabledByFilter.toneMappingLabel)
 
         val disabledByUser = FilamentRenderPolicy.resolvePostProcess(
             glowOn = false,
@@ -135,7 +138,70 @@ class FilamentRenderPolicyTest {
         assertTrue("Post-processing must stay enabled when glow is toggled off", disabledByUser.postProcessingEnabled)
         assertFalse(disabledByUser.bloomEnabled)
         assertEquals(0f, disabledByUser.bloomStrength, 0.0001f)
-        assertEquals("LINEAR", disabledByUser.toneMappingLabel)
+        assertEquals("GENERIC", disabledByUser.toneMappingLabel)
+    }
+
+    @Test
+    fun `post process reports active tone mapper curve and adaptive exposure only adjusts EV offset`() {
+        val settings = AuroraRenderSettings(bloomStrength = 0.6f)
+        val frame = sampleAuroraFrame(bloomStrength = 0.6f)
+
+        val expectedLabels = mapOf(
+            ToneMapperCurve.NEUTRAL to "GENERIC",
+            ToneMapperCurve.ACES to "ACES",
+            ToneMapperCurve.FILMIC to "FILMIC",
+            ToneMapperCurve.LINEAR to "LINEAR",
+        )
+        for ((curve, expected) in expectedLabels) {
+            assertEquals(expected, FilamentRenderPolicy.toneMappingLabel(curve))
+            val withBloom = FilamentRenderPolicy.resolvePostProcess(
+                glowOn = true,
+                auroraSettings = settings,
+                auroraFrame = frame,
+                toneMapper = curve,
+            )
+            val withoutBloom = FilamentRenderPolicy.resolvePostProcess(
+                glowOn = false,
+                auroraSettings = settings,
+                auroraFrame = frame,
+                toneMapper = curve,
+            )
+            assertEquals(expected, withBloom.toneMappingLabel)
+            assertEquals(expected, withoutBloom.toneMappingLabel)
+        }
+
+        val neutralBase = CinematicLook.resolve(CinematicLookSettings.DEFAULT)
+        assertFalse("Neutral default look must stay active = false for HIGH LUT", neutralBase.active)
+        assertEquals(ToneMapperCurve.NEUTRAL, neutralBase.toneMapper)
+
+        val adaptiveOff = FilamentRenderPolicy.applyAdaptiveExposure(
+            baseGrade = neutralBase,
+            adaptiveExposureEnabled = false,
+            adaptiveExposureEv = -0.75f,
+        )
+        assertEquals(neutralBase, adaptiveOff)
+
+        val adaptiveOn = FilamentRenderPolicy.applyAdaptiveExposure(
+            baseGrade = neutralBase,
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = -0.75f,
+        )
+        assertFalse("Adaptive exposure must not mark neutral look as Phototools active", adaptiveOn.active)
+        assertEquals("Adaptive exposure must not switch ToneMapperCurve", ToneMapperCurve.NEUTRAL, adaptiveOn.toneMapper)
+        assertEquals(-0.75f, adaptiveOn.exposureEv, 0.0001f)
+
+        val phototoolsLinear = CinematicLook.resolve(
+            CinematicLookSettings(toneMapper = ToneMapperCurve.LINEAR, exposureEv = 0.5f),
+        )
+        assertTrue(phototoolsLinear.active)
+        val phototoolsWithAdaptive = FilamentRenderPolicy.applyAdaptiveExposure(
+            baseGrade = phototoolsLinear,
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 0.4f,
+        )
+        assertTrue(phototoolsWithAdaptive.active)
+        assertEquals(ToneMapperCurve.LINEAR, phototoolsWithAdaptive.toneMapper)
+        assertEquals(0.9f, phototoolsWithAdaptive.exposureEv, 0.0001f)
     }
 
     @Test

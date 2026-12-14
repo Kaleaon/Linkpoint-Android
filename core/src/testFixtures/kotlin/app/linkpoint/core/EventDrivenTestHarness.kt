@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 
@@ -184,6 +185,20 @@ class TestSignal {
         predicate: () -> Boolean,
     ) {
         val _ = _version.awaitState(timeoutMs = timeoutMs, what = what) { predicate() }
+    }
+
+    /**
+     * Blocks the calling thread until [predicate] returns true, re-evaluating on every [signal].
+     * Intended for non-coroutine JUnit tests; throws [AssertionError] on timeout.
+     */
+    fun awaitConditionBlocking(
+        timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
+        what: String = "signal condition",
+        predicate: () -> Boolean,
+    ) {
+        runBlocking {
+            awaitCondition(timeoutMs = timeoutMs, what = what, predicate = predicate)
+        }
     }
 }
 
