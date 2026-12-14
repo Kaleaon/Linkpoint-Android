@@ -81,6 +81,8 @@
     <string name="inventory_share_nocopy_confirm">给定项目</string>
     <string name="inventory_share_success">为%2$s提供\"%1$s\".</string>
     <string name="inventory_share_failed">无法共享项目 。</string>
+    <string name="inventory_share_verifying_subfolders">正在检查子文件夹内容…</string>
+    <string name="inventory_share_subtree_load_failed">无法加载所有子文件夹内容。请在分享前重试。</string>
     <string name="inventory_properties_title">项目属性</string>
     <string name="inventory_properties_creator">创建者</string>
     <string name="inventory_properties_copied_uuid">已将 %1$s 复制到剪贴板。</string>

@@ -87,6 +87,8 @@
     <string name="inventory_share_nocopy_confirm">Передать предмет</string>
     <string name="inventory_share_success">Предмет «%1$s» предложен %2$s.</string>
     <string name="inventory_share_failed">Не удалось отправить предмет.</string>
+    <string name="inventory_share_verifying_subfolders">Проверка содержимого подпапок…</string>
+    <string name="inventory_share_subtree_load_failed">Не удалось загрузить всё содержимое подпапок. Повторите попытку перед отправкой.</string>
     <string name="inventory_properties_title">Свойства предмета</string>
     <string name="inventory_properties_creator">Создатель</string>
     <string name="inventory_properties_copied_uuid">%1$s скопирован в буфер обмена.</string>

@@ -85,6 +85,8 @@
     <string name="inventory_share_nocopy_confirm">Donnez l\'élément</string>
     <string name="inventory_share_success">Offre de \"%1$s\" à %2$s.</string>
     <string name="inventory_share_failed">Impossible de partager l\'élément.</string>
+    <string name="inventory_share_verifying_subfolders">Vérification du contenu des sous-dossiers…</string>
+    <string name="inventory_share_subtree_load_failed">Impossible de charger tout le contenu des sous-dossiers. Réessayez avant de partager.</string>
     <string name="inventory_properties_title">Propriétés de l\'article</string>
     <string name="inventory_properties_creator">Créateur</string>
     <string name="inventory_properties_copied_uuid">%1$s copié dans le presse-papiers.</string>
