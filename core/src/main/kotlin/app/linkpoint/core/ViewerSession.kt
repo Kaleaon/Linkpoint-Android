@@ -241,6 +241,8 @@ class ViewerSession(
     private val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     private val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
     private val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
+    private val udpTransferTimeoutMs: Long = DEFAULT_UDP_TRANSFER_TIMEOUT_MS,
+    private val udpImageTimeoutMs: Long = DEFAULT_UDP_IMAGE_TIMEOUT_MS,
     private val eventQueueMinHeldPollMs: Long = EventQueue.DEFAULT_MIN_HELD_POLL_MS,
     private val eventQueueStaleTimeoutMs: Long = DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS,
     private val maxEventQueueWatchdogRecoveries: Int = DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
@@ -517,6 +519,28 @@ class ViewerSession(
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     private val cachedTextureSerial = AtomicInteger(1)
+    private class PendingUdpTransfer(
+        val transferId: UUID,
+        val completion: CompletableDeferred<ByteArray?> = CompletableDeferred(),
+    ) {
+        var expectedSize: Int? = null
+        var finalPacketIndex: Int? = null
+        var bufferedBytes: Int = 0
+        val packets: MutableMap<Int, ByteArray> = HashMap()
+    }
+
+    private class PendingUdpImage(
+        val imageId: UUID,
+        val completion: CompletableDeferred<ByteArray?> = CompletableDeferred(),
+    ) {
+        var expectedSize: Int? = null
+        var totalPackets: Int? = null
+        var bufferedBytes: Int = 0
+        val packets: MutableMap<Int, ByteArray> = HashMap()
+    }
+
+    private val activeUdpTransfers = ConcurrentHashMap<UUID, PendingUdpTransfer>()
+    private val activeUdpImages = ConcurrentHashMap<UUID, PendingUdpImage>()
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
     private val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
     private val lastBakeCacheHashes = ConcurrentHashMap<Int, UUID>()
@@ -576,6 +600,23 @@ class ViewerSession(
 
     /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 193). */
     val scriptControls: StateFlow<ScriptControlState> = _scriptControls
+
+    /** Coordinates Avatar Health recovery actions (stop animations, revoke permissions, refresh attachments, rebake). */
+    val avatarHealthCoordinator: AvatarHealthCoordinator by lazy {
+        AvatarHealthCoordinator(
+            scene = scene,
+            isConnected = { _state.value == ConnectionState.CONNECTED && circuit != null },
+            agentIdProvider = { agentId },
+            sessionIdProvider = { sessionId },
+            scriptControlsProvider = { _scriptControls.value },
+            sendPacket = { packet -> circuit?.send(packet) },
+            sendAnimations = ::sendAnimations,
+            releaseScriptControls = ::releaseScriptControls,
+            rebakeAvatarTextures = ::rebakeAvatarTextures,
+            syncWornAttachments = ::syncWornAttachmentIds,
+            logSystem = ::system,
+        )
+    }
     private val _meanCollisions = MutableStateFlow<List<MeanCollisionEvent>>(emptyList())
 
     /** Recent simulator `MeanCollisionAlert` (Low 136) bump/push/object collision events, bounded by [MAX_MEAN_COLLISIONS]. */
@@ -1123,16 +1164,25 @@ class ViewerSession(
             val fullId = obj.fullId ?: continue
             val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: continue
             if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) continue
-            if (mediaFetchJobs[fullId]?.isActive == true) {
-                scene.requeueDirtyMedia(obj.localId)
-                continue
-            }
             if (monotonicClock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) {
                 scene.requeueDirtyMedia(obj.localId)
                 continue
             }
+            var insertedJob: Job? = null
+            mediaFetchJobs.compute(fullId) { _, existing ->
+                if (existing != null && !existing.isCompleted) {
+                    existing
+                } else {
+                    scope.launch(start = CoroutineStart.LAZY) { fetchObjectMedia(cap, obj) }.also { insertedJob = it }
+                }
+            }
+            val job = insertedJob
+            if (job == null) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
             launched++
-            mediaFetchJobs[fullId] = scope.launch { fetchObjectMedia(cap, obj) }
+            val _ = job.start()
         }
     }
 
@@ -1140,6 +1190,7 @@ class ViewerSession(
     private suspend fun fetchObjectMedia(capUrl: String, obj: SimObject) {
         val versionRaw = obj.mediaVersion ?: return
         val fullId = obj.fullId ?: return
+        val currentJob = currentCoroutineContext()[Job]
         try {
             val r = http.post(
                 capUrl,
@@ -1152,9 +1203,16 @@ class ViewerSession(
             val root = Llsd.parseXml(r.body).asLlsdMap() ?: return
             val (entries, version) = ObjectMedia.parseResponse(root)
             val fetched = version ?: ObjectMedia.parseMediaVersion(versionRaw) ?: return
-            val last = lastFetchedMediaVersion[fullId]
-            if (!ObjectMedia.isNewerVersion(fetched, last)) return
-            lastFetchedMediaVersion[fullId] = fetched
+            var accepted = false
+            lastFetchedMediaVersion.compute(fullId) { _, last ->
+                if (ObjectMedia.isNewerVersion(fetched, last)) {
+                    accepted = true
+                    fetched
+                } else {
+                    last
+                }
+            }
+            if (!accepted) return
             scene.applyObjectMedia(fullId, entries, versionRaw)
             startObjectMedia(fullId, entries)
         } catch (e: CancellationException) {
@@ -1162,7 +1220,9 @@ class ViewerSession(
         } catch (_: Exception) {
             mediaFetchCooldownUntil[fullId] = monotonicClock() + MEDIA_FETCH_COOLDOWN_MS
         } finally {
-            mediaFetchJobs.remove(fullId)
+            if (currentJob != null) {
+                mediaFetchJobs.remove(fullId, currentJob)
+            }
         }
     }
 
@@ -1471,13 +1531,13 @@ class ViewerSession(
     fun isSpatialVoiceModerator(): Boolean = voiceModerationContext()?.let(app.linkpoint.core.voice.VoiceModeration::isNearbyChatModerator) == true
 
     /** Last ObjectMedia version fetched per object (full id); the viewer applies a response only when its version is strictly newer. */
-    private val lastFetchedMediaVersion = HashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
+    private val lastFetchedMediaVersion = ConcurrentHashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
 
     /** In-flight ObjectMedia fetches, by full id, so one object is never fetched twice at once. */
-    private val mediaFetchJobs = HashMap<UUID, Job>()
+    private val mediaFetchJobs = ConcurrentHashMap<UUID, Job>()
 
     /** Failed-fetch cooldown per object, so a dead cap does not retry on every object batch. */
-    private val mediaFetchCooldownUntil = HashMap<UUID, Long>()
+    private val mediaFetchCooldownUntil = ConcurrentHashMap<UUID, Long>()
 
     /**
      * Killer Frost water prims (studio-plan/water-prims-format.md): parsed
@@ -1490,7 +1550,7 @@ class ViewerSession(
     val waterPrims: StateFlow<Map<UUID, WaterPrimSettings>> = _waterPrims
 
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
-    private val mediaImpls = HashMap<Pair<UUID, Int>, MediaImplState>()
+    private val mediaImpls = ConcurrentHashMap<Pair<UUID, Int>, MediaImplState>()
 
     /** Decoded media frames waiting for the render thread to upload (bounded, drop-oldest like soundEvents). */
     private val mediaFrameQueue = ConcurrentLinkedQueue<MediaFrameEvent>()
@@ -1509,15 +1569,20 @@ class ViewerSession(
      * invalid, or the impl is not loading or playing.
      */
     fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean {
-        val key = objectId to faceIndex
-        val impl = mediaImpls[key] ?: return false
         if (!frame.isValid) return false
-        if (impl.state != ObjectMediaPlayback.MediaPlaybackState.LOADING &&
-            impl.state != ObjectMediaPlayback.MediaPlaybackState.PLAYING
-        ) {
-            return false
+        val key = objectId to faceIndex
+        var accepted = false
+        mediaImpls.computeIfPresent(key) { _, impl ->
+            if (impl.state == ObjectMediaPlayback.MediaPlaybackState.LOADING ||
+                impl.state == ObjectMediaPlayback.MediaPlaybackState.PLAYING
+            ) {
+                accepted = true
+                ObjectMediaPlayback.onFrameArrived(impl)
+            } else {
+                impl
+            }
         }
-        mediaImpls[key] = ObjectMediaPlayback.onFrameArrived(impl)
+        if (!accepted) return false
         while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED) mediaFrameQueue.poll()
         mediaFrameQueue.offer(MediaFrameEvent(objectId, faceIndex, frame))
         return true
@@ -1533,7 +1598,7 @@ class ViewerSession(
     /** The world reports a media texture (re)created, so the impl stops asking for one. */
     fun markMediaTextureCreated(objectId: UUID, faceIndex: Int) {
         val key = objectId to faceIndex
-        mediaImpls[key]?.let { mediaImpls[key] = ObjectMediaPlayback.onTextureCreated(it) }
+        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.onTextureCreated(impl) }
     }
 
     /** Play / pause / stop / seek on one media face (the LLViewerMediaImpl controls, design §6). */
@@ -1542,11 +1607,11 @@ class ViewerSession(
     fun stopObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop)
     fun seekObjectMedia(objectId: UUID, faceIndex: Int, time: Float) {
         val key = objectId to faceIndex
-        mediaImpls[key]?.let { mediaImpls[key] = ObjectMediaPlayback.seek(it, time) }
+        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
     }
     private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
         val key = objectId to faceIndex
-        mediaImpls[key]?.let { mediaImpls[key] = f(it) }
+        mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
     }
 
     /**
@@ -1558,9 +1623,8 @@ class ViewerSession(
      */
     fun navigateObjectMedia(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) {
         val key = objectId to faceIndex
-        val impl = mediaImpls[key] ?: return
         val plugin = ObjectMediaPlayback.resolvePlugin(url, contentType)
-        mediaImpls[key] = ObjectMediaPlayback.navigateTo(impl, url, plugin)
+        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.navigateTo(impl, url, plugin) }
     }
 
     /**
@@ -1576,17 +1640,24 @@ class ViewerSession(
      */
     fun onMediaLocationChanged(objectId: UUID, faceIndex: Int, newUrl: String, isOwner: Boolean, isGroupMember: Boolean): MediaNavigateResult {
         val key = objectId to faceIndex
-        val impl = mediaImpls[key] ?: return MediaNavigateResult.Failed
         val entry = scene.findByFullId(objectId)?.mediaEntries?.getOrNull(faceIndex) ?: return MediaNavigateResult.Failed
-        if (!ObjectMediaPlayback.isNavigationAllowed(entry, newUrl, isOwner, isGroupMember)) {
-            val (next, back) = ObjectMediaPlayback.bounceBack(impl)
-            mediaImpls[key] = next
-            return if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
+        val allowed = ObjectMediaPlayback.isNavigationAllowed(entry, newUrl, isOwner, isGroupMember)
+        var result: MediaNavigateResult = MediaNavigateResult.Failed
+        mediaImpls.computeIfPresent(key) { _, impl ->
+            if (!allowed) {
+                val (next, back) = ObjectMediaPlayback.bounceBack(impl)
+                result = if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
+                next
+            } else {
+                result = MediaNavigateResult.Allowed
+                impl.copy(currentUrl = newUrl)
+            }
         }
-        mediaImpls[key] = impl.copy(currentUrl = newUrl)
-        val cap = _capabilities.value["ObjectMediaNavigate"]
-        if (cap != null) scope.launch { postMediaNavigate(cap, objectId, faceIndex, newUrl) }
-        return MediaNavigateResult.Allowed
+        if (result == MediaNavigateResult.Allowed) {
+            val cap = _capabilities.value["ObjectMediaNavigate"]
+            if (cap != null) scope.launch { postMediaNavigate(cap, objectId, faceIndex, newUrl) }
+        }
+        return result
     }
 
     /** The outcome of a plugin-reported navigation (design §6, Phase 5). */
@@ -1612,9 +1683,16 @@ class ViewerSession(
             val obj = scene.findByFullId(objectId) ?: return
             val versionRaw = obj.mediaVersion ?: return
             val fetched = version ?: ObjectMedia.parseMediaVersion(versionRaw) ?: return
-            val last = lastFetchedMediaVersion[objectId]
-            if (!ObjectMedia.isNewerVersion(fetched, last)) return
-            lastFetchedMediaVersion[objectId] = fetched
+            var accepted = false
+            lastFetchedMediaVersion.compute(objectId) { _, last ->
+                if (ObjectMedia.isNewerVersion(fetched, last)) {
+                    accepted = true
+                    fetched
+                } else {
+                    last
+                }
+            }
+            if (!accepted) return
             scene.applyObjectMedia(objectId, entries, versionRaw)
             startObjectMedia(objectId, entries)
         } catch (e: CancellationException) {
@@ -1631,6 +1709,8 @@ class ViewerSession(
      */
     private fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
         val obj = scene.findByFullId(fullId) ?: return
+        val autoPlay = parcelMediaAutoPlayEnabled()
+        val tentative = tentativeAutoPlay()
         entries.forEachIndexed { faceIndex, entry ->
             val key = fullId to faceIndex
             if (entry == null) {
@@ -1638,10 +1718,10 @@ class ViewerSession(
                 return@forEachIndexed
             }
             val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
-            val previous = mediaImpls[key]
-            val base = previous ?: ObjectMediaPlayback.newImpl(fullId, faceIndex, mediaTextureId, entry)
-            val next = ObjectMediaPlayback.onEntryArrived(base, entry, wasLoaded = previous != null, updateFromSelf = false, parcelMediaAutoPlayEnabled(), tentativeAutoPlay())
-            if (next == null) mediaImpls.remove(key) else mediaImpls[key] = next
+            mediaImpls.compute(key) { _, previous ->
+                val base = previous ?: ObjectMediaPlayback.newImpl(fullId, faceIndex, mediaTextureId, entry)
+                ObjectMediaPlayback.onEntryArrived(base, entry, wasLoaded = previous != null, updateFromSelf = false, autoPlay, tentative)
+            }
         }
         pruneMediaImpls()
     }
@@ -1774,6 +1854,7 @@ class ViewerSession(
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
+        avatarHealthCoordinator.clearSessionState()
         _meanCollisions.value = emptyList()
         meanCollisionCooldowns.clear()
         _parcelMedia.value = null
@@ -1847,6 +1928,7 @@ class ViewerSession(
         clearMuteXfers()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll("Session reset during connect.")
+        cancelAllUdpDownloads()
         muteListSyncedFromServer = false
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
@@ -1954,7 +2036,7 @@ class ViewerSession(
      * us to open a circuit to each (UseCircuitCode) so that a region crossing or teleport can hand our agent over;
      * without them OpenSim answers a crossing with "agent update failed".
      */
-    private class Child(val circuit: Circuit, val job: Job, val openedAt: Long, val circuitCode: Int, @Volatile var handshake: Received?) {
+    private class Child(val circuit: Circuit, @Volatile var job: Job? = null, val openedAt: Long, val circuitCode: Int, @Volatile var handshake: Received?) {
         /** True once the neighbour has sent us anything: its side of the child agent exists. */
         @Volatile var heard = false
     }
@@ -1970,7 +2052,11 @@ class ViewerSession(
     )
     private val inventoryCallbackSeq = AtomicLong(1L)
     private val pendingCreations = java.util.concurrent.CopyOnWriteArrayList<PendingInventoryCreation>()
-    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private data class PendingDeRez(
+        val destFolderId: UUID?,
+        val destFolderType: Int,
+    )
+    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
     private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     private fun nextInventoryCallbackId(): Long {
@@ -2235,7 +2321,7 @@ class ViewerSession(
     @Volatile private var teleportAskedAt = 0L
     private val teleportInFlight get() = teleportAskedAt != 0L && monotonicClock() - teleportAskedAt < 60_000
 
-    private fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
+    internal fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
         if (_state.value == ConnectionState.DISCONNECTED) return
         endpointPolicy.resolveAndValidate(ip)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
@@ -2249,8 +2335,11 @@ class ViewerSession(
         val root = circuit?.remote
         if (children.containsKey(key) || (root != null && root.address.hostAddress == ip && root.port == port)) return
         val c = createCircuit(scope, ip, port)
-        lateinit var child: Child
-        c.start()
+        val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null)
+        if (children.putIfAbsent(key, child) != null) {
+            c.close()
+            return
+        }
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             c.messages.collect { rx ->
                 child.heard = true
@@ -2262,8 +2351,13 @@ class ViewerSession(
                 }
             }
         }
-        child = Child(c, job, monotonicClock(), circuitCode, null)
-        children[key] = child
+        child.job = job
+        if (children[key] !== child) {
+            job.cancel()
+            c.close()
+            return
+        }
+        c.start()
         c.send(Messages.useCircuitCode(circuitCode, sessionId, agentId))
     }
 
@@ -2300,14 +2394,14 @@ class ViewerSession(
         pendingChildren.clear()
         for (k in children.keys.toList()) {
             children.remove(k)?.let {
-                it.job.cancel()
+                it.job?.cancel()
                 it.circuit.close()
             }
         }
     }
 
     /** Open a circuit to a simulator and complete the handshake. Used at login, teleport and region crossing. */
-    private suspend fun enterSimulator(
+    internal suspend fun enterSimulator(
         ip: String,
         port: Int,
         seedCapability: String,
@@ -2423,6 +2517,7 @@ class ViewerSession(
         promoted?.handshake?.let { onMessage(it) }
         if (promoted == null) fresh.send(Messages.useCircuitCode(code, sessionId, agentId))
         fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
+        syncSimulatorAlwaysRun()
         sendAgentUpdate()
         try {
             withTimeout(timeoutMs) { done.await() }
@@ -2440,6 +2535,15 @@ class ViewerSession(
                 mutableListOf()
             }
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
+        } catch (e: CancellationException) {
+            circuitJobs.forEach { it.cancel() }
+            circuitJobs.clear()
+            fresh.close()
+            previous?.close()
+            if (circuit === fresh) {
+                circuit = null
+            }
+            throw e
         }
         previous?.close()
         teleportAskedAt = 0
@@ -3884,6 +3988,7 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
+                syncSimulatorAlwaysRun()
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
                     completeTeleportSession()
@@ -4042,7 +4147,7 @@ class ViewerSession(
             }
 
             is Incoming.AvatarAnimation -> {
-                scene.applyAvatarAnimation(m.avatarId, m.animations)
+                scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources)
                 if (m.avatarId == agentId) {
                     reconcileOwnAvatarAnimations(m.animations)
                     followOwnAvatar()
@@ -4082,8 +4187,8 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
-                    if (!appearanceBakeCoordinator.isSsaEnabled && circuit != null && _state.value == ConnectionState.CONNECTED) {
-                        syncAppearanceToGrid()
+                    if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                        appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
                     }
                 }
             }
@@ -4194,6 +4299,18 @@ class ViewerSession(
             }
 
             is Incoming.SendXferPacket -> onSendXferPacket(m)
+
+            is Incoming.TransferInfo -> onTransferInfo(m)
+
+            is Incoming.TransferPacket -> onTransferPacket(m)
+
+            is Incoming.TransferAbort -> onTransferAbort(m)
+
+            is Incoming.ImageData -> onImageData(m)
+
+            is Incoming.ImagePacket -> onImagePacket(m)
+
+            is Incoming.ImageNotInDatabase -> onImageNotInDatabase(m)
 
             is Incoming.AbortXfer -> {
                 udpAssetUploader.onAbortXfer(m)
@@ -4448,10 +4565,31 @@ class ViewerSession(
             }
 
             is Incoming.DeRezAck -> {
-                val destFolder = pendingDeRezFolders.remove(m.transactionId)
-                if (m.success) {
-                    val target = destFolder ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                    markInventoryFolderStale(target)
+                val pending = pendingDeRezFolders.remove(m.transactionId)
+                if (!m.success) {
+                    val actionLabel = when (pending?.destFolderType) {
+                        14 -> "move object to Trash"
+                        6 -> "take object"
+                        else -> "derez object"
+                    }
+                    system("Could not $actionLabel: simulator rejected the request.")
+                } else {
+                    val folderType = pending?.destFolderType ?: 6
+                    val target = pending?.destFolderId
+                        ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == folderType }?.id
+                        ?: _inventory.value.rootId
+                    if (target != null && target != Messages.NULL_UUID) {
+                        markInventoryFolderStale(target)
+                        scope.launch {
+                            try {
+                                fetchInventoryFolder(target, force = true)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Best-effort refresh; folder remains marked stale for next open.
+                            }
+                        }
+                    }
                 }
             }
 
@@ -8459,8 +8597,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -8482,8 +8623,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -8521,8 +8665,11 @@ class ViewerSession(
         val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = trashFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 14,
+        )
         if (trashFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = trashFolder
             markInventoryFolderStale(trashFolder)
         }
         circuit!!.send(
@@ -8990,7 +9137,7 @@ class ViewerSession(
             c.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
         val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
-            !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+            secureSessionId != Messages.NULL_UUID
         if (_wornWearables.value.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
             appearanceBakeJob.getAndSet(null)?.cancel()
             sendAgentSetAppearance()
@@ -9026,13 +9173,15 @@ class ViewerSession(
         val bakeIdx: Int,
         val hashId: UUID,
         val layer: BakedTextureLayer,
-        val emptyBom: Boolean,
-        val uploadedId: UUID?,
+        val emptyBom: Boolean = false,
+        val preservePrior: Boolean = false,
+        val uploadedId: UUID? = null,
     )
 
     private suspend fun performLegacyBake(
         forcedRebakeIndices: Set<Int>,
         visualParamsOverride: ByteArray? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
     ) {
         val c = circuit ?: return
         if (_state.value != ConnectionState.CONNECTED) return
@@ -9045,10 +9194,10 @@ class ViewerSession(
             else -> VisualParams.defaultParams()
         }
 
-        // If no wearables are known yet and no explicit rebake was requested (or no upload cap is available),
+        // If no wearables are known yet and no explicit rebake was requested (or no upload transport is available),
         // preserve the simulator-cached baked TextureEntry instead of overwriting it with empty bake slots.
         val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
-            !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+            secureSessionId != Messages.NULL_UUID
         if (wearablesSnapshot.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
             sendAgentSetAppearance(params)
             return
@@ -9088,6 +9237,9 @@ class ViewerSession(
         val preResolvedByIndex = HashMap<Int, UUID>()
         val bakedOutcomesByIndex: Map<Int, LegacyBakeLayerOutcome> = coroutineScope {
             val wearableDeferreds = LinkedHashMap<UUID, Deferred<LLWearable?>>()
+            for ((assetId, wearable) in parsedWearablesSeed) {
+                wearableDeferreds[assetId] = CompletableDeferred(wearable)
+            }
             fun startWearableFetch(worn: WornWearable) {
                 if (worn.assetId == Messages.NULL_UUID) return
                 if (!wearableDeferreds.containsKey(worn.assetId)) {
@@ -9198,7 +9350,9 @@ class ViewerSession(
                                 if (textures.isEmpty()) continue
                                 for (slotEntry in slotsForWearable) {
                                     val texId = textures[slotEntry.teIndex] ?: continue
-                                    if (!AvatarTextureSlots.isUnsetTexture(texId)) {
+                                    if (!AvatarTextureSlots.isUnsetTexture(texId) &&
+                                        !AvatarTextureSlots.isInvisibleTexture(texId)
+                                    ) {
                                         layerTextureDeferreds.putIfAbsent(texId, getOrFetchTexture(texId))
                                     }
                                 }
@@ -9210,18 +9364,39 @@ class ViewerSession(
                             layerRawTextures[texId] = deferred.await()
                         }
 
+                        var emptyBom = false
+                        var preservePrior = false
                         val j2kBytes: ByteArray? = cpuCompositeSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
-                            val layerInputs = assembleWearableLayerInputs(
+                            val collection = assembleWearableLayerInputs(
                                 layer = layer,
                                 wearables = wearablesSnapshot,
                                 parsedCache = layerParsedWearables,
                                 rawTextures = layerRawTextures,
                             )
-                            if (layer.isBomOnly && layerInputs.isEmpty()) {
-                                null
+                            if (layer.isBomOnly) {
+                                when {
+                                    collection.hasFailures -> null
+
+                                    collection.inputs.isEmpty() -> {
+                                        emptyBom = true
+                                        null
+                                    }
+
+                                    else -> AvatarLayerCompositor.compositeToJ2k(layer, collection.inputs)
+                                }
                             } else {
-                                AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
+                                when {
+                                    collection.hasFailures -> null
+
+                                    collection.inputs.isEmpty() -> {
+                                        // Never composite or upload flat 256x256 baseRgba placeholders when no textures contributed.
+                                        preservePrior = true
+                                        null
+                                    }
+
+                                    else -> AvatarLayerCompositor.compositeToJ2k(layer, collection.inputs)
+                                }
                             }
                         }
                         if (j2kBytes == null) {
@@ -9229,18 +9404,18 @@ class ViewerSession(
                                 bakeIdx = pending.bakeIdx,
                                 hashId = pending.hashId,
                                 layer = layer,
-                                emptyBom = true,
+                                emptyBom = emptyBom,
+                                preservePrior = preservePrior,
                                 uploadedId = null,
                             )
                         } else {
                             val uploadedId = withContext(Dispatchers.IO) {
-                                uploadLegacyBakedTexture(layer, j2kBytes, httpUploadSemaphore)
+                                uploadLegacyBakedTexture(j2kBytes, httpUploadSemaphore)
                             }
                             LegacyBakeLayerOutcome(
                                 bakeIdx = pending.bakeIdx,
                                 hashId = pending.hashId,
                                 layer = layer,
-                                emptyBom = false,
                                 uploadedId = uploadedId,
                             )
                         }
@@ -9254,6 +9429,24 @@ class ViewerSession(
         val resolvedBaked = LinkedHashMap<Int, UUID>()
         val failedLayers = ArrayList<BakedTextureLayer>()
         val existingTe = appearance?.textures
+
+        fun preservePriorBaked(layer: BakedTextureLayer) {
+            val priorValidId = lastBakedTextures[layer.bakeIndex]
+                ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+                ?: existingTe
+                    ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
+                    ?.face(layer.textureEntrySlot)
+                    ?.textureId
+                    ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+            if (priorValidId != null) {
+                resolvedBaked[layer.bakeIndex] = priorValidId
+            }
+        }
+
+        fun recordLayerFailure(layer: BakedTextureLayer) {
+            failedLayers += layer
+            preservePriorBaked(layer)
+        }
 
         for ((bakeIdx, hashId) in hashes) {
             val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
@@ -9269,22 +9462,15 @@ class ViewerSession(
                 resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
+            } else if (outcome.preservePrior) {
+                preservePriorBaked(layer)
+                lastBakeCacheHashes[bakeIdx] = hashId
             } else if (outcome.uploadedId != null) {
                 resolvedBaked[bakeIdx] = outcome.uploadedId
                 lastBakedTextures[bakeIdx] = outcome.uploadedId
                 lastBakeCacheHashes[bakeIdx] = hashId
             } else {
-                failedLayers += layer
-                val priorValidId = lastBakedTextures[bakeIdx]
-                    ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                    ?: existingTe
-                        ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
-                        ?.face(layer.textureEntrySlot)
-                        ?.textureId
-                        ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                if (priorValidId != null) {
-                    resolvedBaked[bakeIdx] = priorValidId
-                }
+                recordLayerFailure(layer)
             }
         }
 
@@ -9308,8 +9494,19 @@ class ViewerSession(
         )
         if (failedLayers.isNotEmpty()) {
             val layerNames = failedLayers.joinToString(", ") { it.name.lowercase() }
-            throw java.io.IOException("Failed to upload baked texture(s) for $layerNames.")
+            throw java.io.IOException("Failed to bake/upload texture(s) for $layerNames.")
         }
+    }
+
+    private data class LayerInputCollection(
+        val inputs: List<AvatarLayerCompositor.LayerInput>,
+        val wornPrimaryWearables: Int,
+        val missingWearables: Int,
+        val failedTextureFetches: Int,
+        val decodeFailures: Int,
+    ) {
+        val hasFailures: Boolean
+            get() = missingWearables > 0 || failedTextureFetches > 0 || decodeFailures > 0
     }
 
     private fun hasValidTextureForLayer(
@@ -9342,22 +9539,50 @@ class ViewerSession(
         wearables: Map<WearableType, List<WornWearable>>,
         parsedCache: Map<UUID, LLWearable?>,
         rawTextures: Map<UUID, ByteArray?>,
-    ): List<AvatarLayerCompositor.LayerInput> {
+    ): LayerInputCollection {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
+        var wornPrimaryWearables = 0
+        var missingWearables = 0
+        var failedTextureFetches = 0
+        var decodeFailures = 0
+
         for (wType in layer.contributingWearables) {
             val slotsForWearable = layer.textureSlotsFor(wType)
             if (slotsForWearable.isEmpty()) continue
+            val isOptionalOverlay = wType == WearableType.UNIVERSAL || wType == WearableType.ALPHA || wType == WearableType.TATTOO
             for (worn in wearables[wType].orEmpty()) {
+                if (!isOptionalOverlay) wornPrimaryWearables++
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-                val parsed = parsedCache[cacheKey] ?: continue
+                val parsed = parsedCache[cacheKey]
+                if (parsed == null) {
+                    missingWearables++
+                    continue
+                }
                 val textures = parsed.textures
                 if (textures.isEmpty()) continue
                 val (tintR, tintG, tintB) = AvatarLayerCompositor.extractWearableTint(wType, parsed.parameters)
                 for (slotEntry in slotsForWearable) {
                     val texId = textures[slotEntry.teIndex] ?: continue
                     if (AvatarTextureSlots.isUnsetTexture(texId)) continue
-                    val j2k = rawTextures[texId] ?: continue
-                    val decoded = AvatarLayerCompositor.decodeBounded(j2k) ?: continue
+                    if (AvatarTextureSlots.isInvisibleTexture(texId)) {
+                        if (slotEntry.isAlphaMask) {
+                            inputs += AvatarLayerCompositor.LayerInput(
+                                image = ZERO_ALPHA_MASK_IMAGE,
+                                isAlphaMask = true,
+                            )
+                        }
+                        continue
+                    }
+                    val j2k = rawTextures[texId]
+                    if (j2k == null) {
+                        failedTextureFetches++
+                        continue
+                    }
+                    val decoded = AvatarLayerCompositor.decodeBounded(j2k)
+                    if (decoded == null) {
+                        decodeFailures++
+                        continue
+                    }
                     inputs += AvatarLayerCompositor.LayerInput(
                         image = decoded,
                         isAlphaMask = slotEntry.isAlphaMask,
@@ -9368,7 +9593,13 @@ class ViewerSession(
                 }
             }
         }
-        return inputs
+        return LayerInputCollection(
+            inputs = inputs,
+            wornPrimaryWearables = wornPrimaryWearables,
+            missingWearables = missingWearables,
+            failedTextureFetches = failedTextureFetches,
+            decodeFailures = decodeFailures,
+        )
     }
 
     private suspend fun fetchWearableAsset(
@@ -9383,22 +9614,30 @@ class ViewerSession(
         if (cachedBytes != null && cachedBytes.isNotEmpty()) {
             runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
         }
-        if (viewerAssetCap == null) return null
-        val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-        val sep = if ('?' in viewerAssetCap) '&' else '?'
-        val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
-        val resp = try {
-            http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return null
+        if (viewerAssetCap != null) {
+            val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
+            val sep = if ('?' in viewerAssetCap) '&' else '?'
+            val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                val parsed = runCatching { LLWearable.parse(resp.body) }.getOrNull()
+                if (parsed != null) {
+                    withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, resp.body) }
+                    return parsed
+                }
+            }
         }
-        if (!resp.ok || resp.body.isEmpty()) return null
-        val parsed = runCatching { LLWearable.parse(resp.body) }.getOrNull() ?: return null
-        withContext(Dispatchers.IO) {
-            assetDiskCache?.put(cacheKey, resp.body)
-        }
+        val assetType = if (worn.wearableType.isBodyPart) 13 else 5
+        val udpBytes = fetchAssetBytesViaUdp(worn.assetId, assetType) ?: return null
+        if (udpBytes.isEmpty()) return null
+        val parsed = runCatching { LLWearable.parse(udpBytes) }.getOrNull() ?: return null
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, udpBytes) }
         return parsed
     }
 
@@ -9406,31 +9645,245 @@ class ViewerSession(
 
     private suspend fun fetchRawTextureBytes(textureCap: String?, textureId: UUID): ByteArray? {
         val cacheKey = textureAssetCacheKey(textureId)
-        val cachedBytes = withContext(Dispatchers.IO) {
-            textureDiskCache?.get(cacheKey)
+        val rawTextureCache = textureDiskCache ?: assetDiskCache
+        val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
+        if (cached != null && cached.isNotEmpty()) return cached
+
+        if (textureCap != null) {
+            val sep = if ('?' in textureCap) '&' else '?'
+            val url = "${textureCap}${sep}texture_id=$textureId"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                withContext(Dispatchers.IO) { rawTextureCache?.put(cacheKey, resp.body) }
+                return resp.body
+            }
         }
-        if (cachedBytes != null && cachedBytes.isNotEmpty()) {
-            return cachedBytes
+        val udpBytes = fetchRawTextureBytesViaUdp(textureId) ?: return null
+        if (udpBytes.isEmpty()) return null
+        withContext(Dispatchers.IO) { rawTextureCache?.put(cacheKey, udpBytes) }
+        return udpBytes
+    }
+
+    private suspend fun fetchAssetBytesViaUdp(assetId: UUID, assetType: Int): ByteArray? {
+        val c = circuit ?: return null
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val transferId = UUID.randomUUID()
+        val pending = PendingUdpTransfer(transferId)
+        activeUdpTransfers[transferId] = pending
+        var completed = false
+        try {
+            c.send(Messages.transferAssetRequest(transferId, assetId, assetType))
+            val result = withTimeoutOrNull(udpTransferTimeoutMs) { pending.completion.await() }
+            completed = pending.completion.isCompleted
+            return result
+        } finally {
+            activeUdpTransfers.remove(transferId, pending)
+            if (!completed) {
+                circuit?.send(Messages.transferAbort(transferId))
+            }
         }
-        if (textureCap == null) return null
-        val sep = if ('?' in textureCap) '&' else '?'
-        val url = "${textureCap}${sep}texture_id=$textureId"
-        val resp = try {
-            http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return null
+    }
+
+    private suspend fun fetchRawTextureBytesViaUdp(textureId: UUID): ByteArray? {
+        val c = circuit ?: return null
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val pending = PendingUdpImage(textureId)
+        val existing = activeUdpImages.putIfAbsent(textureId, pending)
+        val target = existing ?: pending
+        var completed = false
+        try {
+            if (existing == null) {
+                c.send(Messages.requestImage(agentId, sessionId, textureId))
+            }
+            val result = withTimeoutOrNull(udpImageTimeoutMs) { target.completion.await() }
+            completed = target.completion.isCompleted
+            return result
+        } finally {
+            if (existing == null) {
+                activeUdpImages.remove(textureId, pending)
+                if (!completed) {
+                    circuit?.send(
+                        Messages.requestImage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            imageId = textureId,
+                            discardLevel = -1,
+                            downloadPriority = 0.0f,
+                            packet = 0L,
+                            type = 0,
+                        ),
+                    )
+                }
+            }
         }
-        if (!resp.ok || resp.body.isEmpty()) return null
-        withContext(Dispatchers.IO) {
-            textureDiskCache?.put(cacheKey, resp.body)
+    }
+
+    private fun onTransferInfo(m: Incoming.TransferInfo) {
+        val pending = activeUdpTransfers[m.transferId] ?: return
+        var abortTransfer = false
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
+            if (!isOk || m.size < 0 || m.size > MAX_UDP_ASSET_BYTES) {
+                abortTransfer = m.size > MAX_UDP_ASSET_BYTES
+                activeUdpTransfers.remove(m.transferId, pending)
+                pending.completion.complete(null)
+            } else if (m.size == 0 && m.status == Messages.TRANSFER_STATUS_DONE) {
+                activeUdpTransfers.remove(m.transferId, pending)
+                pending.completion.complete(ByteArray(0))
+            } else {
+                pending.expectedSize = m.size
+                tryCompleteUdpTransferLocked(pending)
+            }
         }
-        return resp.body
+        if (abortTransfer) {
+            circuit?.send(Messages.transferAbort(m.transferId, m.channelType))
+        }
+    }
+
+    private fun onTransferPacket(m: Incoming.TransferPacket) {
+        val pending = activeUdpTransfers[m.transferId] ?: return
+        var abortTransfer = false
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
+            if (!isOk || m.packet < 0 || m.packet >= MAX_UDP_ASSET_PACKETS) {
+                abortTransfer = m.packet >= MAX_UDP_ASSET_PACKETS
+                activeUdpTransfers.remove(m.transferId, pending)
+                pending.completion.complete(null)
+            } else {
+                val prev = pending.packets.put(m.packet, m.data)
+                val delta = m.data.size - (prev?.size ?: 0)
+                pending.bufferedBytes += delta
+                if (pending.bufferedBytes > MAX_UDP_ASSET_BYTES) {
+                    abortTransfer = true
+                    activeUdpTransfers.remove(m.transferId, pending)
+                    pending.completion.complete(null)
+                } else {
+                    if (m.status == Messages.TRANSFER_STATUS_DONE) {
+                        pending.finalPacketIndex = m.packet
+                    }
+                    tryCompleteUdpTransferLocked(pending)
+                }
+            }
+        }
+        if (abortTransfer) {
+            circuit?.send(Messages.transferAbort(m.transferId, m.channelType))
+        }
+    }
+
+    private fun tryCompleteUdpTransferLocked(pending: PendingUdpTransfer) {
+        val lastIdx = pending.finalPacketIndex ?: return
+        if (pending.packets.size < lastIdx + 1) return
+        for (i in 0..lastIdx) {
+            if (i !in pending.packets) return
+        }
+        val out = java.io.ByteArrayOutputStream(pending.bufferedBytes)
+        for (i in 0..lastIdx) {
+            out.write(pending.packets[i]!!)
+        }
+        val bytes = out.toByteArray()
+        activeUdpTransfers.remove(pending.transferId, pending)
+        pending.completion.complete(bytes)
+    }
+
+    private fun onTransferAbort(m: Incoming.TransferAbort) {
+        val pending = activeUdpTransfers.remove(m.transferId) ?: return
+        synchronized(pending) {
+            pending.completion.complete(null)
+        }
+    }
+
+    private fun onImageData(m: Incoming.ImageData) {
+        val pending = activeUdpImages[m.imageId] ?: return
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            if (m.size <= 0L || m.size > MAX_UDP_IMAGE_BYTES.toLong() || m.packets <= 0 || m.packets > MAX_UDP_IMAGE_PACKETS) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            val prev = pending.packets.put(0, m.data)
+            pending.bufferedBytes += m.data.size - (prev?.size ?: 0)
+            if (pending.bufferedBytes > MAX_UDP_IMAGE_BYTES) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            pending.expectedSize = m.size.toInt()
+            pending.totalPackets = m.packets
+            tryCompleteUdpImageLocked(pending)
+        }
+    }
+
+    private fun onImagePacket(m: Incoming.ImagePacket) {
+        val pending = activeUdpImages[m.imageId] ?: return
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            if (m.packet <= 0 || m.packet >= MAX_UDP_IMAGE_PACKETS) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            val prev = pending.packets.put(m.packet, m.data)
+            pending.bufferedBytes += m.data.size - (prev?.size ?: 0)
+            if (pending.bufferedBytes > MAX_UDP_IMAGE_BYTES) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            tryCompleteUdpImageLocked(pending)
+        }
+    }
+
+    private fun tryCompleteUdpImageLocked(pending: PendingUdpImage) {
+        val total = pending.totalPackets ?: return
+        if (pending.packets.size < total) return
+        for (i in 0 until total) {
+            if (i !in pending.packets) return
+        }
+        val out = java.io.ByteArrayOutputStream(pending.bufferedBytes)
+        for (i in 0 until total) {
+            out.write(pending.packets[i]!!)
+        }
+        val assembled = out.toByteArray()
+        val expected = pending.expectedSize
+        val bytes = if (expected != null && expected in 1 until assembled.size) {
+            assembled.copyOf(expected)
+        } else {
+            assembled
+        }
+        activeUdpImages.remove(pending.imageId, pending)
+        pending.completion.complete(bytes)
+    }
+
+    private fun onImageNotInDatabase(m: Incoming.ImageNotInDatabase) {
+        val pending = activeUdpImages.remove(m.imageId) ?: return
+        synchronized(pending) {
+            pending.completion.complete(null)
+        }
+    }
+
+    private fun cancelAllUdpDownloads() {
+        val transfers = activeUdpTransfers.values.toList()
+        activeUdpTransfers.clear()
+        for (t in transfers) {
+            t.completion.cancel()
+        }
+        val images = activeUdpImages.values.toList()
+        activeUdpImages.clear()
+        for (img in images) {
+            img.completion.cancel()
+        }
     }
 
     private suspend fun uploadLegacyBakedTexture(
-        layer: BakedTextureLayer,
         j2kBytes: ByteArray,
         uploadSemaphore: Semaphore,
     ): UUID? {
@@ -9481,44 +9934,17 @@ class ViewerSession(
             if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
         }
 
-        if (!_capabilities.value["NewFileAgentInventory"].isNullOrBlank()) {
+        if (circuit != null && secureSessionId != Messages.NULL_UUID) {
             val uploaded = try {
-                val quote = uploadSemaphore.withPermit {
+                uploadSemaphore.withPermit {
                     currentCoroutineContext().ensureActive()
-                    requestAssetUploadQuote(
-                        assetType = "texture",
-                        inventoryType = "texture",
-                        assetTypeCode = 0,
-                        invTypeCode = 0,
-                        typeDefaultFolder = 0,
-                        name = "baked_${layer.name.lowercase()}",
-                        description = "Legacy baked avatar texture",
-                        expectedCost = 0,
-                    )
-                }
-                if (quote.uploadPrice > 0) {
-                    null
-                } else {
-                    val step2 = uploadSemaphore.withPermit {
-                        currentCoroutineContext().ensureActive()
-                        http.post(
-                            quote.uploaderUrl,
-                            j2kBytes,
-                            "application/octet-stream",
-                            mapOf("Accept" to "application/llsd+xml"),
-                            30_000,
-                        )
-                    }
-                    if (!step2.ok) {
-                        null
-                    } else {
-                        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                        if (m2?.get("state")?.toString() != "complete") {
-                            null
-                        } else {
-                            (m2["new_asset"] as? UUID) ?: (m2["asset_id"] as? UUID)
-                        }
-                    }
+                    udpAssetUploader.upload(
+                        assetType = 0,
+                        payload = j2kBytes,
+                        secureSessionId = secureSessionId,
+                        tempfile = true,
+                        storeLocal = true,
+                    ).assetId
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -10966,6 +11392,7 @@ class ViewerSession(
         visualParams: ByteArray,
         successMessage: String,
         editedWearableType: WearableType? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
     ) {
         if (appearanceBakeCoordinator.isSsaEnabled) {
             _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
@@ -11000,6 +11427,7 @@ class ViewerSession(
                     performLegacyBake(
                         forcedRebakeIndices = forcedIndices,
                         visualParamsOverride = visualParams,
+                        parsedWearablesSeed = parsedWearablesSeed,
                     )
                 }
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
@@ -11427,7 +11855,8 @@ class ViewerSession(
         }
 
         val targetItemId = invItem.id
-        val payload = wearable.copy(typeCode = wearableType.code).serializeBytes()
+        val preparedWearable = wearable.copy(typeCode = wearableType.code)
+        val payload = preparedWearable.serializeBytes()
         val (newAssetId, _) = uploadWearableAsset(invItem, payload)
 
         withContext(Dispatchers.IO) {
@@ -11466,6 +11895,7 @@ class ViewerSession(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
             editedWearableType = wearableType,
+            parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         return newAssetId
@@ -11592,6 +12022,7 @@ class ViewerSession(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
             editedWearableType = wearableType,
+            parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
         system("Saved copy \"$cleanName\" and equipped it")
         return newWorn
@@ -12769,6 +13200,9 @@ class ViewerSession(
         requireConnected()
         val answerBits = if (grant) prompt.questions else 0
         circuit!!.send(Messages.scriptAnswerYes(agentId, sessionId, prompt.taskId, prompt.itemId, answerBits))
+        if (grant) {
+            avatarHealthCoordinator.recordGrantedScriptObject(prompt.taskId)
+        }
         _scriptPermissions.update { list -> list - prompt }
         val action = if (grant) "Granted" else "Denied"
         val perms = prompt.permissionLabels.joinToString(", ")
@@ -12805,6 +13239,28 @@ class ViewerSession(
         primaryFireMouselook = false
         pendingFireUpFlags = 0L
     }
+
+    // ---- Avatar Health Recovery ----------------------------------------------------------------
+
+    /** Live diagnostic counts for the self avatar (active animations, animating objects, captured controls). */
+    fun avatarHealthSnapshot(): AvatarHealthSnapshot = avatarHealthCoordinator.snapshot()
+
+    /** Stop all active animations on the self avatar via `AgentAnimation`. */
+    fun stopAvatarAnimations(): AvatarHealthActionResult = avatarHealthCoordinator.stopAvatarAnimations()
+
+    /** Stop all active animations, revoke runtime script permissions from animating and granted objects, and release controls. */
+    fun stopAnimationsAndRevokePermissions(
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult = avatarHealthCoordinator.stopAnimationsAndRevokePermissions(permissionsMask)
+
+    /** Request fresh object updates for all worn attachments on the self avatar. */
+    fun refreshWornAttachments(): AvatarHealthActionResult = avatarHealthCoordinator.refreshAttachments()
+
+    /** Trigger a full Bakes on Mesh and classic wearable appearance rebake. */
+    fun forceAvatarAppearanceUpdate(): AvatarHealthActionResult = avatarHealthCoordinator.forceAppearanceUpdate()
+
+    /** Run full one-tap avatar recovery: stop animations, revoke permissions, reset skeleton, refresh attachments, and rebake. */
+    fun fullAvatarReset(onResetSkeleton: () -> Unit = {}): AvatarHealthActionResult = avatarHealthCoordinator.fullAvatarReset(onResetSkeleton)
 
     // ---- Persistent Notification Center & LoadURL ---------------------------------------------
 
@@ -14417,8 +14873,32 @@ class ViewerSession(
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
         circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
-        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
-        system("Added \"${item.name}\" to object #$localId")
+        if (!item.canOwnerCopy) {
+            updateInventoryState { st, index ->
+                index.remove(item.id)
+                val updatedItems = st.items.mapValues { (_, list) ->
+                    if (list.any { it.id == item.id }) {
+                        list.filterNot { it.id == item.id }
+                    } else {
+                        list
+                    }
+                }
+                st.copy(items = updatedItems)
+            }
+        }
+        scope.launch {
+            delay(250L)
+            if (state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+            }
+        }
+        system(
+            if (item.canOwnerCopy) {
+                "Added \"${item.name}\" to object #$localId"
+            } else {
+                "Moved \"${item.name}\" to object #$localId"
+            },
+        )
     }
 
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
@@ -16454,10 +16934,26 @@ class ViewerSession(
             current = fetched
         }
     }
+
+    /** Summary of folders loaded and explicitly rejected in a `FetchInventoryDescendents2` batch fetch. */
+    data class InventoryBatchFetchResult(
+        val loadedIds: Set<UUID> = emptySet(),
+        val badFolderIds: Set<UUID> = emptySet(),
+    )
+
+    private data class UdpFolderFetchResult(
+        val folders: List<InventoryFolder>,
+        val items: List<InventoryItem>,
+        val version: Int?,
+        val descendents: Int?,
+    )
+
     private class PendingUdpFolderFetch {
-        val folders = ArrayList<InventoryFolder>()
-        val items = ArrayList<InventoryItem>()
-        val deferred = CompletableDeferred<Pair<List<InventoryFolder>, List<InventoryItem>>>()
+        val folders = LinkedHashMap<UUID, InventoryFolder>()
+        val items = LinkedHashMap<UUID, InventoryItem>()
+        var version: Int? = null
+        var descendents: Int? = null
+        val deferred = CompletableDeferred<UdpFolderFetchResult>()
     }
 
     private val pendingUdpFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, PendingUdpFolderFetch>()
@@ -16466,11 +16962,26 @@ class ViewerSession(
         val pending = pendingUdpFolderFetches[m.folderId]
         if (pending != null) {
             val completed = synchronized(pending) {
-                pending.folders.addAll(m.folders)
-                pending.items.addAll(m.items)
-                val totalReceived = pending.folders.size + pending.items.size
-                if (m.descendents <= 0 || totalReceived >= m.descendents) {
-                    pending.folders.toList() to pending.items.toList()
+                for (folder in m.folders) {
+                    if (folder.id != Messages.NULL_UUID) {
+                        pending.folders[folder.id] = folder
+                    }
+                }
+                for (item in m.items) {
+                    if (item.id != Messages.NULL_UUID) {
+                        pending.items[item.id] = item
+                    }
+                }
+                pending.version = m.version
+                pending.descendents = m.descendents
+                val totalUnique = pending.folders.size + pending.items.size
+                if (m.descendents <= 0 || totalUnique >= m.descendents) {
+                    UdpFolderFetchResult(
+                        folders = pending.folders.values.toList(),
+                        items = pending.items.values.toList(),
+                        version = pending.version,
+                        descendents = pending.descendents,
+                    )
                 } else {
                     null
                 }
@@ -16492,7 +17003,8 @@ class ViewerSession(
             if (existing != null) {
                 if (!force) {
                     existing.await()
-                    return
+                    if (folderId in _inventory.value.loaded) return
+                    continue
                 }
                 // A forced refresh waits for any in-flight fetch to settle before starting a fresh one.
                 try {
@@ -16536,15 +17048,15 @@ class ViewerSession(
             return
         }
         for (chunk in uniqueIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-            val returnedIds = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = chunk.size == 1)
-            val missingIds = chunk.filter { it !in returnedIds }
+            val batchResult = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = chunk.size == 1)
+            val missingIds = chunk.filter { it !in batchResult.loadedIds }
             if (missingIds.isNotEmpty()) {
                 if (chunk.size == 1) {
                     throw java.io.IOException("Inventory service did not return the requested folder.")
                 }
                 for (missingId in missingIds) {
-                    val retryReturned = fetchInventoryFolderBatch(cap, listOf(missingId), throwOnSingleBadFolder = true)
-                    if (missingId !in retryReturned) {
+                    val retryResult = fetchInventoryFolderBatch(cap, listOf(missingId), throwOnSingleBadFolder = true)
+                    if (missingId !in retryResult.loadedIds) {
                         throw java.io.IOException("Inventory service did not return the requested folder.")
                     }
                 }
@@ -16553,39 +17065,98 @@ class ViewerSession(
     }
 
     /**
-     * Fetch one or more inventory folders through `FetchInventoryDescendents2` in bounded batches.
+     * Fetch one or more inventory folders through `FetchInventoryDescendents2` in bounded batches,
+     * coordinating with [inFlightFolderFetches] so concurrent manual folder opens and background
+     * crawl batches do not duplicate network requests for the same folder.
      * When [requireAllRequested] is true, retries omitted folders individually and throws if any
      * requested folder is still missing; when false, performs a best-effort batch fetch without
-     * failing on omitted folders.
+     * failing on omitted folders and returns the loaded and reported bad folder IDs.
      */
     suspend fun fetchInventoryFoldersBatch(
         folderIds: List<UUID>,
         requireAllRequested: Boolean = false,
-    ) {
-        if (requireAllRequested) {
-            fetchInventoryFolders(folderIds)
-            return
-        }
+    ): InventoryBatchFetchResult {
         val uniqueIds = folderIds.distinct()
-        if (uniqueIds.isEmpty()) return
+        if (uniqueIds.isEmpty()) return InventoryBatchFetchResult()
         requireConnected()
-        val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
-        if (cap == null) {
-            for (folderId in uniqueIds) {
-                fetchInventoryFolderViaUdp(folderId)
+
+        val ownedDeferreds = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
+        val awaitedExisting = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
+        for (folderId in uniqueIds) {
+            val deferred = CompletableDeferred<Unit>()
+            val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
+            if (existing != null) {
+                awaitedExisting[folderId] = existing
+            } else {
+                ownedDeferreds[folderId] = deferred
             }
-            return
         }
-        for (chunk in uniqueIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-            fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = false)
+
+        val loadedIds = LinkedHashSet<UUID>()
+        val badFolderIds = LinkedHashSet<UUID>()
+        val toFetch = ownedDeferreds.keys.toList()
+        if (toFetch.isNotEmpty()) {
+            try {
+                if (requireAllRequested) {
+                    fetchInventoryFolders(toFetch)
+                    loadedIds.addAll(toFetch)
+                } else {
+                    val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
+                    if (cap == null) {
+                        for (folderId in toFetch) {
+                            fetchInventoryFolderViaUdp(folderId)
+                            loadedIds += folderId
+                        }
+                    } else {
+                        for (chunk in toFetch.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
+                            val chunkResult = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = false)
+                            loadedIds.addAll(chunkResult.loadedIds)
+                            badFolderIds.addAll(chunkResult.badFolderIds)
+                        }
+                    }
+                }
+                for (deferred in ownedDeferreds.values) {
+                    deferred.complete(Unit)
+                }
+            } catch (t: Throwable) {
+                for (deferred in ownedDeferreds.values) {
+                    deferred.completeExceptionally(t)
+                }
+                throw t
+            } finally {
+                for ((folderId, deferred) in ownedDeferreds) {
+                    inFlightFolderFetches.remove(folderId, deferred)
+                }
+            }
         }
+
+        for ((folderId, existing) in awaitedExisting) {
+            try {
+                existing.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (requireAllRequested) throw t
+            }
+            if (folderId in _inventory.value.loaded) {
+                loadedIds += folderId
+            } else if (requireAllRequested) {
+                fetchInventoryFolder(folderId)
+                loadedIds += folderId
+            }
+        }
+
+        return InventoryBatchFetchResult(
+            loadedIds = loadedIds,
+            badFolderIds = badFolderIds,
+        )
     }
 
     private suspend fun fetchInventoryFolderBatch(
         cap: String,
         requestedIds: List<UUID>,
         throwOnSingleBadFolder: Boolean = false,
-    ): Set<UUID> {
+    ): InventoryBatchFetchResult {
         val folderRequests = requestedIds.map { folderId ->
             mapOf(
                 "folder_id" to folderId,
@@ -16602,13 +17173,13 @@ class ViewerSession(
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
-            return requestedIds.toSet()
+            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet())
         }
         if (!r.ok) {
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
-            return requestedIds.toSet()
+            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet())
         }
         val response = try {
             Llsd.parseXml(r.body).asLlsdMap()
@@ -16716,6 +17287,7 @@ class ViewerSession(
             )
         }
         val returnedIds = newItems.keys.toSet()
+        val badFolderIds = badFolderErrors.keys.toSet()
         if (requestedIds.none { it in returnedIds }) {
             if (throwOnSingleBadFolder && requestedIds.size == 1) {
                 val badReason = badFolderErrors[requestedIds[0]]
@@ -16723,7 +17295,7 @@ class ViewerSession(
                     throw java.io.IOException("Inventory service reported bad folder: $badReason")
                 }
             }
-            return emptySet()
+            return InventoryBatchFetchResult(loadedIds = emptySet(), badFolderIds = badFolderIds)
         }
         applyFetchedInventoryFolders(
             folderUpdates = folderUpdates,
@@ -16734,7 +17306,7 @@ class ViewerSession(
             skippedRecords = skippedRecords,
             refreshedParents = returnedIds,
         )
-        return returnedIds
+        return InventoryBatchFetchResult(loadedIds = returnedIds, badFolderIds = badFolderIds)
     }
 
     private suspend fun fetchInventoryFolderViaUdp(folderId: UUID) {
@@ -16756,13 +17328,23 @@ class ViewerSession(
                     ),
                 )
             }
-            val (folders, items) = withTimeoutOrNull(udpFolderFetchTimeoutMs) { activeFetch.deferred.await() }
+            val udpResult = withTimeoutOrNull(udpFolderFetchTimeoutMs) { activeFetch.deferred.await() }
                 ?: throw java.io.IOException("Timed out waiting for UDP InventoryDescendents for folder $folderId")
-            val validFolders = folders.filter { it.parentId == folderId }
-            val validItems = items.filter { it.parentId == folderId }.sortedBy { it.name.lowercase() }
+            val validFolders = udpResult.folders.filter { it.parentId == folderId }
+            val validItems = udpResult.items.filter { it.parentId == folderId }.sortedBy { it.name.lowercase() }
+            val fetchedVersions = udpResult.version?.let { mapOf(folderId to it) } ?: emptyMap()
+            val fetchedMeta = mapOf(
+                folderId to FetchedFolderMeta(
+                    version = udpResult.version,
+                    descendents = udpResult.descendents,
+                    returnedCount = validFolders.size + validItems.size,
+                ),
+            )
             applyFetchedInventoryFolders(
                 folderUpdates = validFolders,
                 newItems = mapOf(folderId to validItems),
+                fetchedFolderVersions = fetchedVersions,
+                fetchedFolderMeta = fetchedMeta,
                 refreshedParents = setOf(folderId),
             )
         } finally {
@@ -16996,13 +17578,18 @@ class ViewerSession(
         val effectiveBatchSize = batchSize.coerceIn(1, 8)
         val effectiveConcurrency = maxConcurrentBatches.coerceIn(1, 2)
         inventoryCrawlJob = scope.launch {
-            val attempted = HashSet<UUID>()
+            val attemptCounts = HashMap<UUID, Int>()
+            val badFolders = HashSet<UUID>()
             try {
                 while (isActive && _state.value == ConnectionState.CONNECTED) {
                     val snapshot = _inventory.value
                     val unloaded = snapshot.folders.values
                         .asSequence()
-                        .filter { it.id !in snapshot.loaded && it.id !in attempted }
+                        .filter {
+                            it.id !in snapshot.loaded &&
+                                it.id !in badFolders &&
+                                (attemptCounts[it.id] ?: 0) < MAX_INVENTORY_CRAWL_ATTEMPTS
+                        }
                         .sortedWith(
                             compareBy<InventoryFolder> {
                                 when {
@@ -17029,21 +17616,36 @@ class ViewerSession(
                     )
                     if (unloaded.isEmpty()) break
                     val waveBatches = unloaded.chunked(effectiveBatchSize).take(effectiveConcurrency)
-                    waveBatches.forEach { attempted.addAll(it) }
-                    coroutineScope {
+                    val waveResults = coroutineScope {
                         waveBatches.map { batch ->
                             async {
-                                try {
+                                val result = try {
                                     fetchInventoryFoldersBatch(batch, requireAllRequested = false)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {
-                                    // Best-effort background crawl: skip failed batch and continue.
+                                    // Best-effort background crawl: record failed attempt and continue.
+                                    null
                                 }
+                                batch to result
                             }
                         }.awaitAll()
                     }
                     val updated = _inventory.value
+                    for ((batch, result) in waveResults) {
+                        if (result != null) {
+                            badFolders.addAll(result.badFolderIds)
+                        }
+                        for (folderId in batch) {
+                            if (folderId in badFolders) continue
+                            val loaded = folderId in updated.loaded || (result != null && folderId in result.loadedIds)
+                            if (loaded) {
+                                attemptCounts.remove(folderId)
+                            } else {
+                                attemptCounts[folderId] = (attemptCounts[folderId] ?: 0) + 1
+                            }
+                        }
+                    }
                     _inventoryCrawlProgress.value = InventoryCrawlProgress(
                         isCrawling = true,
                         loadedFolders = updated.loaded.size,
@@ -18527,6 +19129,7 @@ class ViewerSession(
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
+        avatarHealthCoordinator.clearSessionState()
         _typingPeers.value = emptySet()
         resetOutgoingTypingState()
         expireSessionBoundNotifications()
@@ -18596,6 +19199,7 @@ class ViewerSession(
         clearMuteXfers()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll()
+        cancelAllUdpDownloads()
         clearOfferProvenance()
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false
@@ -18801,9 +19405,18 @@ class ViewerSession(
     ) {
         if (_autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
-            controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
-            transientRunActive = false
-            _locomotion.update { cur ->
+        }
+        controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
+        transientRunActive = false
+        if (clearFlight) {
+            primaryFireHeld = false
+            primaryFireMouselook = false
+            pendingFireUpFlags = 0L
+        }
+        _locomotion.update { cur ->
+            if (cur.forward == 0 && cur.strafe == 0 && cur.up == 0 && cur.turn == 0 && !cur.isRunning) {
+                cur
+            } else {
                 cur.copy(
                     forward = 0,
                     strafe = 0,
@@ -19215,6 +19828,9 @@ class ViewerSession(
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12
 
+        /** Maximum per-folder crawl attempts before giving up on a persistently omitted/failing folder. */
+        const val MAX_INVENTORY_CRAWL_ATTEMPTS = 3
+
         /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
         const val UDP_BULK_THROTTLE_MS = 50L
 
@@ -19327,6 +19943,18 @@ class ViewerSession(
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
         private const val LEGACY_CACHE_WAIT_MS = 1_200L
+        private const val DEFAULT_UDP_TRANSFER_TIMEOUT_MS = 10_000L
+        private const val DEFAULT_UDP_IMAGE_TIMEOUT_MS = 12_000L
+        private const val MAX_UDP_ASSET_BYTES = 1 * 1024 * 1024
+        private const val MAX_UDP_ASSET_PACKETS = 2_048
+        private const val MAX_UDP_IMAGE_BYTES = 4 * 1024 * 1024
+        private const val MAX_UDP_IMAGE_PACKETS = 8_192
+        private val ZERO_ALPHA_MASK_IMAGE = app.linkpoint.core.image.J2kImage(
+            width = 1,
+            height = 1,
+            components = 1,
+            data = byteArrayOf(0),
+        )
         private const val LEGACY_BAKE_HTTP_FETCH_CONCURRENCY = 6
         private const val LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY = 2
         private const val LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY = 4
