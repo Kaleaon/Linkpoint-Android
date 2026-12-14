@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import android.content.SharedPreferences
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.DevicePowerState
 import org.junit.Assert.assertEquals
@@ -233,6 +234,24 @@ class UiEffectsPolicyTest {
         assertTrue(afterSaver.glassEffectsEnabled)
         assertFalse(afterSaver.crtPausedByPowerPolicy)
         assertFalse(afterSaver.glassPausedByPowerPolicy)
+    }
+
+    @Test
+    fun prefsAlignsDeviceTierDefaultsAndHardwareTierFallbacks() {
+        val constrainedFromDefaults = Prefs(InMemorySharedPreferences(), DeviceTierDefaults.CONSTRAINED)
+        assertEquals(DeviceHardwareTier.CONSTRAINED, constrainedFromDefaults.hardwareTier)
+        assertFalse(constrainedFromDefaults.crtEffectsEnabled)
+        assertFalse(constrainedFromDefaults.glassEffectsEnabled)
+
+        val highEndFromDefaults = Prefs(InMemorySharedPreferences(), DeviceTierDefaults.HIGH_END)
+        assertEquals(DeviceHardwareTier.STANDARD, highEndFromDefaults.hardwareTier)
+        assertTrue(highEndFromDefaults.crtEffectsEnabled)
+        assertTrue(highEndFromDefaults.glassEffectsEnabled)
+
+        val constrainedFromHardware = Prefs(InMemorySharedPreferences(), DeviceHardwareTier.CONSTRAINED)
+        assertEquals(DeviceTierDefaults.CONSTRAINED, constrainedFromHardware.deviceTierDefaults)
+        assertFalse(constrainedFromHardware.crtEffectsEnabled)
+        assertFalse(constrainedFromHardware.glassEffectsEnabled)
     }
 
     @Test

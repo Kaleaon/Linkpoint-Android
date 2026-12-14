@@ -1100,7 +1100,7 @@ internal fun GraphicsSettingsPanel(
                 .testTag("settings_graphics_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, GraphicsPreset.RECOMMENDED.label))
+            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, host.recommendedGraphicsPreset.label))
         }
     }
 
