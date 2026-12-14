@@ -10,6 +10,7 @@ import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
@@ -64,6 +65,7 @@ import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
@@ -159,6 +161,7 @@ class GlesWorldRenderer(
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -501,6 +504,10 @@ class GlesWorldRenderer(
     private var glInitialized = false
     private var viewportWidth = 1
     private var viewportHeight = 1
+    private var nativeSurfaceWidth = 0
+    private var nativeSurfaceHeight = 0
+    private var appliedFixedSurfaceWidth = 0
+    private var appliedFixedSurfaceHeight = 0
     private var aspect = 1f
 
     @Volatile
@@ -548,7 +555,7 @@ class GlesWorldRenderer(
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
     private var lastMaterialCompletionVersion: Long = -1L
-    private val frameGovernor = AdaptiveFrameGovernor()
+    private val frameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier)
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val renderScaleController = GlesRenderScaleController()
@@ -598,6 +605,7 @@ class GlesWorldRenderer(
         thermalTier = displayPowerMonitor.telemetry.value.powerState.thermalTier,
         governorMaxScale = currentBudget.dynamicResMaxScale,
         governorMinScale = currentBudget.dynamicResMinScale,
+        deviceTier = deviceTier,
     )
 
     private fun syncAppliedRenderScaleStats(
@@ -824,26 +832,29 @@ class GlesWorldRenderer(
             materialStatuses = shaders?.compileRecords().orEmpty(),
             includeMeshIntegrityCheck = includeMeshIntegrityCheck,
             includeAllRegionObjects = includeAllRegionObjects,
-            pipelineTelemetry =
-            app.linkpoint.core.diagnostics.RenderPipelineTelemetry(
-                backendLabel = if (glContext.isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
-                postProcessingEnabled = glowOn,
-                toneMapping = if (glowOn) "ACES" else "DIRECT",
-                bloomEnabled = glowOn && renderDebugFilter.showFilamentBloom,
-                bloomStrength = if (glowOn) auroraSettings.bloomStrength else 0f,
-                bloomLevels = if (glowOn) 2 else 0,
-                bloomHighlightClamp = 1f,
-                viewFogEnabled = false,
-                viewFogIblColor = false,
-                dynamicResolutionEnabled = appliedDynamicResolutionActive,
-                maxRenderScalePercent = appliedRenderScalePercent(),
-                auroraSkyActive =
-                renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
-                godRaysActive =
-                renderDebugFilter.showSky && renderDebugFilter.showGodRays && auroraSettings.godRaysEnabled,
-                godRaysStrength = if (renderDebugFilter.showGodRays) auroraSettings.godRaysIntensity else 0f,
-                refractionPassActive = false,
-            ),
+            pipelineTelemetry = run {
+                val effectivePost =
+                    glowOn && isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) && !pictureInPictureMode
+                app.linkpoint.core.diagnostics.RenderPipelineTelemetry(
+                    backendLabel = if (glContext.isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
+                    postProcessingEnabled = effectivePost,
+                    toneMapping = if (effectivePost) "ACES" else "DIRECT",
+                    bloomEnabled = effectivePost && renderDebugFilter.showFilamentBloom,
+                    bloomStrength = if (effectivePost) auroraSettings.bloomStrength else 0f,
+                    bloomLevels = if (effectivePost) 2 else 0,
+                    bloomHighlightClamp = 1f,
+                    viewFogEnabled = false,
+                    viewFogIblColor = false,
+                    dynamicResolutionEnabled = appliedDynamicResolutionActive,
+                    maxRenderScalePercent = appliedRenderScalePercent(),
+                    auroraSkyActive =
+                    renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
+                    godRaysActive =
+                    renderDebugFilter.showSky && renderDebugFilter.showGodRays && auroraSettings.godRaysEnabled,
+                    godRaysStrength = if (renderDebugFilter.showGodRays) auroraSettings.godRaysIntensity else 0f,
+                    refractionPassActive = false,
+                )
+            },
         )
     }
 
@@ -904,6 +915,13 @@ class GlesWorldRenderer(
         height: Int,
     ) {
         if (destroyed) return
+        if (deviceTier == DeviceTier.CONSTRAINED) {
+            if (width != appliedFixedSurfaceWidth || height != appliedFixedSurfaceHeight) {
+                nativeSurfaceWidth = width.coerceAtLeast(1)
+                nativeSurfaceHeight = height.coerceAtLeast(1)
+                applyConstrainedSurfaceScaleIfNeeded(holder)
+            }
+        }
         viewportWidth = width.coerceAtLeast(1)
         viewportHeight = height.coerceAtLeast(1)
         aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
@@ -914,10 +932,31 @@ class GlesWorldRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
+        nativeSurfaceWidth = 0
+        nativeSurfaceHeight = 0
+        appliedFixedSurfaceWidth = 0
+        appliedFixedSurfaceHeight = 0
         surfaceFrameRateApplier.reset()
         // Keep EGLContext + shaders + VBOs + GL textures alive on the 1x1 pbuffer so
         // switching tabs (background retention) resumes instantaneously without rebuilding.
         glContext.detachWindowSurface()
+    }
+
+    private fun applyConstrainedSurfaceScaleIfNeeded(holder: SurfaceHolder?) {
+        if (deviceTier != DeviceTier.CONSTRAINED || holder == null) return
+        if (glContext.isEs3 && postBloomPass?.isFboBroken != true) return
+        if (nativeSurfaceWidth <= 0 || nativeSurfaceHeight <= 0) return
+        val scale = resolveGlesSurfaceScale(
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            pictureInPictureMode = pictureInPictureMode,
+        )
+        val (targetW, targetH) = resolveGlesScaledSurfaceSize(nativeSurfaceWidth, nativeSurfaceHeight, scale)
+        if (targetW != appliedFixedSurfaceWidth || targetH != appliedFixedSurfaceHeight) {
+            appliedFixedSurfaceWidth = targetW
+            appliedFixedSurfaceHeight = targetH
+            holder.setFixedSize(targetW, targetH)
+        }
     }
 
     private fun ensureGlInitialized() {
@@ -1065,6 +1104,7 @@ class GlesWorldRenderer(
         lastBackgroundWarmupNanos = 0L
 
         syncVSyncAndDisplayInfo()
+        applyConstrainedSurfaceScaleIfNeeded(attachedSurface?.holder)
         val decision = currentVSyncDecision
         if (!AdaptiveVSyncController.shouldRenderFrame(
                 frameTimeNanos = frameTimeNanos,
@@ -1104,6 +1144,8 @@ class GlesWorldRenderer(
         updateFrameGovernor(
             frameDurationNanos = System.nanoTime() - workStartNs,
             targetFps = decision.targetFps,
+            thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
         )
 
         frames++
@@ -2661,9 +2703,9 @@ class GlesWorldRenderer(
                     forceImmediate = forceScaleUpdate,
                 )
             val isScaled = isEs3 && !fboBroken && targetScale < 0.999f
-            val postProcessingSuppressed = batterySaverEnabled || pictureInPictureMode
+            val allowOptionalPost = isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) && !pictureInPictureMode
             val wantOffscreenPost =
-                (aurora.bloomEnabled || grade.active) && !postProcessingSuppressed &&
+                (aurora.bloomEnabled || grade.active) && allowOptionalPost &&
                     lib[GlesShaderProgramId.POST_BLOOM] != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
             val wantDofDepth = wantOffscreenPost && grade.dofEnabled
@@ -2682,8 +2724,26 @@ class GlesWorldRenderer(
                     wantBloom = wantBloom,
                     wantDofDepth = wantDofDepth,
                 ) == true
-            val effectiveScale = if (usingOffscreen) targetScale else 1.0f
-            val dynamicResActive = isEs3 && post?.isFboBroken != true && profile.enabled
+            val fixedSurfaceScaled =
+                !usingOffscreen &&
+                    deviceTier == DeviceTier.CONSTRAINED &&
+                    appliedFixedSurfaceWidth > 0 &&
+                    nativeSurfaceWidth > 0
+            val effectiveScale =
+                when {
+                    usingOffscreen -> targetScale
+
+                    fixedSurfaceScaled -> resolveGlesSurfaceScale(
+                        deviceTier = deviceTier,
+                        batterySaverEnabled = batterySaverEnabled,
+                        pictureInPictureMode = pictureInPictureMode,
+                    )
+
+                    else -> 1.0f
+                }
+            val dynamicResActive =
+                (isEs3 && post?.isFboBroken != true && profile.enabled) ||
+                    (fixedSurfaceScaled && effectiveScale < 0.999f)
             syncAppliedRenderScaleStats(scale = effectiveScale, dynamicResActive = dynamicResActive)
 
             val renderW = if (usingOffscreen) sceneW else viewportWidth
@@ -2889,7 +2949,12 @@ class GlesWorldRenderer(
 
         // 7. World-space dynamic weather precipitation (rain, snow, sleet)
         val weatherFrame = latestWeatherFrame
-        if (effectiveFilter.showSky && !studioOverride && weatherFrame.isPrecipitationVisible) {
+        if (
+            effectiveFilter.showSky &&
+            !studioOverride &&
+            weatherFrame.isPrecipitationVisible &&
+            isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier)
+        ) {
             env.drawWeatherPrecip(
                 program = lib[GlesShaderProgramId.WEATHER_PRECIP],
                 viewProj = viewProjMat,
@@ -4044,6 +4109,48 @@ internal fun shouldInvalidateDrawCacheForTextures(
     materialVersion: Long,
     lastMaterialVersion: Long,
 ): Boolean = preUploadedCount > 0 || (hasPendingDrawTextures && materialVersion != lastMaterialVersion)
+
+/**
+ * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
+ * and weather precipitation) may execute on the active power mode and [DeviceTier].
+ */
+internal fun isGlesOptionalPostAllowed(
+    batterySaverEnabled: Boolean,
+    deviceTier: DeviceTier,
+): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED
+
+/**
+ * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy] when running on
+ * [DeviceTier.CONSTRAINED], returning `1.0f` on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END].
+ */
+internal fun resolveGlesSurfaceScale(
+    deviceTier: DeviceTier,
+    batterySaverEnabled: Boolean = false,
+    pictureInPictureMode: Boolean = false,
+): Float {
+    val policy = RenderTierPolicy.forTier(deviceTier)
+    if (deviceTier != DeviceTier.CONSTRAINED) return 1.0f
+    val modeCap = when {
+        pictureInPictureMode -> WorldRenderOptimization.PIP_MAX_RES_SCALE
+        batterySaverEnabled -> WorldRenderOptimization.BATTERY_SAVER_MAX_RES_SCALE
+        else -> policy.dynamicResMaxScale
+    }
+    return minOf(policy.dynamicResMaxScale, modeCap)
+}
+
+/**
+ * Compute scaled pixel dimensions for `SurfaceHolder.setFixedSize` clamped to at least 1x1 px.
+ */
+internal fun resolveGlesScaledSurfaceSize(
+    nativeWidth: Int,
+    nativeHeight: Int,
+    scale: Float,
+): Pair<Int, Int> {
+    val clampedScale = scale.coerceIn(0.50f, 1.0f)
+    val scaledW = (nativeWidth.coerceAtLeast(1) * clampedScale).roundToInt().coerceAtLeast(1)
+    val scaledH = (nativeHeight.coerceAtLeast(1) * clampedScale).roundToInt().coerceAtLeast(1)
+    return scaledW to scaledH
+}
 
 /**
  * Pure-Kotlin transform updater backing `GlesWorldRenderer.updateObjectTransform`.

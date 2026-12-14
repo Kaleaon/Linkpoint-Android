@@ -511,6 +511,7 @@ class WorldRenderer(
         preloadedCorePayloads = preloadedCorePayloads,
         deferOptionalMaterials = deferOptionalMaterials,
         targetApi = activeFilamentApi.toMaterialTargetApi(),
+        deviceTier = deviceTier,
     )
     private val gpuTextures = GpuTextures(
         engine = engine,
@@ -611,7 +612,7 @@ class WorldRenderer(
     private val texAnimDrawnIds = HashSet<Long>()
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
-    private val frameGovernor = AdaptiveFrameGovernor()
+    private val frameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier)
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-filament-frame-prep")
@@ -881,6 +882,7 @@ class WorldRenderer(
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedViewDithering: FilamentDithering? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedDynamicResolutionEnabled: Boolean = false
     private var appliedBloomEnabled: Boolean = false
@@ -1520,7 +1522,11 @@ class WorldRenderer(
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = true
         view.antiAliasing = View.AntiAliasing.FXAA
-        view.dithering = View.Dithering.TEMPORAL
+        view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
+            View.Dithering.TEMPORAL
+        } else {
+            View.Dithering.NONE
+        }
         scene.skybox = reflections.activeSkybox
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
@@ -1567,6 +1573,7 @@ class WorldRenderer(
             thermalTier = appliedThermalTier,
             governorMaxScale = currentBudget.dynamicResMaxScale,
             governorMinScale = currentBudget.dynamicResMinScale,
+            deviceTier = deviceTier,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -2035,6 +2042,7 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         batterySaver = batterySaverEnabled,
                         gpuOverloaded = lowBudgetOrOverloaded,
+                        deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
                     )
                     if (!runStereoRefractionBase && FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)) {
@@ -2162,6 +2170,7 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         batterySaver = batterySaverEnabled,
                         gpuOverloaded = lowBudgetOrOverloaded,
+                        deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
                     ) &&
                         refractionPass.hasViewportSize &&
@@ -6072,6 +6081,7 @@ class WorldRenderer(
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
             cascadeReduction = budget.sunCascadeReduction,
+            deviceTier = deviceTier,
         )
         val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
@@ -6092,8 +6102,12 @@ class WorldRenderer(
             shadowDetail = shadowDetail,
             gpuOverloaded = gpuOverloaded,
             batterySaver = batterySaverEnabled,
+            deviceTier = deviceTier,
         )
-        val contactShadows = shadowDetail >= 2 && !gpuOverloaded && !batterySaverEnabled
+        val contactShadows = shadowDetail >= 2 &&
+            !gpuOverloaded &&
+            !batterySaverEnabled &&
+            deviceTier != DeviceTier.CONSTRAINED
         val applied = appliedSunShadowOptions
         val needsOptions = enabled && (
             applied == null ||
@@ -6176,8 +6190,9 @@ class WorldRenderer(
      * while [adaptiveExposureEnabled] only contributes its EV offset.
      */
     private fun syncGlow() {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val powerPolicy = currentPowerLoadPolicy()
-        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx
+        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val baseGrade = CinematicLook.resolve(cinematicLook)
         val grade = FilamentRenderPolicy.applyAdaptiveExposure(
             baseGrade = baseGrade,
@@ -6185,7 +6200,7 @@ class WorldRenderer(
             adaptiveExposureEv = adaptiveExposureEv,
         )
         val plan = FilamentRenderPolicy.resolvePostProcess(
-            glowOn = glowOn,
+            glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
@@ -6211,6 +6226,7 @@ class WorldRenderer(
             postProcessingActive = true,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
+            deviceTier = deviceTier,
         ).requiresPostProcessing
         if (
             appliedPostProcessPlan == plan &&
@@ -6256,6 +6272,10 @@ class WorldRenderer(
         }
         view.setDepthOfFieldOptions(dof)
 
+        val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
+            viewQualityDithering = tierPolicy.dithering,
+            colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
+        )
         val oldGrading = appliedColorGrading
         val toneMapper: ToneMapper = when (grade.toneMapper) {
             ToneMapperCurve.LINEAR -> ToneMapper.Linear()
@@ -6285,16 +6305,26 @@ class WorldRenderer(
             )
             .build(engine)
         view.colorGrading = newGrading
-        view.dithering = if (colorGradingProfile.temporalDitheringEnabled) {
-            View.Dithering.TEMPORAL
-        } else {
-            View.Dithering.NONE
-        }
         appliedColorGrading = newGrading
         if (oldGrading != null) {
             engine.destroyColorGrading(oldGrading)
         }
-        view.isPostProcessingEnabled = true
+        view.dithering = when (resolvedDithering) {
+            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+            FilamentDithering.NONE -> View.Dithering.NONE
+        }
+        appliedViewDithering = resolvedDithering
+        val filamentViewRequiresPost =
+            view.dynamicResolutionOptions.enabled ||
+                antiAliasingMode != AntiAliasingMode.NONE ||
+                resolvedDithering == FilamentDithering.TEMPORAL
+        view.isPostProcessingEnabled = WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+            bloomEnabled = plan.bloomEnabled && plan.postProcessingEnabled,
+            colorGradingActive = grade.active || grade.toneMapper != ToneMapperCurve.LINEAR,
+            dofEnabled = dof.enabled,
+            taaOrSsrRequired = qualityRequiresPost,
+            filamentViewRequiresPostProcessing = filamentViewRequiresPost,
+        )
         qualityPostDirty = true
     }
 
@@ -6328,6 +6358,7 @@ class WorldRenderer(
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(
             presetLevel = effectiveTier,
             dynamicSkyIbl = dynamicSkyIbl,
+            deviceTier = deviceTier,
             powerPolicy = powerPolicy,
         )
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
@@ -6340,17 +6371,29 @@ class WorldRenderer(
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
             bloomEnabled = appliedBloomEnabled,
+            deviceTier = deviceTier,
         )
-        if (!qualityPostDirty && appliedViewQualityPlan == viewQuality && appliedQualityPostOptions == profile) return
+        val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
+            viewQualityDithering = viewQuality.dithering,
+            colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled
+                ?: (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL),
+        )
+        if (
+            !qualityPostDirty &&
+            appliedViewQualityPlan == viewQuality &&
+            appliedQualityPostOptions == profile &&
+            appliedViewDithering == resolvedDithering
+        ) {
+            return
+        }
         qualityPostDirty = false
         appliedViewQualityPlan = viewQuality
         appliedQualityPostOptions = profile
+        appliedViewDithering = resolvedDithering
 
-        val allowTemporalDithering = appliedColorGradingProfile?.temporalDitheringEnabled != false
-        view.dithering = if (allowTemporalDithering && viewQuality.dithering == FilamentDithering.TEMPORAL) {
-            View.Dithering.TEMPORAL
-        } else {
-            View.Dithering.NONE
+        view.dithering = when (resolvedDithering) {
+            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+            FilamentDithering.NONE -> View.Dithering.NONE
         }
         view.shadowType = when (viewQuality.shadowType) {
             FilamentShadowType.PCF -> View.ShadowType.PCF
@@ -6380,7 +6423,8 @@ class WorldRenderer(
         }
         view.temporalAntiAliasingOptions = taa
 
-        val throttled = !powerPolicy.allowHighViewQuality
+        val throttled = !powerPolicy.allowHighViewQuality ||
+            !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
         val effectiveMsaaSamples = if (throttled) {
             1
         } else {

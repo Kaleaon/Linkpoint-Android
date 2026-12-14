@@ -2,9 +2,11 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.os.Handler
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.TextureSlot
@@ -927,6 +929,7 @@ class Materials(
     private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     private var destroyed: Boolean = false
     private val warmupCoordinator = MaterialVariantWarmupCoordinator()
@@ -1162,24 +1165,26 @@ class Materials(
         val useFlagParam: String?,
     )
 
-    private val instances = BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>(DEFAULT_MAX_UNLIT_INSTANCES) { key, mi ->
+    private val cacheCaps: MaterialCacheCaps = cacheCapsFor(deviceTier)
+
+    private val instances = BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>(cacheCaps.maxUnlit) { key, mi ->
         retireFromCache(CacheKind.UNLIT, key, mi, alreadyRemoved = true)
     }
 
     /** Lit instances are cached separately from unlit ones: [relight] must never push the
      * hand-rolled light parameters into a lit instance (it has no such parameters). */
-    private val litInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_INSTANCES) { key, mi ->
+    private val litInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(cacheCaps.maxLit) { key, mi ->
         retireFromCache(CacheKind.LIT, key, mi, alreadyRemoved = true)
     }
 
     /** Masked lit instances are cached separately from opaque lit ones: a masked
      * instance carries its own threshold and must never be shared with an opaque face. */
-    private val litMaskedInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_MASKED_INSTANCES) { key, mi ->
+    private val litMaskedInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(cacheCaps.maxLitMasked) { key, mi ->
         retireFromCache(CacheKind.LIT_MASKED, key, mi, alreadyRemoved = true)
     }
 
     /** Transparent lit instances backed by `prim_lit_blend.filamat` for AlphaMode.BLEND PBR faces. */
-    private val litBlendInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_BLEND_INSTANCES) { key, mi ->
+    private val litBlendInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(cacheCaps.maxLitBlend) { key, mi ->
         retireFromCache(CacheKind.LIT_BLEND, key, mi, alreadyRemoved = true)
     }
 
@@ -2179,10 +2184,30 @@ class Materials(
             "weather_precip",
         )
 
-        const val DEFAULT_MAX_UNLIT_INSTANCES: Int = 512
-        const val DEFAULT_MAX_LIT_INSTANCES: Int = 512
-        const val DEFAULT_MAX_LIT_MASKED_INSTANCES: Int = 256
-        const val DEFAULT_MAX_LIT_BLEND_INSTANCES: Int = 256
+        const val DEFAULT_MAX_UNLIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES
+        const val DEFAULT_MAX_LIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES
+        const val DEFAULT_MAX_LIT_MASKED_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_MASKED_INSTANCES
+        const val DEFAULT_MAX_LIT_BLEND_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_BLEND_INSTANCES
+
+        /** Per-tier ceilings for the four [BoundedMaterialCache] maps owned by [Materials]. */
+        data class MaterialCacheCaps(
+            val maxUnlit: Int,
+            val maxLit: Int,
+            val maxLitMasked: Int,
+            val maxLitBlend: Int,
+        ) {
+            val total: Int get() = maxUnlit + maxLit + maxLitMasked + maxLitBlend
+        }
+
+        fun cacheCapsFor(deviceTier: DeviceTier): MaterialCacheCaps {
+            val policy = RenderTierPolicy.forTier(deviceTier)
+            return MaterialCacheCaps(
+                maxUnlit = policy.maxUnlitMaterialInstances,
+                maxLit = policy.maxLitMaterialInstances,
+                maxLitMasked = policy.maxLitMaskedMaterialInstances,
+                maxLitBlend = policy.maxLitBlendMaterialInstances,
+            )
+        }
 
         private const val NO_WATER_FOG_HEIGHT: Float = -1e6f
         private val HUD_NO_FOG_COLOR: FloatArray = floatArrayOf(0f, 0f, 0f)
