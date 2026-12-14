@@ -115,27 +115,46 @@ class UdpAssetUploadAndWearableSaveTest {
             }
 
             "http://sim.test/fetch" -> {
-                val folderMap = mapOf(
-                    "folder_id" to bodyPartsId,
-                    "version" to 1,
-                    "categories" to emptyList<Any>(),
-                    "items" to listOf(
-                        mapOf(
-                            "item_id" to shapeItemId,
-                            "parent_id" to bodyPartsId,
-                            "name" to "Everyday Shape",
-                            "type" to 13,
-                            "inv_type" to 18,
-                            "asset_id" to oldShapeAssetId,
-                            "flags" to WearableType.SHAPE.code,
-                            "permissions" to mapOf(
-                                "base_mask" to shapeOwnerMask.toInt(),
-                                "owner_mask" to shapeOwnerMask.toInt(),
+                val requestedIds = ((Llsd.parseXml(body) as? Map<*, *>)?.get("folders") as? List<*>)
+                    .orEmpty()
+                    .mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                val folders = buildList {
+                    if (bodyPartsId in requestedIds || requestedIds.isEmpty()) {
+                        add(
+                            mapOf(
+                                "folder_id" to bodyPartsId,
+                                "version" to 1,
+                                "categories" to emptyList<Any>(),
+                                "items" to listOf(
+                                    mapOf(
+                                        "item_id" to shapeItemId,
+                                        "parent_id" to bodyPartsId,
+                                        "name" to "Everyday Shape",
+                                        "type" to 13,
+                                        "inv_type" to 18,
+                                        "asset_id" to oldShapeAssetId,
+                                        "flags" to WearableType.SHAPE.code,
+                                        "permissions" to mapOf(
+                                            "base_mask" to shapeOwnerMask.toInt(),
+                                            "owner_mask" to shapeOwnerMask.toInt(),
+                                        ),
+                                    ),
+                                ),
                             ),
-                        ),
-                    ),
-                )
-                HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
+                        )
+                    }
+                    if (cofId in requestedIds) {
+                        add(
+                            mapOf(
+                                "folder_id" to cofId,
+                                "version" to 1,
+                                "categories" to emptyList<Any>(),
+                                "items" to emptyList<Any>(),
+                            ),
+                        )
+                    }
+                }
+                HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
             }
 
             "http://sim.test/new-file" -> HttpResponse(

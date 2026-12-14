@@ -474,27 +474,46 @@ class ShapeSaveAndBakeStatusTest {
                 )
 
                 "http://sim.test/fetch" -> {
-                    val folderMap = mapOf(
-                        "folder_id" to bodyPartsId,
-                        "version" to 1,
-                        "categories" to emptyList<Any>(),
-                        "items" to listOf(
-                            mapOf(
-                                "item_id" to noModShapeId,
-                                "parent_id" to bodyPartsId,
-                                "name" to "Purchased NoMod Shape",
-                                "type" to 13,
-                                "inv_type" to 18,
-                                "asset_id" to noModShapeAssetId,
-                                "flags" to WearableType.SHAPE.code,
-                                "permissions" to mapOf(
-                                    "base_mask" to 0x00008000, // copy only, no PERM_MODIFY
-                                    "owner_mask" to 0x00008000,
+                    val requestedIds = ((Llsd.parseXml(body) as? Map<*, *>)?.get("folders") as? List<*>)
+                        .orEmpty()
+                        .mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                    val folders = buildList {
+                        if (bodyPartsId in requestedIds || requestedIds.isEmpty()) {
+                            add(
+                                mapOf(
+                                    "folder_id" to bodyPartsId,
+                                    "version" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to noModShapeId,
+                                            "parent_id" to bodyPartsId,
+                                            "name" to "Purchased NoMod Shape",
+                                            "type" to 13,
+                                            "inv_type" to 18,
+                                            "asset_id" to noModShapeAssetId,
+                                            "flags" to WearableType.SHAPE.code,
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x00008000, // copy only, no PERM_MODIFY
+                                                "owner_mask" to 0x00008000,
+                                            ),
+                                        ),
+                                    ),
                                 ),
-                            ),
-                        ),
-                    )
-                    HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
+                            )
+                        }
+                        if (cofId in requestedIds) {
+                            add(
+                                mapOf(
+                                    "folder_id" to cofId,
+                                    "version" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to emptyList<Any>(),
+                                ),
+                            )
+                        }
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
                 }
 
                 "http://sim.test/update-agent-inv" -> {
