@@ -5,5 +5,5 @@
         vec2 kuv = uv * xform.zw;
         float kcs = cos(rotation);
         float ksn = sin(rotation);
-        return vec2(kuv.x * kcs - kuv.y * ksn, kuv.x * ksn + kuv.y * kcs) + xform.xy;
+        return vec2(kuv.x * kcs + kuv.y * ksn, -kuv.x * ksn + kuv.y * kcs) + xform.xy;
     }

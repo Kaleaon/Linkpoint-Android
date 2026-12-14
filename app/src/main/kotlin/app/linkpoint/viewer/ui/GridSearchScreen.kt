@@ -15,15 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +47,7 @@ import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -77,8 +72,18 @@ fun GridSearchScreen(host: ViewerHost) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val searchState by host.session.gridSearch.collectAsState()
     val myGroups by host.session.groups.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"
+    val tab = when (activeSubView) {
+        "land_sales" -> GridSearchTab.LAND_SALES
+        "events" -> GridSearchTab.EVENTS
+        "groups" -> GridSearchTab.GROUPS
+        "people" -> GridSearchTab.PEOPLE
+        "classifieds" -> GridSearchTab.CLASSIFIEDS
+        else -> GridSearchTab.PLACES
+    }
     var query by rememberSaveable { mutableStateOf(searchState.query) }
-    var tab by rememberSaveable { mutableStateOf(searchState.tab) }
+    var lastRequestedTab by remember { mutableStateOf(tab) }
     var filtersExpanded by rememberSaveable { mutableStateOf(false) }
     var includeGeneral by rememberSaveable { mutableStateOf(searchState.filter.includeGeneral) }
     var includeModerate by rememberSaveable { mutableStateOf(searchState.filter.includeModerate) }
@@ -196,6 +201,16 @@ fun GridSearchScreen(host: ViewerHost) {
         host.session.clearGridSearch()
     }
 
+    LaunchedEffect(tab) {
+        if (tab != lastRequestedTab) {
+            lastRequestedTab = tab
+            categoryMenuOpen = false
+            if (query.isNotBlank() || tab == GridSearchTab.LAND_SALES) {
+                submitSearch(targetTab = tab, targetQueryStart = 0)
+            }
+        }
+    }
+
     val currentTabHasResults = when (tab) {
         GridSearchTab.PLACES -> searchState.places.isNotEmpty()
         GridSearchTab.LAND_SALES -> searchState.landSales.isNotEmpty()
@@ -215,41 +230,6 @@ fun GridSearchScreen(host: ViewerHost) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (t in GridSearchTab.entries) {
-                    val icon = when (t) {
-                        GridSearchTab.PLACES -> Icons.Filled.LocationOn
-                        GridSearchTab.LAND_SALES -> Icons.Filled.Landscape
-                        GridSearchTab.EVENTS -> Icons.Filled.Event
-                        GridSearchTab.GROUPS -> Icons.Filled.Groups
-                        GridSearchTab.PEOPLE -> Icons.Filled.Person
-                        GridSearchTab.CLASSIFIEDS -> Icons.Filled.Sell
-                    }
-                    ThemedHudChip(
-                        label = t.label,
-                        icon = icon,
-                        selected = tab == t,
-                        role = Role.Tab,
-                        onClick = {
-                            tab = t
-                            categoryMenuOpen = false
-                            if (query.isNotBlank() || t == GridSearchTab.LAND_SALES) {
-                                submitSearch(targetTab = t, targetQueryStart = 0)
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_tab_${t.name.lowercase()}"),
-                    )
-                }
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

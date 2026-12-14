@@ -3651,16 +3651,17 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
         )
-        // Non-PBR rigged bodies/clothing and BoM faces must default to matte skin/fabric PBR
-        // (metallic=0), never ResolvedPbr.sDefault (metallic=1.0), which makes mesh avatars look chrome.
-        val effectivePbr = resolved ?: if (isBom || (!hud && f.isGpuSkinned)) AVATAR_SKIN_PBR else null
+        // Non-PBR rigged bodies/clothing and BoM faces default to matte skin/fabric PBR,
+        // and non-PBR static prims default to matte dielectric LEGACY_PRIM_PBR (metallic=0),
+        // never ResolvedPbr.sDefault (metallic=1.0), which makes faces look chrome.
+        val effectivePbr = resolved ?: if (isBom || (!hud && f.isGpuSkinned)) AVATAR_SKIN_PBR else LEGACY_PRIM_PBR
         val isolationKey = materialIsolationKeyForFace(o, f.faceIndex, hud)
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
         val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
         val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
-        val doubleSided = !hud && effectivePbr?.doubleSided == true
+        val doubleSided = !hud && effectivePbr.doubleSided
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
@@ -6343,6 +6344,7 @@ class WorldRenderer(
             textures = emptyMap(),
             transforms = emptyMap(),
         )
+        val LEGACY_PRIM_PBR = LitMaterial.LEGACY_PRIM_PBR
     }
 }
 
