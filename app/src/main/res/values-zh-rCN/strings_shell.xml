@@ -457,6 +457,7 @@
     <string name="shell_login_crt_off">CRT:关</string>
     <string name="shell_login_world_seed">世界 · 种子 %1$d</string>
     <string name="shell_login_delete_grid_cd">删除 %1$s</string>
+    <string name="shell_login_remove_account_cd">移除已保存的账户 %1$s</string>
     <string name="shell_login_world_display_name">显示名称</string>
     <string name="shell_login_world_offline_planet_desc">由种子 %1$d 生成的专属离线星球。您可以徒步环绕整颗星球——跨越两极。无需账号。</string>
     <string name="shell_login_world_enter">进入我的世界</string>

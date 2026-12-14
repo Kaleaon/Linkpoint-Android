@@ -465,6 +465,7 @@
     <string name="shell_login_crt_off">CRT:AUS</string>
     <string name="shell_login_world_seed">Welt · Seed %1$d</string>
     <string name="shell_login_delete_grid_cd">%1$s löschen</string>
+    <string name="shell_login_remove_account_cd">Gespeichertes Konto %1$s entfernen</string>
     <string name="shell_login_world_display_name">Anzeigename</string>
     <string name="shell_login_world_offline_planet_desc">Dein eigener Offline-Planet, erzeugt aus Seed %1$d. Umrunde ihn komplett — über beide Pole. Kein Konto erforderlich.</string>
     <string name="shell_login_world_enter">Meine Welt betreten</string>

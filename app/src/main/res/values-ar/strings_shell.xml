@@ -497,6 +497,7 @@
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
+    <string name="shell_login_remove_account_cd">إزالة الحساب المحفوظ %1$s</string>
     <string name="shell_login_world_display_name">اسم العرض</string>
     <string name="shell_login_world_offline_planet_desc">كوكبك الخاص دون اتصال، تم إنشاؤه من البذرة %1$d. تجوّل حوله بالكامل — عبر كلا القطبين. لا يلزم حساب.</string>
     <string name="shell_login_world_enter">دخول عالمي</string>

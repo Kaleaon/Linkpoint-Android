@@ -473,6 +473,7 @@
     <string name="shell_login_crt_off">CRT:NON</string>
     <string name="shell_login_world_seed">Monde · graine %1$d</string>
     <string name="shell_login_delete_grid_cd">Supprimer %1$s</string>
+    <string name="shell_login_remove_account_cd">Supprimer le compte enregistré %1$s</string>
     <string name="shell_login_world_display_name">Nom d\'affichage</string>
     <string name="shell_login_world_offline_planet_desc">Votre propre planète hors ligne, générée à partir de la graine %1$d. Faites-en le tour complet en passant par les deux pôles. Aucun compte requis.</string>
     <string name="shell_login_world_enter">Entrer dans Mon Monde</string>

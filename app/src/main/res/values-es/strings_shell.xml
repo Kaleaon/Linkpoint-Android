@@ -473,6 +473,7 @@
     <string name="shell_login_crt_off">CRT:NO</string>
     <string name="shell_login_world_seed">Mundo · semilla %1$d</string>
     <string name="shell_login_delete_grid_cd">Eliminar %1$s</string>
+    <string name="shell_login_remove_account_cd">Eliminar cuenta guardada %1$s</string>
     <string name="shell_login_world_display_name">Nombre visible</string>
     <string name="shell_login_world_offline_planet_desc">Tu propio planeta sin conexión, generado a partir de la semilla %1$d. Recórrelo por completo, pasando por ambos polos. No requiere cuenta.</string>
     <string name="shell_login_world_enter">Entrar a Mi Mundo</string>
