@@ -30,7 +30,7 @@ permissions:
 
 concurrency:
   group: opensim-live-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}  # isolate schedule from workflow_dispatch/PR runs so nightly --big runs are never cancelled in-progress
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   changes:
@@ -169,10 +169,10 @@ jobs:
           restore-keys: |
             opensim-big-oar-furniture-vault-497ff7cb
 
-      - name: Prefetch and index big real-world OAR archive
+      - name: Prepare big real-world OAR archive
         if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
         timeout-minutes: 15
-        run: python3 tools/opensim/live.py --prefetch-big-oar
+        run: python3 tools/opensim/live.py --prepare-big-oar
 
       - name: Save big real-world OAR archive and index to cache
         if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
