@@ -330,6 +330,70 @@ internal object StaticInstancingPolicy {
 }
 
 /**
+ * Pure-Kotlin non-destructive replacement and static-instancing LOD fallback policy shared by
+ * Filament ([WorldRenderer]) and OpenGL ES ([app.linkpoint.viewer.world.gles.GlesWorldRenderer]).
+ */
+internal object DrawnRetentionPolicy {
+    /**
+     * Resolves the active drawn object for a sync pass without tearing down [existing] until
+     * [created] is below [maxCreatePerSync] and [buildReplacement] returns a non-null replacement.
+     */
+    inline fun <T : Any> resolveDrawn(
+        existing: T?,
+        signatureMatches: Boolean,
+        created: Int,
+        maxCreatePerSync: Int,
+        onCapDeferred: () -> Unit,
+        buildReplacement: () -> T?,
+        onReplace: (old: T?, replacement: T) -> Unit,
+    ): T? {
+        if (existing != null && signatureMatches) {
+            return existing
+        }
+        if (created >= maxCreatePerSync) {
+            onCapDeferred()
+            return existing
+        }
+        val replacement = buildReplacement()
+        if (replacement != null) {
+            onReplace(existing, replacement)
+            return replacement
+        }
+        return existing
+    }
+
+    /**
+     * Resolves static-instancing faces for [requestedMeshLod], falling back to [currentMeshLod]
+     * while the newly requested LOD decodes asynchronously, or retaining an existing drawn entity
+     * when cached faces for [currentMeshLod] are unavailable.
+     */
+    inline fun <F : Any> resolveStaticInstancingFaces(
+        requestedFaces: F?,
+        requestedMeshLod: String?,
+        currentMeshLod: String?,
+        hasExistingDrawn: Boolean,
+        onRequestedMissing: () -> Unit,
+        facesForFallbackLod: (fallbackLod: String) -> F?,
+        onFallbackResolved: (fallbackLod: String) -> Unit,
+        onKeepExistingDrawn: () -> Unit,
+    ): F? {
+        if (requestedFaces != null) return requestedFaces
+        onRequestedMissing()
+        if (currentMeshLod != null && currentMeshLod != requestedMeshLod) {
+            val fallbackFaces = facesForFallbackLod(currentMeshLod)
+            if (fallbackFaces != null) {
+                onFallbackResolved(currentMeshLod)
+                return fallbackFaces
+            }
+        }
+        if (hasExistingDrawn) {
+            onKeepExistingDrawn()
+        }
+        return null
+    }
+}
+
+/**
  * Result of initializing Filament's native [Engine] with automatic Vulkan -> OpenGL ES fallback.
  */
 internal data class FilamentEngineInitResult<E>(
@@ -1406,6 +1470,7 @@ class WorldRenderer(
             .castShadows(false)
             .build(engine, sunEntity)
         scene.addEntity(sunEntity)
+        gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds
         gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement ->
             materials.onBeforeDestroyTexture(oldTexture, replacement)
             environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement)
@@ -2554,19 +2619,34 @@ class WorldRenderer(
                     isWaterHidden = o.localId in waterHiddenLocalIds,
                 )
             ) {
-                val faces = facesFor(o, dist, lodOverride = meshLod)
-                if (faces == null) {
-                    when {
-                        o.sculpt?.kind == SculptKind.MESH -> if (meshes.failure(o.sculpt!!.assetId) != null) failed++ else pending++
-                        o.sculpt != null -> if (sculpts.failure(o.sculpt!!.assetId) != null) skippedSculpts++ else pending++
-                    }
-                    continue
-                }
+                var activeMeshLod = meshLod
+                var activeSig = sig
+                val faces = DrawnRetentionPolicy.resolveStaticInstancingFaces(
+                    requestedFaces = facesFor(o, dist, lodOverride = meshLod),
+                    requestedMeshLod = meshLod,
+                    currentMeshLod = currentMeshLod,
+                    hasExistingDrawn = drawn[o.localId] != null,
+                    onRequestedMissing = {
+                        when {
+                            o.sculpt?.kind == SculptKind.MESH -> if (meshes.failure(o.sculpt!!.assetId) != null) failed++ else pending++
+                            o.sculpt != null -> if (sculpts.failure(o.sculpt!!.assetId) != null) skippedSculpts++ else pending++
+                        }
+                    },
+                    facesForFallbackLod = { fallbackLod -> facesFor(o, dist, lodOverride = fallbackLod) },
+                    onFallbackResolved = { fallbackLod ->
+                        activeMeshLod = fallbackLod
+                        activeSig = signature(o, fallbackLod, ownerKey)
+                    },
+                    onKeepExistingDrawn = {
+                        keep += o.localId
+                        drawnCount++
+                    },
+                ) ?: continue
                 val prepared = prepareStaticInstanceCandidate(
                     candidate = c,
                     distMeters = dist,
-                    sig = sig,
-                    meshLod = meshLod,
+                    sig = activeSig,
+                    meshLod = activeMeshLod,
                     castShadows = castShadows,
                     faces = faces,
                     geomKind = geomKind,
@@ -2579,19 +2659,14 @@ class WorldRenderer(
                     continue
                 }
             }
-            var d = drawn[o.localId]
-            if (d != null && d.signature != sig) {
-                destroyDrawn(d)
-                drawn.remove(o.localId)
-                readyAttachmentsVersion++
-                d = null
-            }
-            if (d == null) {
-                if (created >= budget.maxCreatePerSync) {
-                    keep += o.localId
-                    continue
-                }
-                if (o.isAvatar) {
+            val existing = drawn[o.localId]
+            var d = existing
+            if (existing != null && existing.signature == sig) {
+                // Keep active drawn object when signature is unchanged.
+            } else if (created >= budget.maxCreatePerSync) {
+                forceSync = true
+            } else {
+                val built: Drawn? = if (o.isAvatar) {
                     val useGpuAvatar = gpuSkinningEnabled
                     val faces = if (useGpuAvatar) {
                         avatarRenderer.buildGpuSkinnedAvatarBodyFaces()
@@ -2599,18 +2674,19 @@ class WorldRenderer(
                         avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
                     }
                     val boneCount = if (useGpuAvatar) AvatarBodyMesh.SKIN.jointNames.size else 0
-                    d = buildDrawn(
+                    buildDrawn(
                         o, sig, faces, ownsFaces = true, ownerAvatarLocalId = o.localId,
                         isGpuSkinned = useGpuAvatar, boneCount = boneCount,
                         castShadows = castShadows,
                         isSelfAvatar = isSelfAv, geometryKind = geomKind,
-                    ) ?: continue
-                    if (useGpuAvatar) {
-                        avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, d, rm)
+                    )?.also { avatarDrawn ->
+                        if (useGpuAvatar) {
+                            avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, avatarDrawn, rm)
+                        }
+                        avatarDrawn.appliedPoseRevision = avatarRenderer.stateFor(o.localId)?.poseRevision ?: -1L
                     }
-                    d.appliedPoseRevision = avatarRenderer.stateFor(o.localId)?.poseRevision ?: -1L
                 } else if ((c.ownerAvatar != null || o.isAnimesh) && o.sculpt?.kind == SculptKind.MESH) {
-                    d = buildRiggedOrStaticMeshDrawn(
+                    buildRiggedOrStaticMeshDrawn(
                         o = o,
                         ownerAvatar = c.ownerAvatar,
                         sig = sig,
@@ -2623,22 +2699,24 @@ class WorldRenderer(
                         assetStr = assetStr,
                         geomKind = geomKind,
                         onMissingAsset = { assetId -> if (meshes.failure(assetId) != null) failed++ else pending++ },
-                    ) ?: continue
+                    )
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM) {
                     val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
                     val detail = MeshLod.primDetailForLodName(meshLod)
                     val primKey = SharedGeometryKey.Prim(o.params, mask, detail)
                     val baseFaces = sharedPool.getOrPutFaces(primKey) {
                         mirrorIfNeeded(PrimVolume.build(o.params, detail = detail).faces, mask)
-                    } ?: continue
+                    } ?: emptyList()
                     val uploaded = baseFaces.map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
-                    sharedPool.consumeGeometryAfterGpuUpload(primKey, keepCpuFacesForSkinning = false)
-                    d = buildDrawn(
+                    if (baseFaces.isNotEmpty()) {
+                        sharedPool.consumeGeometryAfterGpuUpload(primKey, keepCpuFacesForSkinning = false)
+                    }
+                    buildDrawn(
                         o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces,
                         ownerAvatarLocalId = c.ownerAvatar?.localId, castShadows = castShadows,
                         isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
                         meshLod = meshLod, geometryKind = geomKind,
-                    ) ?: continue
+                    )
                 } else {
                     val faces = facesFor(o, dist, lodOverride = meshLod)
                     if (faces == null) {
@@ -2646,18 +2724,37 @@ class WorldRenderer(
                             o.sculpt?.kind == SculptKind.MESH -> if (meshes.failure(o.sculpt!!.assetId) != null) failed++ else pending++
                             o.sculpt != null -> if (sculpts.failure(o.sculpt!!.assetId) != null) skippedSculpts++ else pending++
                         }
-                        continue
+                        null
+                    } else {
+                        buildDrawn(
+                            o, sig, faces, ownerAvatarLocalId = c.ownerAvatar?.localId, castShadows = castShadows,
+                            isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
+                            meshAssetId = assetStr, meshLod = meshLod, geometryKind = geomKind,
+                        )
                     }
-                    d = buildDrawn(
-                        o, sig, faces, ownerAvatarLocalId = c.ownerAvatar?.localId, castShadows = castShadows,
-                        isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
-                        meshAssetId = assetStr, meshLod = meshLod, geometryKind = geomKind,
-                    ) ?: continue
                 }
-                drawn[o.localId] = d
-                readyAttachmentsVersion++
-                created++
-            } else if (d.appliedCastShadows != castShadows) {
+                d = DrawnRetentionPolicy.resolveDrawn(
+                    existing = existing,
+                    signatureMatches = false,
+                    created = created,
+                    maxCreatePerSync = budget.maxCreatePerSync,
+                    onCapDeferred = { forceSync = true },
+                    buildReplacement = { built },
+                    onReplace = { old, replacement ->
+                        if (old != null) destroyDrawn(old)
+                        drawn[o.localId] = replacement
+                        readyAttachmentsVersion++
+                        created++
+                    },
+                )
+            }
+            if (d == null) {
+                if (created >= budget.maxCreatePerSync) {
+                    keep += o.localId
+                }
+                continue
+            }
+            if (d === existing && d.appliedCastShadows != castShadows) {
                 val inst = rm.getInstance(d.entity)
                 if (inst != 0) rm.setCastShadows(inst, castShadows)
                 d.appliedCastShadows = castShadows
@@ -2718,31 +2815,38 @@ class WorldRenderer(
         for (item in staticSingletons) {
             val c = item.candidate
             val o = c.obj
-            var d = drawn[o.localId]
-            if (d != null && d.signature != item.sig) {
-                destroyDrawn(d)
-                drawn.remove(o.localId)
-                readyAttachmentsVersion++
-                d = null
-            }
+            val existing = drawn[o.localId]
+            val d = DrawnRetentionPolicy.resolveDrawn(
+                existing = existing,
+                signatureMatches = existing != null && existing.signature == item.sig,
+                created = created,
+                maxCreatePerSync = budget.maxCreatePerSync,
+                onCapDeferred = { forceSync = true },
+                buildReplacement = {
+                    buildDrawn(
+                        o,
+                        item.sig,
+                        item.faces,
+                        castShadows = item.castShadows,
+                        meshAssetId = item.assetStr,
+                        meshLod = item.meshLod,
+                        geometryKind = item.geomKind,
+                    )
+                },
+                onReplace = { old, replacement ->
+                    if (old != null) destroyDrawn(old)
+                    drawn[o.localId] = replacement
+                    readyAttachmentsVersion++
+                    created++
+                },
+            )
             if (d == null) {
                 if (created >= budget.maxCreatePerSync) {
                     keep += o.localId
-                    continue
                 }
-                d = buildDrawn(
-                    o,
-                    item.sig,
-                    item.faces,
-                    castShadows = item.castShadows,
-                    meshAssetId = item.assetStr,
-                    meshLod = item.meshLod,
-                    geometryKind = item.geomKind,
-                ) ?: continue
-                drawn[o.localId] = d
-                readyAttachmentsVersion++
-                created++
-            } else if (d.appliedCastShadows != item.castShadows) {
+                continue
+            }
+            if (d === existing && d.appliedCastShadows != item.castShadows) {
                 val inst = rm.getInstance(d.entity)
                 if (inst != 0) rm.setCastShadows(inst, item.castShadows)
                 d.appliedCastShadows = item.castShadows
@@ -4612,6 +4716,12 @@ class WorldRenderer(
             }
         }
 
+        fun collectActiveTextures(out: MutableSet<UUID>) {
+            for (batch in batches.values) {
+                out.addAll(batch.referencedTextures)
+            }
+        }
+
         fun collectActiveMaterialInstances(out: MutableSet<Long>, renderableManager: RenderableManager) {
             for (batch in batches.values) {
                 val ri = renderableManager.getInstance(batch.entity)
@@ -4684,6 +4794,9 @@ class WorldRenderer(
         }
 
         private fun destroyBatch(batch: StaticInstanceBatch) {
+            for (id in batch.referencedTextures) {
+                gpuTextures.touch(id)
+            }
             scene.remove(batch.entity)
             engine.destroyEntity(batch.entity)
             EntityManager.get().destroy(batch.entity)
@@ -4837,11 +4950,15 @@ class WorldRenderer(
             for (i in d.faces.indices) {
                 if (!d.appliedHidden[i]) {
                     rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f))
+                    touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.appliedHidden[i] = true
                     d.appliedIsBom[i] = false
+                    touchIfUnbound(d.appliedNormal[i], null)
                     d.appliedNormal[i] = null
+                    touchIfUnbound(d.appliedMr[i], null)
                     d.appliedMr[i] = null
+                    touchIfUnbound(d.appliedEmissive[i], null)
                     d.appliedEmissive[i] = null
                     d.pbrFp[i] = Int.MIN_VALUE
                     d.appliedShaderPath[i] = "hidden_water_prim"
@@ -4917,12 +5034,16 @@ class WorldRenderer(
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }
                 rm.setMaterialInstanceAt(inst, i, hiddenMi)
+                touchIfUnbound(d.applied[i], null)
                 d.applied[i] = null
                 d.desiredBase[i] = null
                 d.appliedHidden[i] = true
                 d.appliedIsBom[i] = isBom
+                touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
+                touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
@@ -5151,12 +5272,16 @@ class WorldRenderer(
             if (texHidden) {
                 val hiddenMi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 rm.setMaterialInstanceAt(inst, i, hiddenMi)
+                touchIfUnbound(d.applied[i], effectiveId)
                 d.applied[i] = effectiveId
                 d.desiredBase[i] = null
                 d.appliedHidden[i] = true
                 d.appliedIsBom[i] = isBom
+                touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
+                touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
@@ -5178,23 +5303,27 @@ class WorldRenderer(
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) } ?: emissiveTex
             val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             rm.setMaterialInstanceAt(inst, i, mi)
+            touchIfUnbound(d.applied[i], effectiveId)
             d.applied[i] = effectiveId
             d.desiredBase[i] = null
             d.appliedHidden[i] = false
             d.appliedIsBom[i] = isBom
             if (normalId == null || normalTex != null) {
+                touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
                 d.desiredNormal[i] = null
             } else {
                 d.desiredNormal[i] = normalId
             }
             if (mrId == null || mrTex != null) {
+                touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
                 d.desiredMr[i] = null
             } else {
                 d.desiredMr[i] = mrId
             }
             if (emissiveId == null || emissiveTex != null) {
+                touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredEmissive[i] = null
             } else {
@@ -5232,6 +5361,7 @@ class WorldRenderer(
                 val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
                 for (i in d.faces.indices) {
                     rm.setMaterialInstanceAt(inst, i, mi)
+                    touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.desiredBase[i] = null
                     d.desiredNormal[i] = null
@@ -5307,6 +5437,7 @@ class WorldRenderer(
                 if (d.appliedHidden[i]) {
                     val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
                     rm.setMaterialInstanceAt(inst, i, fallbackMi)
+                    touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.appliedHidden[i] = false
                     d.appliedPreview[i] = false
@@ -5334,6 +5465,7 @@ class WorldRenderer(
                 instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
             }
             rm.setMaterialInstanceAt(inst, i, mi)
+            touchIfUnbound(d.applied[i], appliedId)
             d.applied[i] = appliedId
             d.desiredBase[i] = null
             d.appliedHidden[i] = hidden
@@ -5346,7 +5478,21 @@ class WorldRenderer(
         }
     }
 
+    private fun touchIfUnbound(previous: UUID?, next: UUID?) {
+        if (previous != null && previous != next) {
+            gpuTextures.touch(previous)
+        }
+    }
+
+    private fun touchDrawnTextures(d: Drawn) {
+        for (id in d.applied) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedNormal) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedMr) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedEmissive) if (id != null) gpuTextures.touch(id)
+    }
+
     internal fun destroyDrawn(d: Drawn) {
+        touchDrawnTextures(d)
         d.owner.remove(d.entity)
         engine.destroyEntity(d.entity)
         EntityManager.get().destroy(d.entity)
@@ -6030,7 +6176,9 @@ class WorldRenderer(
                     engine.destroyMaterialInstance(mi)
                 }
                 particleTextureApplied.remove(inactiveKey)
-                particleBatchTextures.remove(inactiveKey)
+                if (particleBatchTextures.remove(inactiveKey) != null) {
+                    gpuTextures.touch(inactiveKey.first)
+                }
             }
             val mi = (if (key.second) materials.particleAdd else materials.particle).createInstance()
             mi.setParameter("uUseTexture", 0f)
@@ -6252,6 +6400,25 @@ class WorldRenderer(
         staticInstancePool.collectActiveFaces(active)
         hudRenderer.collectActiveFaces(active)
         beaconFace?.let { active.add(it) }
+        return active
+    }
+
+    private fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(drawn.size * 2)
+        for (d in drawn.values) {
+            for (id in d.applied) if (id != null) active += id
+            for (id in d.appliedNormal) if (id != null) active += id
+            for (id in d.appliedMr) if (id != null) active += id
+            for (id in d.appliedEmissive) if (id != null) active += id
+        }
+        staticInstancePool.collectActiveTextures(active)
+        hudRenderer.collectActiveTextures(active)
+        terrain.collectActiveTextures(active)
+        environmentRenderer.collectActiveTextures(active)
+        waterPrimRenderer.collectActiveTextures(active)
+        for (key in particleBatchTextures.keys) {
+            active += key.first
+        }
         return active
     }
 

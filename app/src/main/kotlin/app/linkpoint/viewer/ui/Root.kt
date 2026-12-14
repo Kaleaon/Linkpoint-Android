@@ -915,6 +915,13 @@ private fun Main(
                         recentLocations = recentTeleportLocations,
                         onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
                         onClearRecentHistory = { host.clearRecentTeleportLocations() },
+                        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+                        onOpenMaturitySettings = {
+                            session.cancelTeleportSession()
+                            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                            host.openSettingsRequested.value = true
+                            destination = NavDestination.MORE
+                        },
                     )
                     if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
                         AutoPilotFloatingChip(

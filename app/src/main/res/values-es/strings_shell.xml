@@ -602,4 +602,22 @@
     <string name="shell_root_teleport_saved_recent">Guardado</string>
     <string name="shell_root_teleport_blocked_disconnected">Teletransporte no disponible mientras está desconectado o reconectando.</string>
     <string name="shell_root_teleport_blocked_rlva">Teletransporte bloqueado por restricciones activas de ubicación de RLVa.</string>
+    <string name="more_help_grid_status_label">Ayuda y estado del grid</string>
+    <string name="more_help_grid_status_subtitle">Estado en vivo, enlaces de soporte e información del sistema</string>
+    <string name="shell_help_live_grid_status_title">Estado del grid en vivo</string>
+    <string name="shell_help_active_incidents_title">Avisos e incidentes activos del grid</string>
+    <string name="shell_help_support_links_title">Soporte y enlaces del grid</string>
+    <string name="shell_help_link_status_page">Página de estado del grid</string>
+    <string name="shell_help_link_terms">Términos de servicio</string>
+    <string name="shell_help_link_splash">Página de inicio</string>
+    <string name="shell_help_link_destinations">Guía de destinos</string>
+    <string name="shell_help_no_support_links">Este grid no publica enlaces de soporte externos.</string>
+    <string name="shell_help_about_system_info_title">Acerca de e información del sistema</string>
+    <string name="shell_help_no_region">Sin región</string>
+    <string name="shell_help_grid_label">Grid: %1$s</string>
+    <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
+    <string name="shell_help_copy_system_info">Copiar información del sistema</string>
+    <string name="shell_help_system_info_copied">Información del sistema copiada al portapapeles.</string>
+    <string name="shell_help_open_diagnostics">Abrir diagnósticos e informes de errores</string>
+    <string name="shell_help_capabilities_count">Capacidades cargadas: %1$d</string>
 </resources>
