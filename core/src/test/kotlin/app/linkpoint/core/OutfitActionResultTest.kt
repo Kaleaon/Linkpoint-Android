@@ -94,6 +94,7 @@ class OutfitActionResultTest {
             assertEquals(OutfitActionResult.NotConnected, session.wearOutfitFolderResult(folderId, replace = true))
             assertEquals(OutfitActionResult.NotConnected, session.attachInventoryItemResult(meshItem, 5 or 0x80))
             assertEquals(OutfitActionResult.NotConnected, session.detachInventoryItemResult(meshItem.id))
+            assertEquals(OutfitActionResult.NotConnected, session.detachWornObjectResult(777L, "Top Right"))
             assertEquals(OutfitActionResult.NotConnected, session.rezInventoryItemResult(meshItem))
             assertEquals(OutfitActionResult.NotConnected, session.renameInventoryFolderResult(folderId, "New Name"))
             assertEquals(OutfitActionResult.NotConnected, session.deleteInventoryFolderResult(folderId))
@@ -182,11 +183,21 @@ class OutfitActionResultTest {
                 replaceReader.uuid() // ownerId
                 assertEquals(replacePt, replaceReader.u8())
 
+                // Connected detachWornObjectResult succeeds before RLVa @detach=n
+                val detachOk = session.detachWornObjectResult(777L, "Top Right")
+                assertTrue(detachOk is OutfitActionResult.Success)
+                eventually { sim.packets.firstOrNull { it.first == Msg.ObjectDetach } }
+
                 // RLVa restriction -> BlockedByRlva
                 session.rlva.enabled = true
-                session.rlva.processCommand(UUID.randomUUID(), "RLV Relay", "@addoutfit=n")
+                val rlvRelayId = UUID.randomUUID()
+                session.rlva.processCommand(rlvRelayId, "RLV Relay", "@addoutfit=n")
                 val rlvaBlocked = session.attachInventoryItemResult(meshItem, 2)
                 assertTrue(rlvaBlocked is OutfitActionResult.BlockedByRlva)
+
+                session.rlva.processCommand(rlvRelayId, "RLV Relay", "@detach=n")
+                val detachBlocked = session.detachWornObjectResult(778L, "Top Left")
+                assertTrue(detachBlocked is OutfitActionResult.BlockedByRlva)
             } finally {
                 scope.cancel()
             }

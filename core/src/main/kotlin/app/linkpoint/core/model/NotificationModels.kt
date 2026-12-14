@@ -23,6 +23,7 @@ enum class NotificationKind {
     OFFER,
     SCRIPT_DIALOG,
     SIMULATOR_ALERT,
+    MISSED_VOICE_CALL,
     GROUP_NOTICE,
 }
 
@@ -34,6 +35,7 @@ enum class NotificationOfferSubtype {
     FRIEND,
     INVENTORY,
     GROUP_INVITATION,
+    CONFERENCE_INVITATION,
 }
 
 /** Lifecycle status of a notification card in the Notification Center. */
@@ -80,6 +82,10 @@ data class NotificationRecord(
     val sessionBound: Boolean = false,
     /** Optional offer subtype for [NotificationKind.OFFER] entries so resolved/dismissed cards retain their original icon. */
     val offerSubtype: NotificationOfferSubtype? = null,
+    /** Voice session UUID string for [NotificationKind.MISSED_VOICE_CALL] callback actions. */
+    val voiceSessionId: String? = null,
+    /** Whether a [NotificationKind.MISSED_VOICE_CALL] record was a group voice call (true) or P2P call (false). */
+    val voiceIsGroupCall: Boolean = false,
     /** Optional group UUID string for [NotificationKind.GROUP_NOTICE] entries. */
     val groupId: String? = null,
     /** Whether a [NotificationKind.GROUP_NOTICE] entry carries an inventory attachment. */

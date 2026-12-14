@@ -196,9 +196,8 @@ class HudTest {
         val landscapeAspect = 16f / 9f
         val tlMatrix = HudLayout.fitMatrix(e, userScale = 0.5f, offsetH = 0.1f, offsetV = -0.05f, anchorY = topLeft.anchorY, anchorZ = topLeft.anchorZ, aspect = landscapeAspect)
         val tlCenterView = HudLayout.applyMatrix(tlMatrix, Vec3(e.min.x, e.centreY, e.centreZ))
-        val s = HudLayout.fitScale(e, 0.5f)
-        assertEquals(-s * 0.1f - topLeft.anchorY * landscapeAspect, tlCenterView.x, 1e-5f)
-        assertEquals(s * (-0.05f) + topLeft.anchorZ, tlCenterView.y, 1e-5f)
+        assertEquals(-0.1f - topLeft.anchorY * landscapeAspect, tlCenterView.x, 1e-5f)
+        assertEquals(-0.05f + topLeft.anchorZ, tlCenterView.y, 1e-5f)
 
         // Pick ray at the projected NDC of the anchored centre must invert back to (centreY, centreZ).
         val ndcX = tlCenterView.x / landscapeAspect
@@ -217,6 +216,120 @@ class HudTest {
         val (pOrigin, _) = HudLayout.pickRay(trCenterView.x / portraitAspect, trCenterView.y, portraitAspect, e, 0.6f, 0f, 0f, topRight.anchorY, topRight.anchorZ)
         assertEquals(e.centreY, pOrigin.y, 1e-5f)
         assertEquals(e.centreZ, pOrigin.z, 1e-5f)
+    }
+
+    @Test fun stackedThickHudsOccupyDisjointZSlabsAndPreserveIntraHudOrder() {
+        // Two 0.5m-thick HUDs placed at consecutive LAYER_Z_STEP layers.
+        val thickHud = HudExtents(Vec3(-0.25f, -0.3f, -0.2f), Vec3(0.25f, 0.3f, 0.2f))
+        val backMatrix = HudLayout.fitMatrix(
+            extents = thickHud,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+            zOffset = 0f * HudLayout.LAYER_Z_STEP,
+            maxDepth = HudLayout.LAYER_Z_SLAB,
+        )
+        val frontMatrix = HudLayout.fitMatrix(
+            extents = thickHud,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+            zOffset = 1f * HudLayout.LAYER_Z_STEP,
+            maxDepth = HudLayout.LAYER_Z_SLAB,
+        )
+
+        val backNearestZ = HudLayout.applyMatrix(backMatrix, Vec3(thickHud.min.x, 0f, 0f)).z
+        val backFarthestZ = HudLayout.applyMatrix(backMatrix, Vec3(thickHud.max.x, 0f, 0f)).z
+        val frontNearestZ = HudLayout.applyMatrix(frontMatrix, Vec3(thickHud.min.x, 0f, 0f)).z
+        val frontFarthestZ = HudLayout.applyMatrix(frontMatrix, Vec3(thickHud.max.x, 0f, 0f)).z
+
+        // Intra-HUD ordering: nearest prim (min.x) is strictly in front of backing panel (max.x).
+        assertTrue("Intra-HUD front must sit in front of back", backNearestZ > backFarthestZ)
+        assertTrue("Intra-HUD front must sit in front of back", frontNearestZ > frontFarthestZ)
+        // Inter-HUD disjointness: every prim of layer 1 sits strictly in front of every prim of layer 0.
+        assertTrue(
+            "Layer 1 farthest Z ($frontFarthestZ) must sit strictly in front of layer 0 nearest Z ($backNearestZ)",
+            frontFarthestZ > backNearestZ,
+        )
+        assertEquals(HudLayout.LAYER_Z_SLAB, backNearestZ - backFarthestZ, 1e-6f)
+        assertEquals(HudLayout.LAYER_Z_SLAB, frontNearestZ - frontFarthestZ, 1e-6f)
+
+        // Up to 20 simultaneously visible HUDs stay well inside both Filament [-8.0, 1.9] and GLES [-10, 10].
+        val topLayerMatrix = HudLayout.fitMatrix(
+            extents = thickHud,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+            zOffset = 19f * HudLayout.LAYER_Z_STEP,
+            maxDepth = HudLayout.LAYER_Z_SLAB,
+        )
+        val minZ = backFarthestZ
+        val maxZ = HudLayout.applyMatrix(topLayerMatrix, Vec3(thickHud.min.x, 0f, 0f)).z
+        assertTrue("Min Z ($minZ) must stay inside Filament far plane (-8.0)", minZ > -8.0f)
+        assertTrue("Max Z ($maxZ) must stay inside Filament near plane (+1.9)", maxZ < 1.9f)
+        assertTrue("Stacked Z range [$minZ, $maxZ] must stay inside GLES [-10, 10]", minZ > -10f && maxZ < 10f)
+    }
+
+    @Test fun scalingWithNonZeroOffsetsKeepsCenterFixedAndPickRayInvertsAcrossExtents() {
+        val compactHud = HudExtents(Vec3(-0.01f, -0.025f, -0.025f), Vec3(0.01f, 0.025f, 0.025f))
+        val largeHud = HudExtents(Vec3(-0.25f, -1.0f, -0.6f), Vec3(0.25f, 1.0f, 0.6f))
+        val topLeft = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!
+        val aspect = 16f / 9f
+        val offsetH = 0.35f
+        val offsetV = -0.22f
+
+        for (extents in listOf(compactHud, largeHud)) {
+            val smallScaleMat = HudLayout.fitMatrix(
+                extents = extents,
+                userScale = 0.5f,
+                offsetH = offsetH,
+                offsetV = offsetV,
+                anchorY = topLeft.anchorY,
+                anchorZ = topLeft.anchorZ,
+                aspect = aspect,
+            )
+            val largeScaleMat = HudLayout.fitMatrix(
+                extents = extents,
+                userScale = 2.0f,
+                offsetH = offsetH,
+                offsetV = offsetV,
+                anchorY = topLeft.anchorY,
+                anchorZ = topLeft.anchorZ,
+                aspect = aspect,
+            )
+            val centerAtSmall = HudLayout.applyMatrix(smallScaleMat, Vec3(extents.min.x, extents.centreY, extents.centreZ))
+            val centerAtLarge = HudLayout.applyMatrix(largeScaleMat, Vec3(extents.min.x, extents.centreY, extents.centreZ))
+            assertEquals("Center X must not drift when userScale changes", centerAtSmall.x, centerAtLarge.x, 1e-6f)
+            assertEquals("Center Y must not drift when userScale changes", centerAtSmall.y, centerAtLarge.y, 1e-6f)
+
+            // Verify pickRay analytically inverts fitMatrix at off-center HUD points for multiple scales.
+            val samplePoint = Vec3(extents.min.x, extents.min.y + extents.sizeY * 0.25f, extents.min.z + extents.sizeZ * 0.75f)
+            for (scale in floatArrayOf(0.5f, 1.0f, 2.0f)) {
+                val mat = HudLayout.fitMatrix(
+                    extents = extents,
+                    userScale = scale,
+                    offsetH = offsetH,
+                    offsetV = offsetV,
+                    anchorY = topLeft.anchorY,
+                    anchorZ = topLeft.anchorZ,
+                    aspect = aspect,
+                )
+                val projected = HudLayout.applyMatrix(mat, samplePoint)
+                val (rayOrigin, _) = HudLayout.pickRay(
+                    ndcX = projected.x / aspect,
+                    ndcY = projected.y,
+                    aspect = aspect,
+                    extents = extents,
+                    userScale = scale,
+                    offsetH = offsetH,
+                    offsetV = offsetV,
+                    anchorY = topLeft.anchorY,
+                    anchorZ = topLeft.anchorZ,
+                )
+                assertEquals(samplePoint.y, rayOrigin.y, 1e-5f)
+                assertEquals(samplePoint.z, rayOrigin.z, 1e-5f)
+            }
+        }
     }
 
     // --- Picking --------------------------------------------------------------

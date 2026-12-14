@@ -1040,6 +1040,311 @@ class LLWearableCodecAndUploadTest {
         }
     }
 
+    @Test
+    fun multiLayerWearableApisTargetExactLayerAndPreserveSiblingOrderAndCofLinks() = runBlocking {
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val tattoo1ItemId = UUID.fromString("aaaa1111-0000-4000-8000-000000000001")
+        val tattoo2ItemId = UUID.fromString("aaaa1111-0000-4000-8000-000000000002")
+        val tattoo3ItemId = UUID.fromString("aaaa1111-0000-4000-8000-000000000003")
+        val tattoo1AssetId = UUID.fromString("bbbb1111-0000-4000-8000-000000000001")
+        val tattoo2AssetId = UUID.fromString("bbbb1111-0000-4000-8000-000000000002")
+        val tattoo3AssetId = UUID.fromString("bbbb1111-0000-4000-8000-000000000003")
+        val copiedTattoo2ItemId = UUID.fromString("aaaa1111-0000-4000-8000-000000000022")
+        val copiedTattoo2AssetId = UUID.fromString("bbbb1111-0000-4000-8000-000000000022")
+        val missingItemId = UUID.fromString("aaaa1111-0000-4000-8000-000000000099")
+
+        val tattoo1 = LLWearable.createDefault(WearableType.TATTOO, "Base Rose Ink")
+        val tattoo2 = LLWearable.createDefault(WearableType.TATTOO, "Sleeve Tribal")
+        val tattoo3 = LLWearable.createDefault(WearableType.TATTOO, "Neck Script")
+
+        val clothingItems = listOf(
+            mapOf(
+                "item_id" to tattoo1ItemId,
+                "parent_id" to clothingFolderId,
+                "name" to "Base Rose Ink",
+                "type" to 5,
+                "inv_type" to 18,
+                "flags" to WearableType.TATTOO.code,
+                "desc" to "Layer 1",
+                "asset_id" to tattoo1AssetId,
+                "permissions" to mapOf(
+                    "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                    "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                ),
+            ),
+            mapOf(
+                "item_id" to tattoo2ItemId,
+                "parent_id" to clothingFolderId,
+                "name" to "Sleeve Tribal",
+                "type" to 5,
+                "inv_type" to 18,
+                "flags" to WearableType.TATTOO.code,
+                "desc" to "Layer 2 no-modify",
+                "asset_id" to tattoo2AssetId,
+                "permissions" to mapOf(
+                    "base_mask" to InventoryItem.PERM_COPY.toInt(),
+                    "owner_mask" to InventoryItem.PERM_COPY.toInt(),
+                ),
+            ),
+            mapOf(
+                "item_id" to tattoo3ItemId,
+                "parent_id" to clothingFolderId,
+                "name" to "Neck Script",
+                "type" to 5,
+                "inv_type" to 18,
+                "flags" to WearableType.TATTOO.code,
+                "desc" to "Layer 3",
+                "asset_id" to tattoo3AssetId,
+                "permissions" to mapOf(
+                    "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                    "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                ),
+            ),
+        )
+        val cofItems = listOf(
+            mapOf(
+                "item_id" to UUID.fromString("cccc1111-0000-4000-8000-000000000001"),
+                "parent_id" to cofId,
+                "name" to "Base Rose Ink",
+                "type" to 24,
+                "inv_type" to 18,
+                "flags" to WearableType.TATTOO.code,
+                "asset_id" to tattoo1ItemId,
+            ),
+            mapOf(
+                "item_id" to UUID.fromString("cccc1111-0000-4000-8000-000000000002"),
+                "parent_id" to cofId,
+                "name" to "Sleeve Tribal",
+                "type" to 24,
+                "inv_type" to 18,
+                "flags" to WearableType.TATTOO.code,
+                "asset_id" to tattoo2ItemId,
+            ),
+            mapOf(
+                "item_id" to UUID.fromString("cccc1111-0000-4000-8000-000000000003"),
+                "parent_id" to cofId,
+                "name" to "Neck Script",
+                "type" to 24,
+                "inv_type" to 18,
+                "flags" to WearableType.TATTOO.code,
+                "asset_id" to tattoo3ItemId,
+            ),
+        )
+
+        val http = buildMockHttp(
+            calls = calls,
+            includeUpdateCap = false,
+            assets = mapOf(
+                "clothing_id=$tattoo1AssetId" to tattoo1.serializeBytes(),
+                "clothing_id=$tattoo2AssetId" to tattoo2.serializeBytes(),
+                "clothing_id=$tattoo3AssetId" to tattoo3.serializeBytes(),
+            ),
+            onNewFileUpload = { _, _ -> copiedTattoo2ItemId to copiedTattoo2AssetId },
+            extraFolderItems = mapOf(
+                clothingFolderId to clothingItems,
+                cofId to cofItems,
+            ),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = buildLogin(sim)
+            val secureId = UUID.fromString(login.secureSessionId)
+            session.connect(login)
+            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
+            session.fetchInventoryFolder(clothingFolderId)
+            session.fetchInventoryFolder(cofId)
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(
+                    WornWearable(WearableType.TATTOO, tattoo1ItemId, tattoo1AssetId, "Base Rose Ink"),
+                    WornWearable(WearableType.TATTOO, tattoo2ItemId, tattoo2AssetId, "Sleeve Tribal"),
+                    WornWearable(WearableType.TATTOO, tattoo3ItemId, tattoo3AssetId, "Neck Script"),
+                ),
+            )
+            assertTrue(waitUntil { session.wornWearables.value[WearableType.TATTOO]?.size == 3 })
+
+            // Default (itemId = null) resolves topmost layer (layer 3); explicit itemId targets exact layer.
+            assertEquals("Neck Script", session.fetchWornWearable(WearableType.TATTOO)?.name)
+            assertEquals("Base Rose Ink", session.fetchWornWearable(WearableType.TATTOO, tattoo1ItemId)?.name)
+            assertEquals("Sleeve Tribal", session.fetchWornWearable(WearableType.TATTOO, tattoo2ItemId)?.name)
+            assertEquals(null, session.fetchWornWearable(WearableType.TATTOO, missingItemId))
+
+            // Permissions are resolved per targeted layer.
+            assertTrue(session.canModifyWearable(WearableType.TATTOO, tattoo1ItemId))
+            assertTrue(session.canSaveWearableInPlace(WearableType.TATTOO, tattoo1ItemId))
+            assertFalse(session.canModifyWearable(WearableType.TATTOO, tattoo2ItemId))
+            assertFalse(session.canSaveWearableInPlace(WearableType.TATTOO, tattoo2ItemId))
+            assertTrue(session.canModifyWearable(WearableType.TATTOO, tattoo3ItemId))
+            assertFalse(session.canModifyWearable(WearableType.TATTOO, missingItemId))
+            assertFalse(session.canSaveWearableInPlace(WearableType.TATTOO, missingItemId))
+
+            // Saving layer 1 in place updates only layer 1 and keeps layers 2 and 3 in bake order.
+            var derivedAssetId: UUID? = null
+            val responder = scope.launch {
+                assertTrue(waitUntil { sim.packets.any { it.first == Msg.AssetUploadRequest } })
+                val body = sim.packets.first { it.first == Msg.AssetUploadRequest }.second
+                val r = WireReader(body)
+                val txId = r.uuid()
+                val assetType = r.u8()
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                derivedAssetId = expectedAsset
+                val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
+                sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+            }
+            val newTattoo1Asset = session.saveWearableInPlace(
+                wearableType = WearableType.TATTOO,
+                wearable = tattoo1.copy(name = "Base Rose Ink"),
+                itemId = tattoo1ItemId,
+            )
+            responder.join()
+            assertEquals(derivedAssetId, newTattoo1Asset)
+
+            val layersAfterInPlace = session.wornWearables.value[WearableType.TATTOO].orEmpty()
+            assertEquals(listOf(tattoo1ItemId, tattoo2ItemId, tattoo3ItemId), layersAfterInPlace.map { it.itemId })
+            assertEquals(derivedAssetId, layersAfterInPlace[0].assetId)
+            assertEquals(tattoo2AssetId, layersAfterInPlace[1].assetId)
+            assertEquals(tattoo3AssetId, layersAfterInPlace[2].assetId)
+
+            // Saving layer 2 as copy replaces only layer 2 in place and keeps layers 1 and 3 + their COF links.
+            val copiedLayer2 = session.saveWearableAsCopy(
+                wearableType = WearableType.TATTOO,
+                wearable = tattoo2,
+                newName = "Sleeve Tribal (Copy)",
+                itemId = tattoo2ItemId,
+            )
+            assertEquals(copiedTattoo2ItemId, copiedLayer2.itemId)
+            val layersAfterCopy = session.wornWearables.value[WearableType.TATTOO].orEmpty()
+            assertEquals(listOf(tattoo1ItemId, copiedTattoo2ItemId, tattoo3ItemId), layersAfterCopy.map { it.itemId })
+            assertEquals(derivedAssetId, layersAfterCopy[0].assetId)
+            assertEquals(copiedTattoo2AssetId, layersAfterCopy[1].assetId)
+            assertEquals(tattoo3AssetId, layersAfterCopy[2].assetId)
+
+            assertTrue(
+                waitUntil {
+                    val cofTargets = session.inventory.value.items[cofId].orEmpty().map { it.assetId }.toSet()
+                    tattoo1ItemId in cofTargets && copiedTattoo2ItemId in cofTargets && tattoo3ItemId in cofTargets &&
+                        tattoo2ItemId !in cofTargets
+                },
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun unloadedWearablePermissionsFailClosedAndHydrateOnDemandInFetchWornWearable() = runBlocking {
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val modShirtItemId = UUID.fromString("dddd2222-0000-4000-8000-000000000001")
+        val noModShirtItemId = UUID.fromString("dddd2222-0000-4000-8000-000000000002")
+        val unresolvableShirtItemId = UUID.fromString("dddd2222-0000-4000-8000-000000000003")
+        val modShirtAssetId = UUID.fromString("eeee2222-0000-4000-8000-000000000001")
+        val noModShirtAssetId = UUID.fromString("eeee2222-0000-4000-8000-000000000002")
+        val unresolvableShirtAssetId = UUID.fromString("eeee2222-0000-4000-8000-000000000003")
+        val modShirt = LLWearable.createDefault(WearableType.SHIRT, "Mod Shirt")
+        val noModShirt = LLWearable.createDefault(WearableType.SHIRT, "Locked Shirt")
+        val unresolvableShirt = LLWearable.createDefault(WearableType.SHIRT, "Missing Metadata Shirt")
+
+        val fetchItemsMap = mapOf(
+            modShirtItemId to mapOf(
+                "item_id" to modShirtItemId,
+                "parent_id" to clothingFolderId,
+                "name" to "Mod Shirt",
+                "type" to 5,
+                "inv_type" to 18,
+                "flags" to WearableType.SHIRT.code,
+                "desc" to "Editable shirt",
+                "asset_id" to modShirtAssetId,
+                "permissions" to mapOf(
+                    "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                    "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                ),
+            ),
+            noModShirtItemId to mapOf(
+                "item_id" to noModShirtItemId,
+                "parent_id" to clothingFolderId,
+                "name" to "Locked Shirt",
+                "type" to 5,
+                "inv_type" to 18,
+                "flags" to WearableType.SHIRT.code,
+                "desc" to "No-modify shirt",
+                "asset_id" to noModShirtAssetId,
+                "permissions" to mapOf(
+                    "base_mask" to InventoryItem.PERM_COPY.toInt(),
+                    "owner_mask" to InventoryItem.PERM_COPY.toInt(),
+                ),
+            ),
+        )
+
+        val http = buildMockHttp(
+            calls = calls,
+            includeUpdateCap = false,
+            assets = mapOf(
+                "clothing_id=$modShirtAssetId" to modShirt.serializeBytes(),
+                "clothing_id=$noModShirtAssetId" to noModShirt.serializeBytes(),
+            ),
+            fetchInventoryItems = fetchItemsMap,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim))
+            assertTrue(waitUntil { session.capabilities.value["FetchInventory2"] != null })
+            // Intentionally DO NOT fetch clothingFolderId so inventory metadata is absent.
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(
+                    WornWearable(WearableType.SHIRT, modShirtItemId, modShirtAssetId, "Mod Shirt"),
+                    WornWearable(WearableType.SHIRT, noModShirtItemId, noModShirtAssetId, "Locked Shirt"),
+                    WornWearable(WearableType.SHIRT, unresolvableShirtItemId, unresolvableShirtAssetId, "Missing Metadata Shirt"),
+                ),
+            )
+            assertTrue(waitUntil { session.wornWearables.value[WearableType.SHIRT]?.size == 3 })
+
+            // Before inventory hydration, synchronous permission checks fail closed, and saveWearableInPlace
+            // rejects writes when authoritative metadata cannot be resolved.
+            assertFalse(session.canModifyWearable(WearableType.SHIRT, modShirtItemId))
+            assertFalse(session.canSaveWearableInPlace(WearableType.SHIRT, modShirtItemId))
+            assertFalse(session.canModifyWearable(WearableType.SHIRT, noModShirtItemId))
+            assertFalse(session.canSaveWearableInPlace(WearableType.SHIRT, noModShirtItemId))
+            assertFalse(session.canModifyWearable(WearableType.SHIRT, unresolvableShirtItemId))
+            assertFalse(session.canSaveWearableInPlace(WearableType.SHIRT, unresolvableShirtItemId))
+            try {
+                session.saveWearableInPlace(WearableType.SHIRT, unresolvableShirt, itemId = unresolvableShirtItemId)
+                fail("Expected saveWearableInPlace to fail closed when inventory metadata cannot be resolved")
+            } catch (_: IllegalStateException) {
+                // Expected.
+            }
+
+            // fetchWornWearable hydrates the modifiable shirt on demand via FetchInventory2.
+            val loadedMod = session.fetchWornWearable(WearableType.SHIRT, modShirtItemId)
+            assertNotNull(loadedMod)
+            assertTrue(calls.any { it.url == "http://sim.test/fetch-items" })
+            assertTrue(session.canModifyWearable(WearableType.SHIRT, modShirtItemId))
+            assertTrue(session.canSaveWearableInPlace(WearableType.SHIRT, modShirtItemId))
+
+            // fetchWornWearable hydrates the no-modify shirt; modify permission remains false.
+            val loadedNoMod = session.fetchWornWearable(WearableType.SHIRT, noModShirtItemId)
+            assertNotNull(loadedNoMod)
+            assertFalse(session.canModifyWearable(WearableType.SHIRT, noModShirtItemId))
+            assertFalse(session.canSaveWearableInPlace(WearableType.SHIRT, noModShirtItemId))
+            try {
+                session.saveWearableInPlace(WearableType.SHIRT, noModShirt, itemId = noModShirtItemId)
+                fail("Expected saveWearableInPlace to reject hydrated no-modify wearable")
+            } catch (_: IllegalStateException) {
+                // Expected.
+            }
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
     private fun skeleton() = listOf(
         InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
         InventoryFolder(bodyPartsFolderId, rootId, "Body Parts", 13, 1),
@@ -1073,6 +1378,8 @@ class LLWearableCodecAndUploadTest {
         assets: Map<String, ByteArray> = emptyMap(),
         onUpdateUpload: (ByteArray) -> UUID = { updatedShapeAssetId },
         onNewFileUpload: (String, ByteArray) -> Pair<UUID, UUID> = { _, _ -> copiedSkinItemId to copiedSkinAssetId },
+        extraFolderItems: Map<UUID, List<Map<String, Any>>> = emptyMap(),
+        fetchInventoryItems: Map<UUID, Map<String, Any>> = emptyMap(),
     ): Http = object : Http {
         private var lastNewFileMeta = ""
 
@@ -1103,11 +1410,23 @@ class LLWearableCodecAndUploadTest {
                         put("FetchInventoryDescendents2", "http://sim.test/inv")
                         put("ViewerAsset", "http://sim.test/asset")
                         put("NewFileAgentInventory", "http://sim.test/new-file")
+                        if (fetchInventoryItems.isNotEmpty()) {
+                            put("FetchInventory2", "http://sim.test/fetch-items")
+                        }
                         if (includeUpdateCap) {
                             put("UpdateWearableAgentInventory", "http://sim.test/update-wearable")
                         }
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                }
+
+                url == "http://sim.test/fetch-items" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val requestedIds = (req["items"] as? List<*>).orEmpty().mapNotNull { entry ->
+                        (entry as? Map<*, *>)?.get("item_id") as? UUID
+                    }
+                    val found = requestedIds.mapNotNull { fetchInventoryItems[it] }
+                    HttpResponse(200, Llsd.toXml(mapOf("items" to found)).toByteArray())
                 }
 
                 url.startsWith("http://sim.test/asset?") -> {
@@ -1150,7 +1469,7 @@ class LLWearableCodecAndUploadTest {
                 url == "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
-                    val items = when (folderId) {
+                    val items = extraFolderItems[folderId] ?: when (folderId) {
                         bodyPartsFolderId -> listOf(
                             mapOf(
                                 "item_id" to shapeItemId,

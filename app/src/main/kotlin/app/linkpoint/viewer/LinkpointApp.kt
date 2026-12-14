@@ -84,8 +84,26 @@ open class LinkpointApp : Application() {
         val prefs = Prefs(this)
         // Install automatic crash/ANR/error capture before native graphics initialization.
         bugReporter = AutoBugReporter(this, prefs)
+        // Flush any report persisted by a previous launch BEFORE heavy init: if this
+        // launch dies pre-UI the same way (issue #577), the async launch upload would
+        // lose that race on every start and no report would ever leave the device.
+        // Bounded and a no-op when nothing is pending.
+        bugReporter.flushPendingReportsBlocking()
         initNativeGraphics()
-        host = ViewerHost(this, prefs, bugReporter)
+        host = try {
+            ViewerHost(this, prefs, bugReporter)
+        } catch (t: Throwable) {
+            // The app cannot run without the host, but persist the failure
+            // synchronously first so the next launch's blocking flush can send
+            // it even if construction throws on every start (issue #577).
+            val _ = bugReporter.captureException(
+                throwable = t,
+                severity = BugReportSeverity.FATAL_CRASH,
+                title = "ViewerHost init failed",
+                syncToDisk = true,
+            )
+            throw t
+        }
         try {
             host.streamingCache.installCoilImageLoader()
         } catch (t: Throwable) {
@@ -109,6 +127,7 @@ open class LinkpointApp : Application() {
                     throwable = error,
                     severity = BugReportSeverity.RENDERER_ERROR,
                     title = "Filament native init failed",
+                    syncToDisk = true,
                 )
             },
             onFilamatSkipped = {
@@ -122,6 +141,7 @@ open class LinkpointApp : Application() {
                     throwable = error,
                     severity = BugReportSeverity.RENDERER_ERROR,
                     title = "filamat-android mobile init failed",
+                    syncToDisk = true,
                 )
             },
         )

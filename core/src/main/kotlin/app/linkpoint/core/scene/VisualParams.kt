@@ -548,17 +548,30 @@ object VisualParams {
     /**
      * Resolve the live preview `hoverHeight` vector after a slider edit or reset.
      *
-     * When [editedSpec] is the `Hover` slider ([IDX_HOVER] / [PARAM_ID_HOVER]) or `null`
-     * (e.g. Revert / Reset Neutral), recomputes Z from [visualParams]. When another slider
-     * is edited, preserves [previousHoverHeight] so unrelated edits do not clobber hover height.
+     * When [editedSpec] is the `Hover` slider ([IDX_HOVER] / [PARAM_ID_HOVER]), recomputes Z from
+     * [visualParams]. When another slider is edited, preserves [previousHoverHeight] so unrelated
+     * edits do not clobber hover height. When [editedSpec] is `null` (e.g. Discard / Revert /
+     * Reset Neutral / Undo), preserves any active non-zero [activeGridHoverZ] (`AgentPreferences`
+     * Grid Hover Offset) instead of overwriting it with neutral shape bytes.
      */
     fun resolvePreviewHoverHeight(
         editedSpec: ShapeSliderSpec?,
         visualParams: ByteArray,
         previousHoverHeight: Vec3 = Vec3.ZERO,
+        activeGridHoverZ: Float? = null,
     ): Vec3 {
-        if (editedSpec != null && editedSpec.paramIndex != IDX_HOVER && editedSpec.id != PARAM_ID_HOVER) {
-            return previousHoverHeight
+        if (editedSpec != null) {
+            return if (editedSpec.paramIndex == IDX_HOVER || editedSpec.id == PARAM_ID_HOVER) {
+                Vec3(previousHoverHeight.x, previousHoverHeight.y, hoverHeightZ(visualParams))
+            } else {
+                previousHoverHeight
+            }
+        }
+        val activeGridHover = activeGridHoverZ
+            ?.takeIf { it.isFinite() && kotlin.math.abs(it) > 0.005f }
+            ?.coerceIn(-2.0f, 2.0f)
+        if (activeGridHover != null) {
+            return Vec3(previousHoverHeight.x, previousHoverHeight.y, activeGridHover)
         }
         return Vec3(previousHoverHeight.x, previousHoverHeight.y, hoverHeightZ(visualParams))
     }

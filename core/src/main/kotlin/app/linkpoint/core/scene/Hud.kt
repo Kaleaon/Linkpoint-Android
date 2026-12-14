@@ -15,11 +15,11 @@ import kotlin.math.sin
  * orthographic projection (x ∈ [-aspect, aspect], y ∈ [-1, 1]) after
  * rotating HUD space by +90° about Y then −90° about X, which maps a HUD
  * point (x, y, z) to screen space (−y, z, −x): SL y (left) becomes screen
- * left, SL z stays up, SL x becomes depth away from the viewer. Only ONE
- * worn HUD is displayed at a time in Lumiya; it is fitted by scaling y/z
- * (x is NOT scaled) so its largest screen dimension spans the user's scale
- * factor, and translating so the bounds centre sits at the user's offsets
- * and the nearest face (min x) sits at depth 0.
+ * left, SL z stays up, SL x becomes depth away from the viewer. Each worn
+ * HUD is fitted by scaling y/z so its largest screen dimension spans the
+ * user's scale factor, compressing x-depth into a bounded Z-slab thinner
+ * than the inter-HUD layer step, and applying user pan offsets and attach
+ * anchors in post-scale view units.
  */
 
 /** One member of a HUD linkset placed in HUD space (transform relative to the HUD root, root included). */
@@ -65,6 +65,15 @@ object HudLayout {
     /** Below this size Lumiya leaves the HUD unscaled (DrawableHUD's 0.001 epsilon). */
     const val MIN_FIT_SIZE = 0.001f
 
+    /** Z spacing between consecutive stacked HUD layers in orthographic view units. */
+    const val LAYER_Z_STEP = 0.02f
+
+    /**
+     * Maximum Z thickness of one HUD's compressed depth slab in orthographic view units.
+     * Strictly thinner than [LAYER_Z_STEP] so stacked HUDs never Z-clip across layers.
+     */
+    const val LAYER_Z_SLAB = 0.015f
+
     /** Bounds of the whole linkset: every prim's eight oriented-box corners, Lumiya's processObjectExtents. */
     fun extents(prims: List<HudPrimPlacement>): HudExtents? {
         var min: Vec3? = null
@@ -94,12 +103,14 @@ object HudLayout {
 
     /**
      * The HUD-space → screen-space matrix (column-major, Filament order):
-     * AxisMap · Scale(1, s, s) · Translate(−min.x, −centreY + [offsetH], −centreZ + [offsetV]),
-     * translated in view space to the HUD attachment point's ([anchorY], [anchorZ]) anchor
-     * scaled to the viewport [aspect] (`viewX += -anchorY * safeAspect`, `viewY += anchorZ`),
-     * where AxisMap is Lumiya's two rotations, (x, y, z) → (−y, z, −x), and the
-     * offsets are the user's pan in view units ([offsetH] horizontal, feeding
-     * HUD y; [offsetV] vertical, feeding HUD z — Lumiya's hudOffsetX/hudOffsetY).
+     * centers the HUD bounds, scales Y/Z by [fitScale], compresses X-depth into a
+     * bounded Z-slab of thickness [maxDepth] (preserving intra-HUD depth ordering),
+     * maps SL axes `(x, y, z) → (−y, z, −x)`, and applies both the user pan offsets
+     * ([offsetH], [offsetV]) and the attachment point anchor ([anchorY], [anchorZ])
+     * in post-scale orthographic view units:
+     *   viewX = -s * (p.y - extents.centreY) - offsetH - anchorY * safeAspect
+     *   viewY =  s * (p.z - extents.centreZ) + offsetV + anchorZ
+     *   viewZ = -depthScale * (p.x - extents.min.x) + zOffset
      */
     fun fitMatrix(
         extents: HudExtents,
@@ -111,24 +122,19 @@ object HudLayout {
         anchorZ: Float = 0f,
         aspect: Float = 1f,
         zOffset: Float = 0f,
-        maxDepth: Float = 0f,
+        maxDepth: Float = LAYER_Z_SLAB,
     ): FloatArray {
         val s = fitScale(extents, userScale)
-        val sizeX = extents.sizeX
-        val sx = if (maxDepth > 0f && sizeX > maxDepth) maxDepth / sizeX else 1f
         val safeAspect = aspect.coerceAtLeast(0.1f)
-        val tx = -extents.min.x
-        val ty = -extents.centreY + offsetH
-        val tz = -extents.centreZ + offsetV
+        val sizeX = extents.sizeX
+        val depthScale = if (maxDepth > 0f && sizeX > maxDepth) maxDepth / sizeX else 1f
         val anchorViewX = -anchorY * safeAspect
         val anchorViewY = anchorZ
-        // AxisMap * S(sx, s, s) * T + anchor, worked out once: a HUD point p lands at
-        //   view = ( -(s * (p.y + ty)) + anchorViewX, s * (p.z + tz) + anchorViewY, -sx * (p.x + tx) + zOffset )
         // Column-major columns are the images of the basis vectors + origin.
         out[0] = 0f
         out[1] = 0f
-        out[2] = -sx
-        out[3] = 0f // x basis -> (0, 0, -sx)
+        out[2] = -depthScale
+        out[3] = 0f // x basis -> (0, 0, -depthScale)
         out[4] = -s
         out[5] = 0f
         out[6] = 0f
@@ -137,9 +143,9 @@ object HudLayout {
         out[9] = s
         out[10] = 0f
         out[11] = 0f // z basis -> (0, s, 0)
-        out[12] = -s * ty + anchorViewX
-        out[13] = s * tz + anchorViewY
-        out[14] = -sx * tx + zOffset
+        out[12] = s * extents.centreY - offsetH + anchorViewX
+        out[13] = -s * extents.centreZ + offsetV + anchorViewY
+        out[14] = depthScale * extents.min.x + zOffset
         out[15] = 1f
         return out
     }
@@ -173,8 +179,8 @@ object HudLayout {
         val viewY = ndcY
         val anchorViewX = -anchorY * safeAspect
         val anchorViewY = anchorZ
-        val y = extents.centreY - offsetH - (viewX - anchorViewX) / s
-        val z = extents.centreZ - offsetV + (viewY - anchorViewY) / s
+        val y = extents.centreY - (viewX - anchorViewX + offsetH) / s
+        val z = extents.centreZ + (viewY - anchorViewY - offsetV) / s
         return Vec3(extents.min.x - 1f, y, z) to Vec3(1f, 0f, 0f)
     }
 
