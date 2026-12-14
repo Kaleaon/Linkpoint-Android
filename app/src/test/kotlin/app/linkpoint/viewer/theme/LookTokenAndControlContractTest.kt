@@ -209,14 +209,25 @@ class LookTokenAndControlContractTest {
             "Slider",
             "Checkbox",
             "RadioButton",
+            "Card",
+            "PrimaryTabRow",
+            "SecondaryTabRow",
+            "PrimaryScrollableTabRow",
+            "SecondaryScrollableTabRow",
+            "TabRow",
         )
         val importPattern = Regex("""^\s*import\s+androidx\.compose\.material3\.(${forbiddenWidgets.joinToString("|")})\s*$""", RegexOption.MULTILINE)
         val callPattern = Regex("""(?<![A-Za-z0-9_.])(${forbiddenWidgets.joinToString("|")})\s*\(""")
+        val allowedComponentWrapperFiles = setOf(
+            "components${File.separator}ThemedControls.kt",
+            "components${File.separator}SkinNativeControls.kt",
+            "components${File.separator}ConfirmDestructiveDialog.kt",
+        )
 
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.path.contains("${File.separator}components${File.separator}") }
+            .filterNot { it.relativeTo(uiDir).path in allowedComponentWrapperFiles }
             .forEach { file ->
                 val rel = file.relativeTo(uiDir).path
                 val src = file.readText()
@@ -236,6 +247,27 @@ class LookTokenAndControlContractTest {
         assertTrue(
             "Screen files must use themed control wrappers instead of raw Material 3 controls:\n${violations.take(25).joinToString("\n")}",
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun teleportHistoryDropdownGatesAnimationsOnReducedMotion() {
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/TeleportHistoryDropdown.kt")
+        assertTrue(
+            "TeleportHistoryDropdown must read rememberReducedMotionEnabled()",
+            src.contains("rememberReducedMotionEnabled()"),
+        )
+        assertTrue(
+            "TeleportHistoryDropdown must use snap() when reduced motion is enabled",
+            src.contains("snap()"),
+        )
+        assertTrue(
+            "TeleportHistoryDropdown must use EnterTransition.None when reduced motion is enabled",
+            src.contains("EnterTransition.None"),
+        )
+        assertTrue(
+            "TeleportHistoryDropdown must use ExitTransition.None when reduced motion is enabled",
+            src.contains("ExitTransition.None"),
         )
     }
 

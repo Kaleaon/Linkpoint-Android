@@ -3368,4 +3368,270 @@ class InventoryMutationsSessionTest {
             }
         }
     }
+
+    @Test
+    fun rawInventoryMutationsRejectCurrentOutfitSourcesAndDestinationsWithoutRepositoryCalls(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val cofSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+                val cofItemId = UUID.fromString("10000000-0000-4000-8000-000000000701")
+                val cofItem = InventoryItem(
+                    id = cofItemId,
+                    parentId = currentOutfitId,
+                    name = "Worn Jacket",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-000000000701"),
+                    ownerMask = InventoryPermissions.PERM_ALL,
+                )
+                val normalItem = InventoryItem(
+                    id = notecardItemId,
+                    parentId = notecardsId,
+                    name = "Welcome Guide",
+                    assetType = 7,
+                    invType = 7,
+                    description = "",
+                    assetId = notecardAssetId,
+                    ownerMask = InventoryPermissions.PERM_ALL,
+                )
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<app.linkpoint.core.model.InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    folders = invFlow.value.folders + (cofSubfolderId to InventoryFolder(cofSubfolderId, currentOutfitId, "Nested COF", -1, 1)),
+                    items = invFlow.value.items + mapOf(
+                        currentOutfitId to listOf(cofItem),
+                        notecardsId to listOf(normalItem),
+                    ),
+                    loaded = invFlow.value.loaded + setOf(currentOutfitId, cofSubfolderId, notecardsId),
+                )
+
+                val beforeSnapshot = session.inventory.value
+                calls.clear()
+                sim.received.clear()
+
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.createInventoryFolderAsync(currentOutfitId, "Bad Subfolder") }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.createInventoryFolderAsync(cofSubfolderId, "Bad Nested Subfolder") }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    session.createInventoryFolder(currentOutfitId, "Bad Async Subfolder")
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.moveInventoryFolderAsync(userFolderId, currentOutfitId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.moveInventoryFolderAsync(cofSubfolderId, userFolderId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.renameInventoryItemAsync(cofItemId, "Renamed COF Item") }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.moveInventoryItemAsync(cofItemId, userFolderId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.moveInventoryItemAsync(notecardItemId, currentOutfitId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.copyInventoryItemAsync(cofItemId, userFolderId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.copyInventoryItemAsync(notecardItemId, currentOutfitId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.trashInventoryItemAsync(cofItemId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.createInventoryLinkAsync(cofItemId, userFolderId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.createInventoryLinkAsync(notecardItemId, currentOutfitId) }
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.removeInventoryItemAsync(cofItemId) }
+                }
+
+                assertEquals("Rejected COF mutations must not modify local inventory state", beforeSnapshot, session.inventory.value)
+                assertTrue("Rejected COF mutations must not issue AIS/HTTP calls, got: $calls", calls.isEmpty())
+                assertTrue(
+                    "Rejected COF mutations must not issue UDP inventory mutation packets",
+                    sim.received.none {
+                        it == Msg.CreateInventoryFolder ||
+                            it == Msg.MoveInventoryFolder ||
+                            it == Msg.MoveInventoryItem ||
+                            it == Msg.CopyInventoryItem ||
+                            it == Msg.RemoveInventoryItem ||
+                            it == Msg.UpdateInventoryItem ||
+                            it == Msg.LinkInventoryItem
+                    },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderResultRejectsCurrentOutfitAndTrashFolders(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val cofSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000246")
+                val trashedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000247")
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<app.linkpoint.core.model.InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    folders = invFlow.value.folders + mapOf(
+                        cofSubfolderId to InventoryFolder(cofSubfolderId, currentOutfitId, "Nested COF", -1, 1),
+                        trashedOutfitId to InventoryFolder(trashedOutfitId, trashId, "Trashed Outfit", 47, 1),
+                    ),
+                )
+
+                val notices = session.notices.recordIn(scope)
+                calls.clear()
+                sim.received.clear()
+
+                val cofRes = session.wearOutfitFolderResult(currentOutfitId, replace = true)
+                assertTrue("wearOutfitFolderResult(cofId) must fail, got $cofRes", cofRes is OutfitActionResult.Failed)
+                assertTrue((cofRes as OutfitActionResult.Failed).reason.contains("Current Outfit", ignoreCase = true))
+
+                val cofSubRes = session.wearOutfitFolderResult(cofSubfolderId, replace = false)
+                assertTrue("wearOutfitFolderResult(cofSubfolderId) must fail, got $cofSubRes", cofSubRes is OutfitActionResult.Failed)
+
+                val trashRes = session.wearOutfitFolderResult(trashId, replace = true)
+                assertTrue("wearOutfitFolderResult(trashId) must fail, got $trashRes", trashRes is OutfitActionResult.Failed)
+                assertTrue((trashRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
+
+                val trashedOutfitRes = session.wearOutfitFolderResult(trashedOutfitId, replace = true)
+                assertTrue("wearOutfitFolderResult(trashedOutfitId) must fail, got $trashedOutfitRes", trashedOutfitRes is OutfitActionResult.Failed)
+                assertTrue((trashedOutfitRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
+
+                assertTrue("Rejected wearOutfitFolderResult must not issue HTTP/AIS calls", calls.isEmpty())
+                assertTrue(
+                    "Rejected wearOutfitFolderResult must not send appearance/attachment packets",
+                    sim.received.none {
+                        it == Msg.AgentIsNowWearing ||
+                            it == Msg.AgentSetAppearance ||
+                            it == Msg.RezSingleAttachmentFromInv
+                    },
+                )
+                val _ = notices.awaitState(what = "4 error notices") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().size >= 4
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun activeItemSessionEntryPointsRejectLinksTargetingTrashedItems(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val http = buildTestHttp(includeAis = false, calls = CopyOnWriteArrayList())
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                val trashedShirt = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-000000000801"),
+                    parentId = trashId,
+                    name = "Trashed Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.SHIRT.code,
+                )
+                val linkToTrashedShirt = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-000000000802"),
+                    parentId = userFolderId,
+                    name = "Shirt Link",
+                    assetType = 24,
+                    invType = 18,
+                    description = "",
+                    assetId = trashedShirt.id,
+                    flags = WearableType.SHIRT.code,
+                )
+                val trashedCrate = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-000000000803"),
+                    parentId = trashId,
+                    name = "Trashed Crate",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                )
+                val linkToTrashedCrate = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-000000000804"),
+                    parentId = userFolderId,
+                    name = "Crate Link",
+                    assetType = 24,
+                    invType = 6,
+                    description = "",
+                    assetId = trashedCrate.id,
+                )
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<app.linkpoint.core.model.InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    items = invFlow.value.items + mapOf(
+                        trashId to listOf(trashedShirt, trashedCrate),
+                        userFolderId to listOf(linkToTrashedShirt, linkToTrashedCrate),
+                    ),
+                    loaded = invFlow.value.loaded + setOf(trashId, userFolderId),
+                )
+
+                val notices = session.notices.recordIn(scope)
+                sim.received.clear()
+
+                val wearRes = session.wearItemResult(linkToTrashedShirt, replace = true)
+                assertTrue("wearItemResult must fail for link targeting Trash, got $wearRes", wearRes is OutfitActionResult.Failed)
+
+                val attachRes = session.attachInventoryItemResult(linkToTrashedCrate, attachmentPt = 0, add = true)
+                assertTrue("attachInventoryItemResult must fail for link targeting Trash, got $attachRes", attachRes is OutfitActionResult.Failed)
+
+                val rezRes = session.rezInventoryItemResult(linkToTrashedCrate)
+                assertTrue("rezInventoryItemResult must fail for link targeting Trash, got $rezRes", rezRes is OutfitActionResult.Failed)
+
+                assertTrue(
+                    "Links targeting Trash must not send wear/attach/rez packets",
+                    sim.received.none {
+                        it == Msg.AgentIsNowWearing ||
+                            it == Msg.AgentSetAppearance ||
+                            it == Msg.RezSingleAttachmentFromInv ||
+                            it == Msg.RezObject
+                    },
+                )
+                val _ = notices.awaitState(what = "3 error notices") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().size >= 3
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
