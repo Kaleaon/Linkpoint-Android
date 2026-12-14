@@ -107,6 +107,9 @@ enum class CardStyle {
     BOX,
     FLAT,
     SOFT,
+    BEVEL,
+    GLOSS,
+    FROSTED,
     RULE,
     QUIET,
     CAP,
@@ -247,7 +250,7 @@ object LayoutPacks {
 
     /** Resolves a layout key or canonical alias to a registered Android layout key, or null if unknown. */
     fun resolveKey(key: String?): String? {
-        val raw = key?.takeIf { it.isNotBlank() } ?: return null
+        val raw = key?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
         val mapped = ALIASES[raw] ?: raw
         return mapped.takeIf { byKeyMap.containsKey(it) }
     }
@@ -352,8 +355,8 @@ data class FeaturedDesignCombo(
 
 /**
  * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
- * repo's explicit FAMILIES table (palettes.js) for all 43 canonical palettes
- * plus Android's 19 extension palettes (TERMINAL 20 / CONSOLE 14 / METAL 13 / DAYLIGHT 15 = 62).
+ * repo's explicit FAMILIES table (palettes.js) for all 45 canonical palettes
+ * plus Android's 19 extension palettes (TERMINAL 21 / CONSOLE 15 / METAL 13 / DAYLIGHT 15 = 64).
  */
 fun PaletteDef.family(): PaletteFamily = CanonicalPalettes.FAMILIES[key]
     ?: AndroidExtensionPalettes.FAMILIES[key]

@@ -29,16 +29,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.file.Files
-import java.util.UUID
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +40,16 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class CacheAndCredentialsTest {
     private lateinit var tempRoot: File
@@ -134,8 +134,7 @@ class CacheAndCredentialsTest {
                 return HttpResponse(200, oggBytes)
             }
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
         val disk = DiskByteCache(File(tempRoot, "sounds"), 8L * 1024L * 1024L)
@@ -306,10 +305,10 @@ class CacheAndCredentialsTest {
         manager.setBucketEnabled(CacheBucket.STREAMING, false) // give all 100 KB to disk buckets
         manager.textures.put("t1", ByteArray(15_000) { 1 }, timestampMs = now - 2_000L)
         manager.textures.put("t2", ByteArray(15_000) { 2 }, timestampMs = now - 1_500L)
-        manager.meshesAssets.put("m1", ByteArray(15_000) { 3 }, timestampMs = now - 1_000L)
+        manager.meshesAssets.put("m1", ByteArray(20_500) { 3 }, timestampMs = now - 1_000L)
         manager.gltfAssets.put("g1", ByteArray(15_000) { 4 }, timestampMs = now - 900L)
         manager.sounds.put("s1", ByteArray(10_000) { 5 }, timestampMs = now - 800L)
-        manager.downloads.put("d1", ByteArray(8_000) { 6 }, timestampMs = now - 700L)
+        manager.downloads.put("d1", ByteArray(2_500) { 6 }, timestampMs = now - 700L)
         // Add one more to exceed 80 KB total used
         manager.textures.put("t3", ByteArray(6_000) { 7 }, timestampMs = now - 600L)
         assertTrue("Expected > 80 KB used before high-water purge", manager.overview().totalBytesUsed > 80_000L)
@@ -777,6 +776,75 @@ class CacheAndCredentialsTest {
         cache.pendingReader = { key -> if (key == "pending_key") ByteArray(16) { 3 } else null }
         assertTrue(cache.contains("pending_key"))
         assertFalse(cache.contains("other_key"))
+    }
+
+    @Test
+    fun backgroundEngineSignalsSweepOnPutImmediateFallbackWithoutDoubleCountingAsyncWrites() = runBlocking {
+        // Use a single-grid manager with a 64 MiB limit so large writes (> 12 MiB MAX_PENDING_WRITE_BYTES)
+        // fit in the TEXTURES bucket (~19.2 MiB) and force synchronous putImmediate() fallback.
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "bg-fallback-sweep"),
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+        )
+        val sweepCount = AtomicInteger(0)
+        val startupSweepDone = CompletableDeferred<Unit>()
+        val fallbackSweepDone = CompletableDeferred<Unit>()
+        val asyncSweepDone = CompletableDeferred<Unit>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 600_000L, // Long interval so only threshold-triggered sweeps fire
+            writePurgeThresholdBytes = BackgroundAssetCacheEngine.DEFAULT_WRITE_PURGE_THRESHOLD_BYTES, // 8 MiB
+            onOverviewChanged = {
+                val n = sweepCount.incrementAndGet()
+                if (n == 1) startupSweepDone.complete(Unit)
+                if (n == 2) fallbackSweepDone.complete(Unit)
+                if (n == 3) asyncSweepDone.complete(Unit)
+            },
+        )
+        try {
+            engine.start()
+            withTimeout(10_000) {
+                engine.awaitIndexed()
+                startupSweepDone.await()
+            }
+            assertEquals(1, sweepCount.get())
+
+            // 1. Force synchronous putImmediate() fallback by writing a 13 MiB payload (> 12 MiB MAX_PENDING_WRITE_BYTES).
+            //    This exceeds the 8 MiB threshold and must immediately signal a sweep via onBytesWritten.
+            val fallbackPayload = ByteArray(13 * 1024 * 1024) { 0x5A }
+            manager.textures.put("fallback_burst", fallbackPayload)
+            withTimeout(10_000) {
+                fallbackSweepDone.await()
+            }
+            assertEquals(2, sweepCount.get())
+
+            // 2. Verify async writes are NOT double-counted: write 5 MiB (< 8 MiB threshold, > 4 MiB half-threshold).
+            //    If async writes were double-counted (once in writerJob and once in onBytesWritten), 2 * 5 MiB = 10 MiB >= 8 MiB
+            //    would falsely trigger a 3rd sweep immediately.
+            val asyncHalf = ByteArray(5 * 1024 * 1024) { 0x33 }
+            manager.textures.put("async_part_1", asyncHalf)
+            engine.flushPendingWrites()
+            assertEquals("5 MiB async write must not double-count and trigger an 8 MiB sweep", 2, sweepCount.get())
+
+            // 3. Writing another 4 MiB crosses 8 MiB total (5 + 4 = 9 MiB) and triggers the 3rd sweep.
+            val asyncSecond = ByteArray(4 * 1024 * 1024) { 0x44 }
+            manager.textures.put("async_part_2", asyncSecond)
+            engine.flushPendingWrites()
+            withTimeout(10_000) {
+                asyncSweepDone.await()
+            }
+            assertEquals(3, sweepCount.get())
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
+        // Detaching hooks clears onBytesWritten.
+        for ((_, cache) in manager.allDiskCaches()) {
+            assertNull(cache.onBytesWritten)
+        }
     }
 
     private fun minimalOggVorbisBytes(): ByteArray {

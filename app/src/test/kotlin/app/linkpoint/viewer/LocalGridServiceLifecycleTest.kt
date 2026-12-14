@@ -20,6 +20,7 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -27,7 +28,7 @@ class LocalGridServiceLifecycleTest {
     private class FakeLocalGridService(
         private val workerDispatcher: CoroutineDispatcher,
         private val storageRoot: File,
-        private val nextRequest: StartRequest = StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+        var nextRequest: StartRequest = StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
         private val startForegroundError: Exception? = null,
         private val lanAddressProvider: () -> String = { "192.168.1.42" },
         private val serverFactory: ((File, String, String, String) -> LocalGridServer)? = null,
@@ -255,6 +256,146 @@ class LocalGridServiceLifecycleTest {
         assertNull("Late-returning server must not be installed after stop/timeout", service.server)
         assertEquals(LocalGridStatus.Stopped, LocalGridRuntime.status.value)
         assertNotNull(createdRef.get())
+    }
+
+    @Test
+    fun `onDestroy after server creation leaves Stopped status, null server, and no stale notification`() {
+        val serverCreated = CountDownLatch(1)
+        val allowReturn = CountDownLatch(1)
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            serverFactory = { file, host, bind, secret ->
+                val grid = LocalGridServer(
+                    storageFile = file,
+                    advertisedHost = host,
+                    bindAddress = bind,
+                    httpPort = 0,
+                    udpPort = 0,
+                    inviteCode = secret,
+                ).start()
+                serverCreated.countDown()
+                val _ = allowReturn.await(5, TimeUnit.SECONDS)
+                grid
+            },
+        )
+
+        val result = service.onStartCommand(Intent(), 0, 61)
+        assertEquals(Service.START_NOT_STICKY, result)
+        assertTrue(serverCreated.await(5, TimeUnit.SECONDS))
+
+        service.onDestroy()
+        allowReturn.countDown()
+
+        val drained = CountDownLatch(1)
+        workerExecutor.execute { drained.countDown() }
+        assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+        assertNull("Server must remain null after onDestroy during startup", service.server)
+        assertEquals(LocalGridStatus.Stopped, LocalGridRuntime.status.value)
+        assertNull("Stale hosting notification must not be posted after onDestroy", service.lastNotificationText)
+    }
+
+    @Test
+    fun `stop intent after server creation leaves Stopped status, null server, and no stale notification`() {
+        val serverCreated = CountDownLatch(1)
+        val allowReturn = CountDownLatch(1)
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            serverFactory = { file, host, bind, secret ->
+                val grid = LocalGridServer(
+                    storageFile = file,
+                    advertisedHost = host,
+                    bindAddress = bind,
+                    httpPort = 0,
+                    udpPort = 0,
+                    inviteCode = secret,
+                ).start()
+                serverCreated.countDown()
+                val _ = allowReturn.await(5, TimeUnit.SECONDS)
+                grid
+            },
+        )
+
+        val startResult = service.onStartCommand(Intent(), 0, 62)
+        assertEquals(Service.START_NOT_STICKY, startResult)
+        assertTrue(serverCreated.await(5, TimeUnit.SECONDS))
+
+        service.nextRequest = LocalGridService.StartRequest(enabled = false, shareable = false, accessCode = "12345678")
+        val stopResult = service.onStartCommand(Intent(), 0, 63)
+        assertEquals(Service.START_NOT_STICKY, stopResult)
+        allowReturn.countDown()
+
+        val drained = CountDownLatch(1)
+        workerExecutor.execute { drained.countDown() }
+        assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+        assertNull("Server must remain null after stop intent during startup", service.server)
+        assertEquals(LocalGridStatus.Stopped, LocalGridRuntime.status.value)
+        assertNull("Stale hosting notification must not be posted after stop intent", service.lastNotificationText)
+    }
+
+    @Test
+    fun `rapid restart ignores failure from superseded startup generation`() {
+        val gen1Entered = CountDownLatch(1)
+        val allowGen1Fail = CountDownLatch(1)
+        val gen1Done = CountDownLatch(1)
+        val invocation = AtomicInteger(0)
+        val pool = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "local-grid-restart-io").apply { isDaemon = true }
+        }
+        val dispatcher = pool.asCoroutineDispatcher()
+        val service = FakeLocalGridService(
+            workerDispatcher = dispatcher,
+            storageRoot = tempDir,
+            serverFactory = { file, host, bind, secret ->
+                if (invocation.incrementAndGet() == 1) {
+                    gen1Entered.countDown()
+                    val _ = allowGen1Fail.await(5, TimeUnit.SECONDS)
+                    try {
+                        throw IllegalStateException("superseded generation failed")
+                    } finally {
+                        gen1Done.countDown()
+                    }
+                }
+                LocalGridServer(
+                    storageFile = file,
+                    advertisedHost = host,
+                    bindAddress = bind,
+                    httpPort = 0,
+                    udpPort = 0,
+                    inviteCode = secret,
+                ).start()
+            },
+        )
+
+        try {
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 71))
+            assertTrue(gen1Entered.await(5, TimeUnit.SECONDS))
+
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 72))
+            assertTrue("Newer generation should finish hosting", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val activeStatus = LocalGridRuntime.status.value
+            val activeServer = service.server
+            assertTrue("Expected Hosting status from newer generation, got $activeStatus", activeStatus is LocalGridStatus.Hosting)
+            assertNotNull(activeServer)
+
+            allowGen1Fail.countDown()
+            assertTrue(gen1Done.await(5, TimeUnit.SECONDS))
+
+            val barrier = CountDownLatch(2)
+            repeat(2) { pool.execute { barrier.countDown() } }
+            assertTrue(barrier.await(5, TimeUnit.SECONDS))
+
+            assertEquals("Superseded failure must not overwrite active Hosting status", activeStatus, LocalGridRuntime.status.value)
+            assertEquals("Superseded failure must not clear active server", activeServer, service.server)
+        } finally {
+            allowGen1Fail.countDown()
+            service.onDestroy()
+            dispatcher.close()
+            val _ = pool.shutdownNow()
+        }
     }
 
     @Test
