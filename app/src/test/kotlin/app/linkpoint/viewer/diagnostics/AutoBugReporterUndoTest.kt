@@ -2,7 +2,7 @@ package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
 import app.linkpoint.viewer.data.Prefs
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,6 +13,7 @@ class AutoBugReporterUndoTest {
     fun snapshotClearAndRestoreRoundTripsCapturedBugReports() {
         val reportsDir = Files.createTempDirectory("bug-reporter-undo-test").toFile()
         try {
+            val testDispatcher = StandardTestDispatcher()
             val prefs = Prefs(InMemorySharedPreferences())
             val reporter =
                 AutoBugReporter(
@@ -20,8 +21,9 @@ class AutoBugReporterUndoTest {
                     prefs = prefs,
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
-                    ioDispatcher = Dispatchers.Unconfined,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             reporter.captureException(
                 throwable = IllegalStateException("Synthetic failure 1"),
                 title = "First crash",
@@ -39,6 +41,7 @@ class AutoBugReporterUndoTest {
             val snapshot = reporter.snapshotReports()
             reporter.clearAll()
             assertTrue("clearAll must empty reports list", reporter.reports.value.isEmpty())
+            testDispatcher.scheduler.advanceUntilIdle()
             assertTrue(
                 "clearAll must clear persisted json files",
                 reportsDir.listFiles()?.isEmpty() != false,
@@ -52,6 +55,7 @@ class AutoBugReporterUndoTest {
                     .map { it.id }
                     .toSet(),
             )
+            testDispatcher.scheduler.advanceUntilIdle()
 
             // Verify restored reports were also re-persisted on disk for a fresh instance.
             val reloaded =
@@ -60,8 +64,9 @@ class AutoBugReporterUndoTest {
                     prefs = prefs,
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
-                    ioDispatcher = Dispatchers.Unconfined,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(
                 beforeIds.toSet(),
                 reloaded.reports.value

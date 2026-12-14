@@ -139,6 +139,8 @@ class AutoBugReporterThreadingTest {
 
         try {
             val sp = TrackingSharedPreferences()
+            sp.edit().putString("bug_unacknowledged_crash_id", "stale-crash-id").apply()
+            sp.applyCount.set(0)
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = Prefs(sp),
