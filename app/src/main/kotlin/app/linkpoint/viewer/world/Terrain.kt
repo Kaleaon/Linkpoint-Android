@@ -324,6 +324,15 @@ class TerrainRenderer(
         materials.registerTerrainInstance(instance)
     }
 
+    /** Record all texture UUIDs currently bound to terrain detail slots. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        for (i in 0..3) {
+            if (detailApplied[i]) {
+                detailIds[i]?.let { out += it }
+            }
+        }
+    }
+
     /** Bind the four detail textures as they finish downloading; until then each layer shows its fallback colour. */
     fun updateDetail(info: TerrainInfo?) {
         if (info == null) return
@@ -345,6 +354,7 @@ class TerrainRenderer(
                     if (applied[3]) 1f else 0f,
                 )
             },
+            onUnbindTexture = { textures.touch(it) },
         )
     }
 
@@ -561,6 +571,9 @@ class TerrainRenderer(
         composition?.let { engine.destroyTexture(it) }
         composition = null
         for (i in 0..3) {
+            if (detailApplied[i]) {
+                detailIds[i]?.let { textures.touch(it) }
+            }
             detailTex[i] = null
             detailApplied[i] = false
             detailIds[i] = null
@@ -581,11 +594,15 @@ internal fun <T : Any> reconcileTerrainDetailSlots(
     resolveTexture: (UUID) -> Pair<T, Boolean>?,
     bindSlot: (slot: Int, texture: T) -> Unit,
     updateDetailUse: (BooleanArray) -> Unit,
+    onUnbindTexture: (UUID) -> Unit = {},
 ) {
     var detailUseChanged = false
     for (i in 0..3) {
         val id = detailTextureIds.getOrNull(i) ?: app.linkpoint.core.scene.FaceAppearance.NULL_ID
         if (id == app.linkpoint.core.scene.FaceAppearance.NULL_ID) {
+            if (detailApplied[i] || detailTex[i] != null) {
+                detailIds[i]?.let(onUnbindTexture)
+            }
             if (detailTex[i] != null) {
                 bindSlot(i, fallbackTexture)
                 detailTex[i] = null
@@ -599,6 +616,9 @@ internal fun <T : Any> reconcileTerrainDetailSlots(
             continue
         }
         if (detailIds[i] != id) {
+            if (detailApplied[i] || detailTex[i] != null) {
+                detailIds[i]?.let(onUnbindTexture)
+            }
             if (detailTex[i] != null) {
                 bindSlot(i, fallbackTexture)
                 detailTex[i] = null

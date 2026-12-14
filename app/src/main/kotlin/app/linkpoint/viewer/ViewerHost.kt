@@ -68,6 +68,7 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -161,14 +162,12 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.data.bootstrapFirstLaunchGraphicsPreset
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
-import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
@@ -621,20 +620,6 @@ class ScreenSubViewRegistry(
     }
 }
 
-/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
-sealed class UnpackProgressState {
-    data object Idle : UnpackProgressState()
-    data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
-    data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    data class Unconfirmed(
-        val itemName: String,
-        val reason: String,
-        val boxLocalId: Long,
-        val hasNoCopyContents: Boolean = false,
-    ) : UnpackProgressState()
-    data class Error(val itemName: String, val reason: String) : UnpackProgressState()
-}
-
 /** Hoisted Phototools / Quick-Prefs EEP sky preset and sun orientation state. */
 data class PhototoolsSkyState(
     val activePreset: String = "Region",
@@ -751,6 +736,12 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Centralized startup memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
+        context = app,
+        vramBudgetMb = prefs.vramBudgetMb,
+    )
+
     /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
@@ -761,6 +752,7 @@ class ViewerHost(
         initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
         initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
         initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        initialMemoryCacheBytes = memoryBudgetProfile.coilMemoryCacheBytes,
         isMediaSessionActive = { parcelAudioRef?.state?.value?.isAnyStreamActive == true },
     ).also { streamingCacheRef = it }
 
@@ -871,20 +863,42 @@ class ViewerHost(
         }
         return current
     }
-    val textureMemoryTier: TextureMemoryTier = RenderBackendProbe.detectTextureMemoryTier(app)
+    val textureMemoryTier: TextureMemoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.textures,
+        maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
+        maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
         generateCpuMipChain = false,
+        maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
-    val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
+    val sculpts = SculptFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["GetTexture"] },
+        diskCache = caches.meshesAssets,
+        maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
+    )
+    val meshes = MeshFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
+        diskCache = caches.meshesAssets,
+        maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
+        maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+    )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    val materials = MaterialFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        diskCache = caches.gltfAssets,
+        maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+    )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
     val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
@@ -893,7 +907,13 @@ class ViewerHost(
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    val sounds = SoundFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        maxCacheBytes = memoryBudgetProfile.soundRawCacheBytes,
+        diskCache = caches.sounds,
+    )
 
     /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
     fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
@@ -926,6 +946,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
+        maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1154,23 +1175,47 @@ class ViewerHost(
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
-    val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
+    private val boxUnpackCoordinator = BoxUnpackCoordinator(
+        scope = scope,
+        gateway = object : BoxUnpackGateway {
+            override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
+            override fun selfId(): UUID? = session.selfId
+            override fun sceneSnapshot(): List<SimObject> = session.scene.snapshot()
+            override fun objectProperties(): Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value
+            override fun taskInventoryStates(): Map<UUID, TaskInventoryLoadState> = session.taskInventoryStates.value
+            override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
+            override val inventoryDeliveries get() = session.inventoryDeliveries
+            override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+            override fun receivedItemsOrObjectsFolderId(): UUID = session.receivedItemsOrObjectsFolderId()
+            override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
+            override fun inspectObject(localId: Long) = session.inspectObject(localId)
+            override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
+            override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
+            override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
+            override suspend fun fetchInventoryFolder(folderId: UUID) = session.fetchInventoryFolder(folderId)
+            override fun takeObject(localId: Long) = session.takeObject(localId)
+            override fun wearFolderOutfitItems(folderId: UUID): Int = session.wearFolderOutfitItems(folderId)
+        },
+        messages = BoxUnpackMessages(
+            folderCreateFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName)
+            },
+            folderRefreshFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName)
+            },
+            wearFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_wear_failed, boxName)
+            },
+        ),
+        onUnpackSucceeded = {
+            playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
+        },
+    )
+    val unpackProgress: StateFlow<UnpackProgressState> = boxUnpackCoordinator.unpackProgress
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(
-            context = app,
-            storedTag = prefs.appLanguageTag.ifBlank { prefs.appLocaleTags },
-            migratedToPlatform = prefs.appLocaleMigratedToPlatform,
-            onMigratedToPlatform = { prefs.appLocaleMigratedToPlatform = true },
-        ).also { resolved ->
-            if (prefs.appLanguageTag != resolved) {
-                prefs.appLanguageTag = resolved
-            }
-            if (prefs.appLocaleTags != resolved) {
-                prefs.appLocaleTags = resolved
-            }
-        },
+        AppLocaleController.readInitialTag(app, prefs),
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -1192,10 +1237,6 @@ class ViewerHost(
 
     /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
     val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
-
-    init {
-        val _ = bootstrapFirstLaunchGraphicsPreset(prefs, recommendedGraphicsPreset)
-    }
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -1417,6 +1458,7 @@ class ViewerHost(
     )
 
     private val _notificationPermissionVersion = MutableStateFlow(0)
+    private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
     /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
     val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
@@ -1450,6 +1492,18 @@ class ViewerHost(
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
 
+    private val autoReconnectController = AutoReconnectController(
+        scope = scope,
+        networkMonitor = networkMonitor,
+        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
+        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
+        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
+        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+    )
+
+    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
+    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
+
     /** Channel-separated, InboxStyle background notification manager with deep-link routing. */
     val backgroundNotifications = BackgroundNotificationManager(
         context = app,
@@ -1469,6 +1523,23 @@ class ViewerHost(
         },
         notifyChatBubbles = notifyChatBubbles,
         keywordMatcherProvider = ::currentKeywordMatcher,
+        autoReconnectState = autoReconnectState,
+        willAutoReconnect = {
+            val reconnectAlreadyScheduled =
+                isAutoReconnectActive() &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick
+            val canStartAutoReconnect =
+                wasConnected &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick &&
+                    canAutoReconnect()
+            reconnectAlreadyScheduled || canStartAutoReconnect
+        },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1678,17 +1749,6 @@ class ViewerHost(
     @Volatile private var wasConnected = false
 
     @Volatile private var lastDisconnectWasKick = false
-    private val autoReconnectController = AutoReconnectController(
-        scope = scope,
-        networkMonitor = networkMonitor,
-        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
-        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
-        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
-        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
-    )
-
-    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
-    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
@@ -1743,7 +1803,7 @@ class ViewerHost(
             totalMemBytes = deviceCapabilityProfile.totalRamBytes,
             isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
         )
-        updateVramBudgetMb(prefs.vramBudgetMb)
+        applyBudgetProfile(memoryBudgetProfile)
     }
 
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
@@ -1787,6 +1847,9 @@ class ViewerHost(
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
 
+    /** Semantic Large Type typography scale across all layout packs. */
+    val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
 
@@ -1807,6 +1870,9 @@ class ViewerHost(
 
     /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
     val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
+    /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
+    val chatDrafts = ChatDraftStore()
 
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
@@ -2054,6 +2120,7 @@ class ViewerHost(
                     block()
                 }
             },
+            onEvictHttpConnections = { http.evictIdleConnections() },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
             rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
@@ -2155,9 +2222,11 @@ class ViewerHost(
                             localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                     }
-                    aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    val accountKey = activeAccountKey()
+                    chatDrafts.bindAccount(accountKey)
+                    aoProfile.value = prefs.loadAoProfile(accountKey)
                     assetBlacklistStore.loadPermanent(
-                        entries = prefs.loadAssetBlacklist(activeAccountKey()),
+                        entries = prefs.loadAssetBlacklist(accountKey),
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
@@ -2217,6 +2286,7 @@ class ViewerHost(
                     } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
                         stopSessionForegroundService()
                     }
+                    val wasUserInitiatedLogout = userInitiatedLogout
                     userInitiatedLogout = false
                     lastDisconnectWasKick = false
                     hoverSyncJob?.cancel()
@@ -2240,14 +2310,20 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
-                        clearSessionNotifications()
+                        if (wasUserInitiatedLogout) {
+                            clearSessionNotifications()
+                        } else {
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
+                        }
                     }
                     uiSoundPolicy.resetCooldowns()
                     silencedIncomingCallId.value = null
                     incomingCallRingtone.stop()
                     VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
-                    unpackProgress.value = UnpackProgressState.Idle
+                    boxUnpackCoordinator.reset()
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -2513,7 +2589,9 @@ class ViewerHost(
                             userWantsConnected = false
                             autoReconnectController.cancel()
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         }
                         if (!userInitiatedLogout) {
@@ -2645,7 +2723,8 @@ class ViewerHost(
             kotlinx.coroutines.flow.combine(
                 parcelAudio.mediaNotificationState,
                 audioSettings,
-            ) { mediaState, audio ->
+                parcelAudioLocaleRefresh,
+            ) { mediaState, audio, _ ->
                 mediaState to audio.masterMuted
             }.collect { (mediaState, masterMuted) ->
                 withContext(Dispatchers.Main) {
@@ -3258,6 +3337,7 @@ class ViewerHost(
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = false)
             caches.switchGrid(targetKey)
+            backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
@@ -3384,13 +3464,17 @@ class ViewerHost(
     /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-            caches.clearAll()
-            cacheOverview.value = caches.overview()
-            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            clearActiveGridCachesOnIo()
         }
+    }
+
+    private suspend fun clearActiveGridCachesOnIo() {
+        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        backgroundCache.resetPendingWrites()
+        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+        caches.clearAll()
+        cacheOverview.value = caches.overview()
+        withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
     }
 
     /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
@@ -3404,6 +3488,31 @@ class ViewerHost(
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
     }
+
+    /**
+     * Clear cached data for a single grid identified by [gridKey].
+     * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
+     * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
+     * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
+     * inactive grid directory without disturbing active caches or media otherwise.
+     */
+    fun clearGridCache(gridKey: String) {
+        val targetKey = GridCacheKey.sanitize(gridKey)
+        scope.launch(Dispatchers.IO) {
+            if (targetKey == caches.activeGridKey()) {
+                clearActiveGridCachesOnIo()
+                return@launch
+            }
+            caches.clearGrid(targetKey)
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    /**
+     * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
+     * presets and saved [customGrids] before falling back to [gridKey].
+     */
+    fun resolveGridDisplayLabel(gridKey: String): String = resolveGridCacheDisplayLabel(gridKey, customGrids.value)
 
     fun setCacheAutoPurgeEnabled(enabled: Boolean) {
         prefs.cacheAutoPurgeEnabled = enabled
@@ -3517,12 +3626,16 @@ class ViewerHost(
                         loginUiState = { loginUi.value },
                         onNeedsMfa = {
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onPermanentFailure = {
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onTimeoutCleanup = {
@@ -3539,7 +3652,9 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
-                clearSessionNotifications()
+                backgroundNotifications.failPendingDirectRepliesAfter {
+                    clearSessionNotifications()
+                }
                 session.clearReconnectSnapshot()
             },
         )
@@ -3649,6 +3764,7 @@ class ViewerHost(
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
+            chatDrafts.clearAll()
         }
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
@@ -4308,16 +4424,27 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
+    fun setLargeTypeEnabled(enabled: Boolean) {
+        prefs.largeTypeEnabled = enabled
+        largeTypeEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
-        val normalized = AppLanguages.normalizeTag(tag)
+        val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             prefs.appLocaleMigratedToPlatform = true
         }
-        prefs.appLanguageTag = normalized
-        prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocale(app, normalized)
-        LocaleRefreshCoordinator.refresh(app)
+        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+    }
+
+    internal fun syncAppLanguageTagFromPlatform(tag: String) {
+        appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
+    }
+
+    fun refreshParcelAudioLocale() {
+        parcelAudio.refreshLocale()
+        parcelAudioLocaleRefresh.value += 1
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -4469,7 +4596,11 @@ class ViewerHost(
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        )
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5579,10 +5710,14 @@ class ViewerHost(
         val _ = layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
         crtEffectsEnabled.value = prefs.crtEffectsEnabled
         glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        largeTypeEnabled.value = prefs.largeTypeEnabled
         reduceMotionEnabled.value = prefs.reduceMotionEnabled
         showFavoritesBar.value = prefs.showFavoritesBar
         miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)
         session.setDisplayNameFormat(prefs.displayNameFormat)
+        val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        appLanguageTag.value = restoredLanguageTag
+        AppLocaleController.applyAppLocaleAndRefresh(app, restoredLanguageTag)
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
@@ -5612,7 +5747,11 @@ class ViewerHost(
         ssaoQuality.value = prefs.ssaoQuality
         ssrEnabled.value = prefs.ssrEnabled
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        )
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
@@ -6227,13 +6366,19 @@ class ViewerHost(
 
     // ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------
 
+    private fun connectedSelfName(): String? = if (session.state.value == ConnectionState.CONNECTED) {
+        session.selfName?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+
     fun activeAccountKey(): String {
         val grid = prefs.gridKey.ifBlank { "agni" }
-        val name = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "resident" }
+        val name = connectedSelfName() ?: prefs.rememberedName.ifBlank { "resident" }
         return "${grid}_$name"
     }
 
-    fun activeAccountLabel(): String = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
+    fun activeAccountLabel(): String = connectedSelfName() ?: prefs.rememberedName.ifBlank { "Resident" }
 
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled
@@ -6518,7 +6663,7 @@ class ViewerHost(
     // ---- Shopping Tools: Guided Boxed-Object Quick Unpacker ------------------------------------
 
     fun dismissUnpackProgress() {
-        unpackProgress.value = UnpackProgressState.Idle
+        boxUnpackCoordinator.dismiss()
     }
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
@@ -6526,7 +6671,7 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED) {
             val _ = runCatching { session.takeObject(localId) }
         }
-        unpackProgress.value = UnpackProgressState.Idle
+        boxUnpackCoordinator.dismiss()
     }
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
@@ -6534,348 +6679,27 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED) {
             val _ = runCatching { session.deleteObject(localId) }
         }
-        unpackProgress.value = UnpackProgressState.Idle
+        boxUnpackCoordinator.dismiss()
     }
 
     /**
-     * Unpacks a boxed Inventory object (`assetType == 6`) by rezzing it briefly in front of the
-     * avatar, matching only a newly rezzed object owned by the resident, fetching its task
-     * inventory, copying all contents into a newly created matching folder, verifying delivery via
-     * `fetchInventoryFolder`, and returning the box to Inventory via `takeObject`.
+     * Unpacks a boxed Inventory object (`assetType == 6`) via [BoxUnpackCoordinator].
      * Never calls `deleteObject`.
      */
     fun unpackBoxItem(item: InventoryItem) {
-        if (session.state.value != ConnectionState.CONNECTED) {
-            unpackProgress.value = UnpackProgressState.Error(item.name, "Not connected to a region.")
-            return
-        }
-        scope.launch {
-            val boxName = item.name.ifBlank { "Unpacked Item" }
-            try {
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Rezzing box in front of avatar…")
-                val beforeLocalIds = session.scene.snapshot().map { it.localId }.toSet()
-                val selfId = session.selfId
-                val rezTarget = session.rezInventoryItem(item)
-
-                var rezzedObj: SimObject? = null
-                val inspectedLocalIds = HashSet<Long>()
-                for (attempt in 0 until 16) {
-                    delay(300L)
-                    val candidates = session.scene.snapshot().filter { obj ->
-                        obj.localId !in beforeLocalIds && !obj.isAvatar && obj.parentId == 0L
-                    }
-                    if (selfId != null) {
-                        for (obj in candidates) {
-                            val ownerMatchesOrUnknown = obj.ownerId == null || obj.ownerId == selfId
-                            val needsProps = obj.fullId == null || !session.objectProperties.value.containsKey(obj.fullId)
-                            if (ownerMatchesOrUnknown && needsProps && inspectedLocalIds.add(obj.localId)) {
-                                val _ = runCatching { session.inspectObject(obj.localId) }
-                            }
-                        }
-                    }
-                    val matched = selectRezzedBoxCandidate(
-                        candidates = candidates,
-                        selfId = selfId,
-                        boxName = boxName,
-                        objectProperties = session.objectProperties.value,
-                        rezTarget = rezTarget,
-                    )
-                    if (matched != null) {
-                        rezzedObj = matched
-                        break
-                    }
-                }
-
-                val targetObj = rezzedObj
-                if (targetObj == null) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.",
-                    )
-                    return@launch
-                }
-
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Reading contents inside box…")
-                session.inspectObject(targetObj.localId)
-                session.requestTaskInventory(targetObj.localId)
-
-                val objId = targetObj.fullId
-                var contents: List<TaskInventoryItem>? = null
-                var loadFailure: String? = null
-                for (attempt in 0 until 20) {
-                    delay(350L)
-                    if (objId != null) {
-                        when (val st = session.taskInventoryStates.value[objId]) {
-                            is TaskInventoryLoadState.Loaded -> {
-                                contents = st.items
-                                break
-                            }
-
-                            is TaskInventoryLoadState.Failed -> {
-                                loadFailure = st.reason
-                                break
-                            }
-
-                            TaskInventoryLoadState.Loading, null -> {
-                                val fetched = session.taskInventories.value[objId]
-                                if (!fetched.isNullOrEmpty()) {
-                                    contents = fetched
-                                    break
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (loadFailure != null) {
-                    val _ = runCatching { session.takeObject(targetObj.localId) }
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "$loadFailure Box returned to Inventory.",
-                    )
-                    return@launch
-                }
-
-                val resolvedContents = contents
-                if (resolvedContents == null) {
-                    val _ = runCatching { session.takeObject(targetObj.localId) }
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "Timed out reading contents of \"$boxName\". Box returned to Inventory.",
-                    )
-                    return@launch
-                }
-
-                if (resolvedContents.isEmpty()) {
-                    val _ = runCatching { session.takeObject(targetObj.localId) }
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.",
-                    )
-                    return@launch
-                }
-
-                unpackProgress.value = UnpackProgressState.Working(
-                    boxName,
-                    "Creating folder & copying ${resolvedContents.size} items…",
-                )
-                val parentId = item.parentId
-                val destFolderId = runCatching {
-                    session.createInventoryFolderAsync(parentId, boxName)
-                }.getOrElse { err ->
-                    if (err is kotlinx.coroutines.CancellationException) throw err
-                    parentId
-                }
-                val existingItemIds = session.inventory.value.items[destFolderId].orEmpty().map { it.id }.toSet()
-                val deliveredCounter = java.util.concurrent.atomic.AtomicInteger(0)
-                val deliveryWatcher = launch {
-                    session.inventoryDeliveries.collect { event ->
-                        if (destFolderId in event.folderIds || parentId in event.folderIds) {
-                            deliveredCounter.incrementAndGet()
-                        }
-                    }
-                }
-                try {
-                    var copied = 0
-                    for (entry in resolvedContents) {
-                        session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
-                        copied++
-                        delay(60L)
-                    }
-
-                    unpackProgress.value = UnpackProgressState.Working(boxName, "Verifying copied items in Inventory…")
-                    var verified = false
-                    for (attempt in 0 until 6) {
-                        delay(500L)
-                        runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
-                            if (err is kotlinx.coroutines.CancellationException) throw err
-                        }
-                        val newItems = session.inventory.value.items[destFolderId].orEmpty().count { it.id !in existingItemIds }
-                        if (newItems > 0 || deliveredCounter.get() > 0) {
-                            verified = true
-                            break
-                        }
-                    }
-                    if (verified) {
-                        unpackProgress.value = UnpackProgressState.Working(boxName, "Returning box to Inventory…")
-                        val _ = runCatching { session.takeObject(targetObj.localId) }
-                        unpackProgress.value = UnpackProgressState.Done(
-                            boxName,
-                            "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",
-                        )
-                        playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
-                    } else {
-                        val hasNoCopyContents = resolvedContents.any { (it.ownerMask and InventoryItem.PERM_COPY) == 0L }
-                        unpackProgress.value = UnpackProgressState.Unconfirmed(
-                            itemName = boxName,
-                            reason = "Copied items have not appeared in \"$boxName\" yet, so the box stayed in-world.",
-                            boxLocalId = targetObj.localId,
-                            hasNoCopyContents = hasNoCopyContents,
-                        )
-                    }
-                } finally {
-                    deliveryWatcher.cancel()
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                unpackProgress.value = UnpackProgressState.Error(
-                    boxName,
-                    e.message ?: "Unpacking failed.",
-                )
-            }
-        }
+        boxUnpackCoordinator.unpackBoxItem(item)
     }
 
     /**
      * Non-destructive in-world unpack helper for already-rezzed boxes (`WorldActionSheet` and
-     * `BuildStudioSheet`). Copies all contents into a newly created matching Inventory folder and
-     * leaves the rezzed box completely intact in-world.
+     * `BuildStudioSheet`) via [BoxUnpackCoordinator].
      */
     fun unpackRezzedObject(
         obj: SimObject,
         displayName: String? = null,
         alsoWear: Boolean = false,
     ) {
-        if (session.state.value != ConnectionState.CONNECTED) {
-            unpackProgress.value = UnpackProgressState.Error(displayName ?: "Object", "Not connected to a region.")
-            return
-        }
-        scope.launch {
-            val objId = obj.fullId
-            val boxName = displayName?.takeIf { it.isNotBlank() }
-                ?: objId?.let { session.objectProperties.value[it]?.name }?.takeIf { it.isNotBlank() }
-                ?: "Unpacked Object"
-            try {
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Reading contents inside \"$boxName\"…")
-                var resolvedContents: List<TaskInventoryItem>? = objId?.let { id ->
-                    (session.taskInventoryStates.value[id] as? TaskInventoryLoadState.Loaded)?.items
-                        ?: session.taskInventories.value[id]?.takeIf { it.isNotEmpty() }
-                }
-                if (resolvedContents == null) {
-                    session.requestTaskInventory(obj.localId)
-                    var loadFailure: String? = null
-                    for (attempt in 0 until 20) {
-                        delay(350L)
-                        if (objId != null) {
-                            when (val st = session.taskInventoryStates.value[objId]) {
-                                is TaskInventoryLoadState.Loaded -> {
-                                    resolvedContents = st.items
-                                    break
-                                }
-
-                                is TaskInventoryLoadState.Failed -> {
-                                    loadFailure = st.reason
-                                    break
-                                }
-
-                                TaskInventoryLoadState.Loading, null -> {
-                                    val fetched = session.taskInventories.value[objId]
-                                    if (!fetched.isNullOrEmpty()) {
-                                        resolvedContents = fetched
-                                        break
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (loadFailure != null) {
-                        unpackProgress.value = UnpackProgressState.Error(boxName, loadFailure)
-                        return@launch
-                    }
-                }
-                val contents = resolvedContents
-                if (contents == null) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "Timed out reading contents of \"$boxName\".",
-                    )
-                    return@launch
-                }
-                if (contents.isEmpty()) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try touching it in-world).",
-                    )
-                    return@launch
-                }
-
-                unpackProgress.value = UnpackProgressState.Working(
-                    boxName,
-                    "Copying ${contents.size} item${if (contents.size == 1) "" else "s"} to Inventory…",
-                )
-                val parentId = session.receivedItemsOrObjectsFolderId()
-                val destFolderId = try {
-                    session.createInventoryFolderAsync(parentId, boxName)
-                } catch (err: kotlinx.coroutines.CancellationException) {
-                    throw err
-                } catch (_: Exception) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName),
-                    )
-                    return@launch
-                }
-                for (entry in contents) {
-                    session.copyTaskInventoryToFolder(obj.localId, destFolderId, entry.itemId)
-                    delay(60L)
-                }
-                var folderFetchFailed = false
-                for (attempt in 0 until 4) {
-                    delay(400L)
-                    try {
-                        session.fetchInventoryFolder(destFolderId)
-                        folderFetchFailed = false
-                    } catch (err: kotlinx.coroutines.CancellationException) {
-                        throw err
-                    } catch (_: Exception) {
-                        folderFetchFailed = true
-                    }
-                    if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) break
-                }
-                if (folderFetchFailed && session.inventory.value.items[destFolderId].orEmpty().isEmpty()) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName),
-                    )
-                    return@launch
-                }
-                if (alsoWear) {
-                    val worn = try {
-                        session.wearFolderOutfitItems(destFolderId)
-                    } catch (err: kotlinx.coroutines.CancellationException) {
-                        throw err
-                    } catch (_: Exception) {
-                        unpackProgress.value = UnpackProgressState.Error(
-                            boxName,
-                            app.getString(R.string.world_build_studio_copy_wear_failed, boxName),
-                        )
-                        return@launch
-                    }
-                    unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        if (worn > 0) {
-                            "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}."
-                        } else {
-                            "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\"."
-                        },
-                    )
-                } else {
-                    unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
-                    )
-                }
-                playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                unpackProgress.value = UnpackProgressState.Error(
-                    boxName,
-                    e.message ?: "Could not copy object contents.",
-                )
-            }
-        }
+        boxUnpackCoordinator.unpackRezzedObject(obj, displayName, alsoWear)
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
@@ -6902,9 +6726,9 @@ class ViewerHost(
     ) {
         val name = itemName.ifBlank { "Inventory item" }
         val from = source.ifBlank { "unknown sender" }
-        unpackProgress.value = UnpackProgressState.Done(
-            name,
-            if (confirmed) {
+        boxUnpackCoordinator.recordDelivery(
+            itemName = name,
+            summary = if (confirmed) {
                 "Delivered from $from ($itemCount item(s))."
             } else {
                 "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
@@ -7248,4 +7072,19 @@ internal suspend fun runAoStandCycleLoop(
         if (pausedDuringWait) continue
         onTick()
     }
+}
+
+/**
+ * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
+ * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
+ * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
+ */
+internal fun resolveGridCacheDisplayLabel(
+    gridKey: String,
+    customGrids: Iterable<Grid>,
+): String {
+    val normalized = GridCacheKey.sanitize(gridKey)
+    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    return gridKey
 }

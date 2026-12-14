@@ -737,6 +737,7 @@ object AvatarRig {
         workspace.hasExtraPos = false
         workspace.overridePresent.fill(false)
         workspace.overridePos.fill(0f)
+        workspace.constraintStateCount = 0
         return computePoseInto(
             workspace = workspace,
             avatarScaleZ = avatarScaleZ,
@@ -1033,7 +1034,15 @@ object AvatarRig {
         // `.anim` joint constraints solve in-place AFTER the keyframed pose is known,
         // updating world positions and rotations without composing intermediate TRS matrices.
         if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
-            AnimConstraints.applyInPlace(workspace, pelvisZ, blendedPose.constraints)
+            AnimConstraints.applyInPlace(
+                workspace = workspace,
+                pelvisZ = pelvisZ,
+                applications = blendedPose.constraints,
+                collisionPlane = collisionPlane,
+                avatarWorldPos = avatarWorldPos,
+            )
+        } else {
+            workspace.constraintStateCount = 0
         }
 
         // Compose all 157 column-major 4x4 TRS matrices once directly into the flat buffer.
@@ -1222,6 +1231,13 @@ class AvatarPoseWorkspace {
     internal val fractions = FloatArray(AnimConstraints.MAX_APPLIED_CHAIN_LENGTH)
     internal val solvePos = FloatArray((AnimConstraints.MAX_APPLIED_CHAIN_LENGTH + 1) * 3)
     internal val solveVel = FloatArray(AnimConstraints.MAX_APPLIED_CHAIN_LENGTH * 3)
+
+    // Preallocated per-constraint smoothed reachability state (zero per-frame allocations).
+    internal val constraintKeys = LongArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
+    internal val constraintReachWeights = FloatArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
+    internal val constraintLastFrame = IntArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
+    internal var constraintStateCount: Int = 0
+    internal var constraintFrameStamp: Int = 0
 
     /** Reusable [AvatarPose] backed directly by this workspace's flat primitive buffers. */
     val pose: AvatarPose = AvatarPose(

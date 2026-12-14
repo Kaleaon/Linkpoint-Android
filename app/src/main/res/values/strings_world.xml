@@ -510,6 +510,11 @@
     <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
     <string name="world_always_run_state_on">On</string>
     <string name="world_always_run_state_off">Off</string>
+    <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
+    <string name="world_always_run_state_locked">Locked by RLVa</string>
+    <string name="world_rlva_locked_state">Locked by RLVa</string>
+    <string name="world_action_sit_blocked_rlva">Sit blocked by RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Sit blocked by RLVa (max %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Joystick horizontal mode: Turn. Tap to switch to Strafe</string>
     <string name="world_joystick_mode_strafe_cd">Joystick horizontal mode: Strafe. Tap to switch to Turn</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
@@ -708,4 +713,7 @@
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
     <string name="teleport_maturity_raising">Updating rating…</string>
     <string name="teleport_maturity_settings">Maturity settings</string>
+    <string name="offline_grid_cached_grids_title">Cached Grids</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cleared cache for %1$s.</string>
 </resources>

@@ -934,6 +934,20 @@ class EnvironmentRenderer(
         }
     }
 
+    /** Record all texture UUIDs currently bound to sky, cloud, star, and region water samplers. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        waterDriver.collectActiveTextures(out)
+        appliedCloudNoise?.let { out += it }
+        appliedCloudNoiseNext?.let { out += it }
+        appliedBloom?.let { out += it }
+        appliedBloomNext?.let { out += it }
+        appliedSun?.let { out += it }
+        appliedSunNext?.let { out += it }
+        appliedMoon?.let { out += it }
+        appliedRainbow?.let { out += it }
+        appliedHalo?.let { out += it }
+    }
+
     /** Rebind or safely unbind any environment sampler referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         val target = replacement ?: materials.white
