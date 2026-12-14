@@ -129,8 +129,9 @@ class InventoryRepositoryTest {
             override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) {
                 sentPackets += "moveItem:$itemId:$targetFolderId:$newName"
             }
-            override fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) {
+            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String): String {
                 sentPackets += "copyItem:$itemId:$targetFolderId:$newName"
+                return "00000000-0000-4000-8000-000000000099"
             }
             override fun removeItem(itemId: java.util.UUID) {
                 sentPackets += "removeItem:$itemId"
@@ -553,5 +554,54 @@ class InventoryRepositoryTest {
                 assertEquals(201, e.statusCode)
             }
         }
+    }
+
+    @Test
+    fun copyItemNeverFabricatesOrEchoesIdsOverUdpOrAis() = runBlocking {
+        val folderUuid = "00000000-0000-4000-8000-000000000010"
+        val itemUuid = "10000000-0000-4000-8000-000000000020"
+        val serverCopyUuid = "20000000-0000-4000-8000-000000000030"
+
+        // 1. UDP without packetSender returns null instead of fabricating a client UUID.
+        val noSenderRepo = InventoryRepository(null, UdpInventoryDataSource(packetSender = null))
+        assertNull(noSenderRepo.copyItem(itemUuid, folderUuid, "Copied"))
+
+        // 2. UDP packetSender returning null, blank, itemUuid, or folderUuid is rejected as null; distinct copy UUID succeeds.
+        val senderResults = ArrayDeque(listOf(null, "", "   ", itemUuid, folderUuid, serverCopyUuid))
+        val sender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String): String? = senderResults.removeFirst()
+            override fun removeItem(itemId: java.util.UUID) = Unit
+        }
+        val udpRepo = InventoryRepository(null, UdpInventoryDataSource(packetSender = sender))
+        repeat(5) {
+            assertNull(udpRepo.copyItem(itemUuid, folderUuid, "Copied"))
+        }
+        assertEquals(serverCopyUuid, udpRepo.copyItem(itemUuid, folderUuid, "Copied"))
+
+        // 3. AIS response omitting a new ID or echoing itemId/targetFolderId returns null.
+        val aisResponses = ArrayDeque(
+            listOf(
+                AisHttpResponse(200, "{}"),
+                AisHttpResponse(200, ""),
+                AisHttpResponse(200, """{"item_id":"$itemUuid"}"""),
+                AisHttpResponse(200, """{"category_id":"$folderUuid"}"""),
+                AisHttpResponse(200, """{"_embedded":{"items":[{"item_id":"$serverCopyUuid"}]}}"""),
+            ),
+        )
+        val aisClient = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> aisResponses.removeFirst() },
+            "http://grid.example/ais",
+        )
+        val aisRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = null))
+        repeat(4) {
+            assertNull(aisRepo.copyItem(itemUuid, folderUuid))
+        }
+        assertEquals(serverCopyUuid, aisRepo.copyItem(itemUuid, folderUuid))
     }
 }
