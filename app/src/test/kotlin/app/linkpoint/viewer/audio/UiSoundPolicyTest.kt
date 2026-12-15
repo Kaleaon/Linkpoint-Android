@@ -18,7 +18,7 @@ import kotlin.math.abs
 class UiSoundPolicyTest {
 
     @Test
-    fun allTenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
+    fun allElevenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
         assertEquals(11, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
         val engine = LocalUiSounds(

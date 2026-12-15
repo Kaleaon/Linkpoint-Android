@@ -2056,12 +2056,11 @@ fun RadarScreen(host: ViewerHost) {
             } else {
                 displayedNearby.count { (it.distance?.toFloat() ?: Float.MAX_VALUE) <= RadarAccessibility.SAY_RANGE_METERS }
             }
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = if (isObjectMode) {

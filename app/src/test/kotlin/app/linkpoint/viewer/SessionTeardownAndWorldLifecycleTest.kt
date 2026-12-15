@@ -293,7 +293,7 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
 
-        val switchStart = hostSrc.indexOf("private suspend fun switchActiveGridCache(")
+        val switchStart = hostSrc.indexOf("internal suspend fun switchActiveGridCache(")
         assertTrue("ViewerHost must define switchActiveGridCache", switchStart >= 0)
         val clearMemStart = hostSrc.indexOf("private fun clearInMemoryAssetCaches(", switchStart)
         assertTrue("Could not locate clearInMemoryAssetCaches after switchActiveGridCache", clearMemStart > switchStart)

@@ -851,6 +851,8 @@ class SharedWorldHelpersTest {
                 backend = recordingBackend(glesUploads),
                 maxUploadsPerFrame = 8,
                 clockNs = { 1_000_000L },
+                // Match GlesTextureCache: GLES always samples LINEAR, so usage hints
+                // must not add SRGB variants of the color textures.
                 forceLinearColorSpace = true,
             )
             val coordinator = SharedPredictivePreloadCoordinator(

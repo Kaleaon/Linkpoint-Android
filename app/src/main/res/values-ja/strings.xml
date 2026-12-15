@@ -310,7 +310,6 @@
         <item quantity="other">%1$d アイテムのインデックス</item>
     </plurals>
     <string name="inventory_indexing_progress">インデックスフォルダ(%1$d/%2$d)…</string>
-    <string name="inventory_library_read_only_badge">読み取り専用</string>
     <string name="inventory_load_failed">このフォルダをロードできません</string>
     <string name="inventory_multi_select_clear">クリア</string>
     <plurals name="inventory_multi_select_count">

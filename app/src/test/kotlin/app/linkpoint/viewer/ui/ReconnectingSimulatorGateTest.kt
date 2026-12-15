@@ -399,12 +399,12 @@ class ReconnectingSimulatorGateTest {
         assertTrue(
             "ChatScreen IM composer must preserve draft unless runConnectedSessionAction succeeds",
             chat.contains("host.session.sendInstantMessage(id, payload, peerName = openName)") &&
-                Regex("imError = null\\s+host\\.chatDrafts\\.clear\\(imDraftKey\\)").containsMatchIn(chat),
+                chat.contains("imError = null\n                        host.chatDrafts.clear(imDraftKey)"),
         )
         assertTrue(
             "ChatScreen Group composer must preserve draft unless runConnectedSessionAction succeeds",
             chat.contains("host.session.sendGroupChat(gid, payload)") &&
-                Regex("groupError = null\\s+host\\.chatDrafts\\.clear\\(groupDraftKey\\)").containsMatchIn(chat),
+                chat.contains("groupError = null\n                            host.chatDrafts.clear(groupDraftKey)"),
         )
         assertTrue(
             "ChatScreen must gate group session startup on isConnected",

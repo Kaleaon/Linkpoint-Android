@@ -109,6 +109,11 @@ internal fun ScriptDialogInteractionContent(
         if (dialog.isTextBox) {
             var typed by remember(dialog) { mutableStateOf("") }
             val byteState = remember(typed) { ScriptDialogLayoutLogic.measureTextBoxBytes(typed) }
+            val overLimitMessage = if (byteState.isOverLimit) {
+                "Reply exceeds the ${byteState.maxBytes}-byte UTF-8 limit."
+            } else {
+                null
+            }
 
             ThemedTextField(
                 value = typed,
@@ -116,11 +121,7 @@ internal fun ScriptDialogInteractionContent(
                 label = { Text(stringResource(R.string.shell_notification_center_response)) },
                 singleLine = true,
                 isError = byteState.isOverLimit,
-                errorMessage = if (byteState.isOverLimit) {
-                    "Reply exceeds the ${byteState.maxBytes}-byte UTF-8 limit."
-                } else {
-                    null
-                },
+                errorMessage = overLimitMessage,
                 supportingText = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -135,7 +136,7 @@ internal fun ScriptDialogInteractionContent(
                         )
                         if (byteState.isOverLimit) {
                             Text(
-                                text = "Reply exceeds the ${byteState.maxBytes}-byte UTF-8 limit.",
+                                text = overLimitMessage.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.testTag("script_dialog_textbox_error"),

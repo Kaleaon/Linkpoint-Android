@@ -332,7 +332,6 @@
         <item quantity="other">%1$d ítems indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Carpetas de indexación (%1$d/%2$d)…</string>
-    <string name="inventory_library_read_only_badge">Solo lectura</string>
     <string name="inventory_load_failed">No podía cargar esta carpeta</string>
     <string name="inventory_multi_select_clear">Despejado</string>
     <plurals name="inventory_multi_select_count">

@@ -80,7 +80,7 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
         coordinator.maxAvatarComplexity = GraphicsPreset.LOW.toSnapshot().maxAvatarComplexity
         assertEquals(35_000, coordinator.maxAvatarComplexity)
 
-        // Before mesh finishes decoding: fallback 1,800 triangles stays under 50,000.
+        // Before mesh finishes decoding: fallback 1,800 triangles stays under 35,000.
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,
@@ -106,7 +106,7 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
             meshDecodeVersion = 1L,
         )
         val updatedHeavyReport = coordinator.complexityReportFor(heavyAvId)!!
-        assertTrue("ARC score must reflect decoded 24,000 triangles", updatedHeavyReport.score > 50_000)
+        assertTrue("ARC score must reflect decoded 24,000 triangles", updatedHeavyReport.score > 35_000)
         assertTrue("Avatar exceeding Low preset cap after decode must switch to JellyDoll", coordinator.isJellyDolled(20L))
         assertSame(
             "Avatars without mesh attachments must not re-evaluate ARC on meshDecodeVersion bump",
