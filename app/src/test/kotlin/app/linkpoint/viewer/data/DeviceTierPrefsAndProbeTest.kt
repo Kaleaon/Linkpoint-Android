@@ -73,7 +73,7 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(500, prefs.maxDrawnObjects)
         assertEquals(128, prefs.vramBudgetMb)
         assertEquals(0.75f, prefs.lodFactor, 0.001f)
-        assertEquals(50_000, prefs.maxAvatarComplexity)
+        assertEquals(35_000, prefs.maxAvatarComplexity)
         assertEquals(0.5f, prefs.shadowResolutionScale, 0.001f)
         assertEquals(FrameRateCap.FPS_30.key, prefs.frameRateCapKey)
         assertFalse(prefs.predictiveTexturePreloading)
@@ -92,7 +92,7 @@ class DeviceTierPrefsAndProbeTest {
         prefs.graphicsAutoTierApplied = true
         val host = ViewerHost(app, prefs)
         assertEquals(0.75f, host.lodFactor.value, 0.001f)
-        assertEquals(50_000, host.maxAvatarComplexity.value)
+        assertEquals(35_000, host.maxAvatarComplexity.value)
         assertEquals(0.5f, host.shadowResolutionScale.value, 0.001f)
         assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
         assertFalse(sp.contains("mesh_lod_factor"))
