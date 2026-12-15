@@ -661,10 +661,14 @@ data class PhototoolsSkyState(
  * drop the connection. A foreground service keeps the process alive while logged in.
  */
 class ViewerHost(
-    private val app: Application,
+    internal val app: Application,
     val prefs: Prefs = Prefs(app),
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
 ) {
+    private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
+    private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
+    private val mcpController by lazy { ViewerHostMcpController(this) }
+    private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val deviceTier: DeviceTier
         get() = prefs.deviceTierDefaults.tier
@@ -1313,7 +1317,7 @@ class ViewerHost(
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
     val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
-    private val layoutPackController = LayoutPackStateController(
+    internal val layoutPackController = LayoutPackStateController(
         initialPackKey = layout.value,
         initialPaletteKey = palette.value,
         loadOverrides = { prefs.layoutPackOverrides },
@@ -1322,7 +1326,7 @@ class ViewerHost(
     )
 
     /** Active structural [LayoutPack] synchronized with [layout] and [layoutPackSwitcher]. */
-    private val _activeLayoutPack = MutableStateFlow(LayoutPacks.byKey(layout.value))
+    internal val _activeLayoutPack = MutableStateFlow(LayoutPacks.byKey(layout.value))
     val activeLayoutPack: StateFlow<LayoutPack> = _activeLayoutPack.asStateFlow()
 
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
@@ -1424,7 +1428,7 @@ class ViewerHost(
     /** V-Sync & frame pacing mode (Adaptive, Strict, Low Latency). */
     val vsyncMode = MutableStateFlow(VSyncMode.byKey(prefs.vsyncModeKey))
 
-    private val _frameRateCap = MutableStateFlow(FrameRateCap.byKey(prefs.frameRateCapKey))
+    internal val _frameRateCap = MutableStateFlow(FrameRateCap.byKey(prefs.frameRateCapKey))
 
     /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
     val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
@@ -1769,7 +1773,7 @@ class ViewerHost(
 
     private fun resolveActiveGrid(): Grid = retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)
 
-    private fun refreshActiveGrid() {
+    internal fun refreshActiveGrid() {
         _activeGrid.value = resolveActiveGrid()
     }
 
@@ -1946,7 +1950,7 @@ class ViewerHost(
     /** Hardware IMU head tracking toggle for OpenXR / stereo mode. */
     val xrHeadTrackingEnabled = MutableStateFlow(prefs.xrHeadTrackingEnabled)
 
-    private val _handheldGyroEnabled = MutableStateFlow(prefs.handheldGyroEnabled)
+    internal val _handheldGyroEnabled = MutableStateFlow(prefs.handheldGyroEnabled)
 
     /** Hardware rotation-vector gyroscope look toggle for handheld mono mode (default off). */
     val handheldGyroEnabled: StateFlow<Boolean> = _handheldGyroEnabled.asStateFlow()
@@ -2112,7 +2116,7 @@ class ViewerHost(
     val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
-    private val mcpBridge = McpSessionBridgeImpl(this)
+    internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
@@ -4947,7 +4951,7 @@ class ViewerHost(
         session.setRlvaTrustedOwners(updated)
     }
 
-    private fun applyRenderMemoryBudget(requestedVramMb: Int) {
+    internal fun applyRenderMemoryBudget(requestedVramMb: Int) {
         val budget = RenderMemoryBudget.forVramBudgetMb(requestedVramMb, deviceMemoryProfile)
         sharedRenderPool.applyBudget(budget)
         meshes.updateCacheLimits(
@@ -5280,129 +5284,55 @@ class ViewerHost(
         auroraSettings.update { it.copy(godRaysIntensity = clamped).normalized() }
     }
 
-    fun setAuroraSkyEnabled(enabled: Boolean) {
-        prefs.auroraSkyEnabled = enabled
-        auroraSettings.update { it.copy(skyAuroraEnabled = enabled).normalized() }
-    }
+    fun setAuroraSkyEnabled(enabled: Boolean) = auroraWeatherController.setAuroraSkyEnabled(enabled)
 
-    fun setAuroraSkyIntensity(intensity: Float) {
-        val clamped = intensity.coerceIn(0f, 1f)
-        prefs.auroraSkyIntensity = clamped
-        auroraSettings.update { it.copy(skyAuroraIntensity = clamped).normalized() }
-    }
+    fun setAuroraSkyIntensity(intensity: Float) = auroraWeatherController.setAuroraSkyIntensity(intensity)
 
-    // ---- Aurora Dynamic Weather & Cinematic Look Studio ----
-    fun setWeatherPreset(preset: WeatherPreset) {
-        prefs.weatherPresetKey = preset.name
-        weatherSettings.value = preset.toSettings(shelterCullingEnabled = weatherSettings.value.shelterCullingEnabled)
-    }
+    // ---- Aurora Dynamic Weather & Cinematic Look Studio (delegated to ViewerHostAuroraWeatherController) ----
+    fun setWeatherPreset(preset: WeatherPreset) = auroraWeatherController.setWeatherPreset(preset)
 
-    fun updateWeatherSettings(next: WeatherSettings) {
-        prefs.weatherPresetKey = next.preset.name
-        weatherSettings.value = next
-    }
+    fun updateWeatherSettings(next: WeatherSettings) = auroraWeatherController.updateWeatherSettings(next)
 
     val pendingEepEditorSettingsItem = MutableStateFlow<InventoryItem?>(null)
     val pendingOpenEepEditor = MutableStateFlow(false)
 
-    fun openEepEditorWithSettingsItem(item: InventoryItem) {
-        if (!session.rlva.canSetEnvironment()) return
-        pendingEepEditorSettingsItem.value = item
-        pendingOpenEepEditor.value = true
-    }
+    fun openEepEditorWithSettingsItem(item: InventoryItem) = auroraWeatherController.openEepEditorWithSettingsItem(item)
 
-    fun consumePendingEepEditorSettingsItem(): InventoryItem? {
-        val current = pendingEepEditorSettingsItem.value
-        if (current != null) {
-            pendingEepEditorSettingsItem.value = null
-        }
-        return current
-    }
+    fun consumePendingEepEditorSettingsItem(): InventoryItem? = auroraWeatherController.consumePendingEepEditorSettingsItem()
 
-    fun consumePendingOpenEepEditor(): Boolean {
-        val current = pendingOpenEepEditor.value
-        if (current) {
-            pendingOpenEepEditor.value = false
-        }
-        return current
-    }
+    fun consumePendingOpenEepEditor(): Boolean = auroraWeatherController.consumePendingOpenEepEditor()
 
     fun setPhototoolsSkyPreset(
         preset: String,
         azimuthDeg: Float? = null,
         elevationDeg: Float? = null,
         activeAssetId: UUID? = null,
-    ) {
-        phototoolsSkyState.update { current ->
-            current.copy(
-                activePreset = preset,
-                sunAzimuthDeg = azimuthDeg ?: current.sunAzimuthDeg,
-                sunElevationDeg = elevationDeg ?: current.sunElevationDeg,
-                activeAssetId = activeAssetId,
-            )
-        }
-    }
+    ) = auroraWeatherController.setPhototoolsSkyPreset(
+        preset = preset,
+        azimuthDeg = azimuthDeg,
+        elevationDeg = elevationDeg,
+        activeAssetId = activeAssetId,
+    )
 
     /**
      * Fetches and applies an inventory EEP Settings item locally, updating [phototoolsSkyState]
      * with the active preset name, sun orientation, and [activeAssetId] so Phototools and Quick
      * Prefs highlight the applied inventory environment.
      */
-    suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? {
-        val resolved = session.inventory.value.resolveItem(item)
-        val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-            ?: throw IllegalArgumentException("This Settings item has no valid asset UUID.")
-        val parsed = session.applySettingsAssetLocally(assetId) ?: return null
-        val activeSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
-        val (azDeg, elDeg) = EnvironmentSerializer.quatToAzimuthAltitudeDeg(activeSample.sky.sunRotation)
-        setPhototoolsSkyPreset(
-            preset = item.name.ifBlank { parsed.name },
-            azimuthDeg = azDeg,
-            elevationDeg = elDeg,
-            activeAssetId = assetId,
-        )
-        return parsed
-    }
+    suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? = auroraWeatherController.applyInventorySettingsLocally(item)
 
     /** Clears any local EEP override and resets [phototoolsSkyState] to `"Region"` when RLVa permits. */
-    fun useSharedEnvironment() {
-        session.clearFixedEnvironment()
-        if (session.rlva.canSetEnvironment()) {
-            setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
-        }
-    }
+    fun useSharedEnvironment() = auroraWeatherController.useSharedEnvironment()
 
-    fun updateCinematicLook(next: CinematicLookSettings) {
-        val sanitized = next.sanitized()
-        cinematicLook.value = sanitized
-        prefs.saveCinematicLook(sanitized)
-    }
+    fun updateCinematicLook(next: CinematicLookSettings) = auroraWeatherController.updateCinematicLook(next)
 
-    fun resetCinematicLook() {
-        cinematicLook.value = CinematicLookSettings.DEFAULT
-        prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
-    }
+    fun resetCinematicLook() = auroraWeatherController.resetCinematicLook()
 
-    fun saveCurrentLookPreset(name: String) {
-        val updated = upsertSavedLookPreset(
-            existing = savedLookPresets.value,
-            name = name,
-            settings = cinematicLook.value,
-        ) ?: return
-        savedLookPresets.value = updated
-        prefs.saveSavedLookPresets(updated)
-    }
+    fun saveCurrentLookPreset(name: String) = auroraWeatherController.saveCurrentLookPreset(name)
 
-    fun applySavedLookPreset(preset: SavedLookPreset) {
-        updateCinematicLook(preset.settings.sanitized())
-    }
+    fun applySavedLookPreset(preset: SavedLookPreset) = auroraWeatherController.applySavedLookPreset(preset)
 
-    fun deleteSavedLookPreset(id: String) {
-        val updated = removeSavedLookPreset(savedLookPresets.value, id)
-        if (updated == savedLookPresets.value) return
-        savedLookPresets.value = updated
-        prefs.saveSavedLookPresets(updated)
-    }
+    fun deleteSavedLookPreset(id: String) = auroraWeatherController.deleteSavedLookPreset(id)
 
     // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
     fun updateLovenseConfig(next: LovenseConfig) {
@@ -5425,55 +5355,24 @@ class ViewerHost(
 
     fun lovenseResume() = resumeLovense()
 
-    // ---- Black Dragon–Inspired Avatar Poser Studio ----
-    fun setAvatarPoserEnabled(enabled: Boolean) {
-        avatarPoseState.update { it.copy(enabled = enabled) }
-    }
+    // ---- Black Dragon–Inspired Avatar Poser Studio (delegated to ViewerHostAvatarPoserController) ----
+    fun setAvatarPoserEnabled(enabled: Boolean) = avatarPoserController.setAvatarPoserEnabled(enabled)
 
-    fun setAvatarPoserMirror(mirror: Boolean) {
-        avatarPoseState.update { it.copy(mirrorSymmetry = mirror) }
-    }
+    fun setAvatarPoserMirror(mirror: Boolean) = avatarPoserController.setAvatarPoserMirror(mirror)
 
-    fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) {
-        avatarPoseState.update { AvatarPoser.withBoneRotation(it, boneName, rotation) }
-    }
+    fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) = avatarPoserController.setAvatarPoseBone(boneName, rotation)
 
-    fun resetAvatarPoseBone(boneName: String) {
-        avatarPoseState.update { AvatarPoser.resetBone(it, boneName) }
-    }
+    fun resetAvatarPoseBone(boneName: String) = avatarPoserController.resetAvatarPoseBone(boneName)
 
-    fun applyPosePreset(preset: PosePreset) {
-        avatarPoseState.value = AvatarPoser.applyPreset(preset, mirrorSymmetry = avatarPoseState.value.mirrorSymmetry)
-    }
+    fun applyPosePreset(preset: PosePreset) = avatarPoserController.applyPosePreset(preset)
 
-    fun resetAvatarPose() {
-        avatarPoseState.value = AvatarPoseState.INACTIVE
-    }
+    fun resetAvatarPose() = avatarPoserController.resetAvatarPose()
 
-    fun restoreAvatarPose(state: AvatarPoseState) {
-        avatarPoseState.value = state
-    }
+    fun restoreAvatarPose(state: AvatarPoseState) = avatarPoserController.restoreAvatarPose(state)
 
-    fun saveCurrentPosePreset(name: String) {
-        val clean = name.trim().take(32)
-        val current = avatarPoseState.value
-        if (clean.isEmpty() || current.rotations.isEmpty()) return
-        val newPreset = PosePreset(
-            id = UUID.randomUUID().toString().take(8),
-            name = clean,
-            rotations = current.rotations,
-            builtIn = false,
-        )
-        val updated = (customPosePresets.value.filterNot { it.name.equals(clean, ignoreCase = true) } + newPreset).takeLast(16)
-        customPosePresets.value = updated
-        prefs.savedPosePresetsJson = AvatarPoser.serializePresets(updated)
-    }
+    fun saveCurrentPosePreset(name: String) = avatarPoserController.saveCurrentPosePreset(name)
 
-    fun deleteCustomPosePreset(id: String) {
-        val updated = customPosePresets.value.filterNot { it.id == id }
-        customPosePresets.value = updated
-        prefs.savedPosePresetsJson = AvatarPoser.serializePresets(updated)
-    }
+    fun deleteCustomPosePreset(id: String) = avatarPoserController.deleteCustomPosePreset(id)
 
     // ---- Floating 3D Mini-Map & Compass Waypoint Autopilot ----
     fun setMiniMapVisible(visible: Boolean) {
@@ -5517,116 +5416,34 @@ class ViewerHost(
         }
     }
 
-    // ---- Local & Internet MCP Server Control & Safety ----
-    fun setMcpServerEnabled(enabled: Boolean) {
-        prefs.mcpEnabled = enabled
-        val scopeMode = mcpAccessScope.value
-        val intent = Intent(app, McpBridgeService::class.java)
-            .putExtra(McpBridgeService.EXTRA_ENABLED, enabled)
-            .putExtra(McpBridgeService.EXTRA_SCOPE, scopeMode.name)
-            .putExtra(McpBridgeService.EXTRA_LAN_ENABLED, scopeMode == McpAccessScope.LAN || scopeMode == McpAccessScope.REMOTE_PUBLIC)
-            .putExtra(McpBridgeService.EXTRA_PUBLIC_URL, mcpPublicEndpointUrl.value)
-            .putExtra(McpBridgeService.EXTRA_RELAY_URL, mcpRelayUrl.value)
-            .putExtra(McpBridgeService.EXTRA_PORT, mcpPort.value)
-        if (enabled) {
-            try {
-                app.startForegroundService(intent)
-            } catch (e: Exception) {
-                prefs.mcpEnabled = false
-                McpRuntime.updateStatus(
-                    McpRuntimeStatus.Failed(e.message ?: "Could not start MCP foreground service"),
-                )
-            }
-        } else {
-            app.stopService(Intent(app, McpBridgeService::class.java))
-            McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
-            McpRuntime.updateRelayState(McpRelayConnectionState())
-        }
-    }
+    // ---- Local & Internet MCP Server Control & Safety (delegated to ViewerHostMcpController) ----
+    fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
-    fun setMcpAccessScope(scopeMode: McpAccessScope) {
-        prefs.mcpAccessScope = scopeMode
-        mcpAccessScope.value = scopeMode
-        mcpLanEnabled.value = scopeMode == McpAccessScope.LAN || scopeMode == McpAccessScope.REMOTE_PUBLIC
-        if (mcpStatus.value is McpRuntimeStatus.Running) {
-            setMcpServerEnabled(true)
-        }
-    }
+    fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)
 
-    fun setMcpLanEnabled(lan: Boolean) {
-        setMcpAccessScope(if (lan) McpAccessScope.LAN else McpAccessScope.LOOPBACK)
-    }
+    fun setMcpLanEnabled(lan: Boolean) = mcpController.setMcpLanEnabled(lan)
 
-    fun setMcpPublicEndpointUrl(url: String) {
-        val cleaned = url.trim()
-        prefs.mcpPublicEndpointUrl = cleaned
-        mcpPublicEndpointUrl.value = prefs.mcpPublicEndpointUrl
-        if (mcpStatus.value is McpRuntimeStatus.Running && mcpAccessScope.value == McpAccessScope.REMOTE_PUBLIC) {
-            setMcpServerEnabled(true)
-        }
-    }
+    fun setMcpPublicEndpointUrl(url: String) = mcpController.setMcpPublicEndpointUrl(url)
 
-    fun setMcpRelayUrl(url: String) {
-        val cleaned = url.trim()
-        prefs.mcpRelayUrl = cleaned
-        mcpRelayUrl.value = prefs.mcpRelayUrl
-        if (mcpStatus.value is McpRuntimeStatus.Running && mcpAccessScope.value == McpAccessScope.INTERNET_RELAY) {
-            setMcpServerEnabled(true)
-        }
-    }
+    fun setMcpRelayUrl(url: String) = mcpController.setMcpRelayUrl(url)
 
-    fun setMcpPort(port: Int) {
-        val clamped = port.coerceIn(1024, 65535)
-        prefs.mcpPort = clamped
-        mcpPort.value = clamped
-        if (mcpStatus.value is McpRuntimeStatus.Running) {
-            setMcpServerEnabled(true)
-        }
-    }
+    fun setMcpPort(port: Int) = mcpController.setMcpPort(port)
 
-    fun rotateMcpBearerToken() {
-        val next = prefs.rotateMcpBearerToken()
-        mcpBearerToken.value = next
-        if (mcpStatus.value is McpRuntimeStatus.Running) {
-            setMcpServerEnabled(true)
-        }
-    }
+    fun rotateMcpBearerToken() = mcpController.rotateMcpBearerToken()
 
-    fun rotateMcpRelayToken() {
-        val next = prefs.rotateMcpRelayToken()
-        mcpRelayToken.value = next
-        if (mcpStatus.value is McpRuntimeStatus.Running && mcpAccessScope.value == McpAccessScope.INTERNET_RELAY) {
-            setMcpServerEnabled(true)
-        }
-    }
+    fun rotateMcpRelayToken() = mcpController.rotateMcpRelayToken()
 
-    fun setMcpToolPermission(toolName: String, perm: McpToolPermission) {
-        mcpPolicy.setPermission(toolName, perm)
-        prefs.saveMcpToolPermissions(mcpPolicy.exportPermissions())
-    }
+    fun setMcpToolPermission(toolName: String, perm: McpToolPermission) = mcpController.setMcpToolPermission(toolName, perm)
 
-    fun applyMcpPermissionProfile(profile: McpPermissionProfile) {
-        mcpPolicy.applyPermissionProfile(profile)
-        prefs.saveMcpToolPermissions(mcpPolicy.exportPermissions())
-    }
+    fun applyMcpPermissionProfile(profile: McpPermissionProfile) = mcpController.applyMcpPermissionProfile(profile)
 
-    fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice) {
-        val _ = mcpPolicy.resolveApproval(requestId, choice)
-    }
+    fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice) = mcpController.resolveMcpApproval(requestId, choice)
 
-    fun extendMcpApproval(requestId: String) {
-        val _ = mcpPolicy.extendApproval(requestId)
-    }
+    fun extendMcpApproval(requestId: String) = mcpController.extendMcpApproval(requestId)
 
-    fun setMcpApprovalTimeoutMs(timeoutMs: Long) {
-        mcpPolicy.setApprovalTimeoutMs(timeoutMs)
-        prefs.mcpApprovalTimeoutMs = mcpPolicy.approvalTimeoutMs.value
-    }
+    fun setMcpApprovalTimeoutMs(timeoutMs: Long) = mcpController.setMcpApprovalTimeoutMs(timeoutMs)
 
-    fun triggerMcpKillSwitch(source: String = "HUD") {
-        quickRoutineRunner.onKillSwitchTriggered()
-        mcpPolicy.triggerKillSwitch(source) { mcpBridge.onKillSwitchTriggered() }
-    }
+    fun triggerMcpKillSwitch(source: String = "HUD") = mcpController.triggerMcpKillSwitch(source)
 
     /**
      * Execute a single MCP tool entirely in-process through [mcpPolicy] and the live [mcpBridge]
@@ -5636,36 +5453,17 @@ class ViewerHost(
         toolName: String,
         arguments: JsonObject = buildJsonObject {},
         clientName: String = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
-    ): McpExecutionResult = mcpPolicy.authorizeAndExecuteTool(
-        clientName = clientName,
-        toolName = toolName,
-        arguments = arguments,
-        bridge = mcpBridge,
-        userInitiated = true,
-    )
+    ): McpExecutionResult = mcpController.executeLocalMcpTool(toolName, arguments, clientName)
 
-    fun startQuickRoutine(routine: QuickRoutine) {
-        val started = quickRoutineRunner.start(routine, scope)
-        if (!started) {
-            bugReporter.recordBreadcrumb("mcp", "Ignored Quick Routine '${routine.id}' because another routine is active")
-        }
-    }
+    fun startQuickRoutine(routine: QuickRoutine) = mcpController.startQuickRoutine(routine)
 
-    fun stopQuickRoutine() {
-        quickRoutineRunner.stop()
-    }
+    fun stopQuickRoutine() = mcpController.stopQuickRoutine()
 
-    fun dismissQuickRoutineStatus() {
-        quickRoutineRunner.dismissStatus()
-    }
+    fun dismissQuickRoutineStatus() = mcpController.dismissQuickRoutineStatus()
 
-    fun resetMcpKillSwitch() {
-        mcpPolicy.resetKillSwitch()
-    }
+    fun resetMcpKillSwitch() = mcpController.resetMcpKillSwitch()
 
-    fun clearMcpAuditLog() {
-        mcpPolicy.clearAuditLog()
-    }
+    fun clearMcpAuditLog() = mcpController.clearMcpAuditLog()
 
     fun requestAppNavigation(
         tab: String? = null,
@@ -5841,7 +5639,7 @@ class ViewerHost(
         renderBackendStatus.value = status
     }
 
-    private fun refreshRenderBackendCapabilityAsync() {
+    internal fun refreshRenderBackendCapabilityAsync() {
         val _ = scope.launch(Dispatchers.Default) {
             val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
             val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app)
@@ -6127,7 +5925,7 @@ class ViewerHost(
         worldInput.updateConfig(newConfig)
     }
 
-    // ---- Categorized Settings Backup, Restore & Scoped Reset -----------------------------------
+    // ---- Categorized Settings Backup, Restore & Scoped Reset (delegated to ViewerHostSettingsBackupController) ----
 
     /**
      * Resyncs every [Prefs]-backed [MutableStateFlow], [WorldInputController], [AssetCacheManager],
@@ -6135,241 +5933,12 @@ class ViewerHost(
      * [McpPolicyController], and [AssetBlacklistStore] immediately after a settings restore or reset,
      * without requiring an app restart or touching Keystore secrets / disk caches.
      */
-    fun reloadPreferencesFromStore() {
-        // Appearance & UI
-        val resolvedPalette = Palettes.byKey(prefs.paletteKey).key
-        val resolvedPack = LayoutPacks.byKey(prefs.layoutKey)
-        palette.value = resolvedPalette
-        layout.value = resolvedPack.key
-        _activeLayoutPack.value = resolvedPack
-        val _ = layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
-        crtEffectsEnabled.value = prefs.crtEffectsEnabled
-        glassEffectsEnabled.value = prefs.glassEffectsEnabled
-        largeTypeEnabled.value = prefs.largeTypeEnabled
-        reduceMotionEnabled.value = prefs.reduceMotionEnabled
-        showFavoritesBar.value = prefs.showFavoritesBar
-        miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)
-        session.setDisplayNameFormat(prefs.displayNameFormat)
-        val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
-        appLanguageTag.value = restoredLanguageTag
-        AppLocaleController.applyAppLocaleAndRefresh(app, restoredLanguageTag)
-
-        // Graphics & Phototools
-        val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
-        val nextFilamentApi = FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey)
-        renderEngineBackend.value = nextBackend
-        filamentGraphicsApi.value = nextFilamentApi
-        val cachedVulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false)
-        renderBackendStatus.value = RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
-            RenderBackendProbe.evaluatePreFlight(
-                requested = nextBackend,
-                glesMajor = major,
-                glesMinor = minor,
-                filamentApiPreference = nextFilamentApi,
-                vulkanCapability = cachedVulkanCapability,
-            )
-        }
-        if (cachedVulkanCapability.gpuRenderer.isBlank()) {
-            refreshRenderBackendCapabilityAsync()
-        }
-        dynamicSkyIbl.value = prefs.dynamicSkyIbl
-        shadowDetail.value = prefs.shadowDetail
-        shadowResolutionScale.value = prefs.shadowResolutionScale
-        glowOn.value = prefs.glowOn
-        showHoverText.value = prefs.showHoverText
-        showAvatarNameplates.value = prefs.showAvatarNameplates
-        antiAliasingMode.value = prefs.antiAliasingMode
-        ssaoQuality.value = prefs.ssaoQuality
-        ssrEnabled.value = prefs.ssrEnabled
-        vramBudgetMb.value = prefs.vramBudgetMb
-        applyRenderMemoryBudget(prefs.vramBudgetMb)
-        maxTextureDimension.value = prefs.maxTextureDimension
-        val prevTexDim = textures.maxDimension
-        textures.updateMaxDimension(prefs.maxTextureDimension)
-        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, textures.maxDimension)
-        maxAvatarComplexity.value = prefs.maxAvatarComplexity
-        avatarOverrides.value = prefs.loadAvatarOverrides()
-        stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
-        gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
-        drawDistanceMeters.value = prefs.drawDistanceMeters
-        maxDrawnObjects.value = prefs.maxDrawnObjects
-        lodFactor.value = prefs.lodFactor
-        dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled
-        batterySaverEnabled.value = prefs.batterySaverEnabled
-        displayPowerMonitor.updateAppBatterySaver(prefs.batterySaverEnabled)
-        vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
-        _frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
-        predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
-        predictivePreloader.enabled = prefs.predictiveTexturePreloading
-        keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
-        pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
-        showRenderStats.value = prefs.showRenderStats
-        xrIpdMm.value = prefs.xrIpdMm
-        xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
-        savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
-        cameraBookmarks.value = prefs.loadCameraBookmarks()
-        auroraSettings.value = AuroraRenderSettings(
-            godRaysEnabled = prefs.auroraGodRaysEnabled,
-            godRaysIntensity = prefs.auroraGodRaysIntensity,
-            skyAuroraEnabled = prefs.auroraSkyEnabled,
-            skyAuroraIntensity = prefs.auroraSkyIntensity,
-            skyAuroraForcePreview = auroraSettings.value.skyAuroraForcePreview,
-            fogDensityMultiplier = prefs.auroraFogDensityMultiplier,
-            bloomStrength = prefs.auroraBloomStrength,
-            progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
-        ).normalized()
-        weatherSettings.value = WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings()
-        cinematicLook.value = prefs.loadCinematicLook()
-        savedLookPresets.value = prefs.loadSavedLookPresets()
-        customPosePresets.value = AvatarPoser.parsePresets(prefs.savedPosePresetsJson)
-
-        // Controls & Audio
-        worldInput.updateConfig(InputConfig.parse(prefs.inputConfigRaw))
-        movementControlStyle.value = prefs.movementControlStyle
-        joystickHorizontalMode.value = prefs.joystickHorizontalMode
-        thumbstickPlacement.value = prefs.thumbstickPlacement
-        hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
-        quickTouchEnabled.value = prefs.quickTouchEnabled
-        hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
-        autoSendDictatedChat.value = prefs.autoSendDictatedChat
-        hideSelfInMouselook.value = prefs.hideSelfInMouselook
-        _handheldGyroEnabled.value = prefs.handheldGyroEnabled
-        audioSettings.value = AudioSettings.load(prefs)
-        session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
-
-        // Grids & Navigation
-        customGrids.value = prefs.loadCustomGrids()
-        refreshActiveGrid()
-        savedAccounts.value = prefs.loadSavedAccounts()
-        autoReconnect.value = prefs.autoReconnect
-        keepWifiOn.value = prefs.keepWifiOn
-        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
-
-        // Social & AO
-        contacts.value = prefs.loadContacts()
-        chatLogsEnabled.value = prefs.chatLogsEnabled
-        chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
-        chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
-        chatTranslationAutoThreadIds.value = prefs.chatTranslationAutoThreadIds
-        chatTranslationWifiOnly.value = prefs.chatTranslationWifiOnly
-        notifyPrivateIm.value = prefs.notifyPrivateIm
-        notifyGroupChat.value = prefs.notifyGroupChat
-        notifyLocalChat.value = prefs.notifyLocalChat
-        notifyInventoryOffers.value = prefs.notifyInventoryOffers
-        notifyWorldAlerts.value = prefs.notifyWorldAlerts
-        notifyRadarAlerts.value = prefs.notifyRadarAlerts
-        radarAlertChatRange.value = prefs.radarAlertChatRange
-        radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
-        radarAlertRegion.value = prefs.radarAlertRegion
-        radarAlertLocalChat.value = prefs.radarAlertLocalChat
-        radarAlertToast.value = prefs.radarAlertToast
-        radarAlertSound.value = prefs.radarAlertSound
-        notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
-        keywordAlertConfig.value = prefs.loadKeywordAlertConfig()
-        syncNotificationTonesFromPrefs()
-        rlvaEnabled.value = prefs.rlvaEnabled
-        rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
-        rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
-        lovenseConfig.value = prefs.loadLovenseConfig()
-        val accountKey = activeAccountKey()
-        val legacyAccount = legacyActiveAccountKey()
-        aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
-        assetBlacklistStore.loadPermanent(
-            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
-            clearTemporary = false,
-            selfAvatarId = session.selfId,
-        )
-        session.updatePresenceConfig(
-            session.presenceConfig.value.copy(
-                awayMessage = prefs.awayMessage,
-                busyMessage = prefs.busyMessage,
-                busyAutoDeclineTp = prefs.busyAutoDeclineTp,
-                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
-            ),
-        )
-
-        // Advanced & Storage (preserves disk caches and Keystore secrets)
-        developerModeEnabled.value = prefs.developerModeEnabled
-        performanceMonitorEnabled.value = prefs.performanceMonitorEnabled
-        biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
-        biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
-        biometricSavedAccountUnlockEnabled.value = prefs.biometricSavedAccountUnlockEnabled
-        bugReporter.reloadPreferences()
-        val scopePref = prefs.mcpAccessScope
-        mcpAccessScope.value = scopePref
-        mcpLanEnabled.value =
-            scopePref == McpAccessScope.LAN || scopePref == McpAccessScope.REMOTE_PUBLIC
-        mcpPublicEndpointUrl.value = prefs.mcpPublicEndpointUrl
-        mcpRelayUrl.value = prefs.mcpRelayUrl
-        mcpPort.value = prefs.mcpPort
-        mcpPolicy.reloadPersistedPermissions(prefs.loadMcpToolPermissions())
-
-        val targetLimitMb = prefs.cacheTotalLimitMb
-        val targetAutoPurge = prefs.cacheAutoPurgeEnabled
-        val targetMinFreeMb = prefs.cacheMinFreeDiskMb
-        val bucketStates = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) }
-        cacheTotalLimitMb.value = targetLimitMb
-        cacheAutoPurgeEnabled.value = targetAutoPurge
-        cacheMinFreeDiskMb.value = targetMinFreeMb
-        scope.launch(Dispatchers.IO) {
-            caches.setTotalLimitMb(targetLimitMb)
-            caches.setDiskSpacePolicy(
-                DiskSpacePolicy(
-                    minFreeDiskBytes = targetMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
-                    autoPurgeEnabled = targetAutoPurge,
-                ),
-            )
-            for ((bucket, enabled) in bucketStates) {
-                caches.setBucketEnabled(bucket, enabled)
-            }
-            streamingCache.reconfigure(
-                newRootDir = caches.rootDirectory(),
-                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
-                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
-            )
-            cacheOverview.value = caches.overview()
-        }
-    }
-
-    private fun syncNotificationTonesFromPrefs() {
-        val previousTones = notificationToneUris.value
-        val reloadedTones = BackgroundNotificationChannel.entries.associateWith { ch ->
-            normalizeNotificationToneUri(prefs.notificationToneUri(ch.channelId))
-        }
-        notificationToneUris.value = reloadedTones
-        for (channel in BackgroundNotificationChannel.entries) {
-            val previousTone = normalizeNotificationToneUri(previousTones[channel])
-            val nextTone = reloadedTones[channel]
-            if (previousTone != nextTone) {
-                val previousRevision = (
-                    notificationChannelRevisions.value[channel]
-                        ?: prefs.notificationChannelRevision(channel.channelId)
-                    ).coerceAtLeast(1)
-                val nextRevision = previousRevision + 1
-                prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-                notificationChannelRevisions.update { it + (channel to nextRevision) }
-                backgroundNotifications.rotateChannelTone(
-                    channel = channel,
-                    previousRevision = previousRevision,
-                    newRevision = nextRevision,
-                    toneUri = nextTone,
-                )
-            }
-        }
-    }
+    fun reloadPreferencesFromStore() = settingsBackupController.reloadPreferencesFromStore()
 
     /** Serializes allowlisted non-secret settings for [categories] into a versioned JSON backup. */
     fun exportSettingsBackupJson(
         categories: Set<SettingsCategory> = SettingsCategory.entries.toSet(),
-    ): String {
-        val doc = prefs.exportSettingsBackup(
-            appVersion = AppVersion.read(app).versionName,
-            categories = categories,
-        )
-        return SettingsBackupCodec.encode(doc)
-    }
+    ): String = settingsBackupController.exportSettingsBackupJson(categories)
 
     /**
      * Imports only [selectedCategories] from [document], resyncs all live flows immediately, and
@@ -6378,39 +5947,16 @@ class ViewerHost(
     fun importSettingsBackup(
         document: SettingsBackupDocument,
         selectedCategories: Set<SettingsCategory>,
-    ): SettingsImportResult {
-        val result = prefs.importSettingsBackup(document, selectedCategories)
-        reloadPreferencesFromStore()
-        bugReporter.recordBreadcrumb(
-            "settings",
-            "Restored ${result.appliedEntryCount} settings across ${result.appliedCategories.size} categories",
-        )
-        return result
-    }
+    ): SettingsImportResult = settingsBackupController.importSettingsBackup(document, selectedCategories)
 
     /**
      * Resets all allowlisted settings in [categories] to defaults, resyncs live flows immediately,
      * and returns an in-memory [SettingsRollbackSnapshot] for Undo.
      */
-    fun resetSettingsCategories(categories: Set<SettingsCategory>): SettingsRollbackSnapshot {
-        val rollback = prefs.resetSettingsCategories(categories)
-        reloadPreferencesFromStore()
-        bugReporter.recordBreadcrumb(
-            "settings",
-            "Reset ${categories.size} settings categories (${rollback.totalAffectedEntries} stored entries)",
-        )
-        return rollback
-    }
+    fun resetSettingsCategories(categories: Set<SettingsCategory>): SettingsRollbackSnapshot = settingsBackupController.resetSettingsCategories(categories)
 
     /** Reverts a prior reset or import using [snapshot] and resyncs all live flows immediately. */
-    fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
-        prefs.restoreSettingsRollback(snapshot)
-        reloadPreferencesFromStore()
-        bugReporter.recordBreadcrumb(
-            "settings",
-            "Undid settings change across ${snapshot.categories.size} categories",
-        )
-    }
+    fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) = settingsBackupController.restoreSettingsRollback(snapshot)
 
     fun saveContact(c: Contact) {
         val list = contacts.value.filterNot { it.id == c.id } + c
@@ -7220,7 +6766,7 @@ class ViewerHost(
         }
     }
 
-    // ---- Shopping Tools: Guided Boxed-Object Quick Unpacker ------------------------------------
+    // ---- Shopping Tools: Guided Boxed-Object Quick Unpacker ----
 
     fun dismissUnpackProgress() {
         boxUnpackCoordinator.dismiss()

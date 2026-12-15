@@ -523,10 +523,10 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_OBJECTS to "app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             ScreenSubViewRegistry.SCREEN_PARCEL to "app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
             ScreenSubViewRegistry.SCREEN_TRANSACTIONS to "app/linkpoint/viewer/ui/DestinationScreens.kt",
-            ScreenSubViewRegistry.SCREEN_MUTE_LIST to "app/linkpoint/viewer/ui/MoreScreens.kt",
+            ScreenSubViewRegistry.SCREEN_MUTE_LIST to "app/linkpoint/viewer/ui/BlockedListScreen.kt",
             ScreenSubViewRegistry.SCREEN_SEARCH to "app/linkpoint/viewer/ui/GridSearchScreen.kt",
             ScreenSubViewRegistry.SCREEN_TELEPORT to "app/linkpoint/viewer/ui/DestinationScreens.kt",
-            ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/MoreScreens.kt",
+            ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/SettingsScreen.kt",
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/DestinationScreens.kt",
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/DestinationScreens.kt",
@@ -551,8 +551,8 @@ class SystemDialogAndCsubTest {
         val infoScreens = sourceCache.getValue("app/linkpoint/viewer/ui/InfoScreens.kt")
         assertFalse("InventoryScreen must not render duplicate local PrimaryTabRow", infoScreens.contains("inventory_tab_row"))
 
-        val moreScreens = sourceCache.getValue("app/linkpoint/viewer/ui/MoreScreens.kt")
-        assertFalse("BlockedListScreen must not render duplicate local BlockFilter chips", moreScreens.contains("blocked_filter_"))
+        val blockedListScreen = sourceCache.getValue("app/linkpoint/viewer/ui/BlockedListScreen.kt")
+        assertFalse("BlockedListScreen must not render duplicate local BlockFilter chips", blockedListScreen.contains("blocked_filter_"))
 
         val parcelScreen = sourceCache.getValue("app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
         assertFalse("ParcelAdminScreen must not render duplicate local ParcelAdminTab chips", parcelScreen.contains("parcel_tab_general"))

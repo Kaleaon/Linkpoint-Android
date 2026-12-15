@@ -94,7 +94,8 @@ class SlurlManifestAndFlowTest {
         assertTrue(mapScreen.contains("dest.y.toFloat()"))
         assertTrue(mapScreen.contains("dest.z.toFloat()"))
 
-        val loginScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
+            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreenLogic.kt").readText()
         assertTrue(loginScreen.contains("Custom region or SLurl"))
         assertTrue(loginScreen.contains("login_custom_start_input"))
         assertTrue(loginScreen.contains("pendingLoginDestination"))

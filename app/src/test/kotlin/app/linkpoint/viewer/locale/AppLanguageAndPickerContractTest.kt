@@ -153,13 +153,14 @@ class AppLanguageAndPickerContractTest {
 
     @Test
     fun loginScreenAndSettingsScreenShareLanguagePickerAndKeepScrollIndicesAccurate() {
-        val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreenLogic.kt")
         assertTrue(loginSrc.contains("login_language_button"))
         assertTrue(loginSrc.contains("Icons.Filled.Language"))
         assertTrue(loginSrc.contains("LanguagePickerSheet(host = host"))
         assertTrue(loginSrc.contains("LoginSubmitBlocker"))
 
-        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
         assertTrue(moreSrc.contains("item(key = \"settings_language_panel\")"))
         assertTrue(moreSrc.contains("settings_language_picker_button"))
         assertTrue(moreSrc.contains("LanguagePickerSheet(host = host"))
@@ -268,7 +269,8 @@ class AppLanguageAndPickerContractTest {
         assertTrue(pickerSrc.contains("remember(systemLocale) { AppLanguages.systemDefaultNativeName(systemLocale) }"))
         assertTrue(pickerSrc.contains("systemLocale = systemLocale"))
 
-        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt") +
+            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
         assertTrue(moreSrc.contains("LocalConfiguration.current"))
         assertTrue(moreSrc.contains("AppLocaleController.resolveSystemLocale("))
         assertTrue(moreSrc.contains("AppLanguages.systemDefaultNativeName(systemLocale)"))

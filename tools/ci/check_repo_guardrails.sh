@@ -55,6 +55,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
     "tools/ci/check_main_merge_commit.sh"
+    "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
@@ -229,6 +230,8 @@ print(
 fi
 
 ./tools/ci/check_pinned_actions.sh
+
+python3 ./tools/ci/sort_string_catalogs.py --check
 
 ruby -ryaml -rjson -e '
 repo_root = ARGV[0]

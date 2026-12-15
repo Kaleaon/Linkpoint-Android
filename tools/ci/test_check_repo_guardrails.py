@@ -65,6 +65,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
+    def test_fails_when_string_catalog_is_out_of_order(self) -> None:
+        fixture = self._create_repo_fixture()
+        catalog = fixture / "app/src/main/res/values/strings.xml"
+        original = catalog.read_text(encoding="utf-8")
+        unsorted = original.replace(
+            "</resources>",
+            '    <string name="aaa_out_of_order_probe">Out of order</string>\n</resources>',
+            1,
+        )
+        self.assertNotEqual(original, unsorted)
+        catalog.write_text(unsorted, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not alphabetically sorted", result.stderr)
+        self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
+
     def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"

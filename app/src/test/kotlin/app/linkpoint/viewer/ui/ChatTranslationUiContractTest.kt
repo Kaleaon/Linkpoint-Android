@@ -48,10 +48,10 @@ class ChatTranslationUiContractTest {
 
     @Test
     fun settingsScreenIncludesOfflineLanguagePackPanel() {
-        val moreScreens = readUiSource("MoreScreens.kt")
+        val settingsScreen = readUiSource("SettingsScreen.kt")
         val settingsPanel = readUiSource("ChatTranslationSettingsSection.kt")
-        assertTrue(moreScreens.contains("settings_chat_translation_panel"))
-        assertTrue(moreScreens.contains("ChatTranslationSettingsPanel"))
+        assertTrue(settingsScreen.contains("settings_chat_translation_panel"))
+        assertTrue(settingsScreen.contains("ChatTranslationSettingsPanel"))
         assertTrue(settingsPanel.contains("OfflineLanguagePacksSheet"))
         assertTrue(settingsPanel.contains("settings_chat_translation_manage_packs"))
         assertTrue(settingsPanel.contains("ThemedSwitchRow"))
