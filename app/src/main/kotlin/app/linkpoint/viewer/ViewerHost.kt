@@ -1283,7 +1283,11 @@ class ViewerHost(
             override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
             override val inventoryDeliveries get() = session.inventoryDeliveries
             override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
-            override fun receivedItemsOrObjectsFolderId(): UUID = session.receivedItemsOrObjectsFolderId()
+            override fun isWritableUnpackParent(item: InventoryItem): Boolean = isWritableUnpackParentFolder(session.inventory.value, item)
+            override fun receivedItemsOrObjectsFolderId(): UUID = resolvePersonalUnpackFallbackFolderId(
+                session.inventory.value,
+                session.receivedItemsOrObjectsFolderId(),
+            )
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
