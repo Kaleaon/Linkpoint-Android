@@ -5519,6 +5519,10 @@ class ViewerSession(
                 }
             }
 
+            is Incoming.ObjectAnimation -> {
+                scene.applyObjectAnimation(m.objectId, m.animations, m.animationSequences)
+            }
+
             is Incoming.AvatarSitResponse -> onAvatarSitResponse(m)
 
             is Incoming.AgentWearablesUpdate -> {
