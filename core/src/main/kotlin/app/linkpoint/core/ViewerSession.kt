@@ -1424,6 +1424,7 @@ class ViewerSession(
     private val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
     private val mapItemLastRequestedMs = ConcurrentHashMap<Long, Long>()
     private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
+    private val gestureFetchInFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
     private val _trackedFriendLocation = MutableStateFlow<TrackedFriendLocation?>(null)
 
@@ -7323,14 +7324,20 @@ class ViewerSession(
 
     // ---- Gestures (Fetch, Activate, Deactivate, Execute) ---------------------------------------
 
+    private data class PendingGestureFetch(
+        val itemId: UUID,
+        val assetId: UUID,
+        val name: String,
+    )
+
     private suspend fun fetchPendingGestureAssets() {
-        val pending = _activeGestures.value.filter { !it.loaded && it.assetId != UUID(0L, 0L) }
-        for (g in pending) {
-            loadGestureAsset(g.itemId, g.assetId, g.name)
-        }
+        val pending = _activeGestures.value
+            .filter { !it.loaded && it.assetId != Messages.NULL_UUID }
+            .map { PendingGestureFetch(it.itemId, it.assetId, it.name) }
+        loadGestureAssetsBatch(pending)
     }
 
-    private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
+    private suspend fun fetchAndParseGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
         val cacheKey = "gesture_$assetId"
         return try {
             val bytes = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) } ?: run {
@@ -7343,7 +7350,7 @@ class ViewerSession(
                 r.body
             }
             val parsed = GestureEngine.parseAsset(bytes) ?: return null
-            val updated = ActiveGesture(
+            ActiveGesture(
                 itemId = itemId,
                 assetId = assetId,
                 name = fallbackName.ifBlank { parsed.trigger.ifBlank { "Gesture" } },
@@ -7352,15 +7359,70 @@ class ViewerSession(
                 steps = parsed.steps,
                 loaded = true,
             )
-            _activeGestures.update { list ->
-                val exists = list.any { it.itemId == itemId }
-                if (exists) list.map { if (it.itemId == itemId) updated else it } else list + updated
-            }
-            updated
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
+        val updated = fetchAndParseGestureAsset(itemId, assetId, fallbackName) ?: return null
+        _activeGestures.update { list ->
+            val exists = list.any { it.itemId == itemId }
+            if (exists) list.map { if (it.itemId == itemId) updated else it } else list + updated
+        }
+        return updated
+    }
+
+    private suspend fun loadGestureAssetsBatch(requests: List<PendingGestureFetch>) {
+        if (requests.isEmpty()) return
+        val claimed = ArrayList<PendingGestureFetch>(requests.size)
+        for (req in requests) {
+            if (req.assetId == Messages.NULL_UUID) continue
+            if (gestureFetchInFlight.add(req.itemId)) {
+                val _ = claimed.add(req)
+            }
+        }
+        if (claimed.isEmpty()) return
+        try {
+            val loadedById = coroutineScope {
+                val semaphore = Semaphore(GESTURE_FETCH_CONCURRENCY)
+                claimed.map { req ->
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                fetchAndParseGestureAsset(req.itemId, req.assetId, req.name)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+                    }
+                }.awaitAll()
+                    .filterNotNull()
+                    .associateBy { it.itemId }
+            }
+            if (loadedById.isNotEmpty()) {
+                _activeGestures.update { list ->
+                    var changed = false
+                    val updated = list.map { existing ->
+                        val replacement = loadedById[existing.itemId]
+                        if (replacement != null) {
+                            changed = true
+                            replacement
+                        } else {
+                            existing
+                        }
+                    }
+                    if (changed) updated else list
+                }
+            }
+        } finally {
+            for (req in claimed) {
+                val _ = gestureFetchInFlight.remove(req.itemId)
+            }
         }
     }
 
@@ -7433,14 +7495,12 @@ class ViewerSession(
             if (additions.isEmpty()) list else list + additions
         }
 
-        val toLoad = validEntries.filter { entry ->
-            _activeGestures.value.none { it.itemId == entry.itemId && it.loaded }
-        }
+        val toLoad = validEntries
+            .filter { entry -> _activeGestures.value.none { it.itemId == entry.itemId && it.loaded } }
+            .map { PendingGestureFetch(it.itemId, it.assetId, it.name) }
         if (toLoad.isNotEmpty()) {
             scope.launch {
-                for (entry in toLoad) {
-                    val _ = loadGestureAsset(entry.itemId, entry.assetId, entry.name)
-                }
+                loadGestureAssetsBatch(toLoad)
             }
         }
         return validEntries.map { it.originalItem }
@@ -23705,6 +23765,7 @@ class ViewerSession(
         clearScriptControlState()
         avatarHealthCoordinator.clearSessionState()
         _activeGestures.value = emptyList()
+        gestureFetchInFlight.clear()
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
@@ -24473,6 +24534,9 @@ class ViewerSession(
 
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6
+
+        /** Maximum concurrent `ViewerAsset` gesture HTTP fetches during batch activation / login refresh. */
+        internal const val GESTURE_FETCH_CONCURRENCY = 6
 
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12
