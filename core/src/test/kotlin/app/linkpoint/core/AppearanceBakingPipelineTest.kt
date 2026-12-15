@@ -1408,7 +1408,7 @@ class AppearanceBakingPipelineTest {
                     version = 22,
                     name = "Tinted Shirt",
                     typeCode = WearableType.SHIRT.code,
-                    parameters = mapOf(800 to 0.5f, 801 to 0.25f, 802 to 0.75f),
+                    parameters = mapOf(803 to 0.5f, 804 to 0.25f, 805 to 0.75f),
                     textures = mapOf(AvatarTextureSlots.UPPER_SHIRT to shirtTexId),
                 )
                 val beforeSavePackets = sim.appearancePackets.size
@@ -1463,9 +1463,9 @@ class AppearanceBakingPipelineTest {
             Tinted Shirt
             type 4
             parameters 3
-            800 0.5000
-            801 0.2500
-            802 1.0000
+            803 0.5000
+            804 0.2500
+            805 1.0000
             textures 0
         """.trimIndent()
         val parsed = LLWearable.parse(wearableText)
@@ -1491,6 +1491,60 @@ class AppearanceBakingPipelineTest {
         assertEquals(50, out[1].toInt() and 0xFF)
         assertEquals(200, out[2].toInt() and 0xFF)
         assertEquals(255, out[3].toInt() and 0xFF)
+    }
+
+    @Test
+    fun extractWearableTintReadsCanonicalClothingRgbIdsAndValidWireIndices() {
+        val clothingTintIds = listOf(
+            WearableType.SHIRT to Triple(803, 804, 805),
+            WearableType.PANTS to Triple(806, 807, 808),
+            WearableType.SHOES to Triple(812, 813, 817),
+            WearableType.SOCKS to Triple(818, 819, 820),
+            WearableType.JACKET to Triple(834, 835, 836),
+            WearableType.GLOVES to Triple(827, 829, 830),
+            WearableType.UNDERSHIRT to Triple(821, 822, 823),
+            WearableType.UNDERPANTS to Triple(824, 825, 826),
+            WearableType.SKIRT to Triple(921, 922, 923),
+        )
+
+        for ((wearableType, ids) in clothingTintIds) {
+            val (rId, gId, bId) = ids
+            assertTrue(
+                "$wearableType red tint id=$rId must map to a valid wire index",
+                VisualParams.wireIndexForParamId(rId) >= 0,
+            )
+            assertTrue(
+                "$wearableType green tint id=$gId must map to a valid wire index",
+                VisualParams.wireIndexForParamId(gId) >= 0,
+            )
+            assertTrue(
+                "$wearableType blue tint id=$bId must map to a valid wire index",
+                VisualParams.wireIndexForParamId(bId) >= 0,
+            )
+
+            val params = mapOf(rId to 0.2f, gId to 0.5f, bId to 0.8f)
+            val (tr, tg, tb) = AvatarLayerCompositor.extractWearableTint(wearableType, params)
+            assertEquals("$wearableType red tint mismatch", 0.2f, tr, 0.0001f)
+            assertEquals("$wearableType green tint mismatch", 0.5f, tg, 0.0001f)
+            assertEquals("$wearableType blue tint mismatch", 0.8f, tb, 0.0001f)
+        }
+    }
+
+    @Test
+    fun extractWearableTintIgnoresShirtFitSlidersAndClampsEdgeValues() {
+        // Shirt fit sliders (800=Sleeve Length, 801=Bottom Length, 802=Collar Front) must not tint an untinted shirt.
+        val fitOnlyParams = mapOf(800 to 0.1f, 801 to 0.2f, 802 to 0.3f)
+        val (fitR, fitG, fitB) = AvatarLayerCompositor.extractWearableTint(WearableType.SHIRT, fitOnlyParams)
+        assertEquals(1f, fitR, 0.0001f)
+        assertEquals(1f, fitG, 0.0001f)
+        assertEquals(1f, fitB, 0.0001f)
+
+        // Missing, NaN, and out-of-range values must default to 1f or clamp into 0f..1f.
+        val edgeParams = mapOf(803 to Float.NaN, 804 to -0.5f, 805 to 1.75f)
+        val (edgeR, edgeG, edgeB) = AvatarLayerCompositor.extractWearableTint(WearableType.SHIRT, edgeParams)
+        assertEquals(1f, edgeR, 0.0001f)
+        assertEquals(0f, edgeG, 0.0001f)
+        assertEquals(1f, edgeB, 0.0001f)
     }
 
     @Test
