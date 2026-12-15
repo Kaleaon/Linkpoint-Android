@@ -103,6 +103,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
@@ -4175,19 +4176,23 @@ internal fun isGlesOptionalPostAllowed(
 ): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED
 
 /**
- * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy] when running on
- * [DeviceTier.CONSTRAINED], returning `1.0f` on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END].
+ * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy], Battery Saver,
+ * thermal throttling, and Picture-in-Picture state, returning `1.0f` on [DeviceTier.STANDARD]
+ * and [DeviceTier.HIGH_END] when no power, thermal, or PiP cap is active.
  */
 internal fun resolveGlesSurfaceScale(
     deviceTier: DeviceTier,
     batterySaverEnabled: Boolean = false,
     pictureInPictureMode: Boolean = false,
+    thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
 ): Float {
     val policy = RenderTierPolicy.forTier(deviceTier)
-    if (deviceTier != DeviceTier.CONSTRAINED) return 1.0f
     val modeCap = when {
         pictureInPictureMode -> WorldRenderOptimization.PIP_MAX_RES_SCALE
-        batterySaverEnabled -> WorldRenderOptimization.BATTERY_SAVER_MAX_RES_SCALE
+
+        batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED ->
+            WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE
+
         else -> policy.dynamicResMaxScale
     }
     return minOf(policy.dynamicResMaxScale, modeCap)
