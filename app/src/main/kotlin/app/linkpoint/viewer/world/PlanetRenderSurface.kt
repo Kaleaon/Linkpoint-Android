@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.view.SurfaceHolder
+import app.linkpoint.viewer.MemoryTrimTier
 
 /**
  * Snapshot of graphics quality, power, V-Sync, and backend preferences forwarded from
@@ -53,9 +54,16 @@ data class PlanetMeshResolution(
  * ([PlanetRenderer]) and OpenGL ES ([app.linkpoint.viewer.world.gles.GlesPlanetRenderer])
  * planet renderers.
  */
-interface PlanetRenderSurface : SurfaceHolder.Callback {
+interface PlanetRenderSurface :
+    SurfaceHolder.Callback,
+    RenderMemoryTrimmable {
     /** Apply live graphics, power, and V-Sync preference updates without recreating the session. */
     fun updateSettings(settings: PlanetRenderSettings)
+
+    /** Update Picture-in-Picture state for 30 FPS pacing and dynamic resolution scaling. */
+    fun updatePictureInPictureMode(inPip: Boolean) = Unit
+
+    override fun trimMemory(tier: MemoryTrimTier) = Unit
 
     /** Release all GPU/surface resources and stop frame callbacks. Idempotent. */
     fun destroy()

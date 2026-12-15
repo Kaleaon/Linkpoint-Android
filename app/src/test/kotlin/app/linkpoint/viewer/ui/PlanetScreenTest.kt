@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.app.ActivityManager
+import android.content.Context
+import android.content.pm.ConfigurationInfo
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -26,7 +29,15 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.world.FilamentInitStatus
+import app.linkpoint.viewer.world.FilamentRuntimeState
+import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderFallbackReason
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -36,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -133,6 +145,73 @@ class PlanetScreenTest {
         assertTrue("PlanetScreen must confirm leave via ConfirmDestructiveDialog", src.contains("ConfirmDestructiveDialog("))
         val leaveWorldCalls = Regex("""host\.leaveWorld\(\)""").findAll(src).count()
         assertTrue("host.leaveWorld() should only be invoked once (inside confirmation onConfirm)", leaveWorldCalls == 1)
+    }
+
+    @Test
+    fun viewerHostTrimMemoryDispatchesToRegisteredPlanetRenderMemoryTrimmable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val received = mutableListOf<MemoryTrimTier>()
+        val fakePlanetRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                received += tier
+            }
+        }
+
+        app.host.registerActiveRenderEngine(fakePlanetRenderer)
+        try {
+            app.host.trimMemory(MemoryTrimTier.MODERATE)
+            app.host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.AGGRESSIVE), received)
+        } finally {
+            app.host.unregisterActiveRenderEngine(fakePlanetRenderer)
+        }
+
+        app.host.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(
+            "Unregistered renderer must not receive further trimMemory calls",
+            listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.AGGRESSIVE),
+            received,
+        )
+    }
+
+    @Test
+    fun gles2DeviceFallsBackToGlesPlanetRendererWithoutInitializingFilament() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val gles2Config = ConfigurationInfo().apply {
+            reqGlEsVersion = 0x00020000
+        }
+        Shadows.shadowOf(activityManager).setDeviceConfigurationInfo(gles2Config)
+        NativeGraphicsLoader.resetForTesting()
+
+        val preFlight = evaluatePlanetPreFlight(app, filamentInitError = null)
+        assertEquals(RenderEngineBackend.OPENGL_ES, preFlight.activeBackend)
+        assertFalse(preFlight.isFilamentSupported)
+        assertEquals(RenderFallbackReason.GlesVersionTooLow(2, 0), preFlight.fallbackReason)
+
+        val session = LocalWorldSession(
+            params = PlanetParams(seed = 77L, name = "GLES 2 World"),
+            displayName = "Explorer",
+        )
+        app.host.worldSession.value = session
+
+        composeRule.setContent {
+            LinkpointApp(app.host)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "GLES 2.0 pre-flight must skip NativeGraphicsLoader.ensureInitialized before GlesPlanetRenderer fallback",
+            FilamentInitStatus.NOT_ATTEMPTED,
+            FilamentRuntimeState.status,
+        )
+
+        // Leave control remains functional on GLES 2.0 devices.
+        val _ = composeRule.onNodeWithTag("planet_leave").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("planet_leave_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertNull("Leave confirmation must clear world session on GLES 2.0", app.host.worldSession.value)
     }
 
     private class TestInputModeManager(

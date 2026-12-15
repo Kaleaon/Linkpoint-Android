@@ -694,6 +694,7 @@ object RenderBackendProbe {
         context: Context,
         session: app.linkpoint.core.worlds.WorldSession,
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        deviceTier: app.linkpoint.core.DeviceTier = app.linkpoint.core.DeviceTier.STANDARD,
         input: () -> app.linkpoint.core.worlds.MoveInput,
     ): Pair<PlanetRenderSurface, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
@@ -710,6 +711,7 @@ object RenderBackendProbe {
                     session = session,
                     settings = settings,
                     requestedFilamentApi = activeFilamentApi,
+                    deviceTier = deviceTier,
                     input = input,
                 )
                 Triple(filament, filament.activeFilamentApi, filament.vulkanFallbackReason)

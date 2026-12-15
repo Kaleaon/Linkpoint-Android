@@ -98,7 +98,7 @@ import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.RenderBackendProbe
-import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -358,8 +358,9 @@ fun PlanetScreen(
         )
     }
 
-    LaunchedEffect(activeRenderer, renderSettings) {
+    LaunchedEffect(activeRenderer, renderSettings, isInPip) {
         activeRenderer?.updateSettings(renderSettings)
+        activeRenderer?.updatePictureInPictureMode(isInPip)
     }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
@@ -621,14 +622,23 @@ fun PlanetScreen(
                             sv.contentDescription = viewportDescription
                             sv.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                             try {
-                                if (renderSettings.renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                                val preFlight = evaluatePlanetPreFlight(
+                                    context = ctx,
+                                    requestedBackend = renderSettings.renderEngineBackend,
+                                    filamentApiPreference = renderSettings.filamentGraphicsApi,
+                                    filamentInitError = null,
+                                )
+                                if (preFlight.isFilamentSupported) {
                                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
                                 }
                                 val (renderer, _) = RenderBackendProbe.createPlanetRendererWithFallback(
                                     context = ctx,
                                     session = session,
                                     settings = renderSettings,
+                                    deviceTier = host.deviceTier,
                                 ) { inputController.consumeForTick() }
+                                renderer.updatePictureInPictureMode(isInPip)
+                                host.registerActiveRenderEngine(renderer)
                                 sv.holder.addCallback(renderer)
                                 sv.tag = renderer
                                 activeRenderer = renderer
@@ -658,6 +668,7 @@ fun PlanetScreen(
                             }
                             sv.holder.removeCallback(renderer)
                             sv.tag = null
+                            host.unregisterActiveRenderEngine(renderer)
                             renderer.destroy()
                         }
                     },
