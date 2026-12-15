@@ -258,8 +258,9 @@ class WaterMaterialDriver(
 
     /** Readiness-gated normal-map bind via [resolveWaterNormalBind] (supports both cross-fades and single-map prims). */
     private fun bindNormalMaps(currentId: UUID, nextId: UUID) {
-        val cur = gpuTextures.get(currentId)
-        val nxt = if (nextId != currentId) gpuTextures.get(nextId) else cur
+        val curFetched = gpuTextures.get(currentId)
+        val nxt = if (nextId != currentId) gpuTextures.get(nextId) else curFetched
+        val cur = if (nextId != currentId) gpuTextures.peekResident(currentId) else nxt
         val bind = resolveWaterNormalBind(currentId, nextId, cur != null, nxt != null)
         if (bind.useNormalMap) {
             val curTex = cur!!.texture

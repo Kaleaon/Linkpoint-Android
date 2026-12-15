@@ -508,6 +508,7 @@ class WorldRenderer(
     )
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
+    private val textureDestroyer = FilamentTextureDestroyer(engine)
     private val materials = Materials(
         engine = engine,
         context = context,
@@ -515,12 +516,14 @@ class WorldRenderer(
         deferOptionalMaterials = deferOptionalMaterials,
         targetApi = activeFilamentApi.toMaterialTargetApi(),
         deviceTier = deviceTier,
+        isTexturePendingDestroy = textureDestroyer::isPendingDestroy,
     )
     private val gpuTextures = GpuTextures(
         engine = engine,
         fetcher = textureFetcher,
         sharedPool = sharedPool,
         initialBudgetBytes = memoryBudgetProfile.gpuTextureBudgetBytes,
+        textureDestroyer = textureDestroyer,
     )
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
@@ -720,7 +723,7 @@ class WorldRenderer(
      * (see [app.linkpoint.core.scene.WaterPrimRefraction]); the texture is
      * bound in [syncEnvironment].
      */
-    private val refractionPass = RefractionPass(engine, scene, camera)
+    private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     private val projectorShadowPass = ProjectorShadowPass(engine, scene)
     private var activeBoundProjector: SpotProjector? = null
     private var activeProjectorFrustum: FrustumCuller? = null
@@ -751,8 +754,8 @@ class WorldRenderer(
     private var refractionPassRight: RefractionPass? = null
 
     private fun ensureStereoRefractionPasses(): Pair<RefractionPass, RefractionPass> {
-        val left = refractionPassLeft ?: RefractionPass(engine, scene, camera).also { refractionPassLeft = it }
-        val right = refractionPassRight ?: RefractionPass(engine, scene, camera).also { refractionPassRight = it }
+        val left = refractionPassLeft ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also { refractionPassLeft = it }
+        val right = refractionPassRight ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also { refractionPassRight = it }
         return left to right
     }
 
@@ -840,6 +843,7 @@ class WorldRenderer(
     private val reflections = ReflectionsManager(
         Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
         stagingPool = sharedPool.textureStagingPool,
+        textureDestroyer = textureDestroyer,
     )
 
     /**
@@ -1941,6 +1945,7 @@ class WorldRenderer(
                         } finally {
                             renderer.endFrame()
                         }
+                        textureDestroyer.onFrameCompleted()
                     }
                 }
             } else if (swapChainCoordinator.headlessSwapChain != null) {
@@ -2262,6 +2267,7 @@ class WorldRenderer(
             } finally {
                 renderer.endFrame()
             }
+            textureDestroyer.onFrameCompleted()
             val workNanos = System.nanoTime() - workStartNs
             performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
             if (!batterySaverEnabled && cubemapPoseOverride == null) {
@@ -4038,7 +4044,7 @@ class WorldRenderer(
             }
         }
         val projector = selectBoundProjector(projectorCandidates) { residentProjectorTextures[it]?.width }
-        val projectorTexture = projector?.let { residentProjectorTextures[it.texture]?.texture }
+        val projectorTexture = projector?.let { gpuTextures.peekResident(it.texture, TextureColorSpace.SRGB)?.texture }
         // Spot shadow slots (design §6, E-3 spot shadows): the ≤ 2 winning
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
@@ -4626,6 +4632,7 @@ class WorldRenderer(
                     pbr = pbr,
                     legacyMat = legacyMat,
                 )
+                var baseColorSpace = initialBaseColorSpace
                 var tex = effectiveId?.let { id ->
                     referencedTextures += id
                     val res = gpuTextures.get(
@@ -4662,6 +4669,7 @@ class WorldRenderer(
                         legacyMat = legacyMat,
                     )
                     if (resolvedBaseColorSpace != initialBaseColorSpace) {
+                        baseColorSpace = resolvedBaseColorSpace
                         tex = gpuTextures.get(
                             id = effectiveId,
                             highPriority = false,
@@ -4683,7 +4691,7 @@ class WorldRenderer(
                         }
                     }
                 }
-                val normalTex = normalId?.let { id ->
+                val _ = normalId?.let { id ->
                     referencedTextures += id
                     val res = gpuTextures.get(
                         id = id,
@@ -4705,7 +4713,7 @@ class WorldRenderer(
                     }
                     res
                 }
-                val mrTex = mrId?.let { id ->
+                val _ = mrId?.let { id ->
                     referencedTextures += id
                     val res = gpuTextures.get(
                         id = id,
@@ -4727,7 +4735,7 @@ class WorldRenderer(
                     }
                     res
                 }
-                val emissiveTex = emissiveId?.let { id ->
+                val _ = emissiveId?.let { id ->
                     referencedTextures += id
                     val res = gpuTextures.get(
                         id = id,
@@ -4749,20 +4757,24 @@ class WorldRenderer(
                     }
                     res
                 }
-                if (tex?.isPreviewMip == true || normalTex?.isPreviewMip == true ||
-                    mrTex?.isPreviewMip == true || emissiveTex?.isPreviewMip == true
+                val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
+                val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+                val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+                val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
+                if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
+                    liveMrTex?.isPreviewMip == true || liveEmissiveTex?.isPreviewMip == true
                 ) {
                     hasPreviewMip = true
                 }
                 val resolvedPair = instanceForWithLabel(
                     o = o,
                     f = f,
-                    tex = tex,
+                    tex = liveTex,
                     pbr = pbr,
                     hud = false,
-                    normalTex = normalTex,
-                    mrTex = mrTex,
-                    emissiveTex = emissiveTex,
+                    normalTex = liveNormalTex,
+                    mrTex = liveMrTex,
+                    emissiveTex = liveEmissiveTex,
                     legacyMaterial = legacyMat,
                 )
                 mi = resolvedPair.first
@@ -5688,11 +5700,18 @@ class WorldRenderer(
                 continue
             }
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
-            // preview-mip promotion on a shared texture UUID cannot leave a destroyed Texture handle.
-            val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) } ?: tex
-            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) } ?: normalTex
-            val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) } ?: mrTex
-            val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) } ?: emissiveTex
+            // preview-mip promotion or LRU eviction cannot leave a retired/destroyed Texture handle.
+            val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
+            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+            val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+            val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
+            if (effectiveId != null && liveTex == null) {
+                d.desiredBase[i] = effectiveId
+                d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) normalId else null
+                d.desiredMr[i] = if (mrId != null && liveMrTex == null) mrId else null
+                d.desiredEmissive[i] = if (emissiveId != null && liveEmissiveTex == null) emissiveId else null
+                continue
+            }
             val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             rm.setMaterialInstanceAt(inst, i, mi)
             touchIfUnbound(d.applied[i], effectiveId)
@@ -5700,29 +5719,31 @@ class WorldRenderer(
             d.desiredBase[i] = null
             d.appliedHidden[i] = false
             d.appliedIsBom[i] = isBom
-            if (normalId == null || normalTex != null) {
+            if (normalId == null || liveNormalTex != null) {
                 touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
                 d.desiredNormal[i] = null
             } else {
                 d.desiredNormal[i] = normalId
             }
-            if (mrId == null || mrTex != null) {
+            if (mrId == null || liveMrTex != null) {
                 touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
                 d.desiredMr[i] = null
             } else {
                 d.desiredMr[i] = mrId
             }
-            if (emissiveId == null || emissiveTex != null) {
+            if (emissiveId == null || liveEmissiveTex != null) {
                 touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredEmissive[i] = null
             } else {
                 d.desiredEmissive[i] = emissiveId
             }
-            d.appliedPreview[i] = baseIsPreview
-            d.appliedPbrPreview[i] = pbrIsPreview
+            d.appliedPreview[i] = liveTex?.isPreviewMip == true
+            d.appliedPbrPreview[i] = (liveNormalTex?.isPreviewMip == true) ||
+                (liveMrTex?.isPreviewMip == true) ||
+                (liveEmissiveTex?.isPreviewMip == true)
             d.pbrFp[i] = fp
             d.appliedShaderPath[i] = shaderLabel
             d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
@@ -6750,6 +6771,7 @@ class WorldRenderer(
         }
         if (fromStoppedHandler) {
             engine.flushAndWait()
+            textureDestroyer.flushAll()
         }
     }
 
@@ -6840,6 +6862,7 @@ class WorldRenderer(
         for (key in particleBatchTextures.keys) {
             active += key.first
         }
+        activeBoundProjector?.texture?.let { active += it }
         return active
     }
 
@@ -7247,6 +7270,7 @@ class WorldRenderer(
         materials.destroy()
         projectorShadowPass.destroy()
         gpuTextures.destroy()
+        textureDestroyer.flushAll()
         swapChainCoordinator.destroyAll()
         Geometry.releaseScratchBuffers()
         engine.destroyView(view)

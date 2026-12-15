@@ -203,6 +203,7 @@ class ProjectorShadowPass(
      * so no live `MaterialInstance` still references [depthTexture].
      */
     fun destroy() {
+        view.renderTarget = null
         renderTarget?.let { engine.destroyRenderTarget(it) }
         renderTarget = null
         depthTextureBacking?.let { engine.destroyTexture(it) }
