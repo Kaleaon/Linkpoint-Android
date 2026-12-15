@@ -55,6 +55,7 @@ data class DeviceTierDefaults(
     val drawDistanceMeters: Float,
     val maxDrawnObjects: Int,
     val vramBudgetMb: Int,
+    val maxTextureDimension: Int = DEFAULT_MAX_TEXTURE_DIMENSION,
     val lodFactor: Float,
     val maxAvatarComplexity: Int,
     val shadowResolutionScale: Float,
@@ -92,6 +93,8 @@ data class DeviceTierDefaults(
         private const val DEFAULT_DRAW_DISTANCE_METERS = 128f
         private const val DEFAULT_DRAWN_OBJECTS = 1000
         private const val DEFAULT_VRAM_BUDGET_MB = 256
+        private const val DEFAULT_MAX_TEXTURE_DIMENSION = 512
+        private const val CONSTRAINED_MAX_TEXTURE_DIMENSION = 256
         private const val DEFAULT_LOD_FACTOR = 1.25f
         private const val DEFAULT_SHADOW_RESOLUTION_SCALE = 1.0f
         private const val FRAME_RATE_CAP_30_KEY = "30"
@@ -145,6 +148,7 @@ data class DeviceTierDefaults(
             drawDistanceMeters = 64f,
             maxDrawnObjects = 500,
             vramBudgetMb = 128,
+            maxTextureDimension = CONSTRAINED_MAX_TEXTURE_DIMENSION,
             lodFactor = 0.75f,
             maxAvatarComplexity = 50_000,
             shadowResolutionScale = 0.5f,
@@ -186,6 +190,7 @@ data class DeviceTierDefaults(
             drawDistanceMeters = DEFAULT_DRAW_DISTANCE_METERS,
             maxDrawnObjects = DEFAULT_DRAWN_OBJECTS,
             vramBudgetMb = DEFAULT_VRAM_BUDGET_MB,
+            maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
             shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
@@ -227,6 +232,7 @@ data class DeviceTierDefaults(
             drawDistanceMeters = DEFAULT_DRAW_DISTANCE_METERS,
             maxDrawnObjects = DEFAULT_DRAWN_OBJECTS,
             vramBudgetMb = DEFAULT_VRAM_BUDGET_MB,
+            maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
             shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,

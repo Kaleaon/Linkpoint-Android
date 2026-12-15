@@ -266,8 +266,12 @@ class TextureFetcher(
     maxHttpConcurrent: Int = DEFAULT_HTTP_CONCURRENCY,
     val maxResponseBytes: Int = MAX_TEXTURE_RESPONSE_BYTES,
     val maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+    tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
 ) {
     private val capLock = Any()
+
+    /** Startup-resolved memory-tier texture dimension ceiling (clamped to 1..1024px). */
+    val tierMaxDimension: Int = tierMaxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
 
     @Volatile
     private var requestedMaxDimension: Int = maxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
@@ -276,9 +280,9 @@ class TextureFetcher(
     private var _hardwareMaxDimension: Int = MAX_SUPPORTED_DIMENSION
 
     @Volatile
-    private var _maxDimension: Int = requestedMaxDimension.coerceAtMost(_hardwareMaxDimension)
+    private var _maxDimension: Int = computeEffectiveMaxDimensionLocked()
 
-    /** Currently active effective texture decode dimension ceiling (clamped to hardware limit and 1024px). */
+    /** Currently active effective texture decode dimension ceiling (clamped to tier, hardware, and 1024px limits). */
     val maxDimension: Int get() = _maxDimension
 
     /** Active GPU hardware texture dimension ceiling (e.g. `GL_MAX_TEXTURE_SIZE`). */
@@ -323,7 +327,7 @@ class TextureFetcher(
     }
 
     private fun computeEffectiveMaxDimensionLocked(): Int {
-        val ceiling = minOf(MAX_SUPPORTED_DIMENSION, _hardwareMaxDimension)
+        val ceiling = minOf(MAX_SUPPORTED_DIMENSION, tierMaxDimension, _hardwareMaxDimension)
         return requestedMaxDimension.coerceAtMost(ceiling).coerceAtLeast(1)
     }
 
@@ -1221,6 +1225,7 @@ class TextureFetcher(
             maxHttpConcurrent = tier.maxHttpConcurrent,
             maxResponseBytes = tier.maxResponseBytes,
             maxSourcePixels = tier.maxSourcePixels,
+            tierMaxDimension = tier.maxAllowedDimension,
         )
     }
 }

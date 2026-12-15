@@ -1381,8 +1381,8 @@ class ViewerHost(
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
 
-    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
-    val maxTextureDimension = MutableStateFlow(prefs.maxTextureDimension)
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, capped by memory tier). */
+    val maxTextureDimension = MutableStateFlow(textures.maxDimension)
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
@@ -4971,9 +4971,9 @@ class ViewerHost(
     fun setMaxTextureDimension(dimension: Int) {
         prefs.maxTextureDimension = dimension
         val clamped = prefs.maxTextureDimension
-        maxTextureDimension.value = clamped
         val prev = textures.maxDimension
         textures.updateMaxDimension(clamped)
+        maxTextureDimension.value = textures.maxDimension
         val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
     }
 
