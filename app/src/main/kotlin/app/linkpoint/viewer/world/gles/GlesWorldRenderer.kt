@@ -117,11 +117,9 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
-import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
-import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -203,7 +201,6 @@ class GlesWorldRenderer(
     )
 
     private var lastRegionHandle = 0L
-    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
@@ -515,8 +512,7 @@ class GlesWorldRenderer(
     private var aspect = 1f
 
     @Volatile
-    private var lastResolvedBudget: RenderMemoryBudget =
-        RenderMemoryBudget.forVramBudgetMb(RenderMemoryBudget.DEFAULT_VRAM_BUDGET_MB, deviceMemoryProfile)
+    private var lastResolvedBudget: MemoryBudgetProfile = memoryBudgetProfile
 
     private var ownLocalId: Long? = null
     private var targetX = 128f
@@ -695,14 +691,15 @@ class GlesWorldRenderer(
 
     override fun setVramBudgetMb(mb: Int) {
         if (destroyed) return
-        val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
-        lastResolvedBudget = budget
-        pendingBudget.request(budget)
-        sharedPool.configureDeviceMemory(
-            totalMemBytes = deviceMemoryProfile.totalPhysicalRamBytes,
-            isLowRamDevice = deviceMemoryProfile.isLowRamDevice,
+        val profile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+            vramBudgetMb = mb,
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
         )
-        sharedPool.applyBudget(budget)
+        lastResolvedBudget = profile
+        pendingBudget.request(profile)
+        sharedPool.applyBudgetProfile(profile)
     }
 
     override fun setAvatarComplexitySettings(
@@ -3834,9 +3831,9 @@ class GlesWorldRenderer(
         val budget = pendingBudget.consume() ?: return
         textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
         val activeBuffers = collectActiveMeshBuffers()
-        primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeBuffers)
-        meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeBuffers)
-        sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeBuffers)
+        primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeBuffers)
+        meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeBuffers)
+        sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeBuffers)
         primCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }

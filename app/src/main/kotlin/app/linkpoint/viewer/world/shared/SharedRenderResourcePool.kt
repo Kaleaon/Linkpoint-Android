@@ -251,14 +251,14 @@ class SharedRenderResourcePool(
     /** Shared direct-buffer staging pool for texture uploads (OpenGL ES & Filament). */
     val textureStagingPool = NativeBufferPool(
         minSlabBytes = 4 * 1024,
-        maxRetainedSlabBytes = 4 * 1024 * 1024,
+        maxRetainedSlabBytes = DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
         maxTotalRetainedBytes = maxTextureStagingPoolBytes,
     )
 
     /** Shared direct-buffer scratch pool for `SurfaceOrientation` tangent packing & vertex staging. */
     val geometryScratchPool = NativeBufferPool(
         minSlabBytes = 4 * 1024,
-        maxRetainedSlabBytes = 2 * 1024 * 1024,
+        maxRetainedSlabBytes = DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES,
         maxTotalRetainedBytes = maxGeometryScratchPoolBytes,
     )
 
@@ -276,32 +276,6 @@ class SharedRenderResourcePool(
     val geometryMisses: Long get() = synchronized(geometryLock) { _geometryMisses }
     val packedHits: Long get() = synchronized(geometryLock) { _packedHits }
 
-    /**
-     * Apply a unified [RenderMemoryBudget] across CPU texture, geometry, rigged-geometry, and
-     * native staging/scratch pools, immediately evicting excess entries.
-     */
-    fun applyBudget(budget: RenderMemoryBudget) {
-        val nextTexCap = budget.maxCpuTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
-        val nextGeomCap = budget.maxCpuGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
-        val nextRiggedCap = budget.maxRiggedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
-        maxTexturePoolBytes = nextTexCap
-        maxGeometryPoolBytes = nextGeomCap
-        maxRiggedGeometryPoolBytes = nextRiggedCap
-        textureStagingPool.resize(
-            newMaxTotalRetainedBytes = budget.maxTextureStagingPoolBytes,
-            newMaxRetainedSlabBytes = budget.maxTextureStagingSlabBytes,
-        )
-        geometryScratchPool.resize(
-            newMaxTotalRetainedBytes = budget.maxGeometryScratchPoolBytes,
-            newMaxRetainedSlabBytes = budget.maxGeometryScratchSlabBytes,
-        )
-        synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
-        synchronized(geometryLock) {
-            evictGeometryToBudgetLocked(nextGeomCap)
-            evictRiggedGeometryToBudgetLocked(minOf(nextGeomCap, nextRiggedCap))
-        }
-    }
-
     /** Apply a precomputed [MemoryBudgetProfile] across texture, geometry, rigged, and native staging pools. */
     fun applyBudgetProfile(profile: MemoryBudgetProfile) {
         if (profile.totalDeviceRamBytes > 0L) {
@@ -316,8 +290,14 @@ class SharedRenderResourcePool(
         maxTexturePoolBytes = nextTexCap
         maxGeometryPoolBytes = nextGeomCap
         maxRiggedGeometryPoolBytes = nextRiggedCap
-        textureStagingPool.updateMaxTotalRetainedBytes(profile.textureStagingPoolBytes)
-        geometryScratchPool.updateMaxTotalRetainedBytes(profile.geometryScratchPoolBytes)
+        textureStagingPool.resize(
+            newMaxTotalRetainedBytes = profile.textureStagingPoolBytes,
+            newMaxRetainedSlabBytes = profile.textureStagingSlabBytes,
+        )
+        geometryScratchPool.resize(
+            newMaxTotalRetainedBytes = profile.geometryScratchPoolBytes,
+            newMaxRetainedSlabBytes = profile.geometryScratchSlabBytes,
+        )
         synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
         synchronized(geometryLock) {
             evictGeometryToBudgetLocked(nextGeomCap)
@@ -330,7 +310,14 @@ class SharedRenderResourcePool(
         vramBudgetMb: Int,
         memoryProfile: DeviceMemoryProfile,
     ) {
-        applyBudget(RenderMemoryBudget.forVramBudgetMb(vramBudgetMb, memoryProfile))
+        applyBudgetProfile(
+            MemoryBudgetProfile.forDevice(
+                maxHeapBytes = memoryProfile.maxJavaHeapBytes,
+                totalDeviceRamBytes = memoryProfile.totalPhysicalRamBytes,
+                vramBudgetMb = vramBudgetMb,
+                isLowRamDevice = memoryProfile.isLowRamDevice,
+            ),
+        )
     }
 
     /** Update shared texture, geometry, rigged geometry, and native staging budgets proportionally to Settings -> VRAM Budget. */
@@ -807,7 +794,9 @@ class SharedRenderResourcePool(
         const val DEFAULT_MAX_GEOMETRY_POOL_BYTES = 96L * 1024L * 1024L
         const val DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES = 24L * 1024L * 1024L
         const val DEFAULT_TEXTURE_STAGING_POOL_BYTES = 12L * 1024L * 1024L
+        const val DEFAULT_TEXTURE_STAGING_SLAB_BYTES = 4 * 1024 * 1024
         const val DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES = 8L * 1024L * 1024L
+        const val DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES = 2 * 1024 * 1024
         private const val TEXTURE_OBJECT_OVERHEAD_BYTES = 128L
 
         fun estimateTextureBytes(data: TextureData): Long {

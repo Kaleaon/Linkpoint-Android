@@ -219,8 +219,6 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
-import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
-import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -768,11 +766,13 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
-    /** Centralized startup memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
-    val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
+    /** Centralized startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    @Volatile
+    var memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
         context = app,
         vramBudgetMb = prefs.vramBudgetMb,
     )
+        private set
 
     /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
@@ -802,6 +802,7 @@ class ViewerHost(
     val backgroundCache = BackgroundAssetCacheEngine(
         cacheManager = caches,
         scope = scope,
+        maxPendingWriteBytes = memoryBudgetProfile.backgroundPendingWriteBytes,
         onOverviewChanged = { overview -> cacheOverview.value = overview },
     )
     val backgroundCacheTelemetry = backgroundCache.telemetry
@@ -935,6 +936,7 @@ class ViewerHost(
         capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
         diskCache = caches.meshesAssets,
         maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
+        maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
         maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
     )
 
@@ -948,10 +950,21 @@ class ViewerHost(
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
-    val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
+    val legacyMaterials = LegacyMaterialFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["RenderMaterials"] },
+        maxEntries = memoryBudgetProfile.legacyMaterialCacheEntries,
+    )
 
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
-    val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
+    val animations = AnimFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        diskCache = caches.meshesAssets,
+        maxCachedBytes = memoryBudgetProfile.animCacheBytes,
+    )
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
     val sounds = SoundFetcher(
@@ -1919,23 +1932,19 @@ class ViewerHost(
         enabled = prefs.predictiveTexturePreloading
     }
 
-    /** Physical RAM and low-RAM capability snapshot probed once for unified renderer/fetcher cache ceilings. */
-    val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(app)
-
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().also { pool ->
         pool.configureDeviceMemory(
             totalMemBytes = deviceCapabilityProfile.totalRamBytes,
             isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
         )
-        val budget = RenderMemoryBudget.forVramBudgetMb(prefs.vramBudgetMb, deviceMemoryProfile)
-        pool.applyBudget(budget)
+        pool.applyBudgetProfile(memoryBudgetProfile)
         meshes.updateCacheLimits(
-            maxRawCacheBytes = budget.maxRawMeshCacheBytes,
-            maxDecodedEntries = budget.maxDecodedMeshEntries,
+            maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
+            maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
         )
-        materials.updateCacheLimits(budget.maxMaterialCacheBytes)
-        sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
+        materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
+        sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
     }
 
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
@@ -4952,14 +4961,18 @@ class ViewerHost(
     }
 
     internal fun applyRenderMemoryBudget(requestedVramMb: Int) {
-        val budget = RenderMemoryBudget.forVramBudgetMb(requestedVramMb, deviceMemoryProfile)
-        sharedRenderPool.applyBudget(budget)
-        meshes.updateCacheLimits(
-            maxRawCacheBytes = budget.maxRawMeshCacheBytes,
-            maxDecodedEntries = budget.maxDecodedMeshEntries,
+        val profile = MemoryBudgetProfile.forAndroidContext(
+            context = app,
+            vramBudgetMb = requestedVramMb,
         )
-        materials.updateCacheLimits(budget.maxMaterialCacheBytes)
-        sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
+        memoryBudgetProfile = profile
+        sharedRenderPool.applyBudgetProfile(profile)
+        meshes.updateCacheLimits(
+            maxRawCacheBytes = profile.meshRawCacheBytes,
+            maxDecodedEntries = profile.meshDecodedCacheEntries,
+        )
+        materials.updateCacheLimits(profile.materialCacheBytes)
+        sculpts.updateCacheLimits(profile.sculptCacheBytes)
     }
 
     fun setVramBudgetMb(mb: Int) {
