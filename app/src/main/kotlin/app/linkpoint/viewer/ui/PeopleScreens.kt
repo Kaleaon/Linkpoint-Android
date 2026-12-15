@@ -857,22 +857,29 @@ fun FriendsScreen(host: ViewerHost) {
                         testTag = "people_friends_reconnecting_banner",
                     )
                 }
-                Row(
+                // Stacked header: the name gets the full panel width on its own line and the
+                // actions flow underneath. A side-by-side row starved the weighted name text
+                // to ~1 character on narrow panels (rail + phone width), wrapping the own
+                // name one letter per line (Vince, 2.0.490).
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = host.session.selfName?.takeIf { it.isNotBlank() } ?: "Friends",
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("friends_self_name_header"),
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
                     ) {
                         ThemedHudChip(
                             label = stringResource(
