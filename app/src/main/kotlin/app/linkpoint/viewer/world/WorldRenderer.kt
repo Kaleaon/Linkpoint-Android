@@ -2620,6 +2620,7 @@ class WorldRenderer(
             if (d == null) {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                 if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {
+                    projectorShadowSceneMotionDirty = true
                     val currentMeshLod = staticInstancePool.meshLodFor(localId)
                     if (!o.isAvatar && o.pcode == PCode.PRIM && currentMeshLod != null) {
                         val dx = wt.first.x - camPos[0]

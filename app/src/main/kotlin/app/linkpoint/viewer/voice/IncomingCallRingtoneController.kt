@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
-import android.os.Build
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import kotlinx.coroutines.CancellationException
@@ -25,9 +24,9 @@ import kotlinx.coroutines.launch
  * - Enforces [SystemAudioPolicyGate] (OS Silent, Vibrate, Do Not Disturb, and active call mode)
  *   before requesting ringtone focus or starting playback so parcel music is never ducked when
  *   ringing is suppressed.
- * - On API 28+ (`Build.VERSION_CODES.P`), uses native `Ringtone.isLooping = true`.
- * - On API 26–27, uses a coroutine replay fallback that restarts playback whenever the ringtone
- *   finishes a cycle while still active.
+ * - Uses native `Ringtone.isLooping = true` on all supported Android versions (minSdk 29+).
+ * - Retains the coroutine replay fallback when a test or custom [RingtonePlayerBridge] reports
+ *   `isNativeLoopingSupported = false`.
  * - Integrates with [AppAudioFocusCoordinator] so active ringing ducks parcel music/audio streams
  *   and restores them cleanly when ringing stops without accepting the call.
  */
@@ -273,7 +272,7 @@ class IncomingCallRingtoneController internal constructor(
         private val ringtones = LinkedHashMap<Long, Ringtone>()
 
         override val isNativeLoopingSupported: Boolean
-            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+            get() = true
 
         override fun play(token: Long): Boolean {
             val existing = synchronized(bridgeLock) { ringtones[token] }
@@ -324,9 +323,7 @@ class IncomingCallRingtoneController internal constructor(
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ringtone.isLooping = true
-            }
+            ringtone.isLooping = true
             return ringtone
         }
     }

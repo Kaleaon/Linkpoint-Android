@@ -10,7 +10,7 @@ from where).
 
 [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) · [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)
 
-**Requires Android 8.0 (Oreo) or newer** (minSdk 26).
+**Requires Android 10 (API 29) or newer** (minSdk 29).
 
 ## Stack
 

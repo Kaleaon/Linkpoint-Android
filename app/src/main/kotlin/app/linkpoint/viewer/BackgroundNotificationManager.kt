@@ -849,15 +849,13 @@ internal class AndroidBackgroundNotificationPoster(
                 resolveSound = ::resolveSoundUri,
                 audioAttributes = ::notificationAudioAttributes,
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                if (priorChannel != null) {
-                    setAllowBubbles(priorChannel.canBubble())
-                } else if (
-                    channel == BackgroundNotificationChannel.PRIVATE_IM ||
-                    channel == BackgroundNotificationChannel.GROUP_CHAT
-                ) {
-                    setAllowBubbles(true)
-                }
+            if (priorChannel != null) {
+                setAllowBubbles(priorChannel.canBubble())
+            } else if (
+                channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                channel == BackgroundNotificationChannel.GROUP_CHAT
+            ) {
+                setAllowBubbles(true)
             }
         }
         nm.createNotificationChannel(androidChannel)

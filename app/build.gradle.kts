@@ -80,7 +80,7 @@ android {
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 37
         // Keep defaultConfig version fields static so BuildConfig stays stable
         // and Gradle configuration/compilation caches are reused across CI runs.

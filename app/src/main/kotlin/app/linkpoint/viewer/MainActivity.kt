@@ -174,14 +174,10 @@ class MainActivity :
     private fun updateWindowColorMode(batterySaverEnabled: Boolean) {
         val powerManager = getSystemService(PowerManager::class.java)
         val osPowerSaveMode = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
-        val thermalThrottling = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching {
-                (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
-                    PowerManager.THERMAL_STATUS_MODERATE
-            }.getOrDefault(false)
-        } else {
-            false
-        }
+        val thermalThrottling = runCatching {
+            (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
+                PowerManager.THERMAL_STATUS_MODERATE
+        }.getOrDefault(false)
         val profile = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = false,
             displayWideColorGamut = isDisplayWideColorGamut(),
