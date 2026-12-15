@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -356,6 +357,17 @@ class CameraRig {
     var sitFrameRotation: Quat? = null
         private set
 
+    /** Stateful scripted follow-camera controller (`SetFollowCamProperties` / `ClearFollowCamProperties`). */
+    private val followCam = FollowCamController()
+
+    /** True when a scripted follow-camera override is active on this rig. */
+    val isFollowCamActive: Boolean
+        get() = followCam.isActive
+
+    /** Currently active scripted follow-camera parameters, or null when inactive. */
+    val followCamParams: FollowCamParams?
+        get() = followCam.activeParams
+
     /** True while the handheld Phototools Gyro Viewfinder is actively steering this rig. */
     var gyroViewfinderActive: Boolean = false
         private set
@@ -458,6 +470,37 @@ class CameraRig {
         sitFrameRotation = null
     }
 
+    /** Apply an active scripted follow-camera parameter snapshot (or clear when null/inactive). */
+    fun applyFollowCam(params: FollowCamParams?) {
+        followCam.applyParams(params)
+    }
+
+    /** Clear any active scripted follow-camera override so standard camera control resumes. */
+    fun clearFollowCam() {
+        followCam.clear()
+    }
+
+    /**
+     * Step the scripted follow-camera integrator for one rendered frame.
+     * Called by renderers before [resolveMono] and [resolveStereoEyes].
+     */
+    fun stepFollowCam(
+        dtSeconds: Float,
+        avatarPos: Vec3,
+        avatarEyeHeight: Float = 1.62f,
+        avatarHeadingRad: Float = yaw,
+    ) {
+        if (mode == CameraMode.MOUSELOOK) return
+        followCam.step(
+            dtSeconds = dtSeconds,
+            avatarPos = avatarPos,
+            avatarEyeHeight = avatarEyeHeight,
+            avatarHeadingRad = avatarHeadingRad,
+            minDistanceLimit = minDistanceLimit,
+            maxDistanceLimit = maxDistanceLimit,
+        )
+    }
+
     /** Effective minimum orbit distance respecting optional [minDistanceLimit] and [maxDistanceLimit]. */
     fun effectiveMinDistance(): Float {
         val hi = effectiveMaxDistance()
@@ -501,6 +544,7 @@ class CameraRig {
         sitAtOffset = other.sitAtOffset
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
+        followCam.copyFrom(other.followCam)
         gyroViewfinderActive = other.gyroViewfinderActive
         gyroAnchorYaw = other.gyroAnchorYaw
         gyroAnchorPitch = other.gyroAnchorPitch
@@ -533,6 +577,7 @@ class CameraRig {
     fun applyGyroDelta(deltaYaw: Float, deltaPitch: Float) {
         if (gyroViewfinderActive) return
         if (sitEyeOffset != null || sitAtOffset != null) return
+        if (followCam.isActive && mode == CameraMode.ORBIT) return
         if (!deltaYaw.isFinite() || !deltaPitch.isFinite()) return
         if (deltaYaw == 0f && deltaPitch == 0f) return
         yaw = wrapAngle(yaw + deltaYaw)
@@ -624,6 +669,7 @@ class CameraRig {
 
     fun focusOn(target: Vec3, focusDistance: Float = 4.5f) {
         clearSitCamera()
+        clearFollowCam()
         mode = CameraMode.FOCUS
         focusTarget = target
         distance = focusDistance.coerceIn(1.2f, 48f)
@@ -633,6 +679,7 @@ class CameraRig {
     /** Switch to movement follow mode locked directly behind the avatar's head. */
     fun enterMovementFollow(avatarYaw: Float) {
         clearSitCamera()
+        clearFollowCam()
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -643,6 +690,7 @@ class CameraRig {
     /** Switch to camera-only free orbit around the avatar without moving or turning the avatar. */
     fun enterCameraOnlyOrbit() {
         clearSitCamera()
+        clearFollowCam()
         mode = CameraMode.FOCUS
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -651,6 +699,7 @@ class CameraRig {
     /** Switch to camera-only pan mode starting from the current view without moving the avatar. */
     fun enterCameraOnlyPan() {
         clearSitCamera()
+        clearFollowCam()
         if (mode != CameraMode.FREE_PAN) {
             mode = CameraMode.FREE_PAN
             focusTarget = null
@@ -679,6 +728,7 @@ class CameraRig {
 
     fun cycleMode(avatarYaw: Float? = null) {
         clearSitCamera()
+        clearFollowCam()
         mode = when (mode) {
             CameraMode.ORBIT -> CameraMode.FOCUS
             CameraMode.FOCUS -> CameraMode.FREE_PAN
@@ -715,6 +765,7 @@ class CameraRig {
     /** Snap camera cleanly to a preset angle relative to [avatarYaw] without cumulative drift. */
     fun snapToPreset(preset: CameraSnapPreset, avatarYaw: Float) {
         clearSitCamera()
+        clearFollowCam()
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -734,6 +785,7 @@ class CameraRig {
     /** Snap camera to a user-saved custom angle relative to [avatarYaw]. */
     fun snapToCustomAngle(angle: CameraSnapAngle, avatarYaw: Float) {
         clearSitCamera()
+        clearFollowCam()
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -771,6 +823,7 @@ class CameraRig {
     fun resetToDefault(avatarYaw: Float? = null) {
         mouselookZoomOutAccum = 0f
         clearSitCamera()
+        clearFollowCam()
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -788,6 +841,7 @@ class CameraRig {
 
     fun applyBookmark(b: CameraBookmark) {
         clearSitCamera()
+        clearFollowCam()
         mouselookZoomOutAccum = 0f
         _mode = b.mode
         focusTarget = if (b.mode == CameraMode.FOCUS) b.focusTarget else null
@@ -827,20 +881,32 @@ class CameraRig {
             }
 
             CameraMode.ORBIT -> {
-                val eyeOff = sitEyeOffset
-                val atOff = sitAtOffset
-                if (eyeOff != null && atOff != null && (eyeOff != Vec3.ZERO || atOff != Vec3.ZERO)) {
-                    val frameOrigin = sitFrameOrigin ?: avatarPos
-                    val frameRot = sitFrameRotation
-                    val eye = frameOrigin + (frameRot?.rotate(eyeOff) ?: eyeOff)
-                    val center = if (atOff != Vec3.ZERO) {
-                        frameOrigin + (frameRot?.rotate(atOff) ?: atOff)
-                    } else {
-                        head
-                    }
-                    CameraPose(eye = eye, center = center, fovYDegrees = fovDegrees)
+                val followPose = followCam.resolvePose(
+                    avatarPos = avatarPos,
+                    avatarEyeHeight = avatarEyeHeight,
+                    fallbackHeadingRad = yaw,
+                    fovDegrees = fovDegrees,
+                    minDistanceLimit = minDistanceLimit,
+                    maxDistanceLimit = maxDistanceLimit,
+                )
+                if (followPose != null) {
+                    followPose
                 } else {
-                    orbitPoseAround(head)
+                    val eyeOff = sitEyeOffset
+                    val atOff = sitAtOffset
+                    if (eyeOff != null && atOff != null && (eyeOff != Vec3.ZERO || atOff != Vec3.ZERO)) {
+                        val frameOrigin = sitFrameOrigin ?: avatarPos
+                        val frameRot = sitFrameRotation
+                        val eye = frameOrigin + (frameRot?.rotate(eyeOff) ?: eyeOff)
+                        val center = if (atOff != Vec3.ZERO) {
+                            frameOrigin + (frameRot?.rotate(atOff) ?: atOff)
+                        } else {
+                            head
+                        }
+                        CameraPose(eye = eye, center = center, fovYDegrees = fovDegrees)
+                    } else {
+                        orbitPoseAround(head)
+                    }
                 }
             }
         }
@@ -1014,6 +1080,18 @@ class CameraRig {
 
         /** Wrap an angle in radians into `(-PI, PI]`. */
         fun clampFovDegrees(degrees: Float): Float = if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else 60f
+
+        /** Extract horizontal facing yaw (radians, +X = 0, +Y = +PI/2) from [rotation], or [fallbackYaw]. */
+        fun yawFromRotation(rotation: Quat?, fallbackYaw: Float): Float {
+            if (rotation == null) return wrapAngle(fallbackYaw)
+            val fwd = rotation.rotate(Vec3(1f, 0f, 0f))
+            val horizSq = fwd.x * fwd.x + fwd.y * fwd.y
+            return if (horizSq.isFinite() && horizSq > 1e-6f) {
+                wrapAngle(atan2(fwd.y, fwd.x))
+            } else {
+                wrapAngle(fallbackYaw)
+            }
+        }
 
         fun wrapAngle(radians: Float): Float {
             if (!radians.isFinite()) return 0f

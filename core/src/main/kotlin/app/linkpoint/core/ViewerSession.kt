@@ -40,6 +40,8 @@ import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FollowCamParams
+import app.linkpoint.core.scene.FollowCamSourceStack
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
@@ -1084,6 +1086,8 @@ class ViewerSession(
             rebakeAvatarTextures = ::rebakeAvatarTextures,
             syncWornAttachments = attachmentStateReconciler::syncWornAttachmentIds,
             logSystem = ::system,
+            followCamObjectIdsProvider = ::activeFollowCamObjectIds,
+            clearFollowCam = ::clearFollowCamState,
         )
     }
     private val _meanCollisions = MutableStateFlow<List<MeanCollisionEvent>>(emptyList())
@@ -1197,6 +1201,12 @@ class ViewerSession(
 
     /** Active sit camera offsets and mouselook flag from the latest approved `AvatarSitResponse`, or null when standing. */
     val sitCamera: StateFlow<SitCameraConfig?> = _sitCamera
+    private val followCamLock = Any()
+    private val followCamStack = FollowCamSourceStack()
+    private val _followCam = MutableStateFlow<FollowCamParams?>(null)
+
+    /** Active scripted follow-camera parameter snapshot from `SetFollowCamProperties`, or null when inactive. */
+    val followCam: StateFlow<FollowCamParams?> = _followCam
     private val _isFlying = MutableStateFlow(false)
 
     /** Authoritative avatar flight state reconciled with simulator `AvatarAnimation` packets. */
@@ -3312,6 +3322,7 @@ class ViewerSession(
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         clearScriptControlState()
+        clearFollowCamState()
         mediaImpls.clear()
         mediaFrameQueue.clear()
         startedGroupSessions.clear()
@@ -5959,6 +5970,18 @@ class ViewerSession(
             }
 
             is Incoming.InventoryDescendents -> onInventoryDescendents(m)
+
+            is Incoming.SetFollowCamProperties -> {
+                synchronized(followCamLock) {
+                    _followCam.value = followCamStack.applyProperties(m.objectId, m.properties)
+                }
+            }
+
+            is Incoming.ClearFollowCamProperties -> {
+                synchronized(followCamLock) {
+                    _followCam.value = followCamStack.clearObject(m.objectId)
+                }
+            }
 
             is Incoming.Unhandled -> Unit
         }
@@ -16260,6 +16283,17 @@ class ViewerSession(
         pendingFireUpFlags = 0L
     }
 
+    private fun clearFollowCamState() {
+        synchronized(followCamLock) {
+            followCamStack.clearAll()
+            _followCam.value = null
+        }
+    }
+
+    private fun activeFollowCamObjectIds(): Set<UUID> = synchronized(followCamLock) {
+        followCamStack.objectIds()
+    }
+
     // ---- Avatar Health Recovery ----------------------------------------------------------------
 
     /** Live diagnostic counts for the self avatar (active animations, animating objects, captured controls). */
@@ -23703,6 +23737,7 @@ class ViewerSession(
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
+        clearFollowCamState()
         avatarHealthCoordinator.clearSessionState()
         _activeGestures.value = emptyList()
         _gridSearch.value = GridSearchState()

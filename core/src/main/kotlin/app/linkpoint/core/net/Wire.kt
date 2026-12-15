@@ -199,6 +199,12 @@ object Msg {
 
     /** AvatarAppearance: Low 158, Trusted, Zerocoded (message_template.msg). Baked TextureEntry, visual shape params, and hover offset for an avatar. */
     val AvatarAppearance = low(158)
+
+    /** SetFollowCamProperties: Low 159, Trusted, Unencoded (message_template.msg). Scripted follow-camera property patch from an object. */
+    val SetFollowCamProperties = low(159)
+
+    /** ClearFollowCamProperties: Low 160, Trusted, Unencoded (message_template.msg). Clears scripted follow-camera overrides for an object. */
+    val ClearFollowCamProperties = low(160)
     val RequestPayPrice = low(161)
     val PayPriceReply = low(162)
     val KickUser = low(163)

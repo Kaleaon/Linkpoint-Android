@@ -1204,13 +1204,13 @@ class GlesWorldRenderer(
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
-        if (selfAv != null) {
-            session.scene.interpolatedWorldTransform(selfAv, nowNanos)?.first?.let { pos ->
-                targetX = pos.x
-                targetY = pos.y
-                targetZ = pos.z
-            }
-        } else {
+        val selfTransform = selfAv?.let { session.scene.interpolatedWorldTransform(it, nowNanos) }
+        if (selfTransform != null) {
+            val pos = selfTransform.first
+            targetX = pos.x
+            targetY = pos.y
+            targetZ = pos.z
+        } else if (selfAv == null) {
             session.agentPosition.value?.let { rp ->
                 targetX = rp.x
                 targetY = rp.y
@@ -1228,6 +1228,17 @@ class GlesWorldRenderer(
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
+        val avatarHeadingRad = if (seatTransform != null) {
+            CameraRig.yawFromRotation(selfTransform?.second ?: seatTransform.second, session.bodyYawRadians)
+        } else {
+            session.bodyYawRadians
+        }
+        cameraRig.stepFollowCam(
+            dtSeconds = dt,
+            avatarPos = avatarPos,
+            avatarEyeHeight = eyeHeight,
+            avatarHeadingRad = avatarHeadingRad,
+        )
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         camPos[0] = pose.eye.x
