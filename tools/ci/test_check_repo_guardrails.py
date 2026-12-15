@@ -17,6 +17,7 @@ FIXTURE_DIRS = (
     ".githooks",
     ".github",
     "app/src/main/res",
+    "app/src/test/kotlin",
     "gradle/wrapper",
     "tools/ci",
 )
@@ -64,6 +65,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
+
+    def test_fails_when_string_catalog_is_out_of_order(self) -> None:
+        fixture = self._create_repo_fixture()
+        catalog = fixture / "app/src/main/res/values/strings.xml"
+        original = catalog.read_text(encoding="utf-8")
+        unsorted = original.replace(
+            "</resources>",
+            '    <string name="aaa_out_of_order_probe">Out of order</string>\n</resources>',
+            1,
+        )
+        self.assertNotEqual(original, unsorted)
+        catalog.write_text(unsorted, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not alphabetically sorted", result.stderr)
+        self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
 
     def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
         fixture = self._create_repo_fixture()
@@ -588,6 +606,105 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("required file 'app/src/main/AndroidManifest.xml' is missing", result.stderr)
+
+    def test_fails_when_new_test_reads_kt_source_via_read_text(self) -> None:
+        fixture = self._create_repo_fixture()
+        new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/NewBrittleSourceTest.kt"
+        new_test.write_text(
+            'package app.linkpoint.viewer.ui\n'
+            'import java.io.File\n'
+            'class NewBrittleSourceTest {\n'
+            '    fun check() { File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText() }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unlisted .kt source-scraping test", result.stderr)
+        self.assertIn("NewBrittleSourceTest.kt", result.stderr)
+        self.assertIn("CoreScreensComposeRobolectricTest.kt", result.stderr)
+
+    def test_fails_when_new_test_reads_kt_source_via_read_lines(self) -> None:
+        fixture = self._create_repo_fixture()
+        new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/NewReadLinesSourceTest.kt"
+        new_test.write_text(
+            'package app.linkpoint.viewer.ui\n'
+            'import java.io.File\n'
+            'class NewReadLinesSourceTest {\n'
+            '    fun check() { File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readLines() }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unlisted .kt source-scraping test", result.stderr)
+        self.assertIn("NewReadLinesSourceTest.kt", result.stderr)
+
+    def test_fails_when_allowlisted_test_exceeds_scraping_ceiling(self) -> None:
+        fixture = self._create_repo_fixture()
+        allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
+        first_entry = next(
+            line.strip()
+            for line in allowlist.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        )
+        rel_path = first_entry.split()[0]
+        target_test = fixture / rel_path
+        target_test.write_text(
+            target_test.read_text(encoding="utf-8")
+            + '\n// Extra scraping check\nfun extra() { "".contains("x") }\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("increased scraping checks from ceiling", result.stderr)
+        self.assertIn(rel_path, result.stderr)
+
+    def test_fails_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
+        fixture = self._create_repo_fixture()
+        allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
+        first_entry = next(
+            line.strip()
+            for line in allowlist.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        )
+        rel_path = first_entry.split()[0]
+        target_test = fixture / rel_path
+        target_test.write_text(
+            "package app.linkpoint.viewer\nclass MigratedTest { fun ok() {} }\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stale allowlist entry", result.stderr)
+        self.assertIn(rel_path, result.stderr)
+
+    def test_passes_when_new_test_reads_non_kotlin_assets_only(self) -> None:
+        fixture = self._create_repo_fixture()
+        new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt"
+        new_test.write_text(
+            'package app.linkpoint.viewer.ui\n'
+            'import java.io.File\n'
+            'class XmlAndShaderAssetTest {\n'
+            '    fun check() {\n'
+            '        File("src/main/res/values/strings.xml").readText()\n'
+            '        File("build.gradle.kts").readLines()\n'
+            '        File("materials/lit.mat").readText()\n'
+            '    }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
 
     def test_fails_when_ruleset_drift_workflow_is_missing(self) -> None:
         fixture = self._create_repo_fixture()

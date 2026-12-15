@@ -138,6 +138,15 @@ internal class RenderThreadTrimDispatcher(
 }
 
 /**
+ * Lightweight memory-trim contract implemented by both Second Life [WorldRenderEngine]
+ * backends and Linkpoint Worlds [PlanetRenderSurface] renderers so [app.linkpoint.viewer.ViewerHost]
+ * can forward Android `onTrimMemory` / `onLowMemory` signals without coupling Worlds to SL.
+ */
+interface RenderMemoryTrimmable {
+    fun trimMemory(tier: MemoryTrimTier)
+}
+
+/**
  * Thread-safe coalescing signal for runtime [RenderMemoryBudget] updates arriving from Android's
  * UI thread so GPU texture eviction, geometry cache resizing, and Filament material reclamation
  * always execute on the owning Filament or OpenGL ES render thread.
@@ -212,25 +221,26 @@ internal class PendingGpuCacheFlushSignal {
 }
 
 /**
- * Weak, thread-safe holder for the currently active [WorldRenderEngine] so [app.linkpoint.viewer.ViewerHost]
- * can forward `trimMemory` signals without retaining destroyed engines or clobbering a newly
+ * Weak, thread-safe holder for the currently active [RenderMemoryTrimmable] renderer so
+ * [app.linkpoint.viewer.ViewerHost] can forward `trimMemory` (and `invalidateGpuCaches` for
+ * [WorldRenderEngine] instances) without retaining destroyed engines or clobbering a newly
  * swapped backend during in-place engine transitions.
  */
 internal class ActiveRenderEngineRegistry {
-    private val ref = AtomicReference<WeakReference<WorldRenderEngine>?>(null)
+    private val ref = AtomicReference<WeakReference<RenderMemoryTrimmable>?>(null)
 
-    fun register(engine: WorldRenderEngine) {
+    fun register(engine: RenderMemoryTrimmable) {
         ref.set(WeakReference(engine))
     }
 
-    fun unregister(engine: WorldRenderEngine) {
+    fun unregister(engine: RenderMemoryTrimmable) {
         ref.updateAndGet { current ->
             val held = current?.get()
             if (held == null || held === engine) null else current
         }
     }
 
-    fun current(): WorldRenderEngine? {
+    fun current(): RenderMemoryTrimmable? {
         val currentRef = ref.get() ?: return null
         val held = currentRef.get()
         if (held == null) {
@@ -252,7 +262,7 @@ internal class ActiveRenderEngineRegistry {
         flushGeometry: Boolean = true,
     ): Boolean {
         if (!flushTextures && !flushGeometry) return false
-        val engine = current() ?: return false
+        val engine = current() as? WorldRenderEngine ?: return false
         engine.invalidateGpuCaches(flushTextures = flushTextures, flushGeometry = flushGeometry)
         return true
     }

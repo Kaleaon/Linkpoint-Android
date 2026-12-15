@@ -151,6 +151,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("display_name_format", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LANGUAGE_TAG, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LOCALE_TAGS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_horizontal", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_bottom", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
 
         // ---- Graphics & Phototools ----
         add(ExactPrefKeySpec("render_engine_backend", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
@@ -207,10 +211,6 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("movement_control_style", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("joystick_horizontal_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("thumbstick_placement", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
-        add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
-        add(ExactPrefKeySpec("hud_padding_horizontal", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
-        add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
-        add(ExactPrefKeySpec("hud_padding_bottom", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("quick_touch_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("haptic_feedback_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("auto_send_dictated_chat", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

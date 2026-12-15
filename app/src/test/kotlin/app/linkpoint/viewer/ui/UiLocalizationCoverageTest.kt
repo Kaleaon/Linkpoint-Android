@@ -369,17 +369,33 @@ class UiLocalizationCoverageTest {
         )
     }
 
+    internal fun discoverBaseStringCatalogs(valuesDir: File): List<String> {
+        val discovered = valuesDir.listFiles()
+            ?.filter { it.isFile && it.name.startsWith("strings") && it.name.endsWith(".xml") }
+            ?.map { it.name }
+            ?.sorted()
+            .orEmpty()
+        assertTrue("Expected strings.xml under ${valuesDir.path}", "strings.xml" in discovered)
+        return discovered
+    }
+
+    internal fun findOutOfOrderKeys(entries: List<Pair<String, String>>): List<String> {
+        val violations = mutableListOf<String>()
+        for (i in 1 until entries.size) {
+            val (prevName, prevTag) = entries[i - 1]
+            val (currName, currTag) = entries[i]
+            val cmp = compareValuesBy(currName to currTag, prevName to prevTag, { it.first }, { it.second })
+            if (cmp < 0) {
+                violations += "$currTag:$currName after $prevTag:$prevName"
+            }
+        }
+        return violations
+    }
+
     @Test
     fun domainStringResourcesAreValidPositionalAndCompletePlurals() {
         val valuesDir = resolveAppFile("src/main/res/values")
-        val domainFiles = listOf(
-            "strings_shell.xml",
-            "strings_world.xml",
-            "strings_settings.xml",
-            "strings_social.xml",
-            "strings_commerce.xml",
-        )
-        val allXmlFiles = listOf("strings.xml") + domainFiles
+        val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
 
         val factory = DocumentBuilderFactory.newInstance()
         val seenKeys = mutableMapOf<String, String>()
@@ -393,10 +409,12 @@ class UiLocalizationCoverageTest {
             assertTrue("Expected string resource file: ${xmlFile.path}", xmlFile.isFile)
             val doc = factory.newDocumentBuilder().parse(xmlFile)
             val children = doc.documentElement.childNodes
+            val orderedEntries = mutableListOf<Pair<String, String>>()
             for (i in 0 until children.length) {
                 val node = children.item(i) as? Element ?: continue
                 val name = node.getAttribute("name")
                 assertTrue("Resource in $fileName must have a name", name.isNotBlank())
+                orderedEntries += name to node.tagName
                 val keyId = "${node.tagName}:$name"
                 val prev = seenKeys.put(keyId, fileName)
                 assertTrue("Duplicate resource $keyId in $prev and $fileName", prev == null)
@@ -431,6 +449,12 @@ class UiLocalizationCoverageTest {
                     }
                 }
             }
+            val outOfOrder = findOutOfOrderKeys(orderedEntries)
+            assertTrue(
+                "Keys in values/$fileName are not alphabetically sorted (${outOfOrder.take(5)}). " +
+                    "Run: python3 tools/ci/sort_string_catalogs.py --fix",
+                outOfOrder.isEmpty(),
+            )
         }
 
         assertTrue("Expected >= 400 extracted strings across domain XML files (found $totalStrings)", totalStrings >= 400)
@@ -511,14 +535,8 @@ class UiLocalizationCoverageTest {
             resourcesProps.readLines().any { it.trim() == "unqualifiedResLocale=en" },
         )
 
-        val xmlFiles = listOf(
-            "strings.xml",
-            "strings_shell.xml",
-            "strings_world.xml",
-            "strings_social.xml",
-            "strings_settings.xml",
-            "strings_commerce.xml",
-        )
+        val baseDir = File(resDir, "values")
+        val xmlFiles = discoverBaseStringCatalogs(baseDir)
 
         val tier1Locales = linkedMapOf(
             "values-es" to setOf("one", "many", "other"),
@@ -579,7 +597,6 @@ class UiLocalizationCoverageTest {
         }
 
         val factory = DocumentBuilderFactory.newInstance()
-        val baseDir = File(resDir, "values")
 
         data class BaseStringEntry(
             val translatable: Boolean,
@@ -659,11 +676,13 @@ class UiLocalizationCoverageTest {
                 val nonTranslatableStrings = baseStrings.filterValues { !it.translatable }.keys
                 val foundStrings = mutableMapOf<String, String>()
                 val foundPlurals = mutableMapOf<String, Map<String, String>>()
+                val orderedEntries = mutableListOf<Pair<String, String>>()
 
                 val children = doc.documentElement.childNodes
                 for (i in 0 until children.length) {
                     val node = children.item(i) as? Element ?: continue
                     val name = node.getAttribute("name")
+                    orderedEntries += name to node.tagName
                     when (node.tagName) {
                         "string" -> {
                             assertFalse(
@@ -742,6 +761,13 @@ class UiLocalizationCoverageTest {
                     }
                 }
 
+                val outOfOrder = findOutOfOrderKeys(orderedEntries)
+                assertTrue(
+                    "Keys in $localeDirName/$fileName are not alphabetically sorted (${outOfOrder.take(5)}). " +
+                        "Run: python3 tools/ci/sort_string_catalogs.py --fix",
+                    outOfOrder.isEmpty(),
+                )
+
                 val missingStrings = expectedTranslatableStrings - foundStrings.keys
                 assertTrue(
                     "Missing strings in $localeDirName/$fileName (${missingStrings.size}): ${missingStrings.take(10)}",
@@ -811,6 +837,35 @@ class UiLocalizationCoverageTest {
             ),
             violations,
         )
+    }
+
+    @Test
+    fun canonicalKeyOrderAndDynamicCatalogDiscoveryWork() {
+        val sorted = listOf(
+            "a_first" to "string",
+            "m_items" to "plurals",
+            "z_last" to "string",
+        )
+        assertTrue(findOutOfOrderKeys(sorted).isEmpty())
+
+        val unsorted = listOf(
+            "z_last" to "string",
+            "a_first" to "string",
+        )
+        assertEquals(listOf("string:a_first after string:z_last"), findOutOfOrderKeys(unsorted))
+
+        val tmpDir = kotlin.io.path.createTempDirectory("linkpoint-l10n-discovery").toFile()
+        try {
+            File(tmpDir, "strings.xml").writeText("<resources/>")
+            File(tmpDir, "strings_example.xml").writeText("<resources/>")
+            File(tmpDir, "colors.xml").writeText("<resources/>")
+            assertEquals(
+                listOf("strings.xml", "strings_example.xml"),
+                discoverBaseStringCatalogs(tmpDir),
+            )
+        } finally {
+            tmpDir.deleteRecursively()
+        }
     }
 
     @Test

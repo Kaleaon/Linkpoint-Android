@@ -138,13 +138,17 @@ class SettingsBackupAndResetTest {
 
     @Test
     fun registryMapsAllNonSecretKeysInPrefsSourceAndExcludesSecretsAndDeviceKeys() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"),
+        val dataDirCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/data"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/data"),
         )
-        val prefsFile = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate Prefs.kt from ${File(".").absolutePath}")
-        val src = prefsFile.readText()
+        val dataDir = dataDirCandidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer/data directory from ${File(".").absolutePath}")
+        val prefsFiles = listOf("Prefs.kt", "PrefsLovense.kt", "PrefsMcpStudio.kt")
+            .map { File(dataDir, it) }
+            .filter { it.isFile }
+        assertTrue("Expected Prefs.kt in ${dataDir.path}", prefsFiles.any { it.name == "Prefs.kt" })
+        val src = prefsFiles.joinToString("\n") { it.readText() }
         val keyRegex = Regex("""sp\.(?:getString|getBoolean|getInt|getLong|getFloat|contains)\(\s*"([^"$]+)"\s*[),]""")
         val literalKeys = keyRegex.findAll(src).map { it.groupValues[1] }.toSet()
         assertTrue("Expected to discover literal keys in Prefs.kt", literalKeys.size >= 50)

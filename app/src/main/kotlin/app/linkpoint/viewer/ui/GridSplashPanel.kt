@@ -43,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
@@ -51,6 +52,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -365,6 +367,8 @@ fun GridSplashPanel(
                 SlurlWebView(
                     url = targetUrl,
                     reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
+                    gridCacheKey = GridCacheKey.fromGrid(grid),
+                    webViewStorage = host.webViewStorage,
                     onSlurlSelected = { dest ->
                         onSelectDestination(dest)
                         openWebDialogTab = null
@@ -623,6 +627,8 @@ internal fun SlurlWebView(
     reloadKey: String,
     onSlurlSelected: (SlurlDestination) -> Unit,
     modifier: Modifier = Modifier,
+    gridCacheKey: String = GridCacheKey.DEFAULT,
+    webViewStorage: GridWebViewStorageManager? = null,
 ) {
     val latestCallback by rememberUpdatedState(onSlurlSelected)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -644,6 +650,7 @@ internal fun SlurlWebView(
                     wv.removeAllViews()
                     wv.destroy()
                 }
+                webViewStorage?.detachWebView(wv, gridCacheKey)
             }
             webViewRef = null
         }
@@ -747,12 +754,13 @@ internal fun SlurlWebView(
         return
     }
 
-    key(reloadKey, url, retryCount) {
+    key(reloadKey, url, retryCount, gridCacheKey) {
         AndroidView(
             modifier = modifier,
             factory = { ctx ->
                 WebView(ctx).apply {
                     webViewRef = this
+                    val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                     setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
@@ -802,6 +810,7 @@ internal fun SlurlWebView(
                             if (view != null) {
                                 (view.parent as? android.view.ViewGroup)?.removeView(view)
                                 val _ = runCatching { view.destroy() }
+                                webViewStorage?.detachWebView(view, gridCacheKey)
                             }
                             if (webViewRef === view) webViewRef = null
                             crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."

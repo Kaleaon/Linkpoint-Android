@@ -509,8 +509,8 @@ class AreaSearchCoroutineOffloadTest {
             areaSearchSrc.contains("Text(\"Inspect Nearest\")"),
         )
 
-        // 3. AddBlockDialog (MoreScreens.kt)
-        val moreSrc = readUiSource("MoreScreens.kt")
+        // 3. AddBlockDialog (BlockedListScreen.kt)
+        val moreSrc = readUiSource("BlockedListScreen.kt")
         val blockDialogSection = moreSrc.substringAfter("private fun AddBlockDialog(").substringBefore("ThemedDialog(")
         assertTrue(
             "AddBlockDialog must quantize agentPosition to 1.0 m",

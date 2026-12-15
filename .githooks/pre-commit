@@ -16,6 +16,10 @@ if ! test -x tools/ci/check_repo_guardrails.sh; then
 fi
 ./tools/ci/check_repo_guardrails.sh
 
+if [ -x tools/ci/sort_string_catalogs.py ] && [ -d app/src/main/res ]; then
+    python3 ./tools/ci/sort_string_catalogs.py --check
+fi
+
 # 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
 STAGED_PNM_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"
 if [ -n "$STAGED_PNM_FILES" ]; then

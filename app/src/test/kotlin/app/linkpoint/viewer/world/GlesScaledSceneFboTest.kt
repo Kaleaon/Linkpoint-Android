@@ -385,7 +385,7 @@ class GlesScaledSceneFboTest {
         assertTrue(rendererSrc.contains("far = effectiveDrawDistanceMeters()"))
         assertTrue(rendererSrc.contains("farPlane = effectiveDrawDistanceMeters()"))
         assertTrue(rendererSrc.contains("val drawDist = effectiveDrawDistanceMeters()"))
-        assertTrue(rendererSrc.contains("maxRangeMeters = effectiveDrawDistanceMeters()"))
+        assertTrue(rendererSrc.contains("maxRangeMeters = effectsBudget.maxLightRangeMeters"))
         assertTrue(rendererSrc.contains("drawDistanceMeters = effectiveDrawDistanceMeters()"))
 
         // Requirement 2: thermalPressure and gpuOverloaded forwarded to AdaptiveFrameGovernor.

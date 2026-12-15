@@ -75,6 +75,10 @@ data class DeviceTierDefaults(
     val inventoryMaxLoadedItems: Int,
     val inventoryMaxLoadedFolders: Int,
     val inventoryMaxKnownIds: Int,
+    val maxFilamentLocalLights: Int = DEFAULT_STANDARD_FILAMENT_LOCAL_LIGHTS,
+    val maxGlesLocalLights: Int = DEFAULT_STANDARD_GLES_LOCAL_LIGHTS,
+    val maxParticles: Int = DEFAULT_STANDARD_MAX_PARTICLES,
+    val maxWeatherDrops: Int = DEFAULT_STANDARD_MAX_WEATHER_DROPS,
     val mapBlocksCacheCap: Int = DEFAULT_MAP_BLOCKS_CACHE_CAP,
     val mapItemsCacheCap: Int = DEFAULT_MAP_ITEMS_CACHE_CAP,
     val taskInventoryCacheCap: Int = DEFAULT_TASK_INVENTORY_CACHE_CAP,
@@ -92,6 +96,18 @@ data class DeviceTierDefaults(
         private const val DEFAULT_SHADOW_RESOLUTION_SCALE = 1.0f
         private const val FRAME_RATE_CAP_30_KEY = "30"
         private const val FRAME_RATE_CAP_AUTO_KEY = "auto"
+        private const val DEFAULT_CONSTRAINED_FILAMENT_LOCAL_LIGHTS = 6
+        private const val DEFAULT_CONSTRAINED_GLES_LOCAL_LIGHTS = 2
+        private const val DEFAULT_CONSTRAINED_MAX_PARTICLES = 256
+        private const val DEFAULT_CONSTRAINED_MAX_WEATHER_DROPS = 256
+        private const val DEFAULT_STANDARD_FILAMENT_LOCAL_LIGHTS = 16
+        private const val DEFAULT_STANDARD_GLES_LOCAL_LIGHTS = 6
+        private const val DEFAULT_STANDARD_MAX_PARTICLES = 1024
+        private const val DEFAULT_STANDARD_MAX_WEATHER_DROPS = 640
+        private const val DEFAULT_HIGH_END_FILAMENT_LOCAL_LIGHTS = 24
+        private const val DEFAULT_HIGH_END_GLES_LOCAL_LIGHTS = 8
+        private const val DEFAULT_HIGH_END_MAX_PARTICLES = 1536
+        private const val DEFAULT_HIGH_END_MAX_WEATHER_DROPS = 1024
         const val DEFAULT_MAP_BLOCKS_CACHE_CAP = 512
         const val DEFAULT_MAP_ITEMS_CACHE_CAP = 128
         const val DEFAULT_TASK_INVENTORY_CACHE_CAP = 64
@@ -149,6 +165,10 @@ data class DeviceTierDefaults(
             inventoryMaxLoadedItems = CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
             inventoryMaxKnownIds = CONSTRAINED_INVENTORY_MAX_KNOWN_IDS,
+            maxFilamentLocalLights = DEFAULT_CONSTRAINED_FILAMENT_LOCAL_LIGHTS,
+            maxGlesLocalLights = DEFAULT_CONSTRAINED_GLES_LOCAL_LIGHTS,
+            maxParticles = DEFAULT_CONSTRAINED_MAX_PARTICLES,
+            maxWeatherDrops = DEFAULT_CONSTRAINED_MAX_WEATHER_DROPS,
             mapBlocksCacheCap = 128,
             mapItemsCacheCap = 32,
             taskInventoryCacheCap = 16,
@@ -186,6 +206,10 @@ data class DeviceTierDefaults(
             inventoryMaxLoadedItems = STANDARD_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = STANDARD_INVENTORY_MAX_LOADED_FOLDERS,
             inventoryMaxKnownIds = STANDARD_INVENTORY_MAX_KNOWN_IDS,
+            maxFilamentLocalLights = DEFAULT_STANDARD_FILAMENT_LOCAL_LIGHTS,
+            maxGlesLocalLights = DEFAULT_STANDARD_GLES_LOCAL_LIGHTS,
+            maxParticles = DEFAULT_STANDARD_MAX_PARTICLES,
+            maxWeatherDrops = DEFAULT_STANDARD_MAX_WEATHER_DROPS,
             mapBlocksCacheCap = DEFAULT_MAP_BLOCKS_CACHE_CAP,
             mapItemsCacheCap = DEFAULT_MAP_ITEMS_CACHE_CAP,
             taskInventoryCacheCap = DEFAULT_TASK_INVENTORY_CACHE_CAP,
@@ -223,6 +247,10 @@ data class DeviceTierDefaults(
             inventoryMaxLoadedItems = HIGH_END_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = HIGH_END_INVENTORY_MAX_LOADED_FOLDERS,
             inventoryMaxKnownIds = HIGH_END_INVENTORY_MAX_KNOWN_IDS,
+            maxFilamentLocalLights = DEFAULT_HIGH_END_FILAMENT_LOCAL_LIGHTS,
+            maxGlesLocalLights = DEFAULT_HIGH_END_GLES_LOCAL_LIGHTS,
+            maxParticles = DEFAULT_HIGH_END_MAX_PARTICLES,
+            maxWeatherDrops = DEFAULT_HIGH_END_MAX_WEATHER_DROPS,
             mapBlocksCacheCap = 1024,
             mapItemsCacheCap = 256,
             taskInventoryCacheCap = 128,

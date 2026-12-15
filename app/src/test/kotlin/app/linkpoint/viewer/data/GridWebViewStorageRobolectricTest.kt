@@ -1,0 +1,192 @@
+package app.linkpoint.viewer.data
+
+import android.webkit.WebView
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.TestLinkpointApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class GridWebViewStorageRobolectricTest {
+
+    @Test
+    fun attachBindsDistinctProfilesPerGridAndDefersDeleteUntilDetach() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+        )
+
+        val wvAgni = WebView(app)
+        val wvOsgrid = WebView(app)
+
+        val profileAgni = manager.attachWebView(wvAgni, GridCacheKey.fromGrid(Grid.AGNI))
+        val profileOsgrid = manager.attachWebView(wvOsgrid, GridCacheKey.fromGrid(Grid.OSGRID))
+
+        assertEquals("grid_agni", profileAgni)
+        assertEquals("grid_osgrid", profileOsgrid)
+        assertEquals(listOf(wvAgni to "grid_agni", wvOsgrid to "grid_osgrid"), backend.boundProfiles)
+        assertEquals(1, manager.activeWebViewCount(Grid.AGNI.key))
+        assertEquals(1, manager.activeWebViewCount(Grid.OSGRID.key))
+
+        // Deleting a profile while a WebView is attached must clear its data & HTTP cache and defer deleteProfile.
+        manager.deleteGridStorage(Grid.AGNI.key)
+        assertEquals(listOf("grid_agni"), backend.clearedProfiles)
+        assertEquals(listOf(wvAgni), backend.clearedHttpCacheViews)
+        assertTrue("Profile deletion must be deferred while WebView is active", backend.deletedProfiles.isEmpty())
+        assertTrue(manager.isProfilePendingDeletion(Grid.AGNI.key))
+
+        // Once the WebView is detached, deferred deletion runs immediately while other grids stay intact.
+        manager.detachWebView(wvAgni, GridCacheKey.fromGrid(Grid.AGNI))
+        assertEquals(0, manager.activeWebViewCount(Grid.AGNI.key))
+        assertFalse(manager.isProfilePendingDeletion(Grid.AGNI.key))
+        assertEquals(listOf("grid_agni"), backend.deletedProfiles)
+        assertTrue("grid_osgrid" in backend.profiles)
+
+        manager.detachWebView(wvOsgrid, GridCacheKey.fromGrid(Grid.OSGRID))
+        assertEquals(0, manager.activeWebViewCount(Grid.OSGRID.key))
+    }
+
+    @Test
+    fun fallbackModePurgesDefaultStorageAndActiveHttpCacheWhenGridChanges() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+        )
+
+        val wvAgni = WebView(app)
+        val _ = manager.attachWebView(wvAgni, Grid.AGNI.key)
+        assertEquals(0, backend.defaultProfileClearCount)
+        assertTrue(backend.boundProfiles.isEmpty())
+
+        // Opening a WebView for a different grid without MULTI_PROFILE purges default storage + HTTP cache.
+        val wvOsgrid = WebView(app)
+        val _ = manager.attachWebView(wvOsgrid, Grid.OSGRID.key)
+        assertEquals(1, backend.defaultProfileClearCount)
+        assertTrue(wvAgni in backend.clearedHttpCacheViews)
+        assertTrue(wvOsgrid in backend.clearedHttpCacheViews)
+
+        manager.detachWebView(wvAgni, Grid.AGNI.key)
+        manager.detachWebView(wvOsgrid, Grid.OSGRID.key)
+    }
+
+    @Test
+    fun viewerHostCacheClearAndDeleteCustomGridInvokeWebViewStorageHooks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val customGrid = Grid(
+                key = "custom-webview-test",
+                label = "Custom WebView Test Grid",
+                loginUrl = "https://webview-test.example.org:8002/",
+            )
+            val customKey = GridCacheKey.fromGrid(customGrid)
+            val customProfile = GridWebViewStorageManager.profileNameForGridKey(customKey)
+            val _ = host.prefs.addCustomGrid(customGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+
+            backend.profiles.addAll(listOf("grid_agni", "grid_osgrid", customProfile))
+
+            // Switch to OSGrid on IO while pumping the main looper -> multi-profile mode keeps existing profiles intact.
+            var switchDone = false
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone = true
+            }
+            waitUntil { switchDone }
+            assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+            assertTrue(backend.deletedProfiles.isEmpty())
+
+            // clearAllCaches -> clears ONLY active grid (osgrid), leaves agni and custom intact.
+            host.clearAllCaches()
+            waitUntil { "grid_osgrid" in backend.clearedProfiles }
+            assertEquals(listOf("grid_osgrid"), backend.clearedProfiles)
+            assertTrue("grid_agni" in backend.profiles)
+            assertTrue(customProfile in backend.profiles)
+
+            // deleteCustomGrid -> deletes removed custom grid's WebView profile.
+            host.deleteCustomGrid(customGrid.key)
+            waitUntil { customProfile in backend.deletedProfiles }
+            assertFalse(customProfile in backend.profiles)
+            assertTrue("grid_agni" in backend.profiles)
+
+            // clearAllGridCaches -> deletes remaining grid_* profiles and wipes default storage.
+            host.clearAllGridCaches()
+            waitUntil { "grid_agni" in backend.deletedProfiles && backend.defaultProfileClearCount > 0 }
+            assertFalse("grid_agni" in backend.profiles)
+            assertTrue(backend.defaultProfileClearCount >= 1)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun webViewCallSitesBindPerGridProfileBeforeLoadUrl() {
+        val sharedMediaSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt")
+        val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
+        val placesSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        val moreSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+
+        val smAttachIdx = sharedMediaSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
+        val smLoadIdx = sharedMediaSrc.indexOf("loadUrl(url)", startIndex = smAttachIdx.coerceAtLeast(0))
+        assertTrue("SharedMediaWebViewCanvas must call attachWebView", smAttachIdx > 0)
+        assertTrue("SharedMediaWebViewCanvas must call attachWebView before loadUrl", smLoadIdx > smAttachIdx)
+        assertTrue(sharedMediaSrc.contains("webViewStorage?.detachWebView(wv, gridCacheKey)"))
+        assertTrue(sharedMediaSrc.contains("gridCacheKey = activeGridCacheKey"))
+        assertTrue(sharedMediaSrc.contains("webViewStorage = host.webViewStorage"))
+
+        val slurlAttachIdx = splashSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
+        val slurlLoadIdx = splashSrc.indexOf("webView.loadUrl(url)")
+        assertTrue("SlurlWebView must call attachWebView", slurlAttachIdx > 0)
+        assertTrue("SlurlWebView must call attachWebView before loadUrl", slurlLoadIdx > slurlAttachIdx)
+        assertTrue(splashSrc.contains("gridCacheKey = GridCacheKey.fromGrid(grid)"))
+        assertTrue(splashSrc.contains("webViewStorage = host.webViewStorage"))
+
+        assertTrue(placesSrc.contains("gridCacheKey = GridCacheKey.fromGrid(activeGrid)"))
+        assertTrue(placesSrc.contains("webViewStorage = host.webViewStorage"))
+
+        assertTrue(moreSrc.contains("gridCacheKey = GridCacheKey.fromGrid(activeGrid)"))
+        assertTrue(moreSrc.contains("webViewStorage = host.webViewStorage"))
+    }
+
+    private fun waitUntil(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(app.mainLooper).idle()
+            if (predicate()) return
+            Thread.sleep(25L)
+        }
+        Shadows.shadowOf(app.mainLooper).idle()
+        assertTrue("Timed out waiting for async ViewerHost WebView storage operation", predicate())
+    }
+
+    private fun readRepoFile(relPath: String): String {
+        val candidates = listOf(File(relPath), File("..", relPath))
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        return file.readText()
+    }
+}
