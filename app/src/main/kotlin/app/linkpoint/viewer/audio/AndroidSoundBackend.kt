@@ -973,6 +973,8 @@ class AndroidSoundBackend private constructor(
         return currentDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
     }
 
+    internal fun currentCacheDir(): File = dir
+
     /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {
         val detached = DetachedResources()

@@ -245,6 +245,8 @@ class SoundController(
     /** Total bytes currently occupied by staged `.ogg` files on disk. */
     fun stagedBytesUsed(): Long = backend.stagedBytesUsed()
 
+    internal fun currentCacheDirectory(): File = backend.currentCacheDir()
+
     /** Switch staged sound directory, clear old grid staged files, and flush in-memory SoundPool samples when changing grids. */
     fun switchCacheDirectory(newDir: File) {
         scene.stopAll()
