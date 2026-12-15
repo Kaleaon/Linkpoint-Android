@@ -38,6 +38,8 @@
 #  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
 #      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
 #      using Python's xml.etree.ElementTree.
+#  13. Enforces the source-scraping unit test ratchet allowlist via
+#      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt.
 
 set -euo pipefail
 
@@ -57,6 +59,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
 )
@@ -230,6 +233,7 @@ print(
 fi
 
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 
