@@ -332,7 +332,6 @@
         <item quantity="other">Itens %1$d indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexando pastas (%1$d/%2$d)…</string>
-    <string name="inventory_library_read_only_badge">Somente leitura</string>
     <string name="inventory_load_failed">Não foi possível carregar esta pasta</string>
     <string name="inventory_multi_select_clear">Afastem-se.</string>
     <plurals name="inventory_multi_select_count">

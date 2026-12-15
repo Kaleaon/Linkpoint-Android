@@ -299,7 +299,7 @@ class SwapChainLifecycleTest {
         val doFrameEnd = src.indexOf("// ---- per-frame update", startIndex = doFrameStart)
         assertTrue("doFrame() located", doFrameStart in 0 until doFrameEnd)
         val doFrameBody = src.substring(doFrameStart, doFrameEnd)
-        val visibilityCheckAt = doFrameBody.indexOf("it.visibility == android.view.View.VISIBLE")
+        val visibilityCheckAt = doFrameBody.indexOf("it.isVisible")
         val validCheckAt = doFrameBody.indexOf("it.holder.surface?.isValid == true")
         val viewportCheckAt = doFrameBody.indexOf("viewportWidth <= 0 || viewportHeight <= 0")
         val beginFrameAt = doFrameBody.indexOf("if (renderer.beginFrame(sc, frameTimeNanos))")

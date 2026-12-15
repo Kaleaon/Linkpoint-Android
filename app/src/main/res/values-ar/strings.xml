@@ -365,7 +365,6 @@
         <item quantity="other">تمت فهرسة %1$d عنصر</item>
     </plurals>
     <string name="inventory_indexing_progress">(%1$d/%2$d)</string>
-    <string name="inventory_library_read_only_badge">للقراءة فقط</string>
     <string name="inventory_load_failed">لا يمكن تحميل هذا الملف</string>
     <string name="inventory_multi_select_clear">خالي</string>
     <plurals name="inventory_multi_select_count">

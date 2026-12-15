@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.webkit.WebView
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import org.junit.Assert.assertEquals
@@ -8,41 +9,56 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 internal class FakeWebViewProfileBackend(
     var multiProfileSupported: Boolean = true,
 ) : WebViewProfileBackend {
-    val profiles = LinkedHashSet<String>()
-    val boundProfiles = mutableListOf<Pair<WebView, String>>()
-    val clearedProfiles = mutableListOf<String>()
-    val deletedProfiles = mutableListOf<String>()
-    val clearedHttpCacheViews = mutableListOf<WebView>()
+    // Mutations may arrive on the Android main thread while a test awaits them on its own
+    // thread (see GridWebViewStorageRobolectricTest), so collections are thread-safe and
+    // every mutation signals [changed] for event-driven awaiting instead of polling.
+    val profiles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+    val boundProfiles = CopyOnWriteArrayList<Pair<WebView, String>>()
+    val clearedProfiles = CopyOnWriteArrayList<String>()
+    val deletedProfiles = CopyOnWriteArrayList<String>()
+    val clearedHttpCacheViews = CopyOnWriteArrayList<WebView>()
+
+    @Volatile
     var defaultProfileClearCount: Int = 0
+    val changed = TestSignal()
 
     override fun isMultiProfileSupported(): Boolean = multiProfileSupported
 
     override fun setProfile(webView: WebView, profileName: String) {
         val _ = profiles.add(profileName)
         val _ = boundProfiles.add(webView to profileName)
+        changed.signal()
     }
 
     override fun getAllProfileNames(): List<String> = profiles.toList()
 
     override fun clearProfileData(profileName: String) {
         val _ = clearedProfiles.add(profileName)
+        changed.signal()
     }
 
     override fun deleteProfile(profileName: String): Boolean {
         val _ = deletedProfiles.add(profileName)
-        return profiles.remove(profileName)
+        val removed = profiles.remove(profileName)
+        changed.signal()
+        return removed
     }
 
     override fun clearDefaultProfileData() {
         defaultProfileClearCount++
+        changed.signal()
     }
 
     override fun clearWebViewHttpCache(webView: WebView) {
         val _ = clearedHttpCacheViews.add(webView)
+        changed.signal()
     }
 }
 

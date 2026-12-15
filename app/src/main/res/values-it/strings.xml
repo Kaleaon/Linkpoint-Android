@@ -332,7 +332,6 @@
         <item quantity="other">%1$d elementi indicizzati</item>
     </plurals>
     <string name="inventory_indexing_progress">Indicizzazione cartelle (%1$d/%2$d)…</string>
-    <string name="inventory_library_read_only_badge">Sola lettura</string>
     <string name="inventory_load_failed">Impossibile caricare questa cartella</string>
     <string name="inventory_multi_select_clear">Cancella</string>
     <plurals name="inventory_multi_select_count">

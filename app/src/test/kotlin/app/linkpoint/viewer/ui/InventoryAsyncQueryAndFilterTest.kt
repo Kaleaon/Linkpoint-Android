@@ -315,7 +315,7 @@ class InventoryAsyncQueryAndFilterTest {
     }
 
     @Test
-    fun switchingBetweenCategoryAndExtraTypeChipsResetsCompetingGroupAcrossAllFourTabs() {
+    fun switchingBetweenCategoryAndExtraTypeChipsResetsCompetingGroupAcrossAllFiveTabs() {
         val cofId = UUID(0, 46)
         val inboxId = UUID(0, 50)
         val extraFolderId = UUID(0, 51)
@@ -344,7 +344,8 @@ class InventoryAsyncQueryAndFilterTest {
             creationDate = creationDate,
         )
 
-        // Populate items of every relevant type in Library (ALL/RECENT), COF (WORN), and Inbox (INBOX)
+        // Populate items of every relevant type in Library (LIBRARY; also excluded from ALL/RECENT),
+        // COF (WORN), and Inbox (INBOX)
         val allItems = listOf(
             makeItem(UUID(10, 1), extraFolderId, "Demo Shirt", InventoryActionLogic.ASSET_CLOTHING, 1_700_000_100),
             makeItem(UUID(10, 2), extraFolderId, "Demo Box", InventoryActionLogic.ASSET_OBJECT, 1_700_000_200),
@@ -376,6 +377,7 @@ class InventoryAsyncQueryAndFilterTest {
                 inboxId to inboxItems,
             ),
             loaded = folders.keys,
+            libraryRootId = extraFolderId,
         )
 
         val extraTypes = listOf(

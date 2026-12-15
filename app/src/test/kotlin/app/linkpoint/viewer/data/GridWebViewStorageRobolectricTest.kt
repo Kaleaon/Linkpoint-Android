@@ -5,17 +5,20 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.TestLinkpointApp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -88,6 +91,10 @@ class GridWebViewStorageRobolectricTest {
         manager.detachWebView(wvOsgrid, Grid.OSGRID.key)
     }
 
+    // INSTRUMENTATION_TEST: the host operations hop IO -> Dispatchers.Main ->
+    // Handler(mainLooper), so the main looper must run on its own thread while this thread
+    // blocks on backend signals; a paused looper would need wall-clock polling to pump it.
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
     fun viewerHostCacheClearAndDeleteCustomGridInvokeWebViewStorageHooks() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -109,32 +116,38 @@ class GridWebViewStorageRobolectricTest {
 
             backend.profiles.addAll(listOf("grid_agni", "grid_osgrid", customProfile))
 
-            // Switch to OSGrid on IO while pumping the main looper -> multi-profile mode keeps existing profiles intact.
-            var switchDone = false
+            // Switch to OSGrid on IO -> multi-profile mode keeps existing profiles intact.
+            val switchDone = CompletableDeferred<Unit>()
             val _ = CoroutineScope(Dispatchers.IO).launch {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone = true
+                switchDone.complete(Unit)
             }
-            waitUntil { switchDone }
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
             assertTrue(backend.deletedProfiles.isEmpty())
 
             // clearAllCaches -> clears ONLY active grid (osgrid), leaves agni and custom intact.
             host.clearAllCaches()
-            waitUntil { "grid_osgrid" in backend.clearedProfiles }
+            backend.changed.awaitConditionBlocking(what = "osgrid profile cleared") {
+                "grid_osgrid" in backend.clearedProfiles
+            }
             assertEquals(listOf("grid_osgrid"), backend.clearedProfiles)
             assertTrue("grid_agni" in backend.profiles)
             assertTrue(customProfile in backend.profiles)
 
             // deleteCustomGrid -> deletes removed custom grid's WebView profile.
             host.deleteCustomGrid(customGrid.key)
-            waitUntil { customProfile in backend.deletedProfiles }
+            backend.changed.awaitConditionBlocking(what = "custom profile deleted") {
+                customProfile in backend.deletedProfiles
+            }
             assertFalse(customProfile in backend.profiles)
             assertTrue("grid_agni" in backend.profiles)
 
             // clearAllGridCaches -> deletes remaining grid_* profiles and wipes default storage.
             host.clearAllGridCaches()
-            waitUntil { "grid_agni" in backend.deletedProfiles && backend.defaultProfileClearCount > 0 }
+            backend.changed.awaitConditionBlocking(what = "agni profile deleted and default storage wiped") {
+                "grid_agni" in backend.deletedProfiles && backend.defaultProfileClearCount > 0
+            }
             assertFalse("grid_agni" in backend.profiles)
             assertTrue(backend.defaultProfileClearCount >= 1)
         } finally {
@@ -169,18 +182,6 @@ class GridWebViewStorageRobolectricTest {
 
         assertTrue(moreSrc.contains("gridCacheKey = GridCacheKey.fromGrid(activeGrid)"))
         assertTrue(moreSrc.contains("webViewStorage = host.webViewStorage"))
-    }
-
-    private fun waitUntil(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(app.mainLooper).idle()
-            if (predicate()) return
-            Thread.sleep(25L)
-        }
-        Shadows.shadowOf(app.mainLooper).idle()
-        assertTrue("Timed out waiting for async ViewerHost WebView storage operation", predicate())
     }
 
     private fun readRepoFile(relPath: String): String {

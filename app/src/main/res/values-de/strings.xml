@@ -321,7 +321,6 @@
         <item quantity="other">%1$d-Positionen indexiert</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexierungsordner (%1$d/%2$d)</string>
-    <string name="inventory_library_read_only_badge">Schreibgeschützt</string>
     <string name="inventory_load_failed">Konnte diesen Ordner nicht laden</string>
     <string name="inventory_multi_select_clear">klar</string>
     <plurals name="inventory_multi_select_count">
