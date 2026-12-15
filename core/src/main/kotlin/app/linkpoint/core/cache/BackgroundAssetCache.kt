@@ -418,7 +418,9 @@ class BackgroundAssetCacheEngine(
     private fun attachCacheHooks() {
         for ((bucket, cache) in cacheManager.allDiskCaches()) {
             cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, key)] }
-            cache.backgroundWriter = { key, data, ts -> enqueueWrite(bucket, cache, key, data, ts) }
+            cache.backgroundWriter = { key, data, ts, expectedDirGen ->
+                enqueueWrite(bucket, cache, key, data, ts, expectedDirGen)
+            }
             cache.onBytesWritten = ::recordPersistedBytes
         }
     }
@@ -445,7 +447,10 @@ class BackgroundAssetCacheEngine(
         key: String,
         data: ByteArray,
         timestampMs: Long,
+        expectedDirGeneration: Long? = null,
     ): Boolean {
+        val currentDirGen = cache.dirGeneration()
+        if (expectedDirGeneration != null && expectedDirGeneration != currentDirGen) return true
         if (writerJob?.isActive != true) return false
         val limit = cache.maxBytes()
         val payloadSize = data.size.toLong()
@@ -453,7 +458,7 @@ class BackgroundAssetCacheEngine(
         if (pendingWriteBytes.get() + payloadSize > MAX_PENDING_WRITE_BYTES) return false
         val copy = data.copyOf()
         val generation = cacheGeneration.get()
-        val dirGeneration = cache.dirGeneration()
+        val dirGeneration = expectedDirGeneration ?: currentDirGen
         val pk = PendingKey(generation, bucket, key)
         val previous = pendingWrites.put(pk, copy)
         if (previous != null) pendingWriteBytes.addAndGet(-previous.size.toLong())
