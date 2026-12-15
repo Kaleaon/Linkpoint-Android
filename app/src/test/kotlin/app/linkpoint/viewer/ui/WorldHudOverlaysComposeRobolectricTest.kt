@@ -5,8 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,6 +24,8 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.Vec3
@@ -286,5 +293,76 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.runOnUiThread { expanded = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_chat_bar").assertExists()
+    }
+
+    @Test
+    fun decoupledCameraResetPillEnforces48DpTouchTargetSemanticsAndResetCallback() {
+        var camMode by mutableStateOf(CameraMode.ORBIT)
+        var focusTarget by mutableStateOf<CameraFocusTarget?>(null)
+        var resetClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                DecoupledCameraResetPill(
+                    camMode = camMode,
+                    focusTarget = focusTarget,
+                    onReset = {
+                        resetClicks++
+                        camMode = CameraMode.ORBIT
+                        focusTarget = null
+                    },
+                )
+            }
+        }
+
+        // Hidden in coupled ORBIT mode
+        composeRule.onNodeWithTag("world_cam_reset_pill").assertDoesNotExist()
+
+        // Shown in FREE_PAN with 48dp touch target and explicit semantics
+        composeRule.runOnUiThread { camMode = CameraMode.FREE_PAN }
+        composeRule.waitForIdle()
+        val panPill = composeRule.onNodeWithTag("world_cam_reset_pill")
+        val _ = panPill
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextEquals("Camera Pan · Reset")
+            .assertContentDescriptionContains("Camera Pan · Reset", substring = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Camera pan active"))
+
+        // Shown in FOCUS with named target
+        composeRule.runOnUiThread {
+            camMode = CameraMode.FOCUS
+            focusTarget = CameraFocusTarget(
+                fallbackPosition = Vec3(128f, 128f, 24f),
+                localId = 101L,
+                displayName = "Maya Chen",
+            )
+        }
+        composeRule.waitForIdle()
+        val followPill = composeRule.onNodeWithTag("world_cam_reset_pill")
+        val _ = followPill
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextEquals("Following Maya Chen · Reset")
+            .assertContentDescriptionContains("Following Maya Chen · Reset", substring = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Following Maya Chen"))
+
+        // Tapping pill invokes onReset and hides pill
+        val _ = followPill.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, resetClicks)
+        composeRule.onNodeWithTag("world_cam_reset_pill").assertDoesNotExist()
+
+        // Shown in FOCUS without target name as Free Orbit
+        composeRule.runOnUiThread {
+            camMode = CameraMode.FOCUS
+            focusTarget = null
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_cam_reset_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextEquals("Free Orbit · Reset")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Free orbit active"))
     }
 }

@@ -81,6 +81,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.Contact
@@ -1920,13 +1921,18 @@ fun RadarScreen(host: ViewerHost) {
                                 "resident",
                             ),
                             onClick = {
-                                val scenePos = host.session.scene.findByFullId(target.id)?.position
-                                val lookPos = scenePos ?: Vec3(
+                                val sceneObj = host.session.scene.findByFullId(target.id)
+                                val lookPos = sceneObj?.position ?: Vec3(
                                     target.x.toFloat(),
                                     target.y.toFloat(),
                                     target.z.toFloat(),
                                 )
-                                host.focusCameraTarget.value = lookPos
+                                host.focusCameraTarget.value = CameraFocusTarget(
+                                    fallbackPosition = lookPos,
+                                    localId = sceneObj?.localId,
+                                    fullId = target.id,
+                                    displayName = selectedDisplayName,
+                                )
                             },
                             modifier = Modifier.testTag("radar_action_lookat"),
                         )
@@ -2193,7 +2199,14 @@ fun RadarScreen(host: ViewerHost) {
                                                 ThemedHudChip(
                                                     label = stringResource(R.string.radar_object_focus),
                                                     icon = Icons.Filled.CenterFocusStrong,
-                                                    onClick = { host.focusCameraTarget.value = obj.worldPos },
+                                                    onClick = {
+                                                        host.focusCameraTarget.value = CameraFocusTarget(
+                                                            fallbackPosition = obj.worldPos,
+                                                            localId = obj.localId,
+                                                            fullId = obj.fullId,
+                                                            displayName = displayName,
+                                                        )
+                                                    },
                                                     modifier = Modifier.testTag("radar_object_focus_${obj.localId}"),
                                                 )
                                                 ThemedHudChip(

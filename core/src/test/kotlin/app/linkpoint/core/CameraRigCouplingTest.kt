@@ -3,11 +3,15 @@ package app.linkpoint.core
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +19,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -238,13 +243,18 @@ class CameraRigCouplingTest {
     @Test
     fun copyFromPreservesPoseModeOffsetsAndStereoAcrossEngineSwap() {
         val source = CameraRig().apply {
-            mode = CameraMode.FREE_PAN
+            mode = CameraMode.FOCUS
             yaw = 1.35f
             pitch = 0.42f
             distance = 11.5f
             fovDegrees = 52f
-            focusTarget = app.linkpoint.core.scene.Vec3(120f, 130f, 28f)
-            freeOffset = app.linkpoint.core.scene.Vec3(1.5f, -2.0f, 0.75f)
+            focusTarget = CameraFocusTarget(
+                fallbackPosition = Vec3(120f, 130f, 28f),
+                localId = 42L,
+                fullId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                displayName = "Maya Chen",
+            )
+            freeOffset = Vec3(1.5f, -2.0f, 0.75f)
             lockedYawOffset = 0.25f
             stereo = app.linkpoint.core.scene.StereoConfig(enabled = true, ipdMeters = 0.068f)
         }
@@ -253,11 +263,13 @@ class CameraRigCouplingTest {
         target.copyFrom(source)
 
         assertEquals(source.mode, target.mode)
+        assertEquals(source.mode, target.modeFlow.value)
         assertEquals(source.yaw, target.yaw, 1e-5f)
         assertEquals(source.pitch, target.pitch, 1e-5f)
         assertEquals(source.distance, target.distance, 1e-5f)
         assertEquals(source.fovDegrees, target.fovDegrees, 1e-5f)
         assertEquals(source.focusTarget, target.focusTarget)
+        assertEquals(source.focusTarget, target.focusTargetFlow.value)
         assertEquals(source.freeOffset, target.freeOffset)
         assertEquals(source.lockedYawOffset, target.lockedYawOffset, 1e-5f)
         assertEquals(source.stereo, target.stereo)
@@ -955,5 +967,122 @@ class CameraRigCouplingTest {
         assertSitCleared(panOnlyRig, "enterCameraOnlyPan")
         panOnlyRig.mode = CameraMode.ORBIT
         assertMatchesFreshOrbitPose(panOnlyRig, "enterCameraOnlyPan->ORBIT")
+    }
+
+    @Test
+    fun modeFlowAndFocusTargetFlowReactImmediatelyAndClearOnModeChangeAndReset() {
+        val rig = CameraRig()
+        assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
+        assertNull(rig.focusTargetFlow.value)
+
+        // Two-finger pan immediately updates modeFlow to FREE_PAN
+        rig.handleTwoFingerPan(deltaXPx = 24f, deltaYPx = -12f)
+        assertEquals(CameraMode.FREE_PAN, rig.modeFlow.value)
+        assertTrue(rig.modeFlow.value.isDecoupled)
+        assertNull(rig.focusTargetFlow.value)
+
+        // Focusing a named entity updates both modeFlow and focusTargetFlow
+        val targetId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val focus = CameraFocusTarget(
+            fallbackPosition = Vec3(100f, 110f, 25f),
+            localId = 77L,
+            fullId = targetId,
+            displayName = "Maya Chen",
+        )
+        rig.focusOn(focus)
+        assertEquals(CameraMode.FOCUS, rig.modeFlow.value)
+        assertEquals(focus, rig.focusTargetFlow.value)
+
+        // Switching to FREE_PAN via two-finger pan clears focusTarget
+        rig.handleTwoFingerPan(deltaXPx = 20f, deltaYPx = 0f)
+        assertEquals(CameraMode.FREE_PAN, rig.modeFlow.value)
+        assertNull(rig.focusTarget)
+        assertNull(rig.focusTargetFlow.value)
+
+        // Reset returns to ORBIT and clears focusTarget
+        rig.focusOn(focus)
+        rig.resetToDefault(avatarYaw = 0.5f)
+        assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
+        assertFalse(rig.modeFlow.value.isDecoupled)
+        assertNull(rig.focusTarget)
+        assertNull(rig.focusTargetFlow.value)
+
+        // enterMovementFollow also clears focusTarget
+        rig.focusOn(focus)
+        rig.enterMovementFollow(avatarYaw = 1.0f)
+        assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
+        assertNull(rig.focusTarget)
+        assertNull(rig.focusTargetFlow.value)
+    }
+
+    @Test
+    fun liveFocusTargetTracksMovingEntityByLocalIdAndFullIdAndHoldsLastPositionOnDespawn() {
+        var fakeNowNanos = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { fakeNowNanos })
+        val avatarId = UUID.fromString("12345678-1234-1234-1234-1234567890ab")
+        val initialPos = Vec3(120f, 128f, 24f)
+        scene.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = initialPos,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+                velocity = Vec3(2f, 0f, 0f),
+                motionTimestampNanos = fakeNowNanos,
+            ),
+        )
+
+        val rig = CameraRig()
+        rig.focusOn(
+            CameraFocusTarget(
+                fallbackPosition = initialPos,
+                localId = 501L,
+                fullId = avatarId,
+                displayName = "Maya Chen",
+            ),
+        )
+
+        // Advance time by 0.5s; interpolatedWorldTransform should advance X from 120 to ~121
+        fakeNowNanos += 500_000_000L
+        val trackedPos = rig.updateFocusTargetPosition(scene, fakeNowNanos)
+        assertNotNull(trackedPos)
+        assertTrue("Expected X to advance past 120.5m, got ${trackedPos!!.x}", trackedPos.x > 120.5f)
+
+        val pose = rig.resolveMono(Vec3(100f, 100f, 24f))
+        assertEquals(trackedPos.x, pose.center.x, 1e-3f)
+        assertEquals(trackedPos.y, pose.center.y, 1e-3f)
+        assertEquals(trackedPos.z, pose.center.z, 1e-3f)
+
+        // Despawn entity: camera holds last resolved coordinate without snapping or crashing
+        scene.clear()
+        val heldPos = rig.updateFocusTargetPosition(scene, fakeNowNanos + 500_000_000L)
+        assertEquals(trackedPos, heldPos)
+        val heldPose = rig.resolveMono(Vec3(100f, 100f, 24f))
+        assertEquals(trackedPos.x, heldPose.center.x, 1e-3f)
+
+        // FullId-only lookup also resolves live entity position
+        val vehicleId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+        scene.putForTest(
+            SimObject(
+                localId = 602L,
+                fullId = vehicleId,
+                pcode = PCode.PRIM,
+                position = Vec3(140f, 150f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 4f, 1.5f),
+            ),
+        )
+        rig.focusOn(
+            CameraFocusTarget(
+                fallbackPosition = Vec3(135f, 150f, 25f),
+                localId = null,
+                fullId = vehicleId,
+                displayName = "Speeder",
+            ),
+        )
+        val resolvedVehicle = rig.updateFocusTargetPosition(scene, fakeNowNanos)
+        assertEquals(Vec3(140f, 150f, 25f), resolvedVehicle)
     }
 }

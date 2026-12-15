@@ -1240,7 +1240,7 @@ fun PhototoolsDrawer(
                                     distance = cameraRig.distance,
                                     fovDegrees = cameraRig.fovDegrees,
                                     mode = cameraRig.mode,
-                                    focusTarget = cameraRig.focusTarget,
+                                    focusTarget = cameraRig.focusTarget?.fallbackPosition,
                                     freeOffset = cameraRig.freeOffset,
                                     rollDegrees = cameraRig.rollDegrees,
                                 ),
