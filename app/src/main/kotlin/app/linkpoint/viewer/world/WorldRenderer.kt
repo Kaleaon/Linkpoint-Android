@@ -649,7 +649,17 @@ class WorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
-    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
+    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context).let { probed ->
+        DeviceMemoryProfile(
+            totalPhysicalRamBytes = if (memoryBudgetProfile.totalDeviceRamBytes > 0L) {
+                memoryBudgetProfile.totalDeviceRamBytes
+            } else {
+                probed.totalPhysicalRamBytes
+            },
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice || probed.isLowRamDevice,
+            maxJavaHeapBytes = minOf(memoryBudgetProfile.maxHeapBytes, probed.maxJavaHeapBytes),
+        )
+    }
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()

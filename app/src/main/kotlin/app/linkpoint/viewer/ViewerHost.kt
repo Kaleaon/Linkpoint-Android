@@ -1933,6 +1933,7 @@ class ViewerHost(
         meshes.updateCacheLimits(
             maxRawCacheBytes = budget.maxRawMeshCacheBytes,
             maxDecodedEntries = budget.maxDecodedMeshEntries,
+            maxDecodedCacheBytes = budget.maxDecodedMeshCacheBytes,
         )
         materials.updateCacheLimits(budget.maxMaterialCacheBytes)
         sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
@@ -4957,6 +4958,7 @@ class ViewerHost(
         meshes.updateCacheLimits(
             maxRawCacheBytes = budget.maxRawMeshCacheBytes,
             maxDecodedEntries = budget.maxDecodedMeshEntries,
+            maxDecodedCacheBytes = budget.maxDecodedMeshCacheBytes,
         )
         materials.updateCacheLimits(budget.maxMaterialCacheBytes)
         sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
