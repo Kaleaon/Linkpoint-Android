@@ -60,6 +60,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
 )
