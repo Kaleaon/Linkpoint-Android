@@ -177,8 +177,13 @@ android {
                         ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Joe's directive (Dec 15, 2026): do NOT minify the shipped
+            // app. R8 kept stripping components the app needs at startup
+            // (#577 Room WorkDatabase_Impl; 2.0.484 ML Kit registrars),
+            // killing release builds before splash. Keep rules are not
+            // the fix; minification stays off.
+            isMinifyEnabled = false
+            isShrinkResources = false
             ndk {
                 debugSymbolLevel = "FULL"
             }
