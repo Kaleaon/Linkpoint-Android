@@ -424,4 +424,67 @@ class BomLayerManagerLogicTest {
         )
         assertEquals(listOf(tat1Id, tat2Id, tat3Id), merged.map { it.itemId })
     }
+
+    @Test
+    fun buildAttachmentSummariesExcludesCofGesturesAndUnresolvedLinksWhileKeepingAttachablesAndSceneObjects() {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val loadedGestureId = UUID.randomUUID()
+        val unloadedGestureId = UUID.randomUUID()
+        val unresolvedUnknownId = UUID.randomUUID()
+        val unloadedObjId = UUID.randomUUID()
+        val unloadedAttachId = UUID.randomUUID()
+        val unloadedMeshId = UUID.randomUUID()
+        val sceneOnlyAttachId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(
+                    InventoryItem(loadedGestureId, rootId, "Wave Gesture", 21, 20, "", UUID.randomUUID()),
+                ),
+                cofId to listOf(
+                    InventoryItem(UUID.randomUUID(), cofId, "Wave Gesture", 24, 20, "", loadedGestureId),
+                    InventoryItem(UUID.randomUUID(), cofId, "Unloaded Dance Gesture", 24, 20, "", unloadedGestureId),
+                    InventoryItem(UUID.randomUUID(), cofId, "Unresolved Unknown Link", 24, -1, "", unresolvedUnknownId),
+                    InventoryItem(UUID.randomUUID(), cofId, "Unloaded Object", 24, 6, "", unloadedObjId),
+                    InventoryItem(UUID.randomUUID(), cofId, "Unloaded Attachment", 24, 17, "", unloadedAttachId),
+                    InventoryItem(UUID.randomUUID(), cofId, "Unloaded Mesh", 24, 22, "", unloadedMeshId),
+                    InventoryItem(UUID.randomUUID(), cofId, "Base Outfit Folder Link", 25, 8, "", UUID.randomUUID()),
+                ),
+            ),
+            loaded = setOf(rootId, cofId),
+        )
+
+        val sceneOnlyObj = SimObject(
+            localId = 950L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 5,
+            attachItemId = sceneOnlyAttachId,
+        )
+
+        val summaries = BomLayerManagerLogic.buildAttachmentSummaries(
+            cofItems = inv.items[cofId].orEmpty(),
+            inv = inv,
+            sceneObjects = listOf(sceneOnlyObj),
+            objectProperties = emptyMap(),
+            selfLocalId = 10L,
+            wornWearableItemIds = emptySet(),
+        )
+
+        val detachIds = summaries.mapNotNull { it.detachItemId }.toSet()
+        assertEquals(
+            setOf(unloadedObjId, unloadedAttachId, unloadedMeshId, sceneOnlyAttachId),
+            detachIds,
+        )
+        assertEquals(4, summaries.size)
+        assertFalse(loadedGestureId in detachIds)
+        assertFalse(unloadedGestureId in detachIds)
+        assertFalse(unresolvedUnknownId in detachIds)
+    }
 }

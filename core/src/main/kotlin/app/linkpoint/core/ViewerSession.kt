@@ -15327,12 +15327,28 @@ class ViewerSession(
             return takeOffWearableItemResult(wornMatch.itemId)
         }
         val cofId = currentOutfitFolderId()
-        val targetId = cofId
+        val cofLink = cofId
             ?.let { inv.items[it] }
             ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
-            ?.assetId
+        val targetId = cofLink?.assetId
             ?: inv.findItem(itemId)?.let { inv.linkTargetId(it) }
             ?: itemId
+        val knownItem = cofLink
+            ?: inv.findItem(itemId)
+            ?: (if (targetId != itemId) inv.findItem(targetId) else null)
+            ?: cofId?.let { inv.items[it] }?.firstOrNull { it.id == itemId || it.assetId == itemId || it.assetId == targetId }
+        if (knownItem != null && inv.effectiveAssetType(knownItem) == AT_GESTURE) {
+            val gestureName = inv.resolveItem(knownItem).name.ifBlank { knownItem.name }
+            val detail = if (gestureName.isNotBlank()) {
+                "\"$gestureName\" is a gesture and cannot be detached as an attachment."
+            } else {
+                "Gestures cannot be detached as attachments."
+            }
+            return OutfitActionResult.UnsupportedItem(
+                assetType = AT_GESTURE,
+                detail = detail,
+            )
+        }
         val detachDecision = attachmentRlvaGate.canDetachInventoryItem(
             itemId = itemId,
             targetId = targetId,
@@ -15456,6 +15472,7 @@ class ViewerSession(
             val cofItems = inv.items[cofId].orEmpty()
             for (item in cofItems) {
                 if (item.assetType == AT_LINK_FOLDER) continue
+                if (!inv.isAttachableItem(item)) continue
                 val targetId = inv.linkTargetId(item)
                 if (item.id in wornWearableIds ||
                     targetId in wornWearableIds ||
