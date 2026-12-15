@@ -590,6 +590,8 @@ class ViewerSession(
 
     /** Session-scoped Teleport Back / Forward navigation stack. */
     val teleportHistory: StateFlow<TeleportHistoryState> = _teleportHistory
+
+    // Lock order: sitStateLock -> autoPilotLock. Never call stepAutoPilot() while holding autoPilotLock.
     private val autoPilotLock = Any()
     private val _autoPilot = MutableStateFlow<AutoPilotState>(AutoPilotState.Idle)
 
@@ -23302,8 +23304,8 @@ class ViewerSession(
                 targetName = resolvedName,
                 distanceMeters = dist,
             )
-            stepAutoPilot()
         }
+        stepAutoPilot()
         system("Following $resolvedName")
         return true
     }
@@ -23330,7 +23332,7 @@ class ViewerSession(
         val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
-        val shouldAnnounce = synchronized(autoPilotLock) {
+        synchronized(autoPilotLock) {
             autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
             _autoPilot.value = AutoPilotState.WalkingTo(
                 label = destLabel,
@@ -23339,10 +23341,9 @@ class ViewerSession(
                 targetZ = tz,
                 distanceMeters = dist,
             )
-            stepAutoPilot()
-            announce && _autoPilot.value !is AutoPilotState.Idle
         }
-        if (shouldAnnounce) {
+        stepAutoPilot()
+        if (announce && _autoPilot.value !is AutoPilotState.Idle) {
             system("Auto-Pilot walking to $destLabel")
         }
         return true
@@ -23817,6 +23818,7 @@ class ViewerSession(
         OBJECT,
     }
 
+    // Lock order: sitStateLock -> autoPilotLock. Never call stepAutoPilot() while holding autoPilotLock.
     private val sitStateLock = Any()
 
     @Volatile private var pendingSitTarget: PendingSitTarget? = null
