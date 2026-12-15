@@ -2446,6 +2446,7 @@ data class TeleportSessionState(
  */
 object TeleportMessages {
     const val CODE_NO_HOST = "no_host"
+    const val CODE_INVALID_TELEPORT = "invalid_tport"
     const val CODE_LANDMARK_NOT_FOUND = "landmark_not_found"
     const val CODE_REGION_FULL = "region_full"
     const val CODE_ACCESS_DENIED = "access_denied"
@@ -2453,6 +2454,10 @@ object TeleportMessages {
     const val CODE_PAYMENT_INFO_REQUIRED = "payment_info_required"
     const val CODE_IN_PROGRESS = "in_progress"
     const val CODE_CANCELLED = "cancelled"
+    const val CODE_NO_RESPONSE = "no_response"
+    const val CODE_COULDNT_START = "couldnt_start_teleport"
+    const val CODE_TOO_MANY_REQUESTS = "too_many_requests"
+    const val CODE_NO_HOME = "no_home"
 
     data class ClassifiedFailure(
         val message: String,
@@ -2504,6 +2509,15 @@ object TeleportMessages {
             -> ClassifiedFailure(
                 message = "Unable to locate teleport destination. The region may be offline or no longer exists.",
                 reasonCode = CODE_NO_HOST,
+                expectedUserError = true,
+            )
+
+            "invalid_tport",
+            "invalid_teleport",
+            "teleport_invalid",
+            -> ClassifiedFailure(
+                message = "Problem encountered processing your teleport request. Please try again, or log out and back in if the issue persists.",
+                reasonCode = CODE_INVALID_TELEPORT,
                 expectedUserError = true,
             )
 
@@ -2565,6 +2579,41 @@ object TeleportMessages {
             -> ClassifiedFailure(
                 message = "Teleport was cancelled.",
                 reasonCode = CODE_CANCELLED,
+                expectedUserError = true,
+            )
+
+            "no_response",
+            "no_reply",
+            "destination_no_response",
+            -> ClassifiedFailure(
+                message = "The destination region did not respond to the teleport request.",
+                reasonCode = CODE_NO_RESPONSE,
+                expectedUserError = true,
+            )
+
+            "couldnt_start_teleport",
+            "could_not_start_teleport",
+            "failed_to_start_teleport",
+            -> ClassifiedFailure(
+                message = "Unable to start teleport. Please try again in a moment.",
+                reasonCode = CODE_COULDNT_START,
+                expectedUserError = true,
+            )
+
+            "too_many_requests",
+            "teleport_throttled",
+            "rate_limited",
+            -> ClassifiedFailure(
+                message = "Too many teleport requests. Please wait a moment and try again.",
+                reasonCode = CODE_TOO_MANY_REQUESTS,
+                expectedUserError = true,
+            )
+
+            "no_home",
+            "home_not_set",
+            -> ClassifiedFailure(
+                message = "You do not have a home location set.",
+                reasonCode = CODE_NO_HOME,
                 expectedUserError = true,
             )
 

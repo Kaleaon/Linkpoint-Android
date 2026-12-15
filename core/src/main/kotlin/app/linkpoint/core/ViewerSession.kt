@@ -3054,9 +3054,12 @@ class ViewerSession(
             regionName = regionName ?: cur.regionName,
             completedAt = clock(),
         )
+        val completedAttemptId = cur.attemptId
         scope.launch {
             if (dismissDelayMs > 0L) delay(dismissDelayMs)
-            _teleportSession.value = null
+            if (_teleportSession.value?.attemptId == completedAttemptId) {
+                _teleportSession.value = null
+            }
         }
     }
 

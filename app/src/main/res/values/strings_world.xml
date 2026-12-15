@@ -78,12 +78,17 @@
     <string name="sound_ui_pack_theme_title">Layout-pack acoustic themes</string>
     <string name="teleport_error_access_denied">Access to the teleport destination is restricted.</string>
     <string name="teleport_error_cancelled">Teleport was cancelled.</string>
+    <string name="teleport_error_couldnt_start">Unable to start teleport. Please try again in a moment.</string>
     <string name="teleport_error_in_progress">Another teleport is already in progress.</string>
+    <string name="teleport_error_invalid_tport">Problem encountered processing your teleport request. Please try again, or log out and back in if the issue persists.</string>
     <string name="teleport_error_landmark_not_found">The landmark destination could not be found.</string>
     <string name="teleport_error_maturity_restricted">Your account maturity settings do not allow access to this destination.</string>
+    <string name="teleport_error_no_home">You do not have a home location set.</string>
     <string name="teleport_error_no_host">Unable to locate teleport destination. The region may be offline or no longer exists.</string>
+    <string name="teleport_error_no_response">The destination region did not respond to the teleport request.</string>
     <string name="teleport_error_payment_info_required">The destination requires payment information on file.</string>
     <string name="teleport_error_region_full">The destination region is full.</string>
+    <string name="teleport_error_too_many_requests">Too many teleport requests. Please wait a moment and try again.</string>
     <string name="teleport_failed_with_reason">Teleport failed: %1$s</string>
     <string name="teleport_maturity_account_current_only">Account rating: %1$s</string>
     <string name="teleport_maturity_account_summary">Account rating: %1$s · Eligible up to %2$s</string>
