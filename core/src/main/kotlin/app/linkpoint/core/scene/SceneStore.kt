@@ -704,7 +704,7 @@ class SceneStore(
                     val prevAttachItemId = prev?.attachItemId
                     if (
                         prev != null &&
-                        prevAttachItemId != null &&
+                        (prevAttachItemId != null || prev.isTemporaryOnRez) &&
                         prev.parentId != 0L &&
                         prev.attachmentPoint > 0 &&
                         (
@@ -720,19 +720,21 @@ class SceneStore(
                                 parentId = prev.parentId,
                                 attachmentPoint = prev.attachmentPoint,
                                 attachItemId = prevAttachItemId,
+                                isTemporary = prev.isTemporaryOnRez,
                             ),
                         )
                     }
                     val incomingAttachItemId = incoming.attachItemId
                     if (
-                        incomingAttachItemId != null &&
+                        (incomingAttachItemId != null || incoming.isTemporaryOnRez) &&
                         incoming.parentId != 0L &&
                         incoming.attachmentPoint > 0 &&
                         (
                             prev == null ||
                                 prev.attachItemId != incomingAttachItemId ||
                                 prev.parentId != incoming.parentId ||
-                                prev.attachmentPoint != incoming.attachmentPoint
+                                prev.attachmentPoint != incoming.attachmentPoint ||
+                                prev.isTemporaryOnRez != incoming.isTemporaryOnRez
                             )
                     ) {
                         enqueueAttachmentLifecycleEvent(
@@ -742,6 +744,7 @@ class SceneStore(
                                 parentId = incoming.parentId,
                                 attachmentPoint = incoming.attachmentPoint,
                                 attachItemId = incomingAttachItemId,
+                                isTemporary = incoming.isTemporaryOnRez,
                             ),
                         )
                     }
@@ -1235,7 +1238,7 @@ class SceneStore(
         dirtyWaterLocalIds.remove(removed.localId)
         worldSpatialIndex.remove(removed.localId)
         val removedAttachItemId = removed.attachItemId
-        if (removedAttachItemId != null && removed.parentId != 0L && removed.attachmentPoint > 0) {
+        if ((removedAttachItemId != null || removed.isTemporaryOnRez) && removed.parentId != 0L && removed.attachmentPoint > 0) {
             enqueueAttachmentLifecycleEvent(
                 AttachmentLifecycleEvent.Detached(
                     localId = removed.localId,
@@ -1243,6 +1246,7 @@ class SceneStore(
                     parentId = removed.parentId,
                     attachmentPoint = removed.attachmentPoint,
                     attachItemId = removedAttachItemId,
+                    isTemporary = removed.isTemporaryOnRez,
                 ),
             )
         }
@@ -1367,14 +1371,16 @@ class SceneStore(
         val fullId: java.util.UUID?
         val parentId: Long
         val attachmentPoint: Int
-        val attachItemId: java.util.UUID
+        val attachItemId: java.util.UUID?
+        val isTemporary: Boolean
 
         data class Attached(
             override val localId: Long,
             override val fullId: java.util.UUID?,
             override val parentId: Long,
             override val attachmentPoint: Int,
-            override val attachItemId: java.util.UUID,
+            override val attachItemId: java.util.UUID?,
+            override val isTemporary: Boolean = false,
         ) : AttachmentLifecycleEvent
 
         data class Detached(
@@ -1382,7 +1388,8 @@ class SceneStore(
             override val fullId: java.util.UUID?,
             override val parentId: Long,
             override val attachmentPoint: Int,
-            override val attachItemId: java.util.UUID,
+            override val attachItemId: java.util.UUID?,
+            override val isTemporary: Boolean = false,
         ) : AttachmentLifecycleEvent
     }
 

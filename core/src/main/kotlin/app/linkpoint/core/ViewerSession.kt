@@ -13336,15 +13336,48 @@ class ViewerSession(
                 }
             }
             val selfObj = scene.findByFullId(agentId)
+            val sceneOnlyLocalIdsToDetach = ArrayList<Long>()
+            val sceneOnlySeenLocalIds = HashSet<Long>()
+            val sceneOnlyRlvaReleaseIds = LinkedHashSet<UUID>()
+            val temporaryAttachItemIds = HashSet<UUID>()
             if (selfObj != null) {
                 val liveAttachments = scene.bodyAttachmentsOf(selfObj.localId) + scene.wornHudCandidates(selfObj.localId)
                 for (obj in liveAttachments) {
-                    val attachItemId = obj.attachItemId ?: continue
-                    if (attachItemId == Messages.NULL_UUID) continue
+                    if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
+                    val attachItemId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+                    if (obj.isTemporaryOnRez || attachItemId == null) {
+                        if (attachItemId != null) {
+                            temporaryAttachItemIds += attachItemId
+                            inv.findItem(attachItemId)?.let { temporaryAttachItemIds += inv.linkTargetId(it) }
+                        }
+                        if (attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
+                            if (sceneOnlySeenLocalIds.add(obj.localId)) {
+                                sceneOnlyLocalIdsToDetach.add(obj.localId)
+                                sceneOnlyRlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, obj))
+                            }
+                        }
+                        continue
+                    }
                     val targetId = inv.findItem(attachItemId)?.let { inv.linkTargetId(it) } ?: attachItemId
                     if (targetId != Messages.NULL_UUID && targetId !in incomingTargetIds) {
                         attachmentsToDetach += targetId
                     }
+                }
+            }
+            if (temporaryAttachItemIds.isNotEmpty()) {
+                attachmentsToDetach.removeAll(temporaryAttachItemIds)
+            }
+            if (sceneOnlyLocalIdsToDetach.isNotEmpty()) {
+                val c = circuit!!
+                for (chunk in chunkObjectDetachIds(sceneOnlyLocalIdsToDetach)) {
+                    c.send(Messages.objectDetach(agentId, sessionId, chunk))
+                }
+                for (id in sceneOnlyRlvaReleaseIds) {
+                    rlva.releaseObject(id)
+                }
+                if (rlva.enabled) {
+                    _rlvaRestrictions.value = rlva.activeRestrictions()
+                    _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
             }
             for (detachTargetId in attachmentsToDetach) {
@@ -15392,6 +15425,7 @@ class ViewerSession(
         val sceneLocalIdsToDetach = ArrayList<Long>()
         val sceneSeenLocalIds = HashSet<Long>()
         val sceneResolvedItemIds = HashSet<UUID>()
+        val tempSceneItemIds = HashSet<UUID>()
         val lockedItemIds = HashSet<UUID>()
         val skippedHudItemIds = HashSet<UUID>()
         val detachedTargetIds = LinkedHashSet<UUID>()
@@ -15414,13 +15448,20 @@ class ViewerSession(
                 }
                 if (sceneSeenLocalIds.add(hud.localId)) {
                     sceneLocalIdsToDetach.add(hud.localId)
-                    hud.attachItemId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
-                    }
-                    hud.fullId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
+                    if (hud.isTemporaryOnRez) {
+                        hud.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                            tempSceneItemIds.add(it)
+                            rlvaReleaseIds.add(it)
+                        }
+                    } else {
+                        hud.attachItemId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
+                        hud.fullId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
                     }
                     rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(hud, hud))
                 }
@@ -15437,13 +15478,20 @@ class ViewerSession(
                 }
                 if (sceneSeenLocalIds.add(obj.localId)) {
                     sceneLocalIdsToDetach.add(obj.localId)
-                    obj.attachItemId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
-                    }
-                    obj.fullId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
+                    if (obj.isTemporaryOnRez) {
+                        obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                            tempSceneItemIds.add(it)
+                            rlvaReleaseIds.add(it)
+                        }
+                    } else {
+                        obj.attachItemId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
+                        obj.fullId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
                     }
                     rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, obj))
                 }
@@ -15463,6 +15511,9 @@ class ViewerSession(
                     isWearableItem(item, inv) ||
                     isBodyPartItem(item, inv)
                 ) {
+                    continue
+                }
+                if (item.id in tempSceneItemIds || targetId in tempSceneItemIds) {
                     continue
                 }
                 if (item.id in sceneResolvedItemIds || targetId in sceneResolvedItemIds) {
@@ -15508,7 +15559,12 @@ class ViewerSession(
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         }
 
-        attachmentStateReconciler.recordDetach(detachedTargetIds, recordOptimisticCofRemoval = cofId != null)
+        if (detachedTargetIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(detachedTargetIds, recordOptimisticCofRemoval = cofId != null)
+        }
+        if (tempSceneItemIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(tempSceneItemIds, recordOptimisticCofRemoval = false)
+        }
         for (id in rlvaReleaseIds) {
             rlva.releaseObject(id)
         }
@@ -15517,12 +15573,14 @@ class ViewerSession(
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
 
-        if (cofId != null && detachedTargetIds.isNotEmpty()) {
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, detachedTargetIds)
+        if (detachedTargetIds.isNotEmpty()) {
+            if (cofId != null) {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    val _ = cofCoordinator.removeLinksMatching(cofId, detachedTargetIds)
+                }
+            } else {
+                syncAppearanceToGrid()
             }
-        } else {
-            syncAppearanceToGrid()
         }
 
         val itemWord = if (detachedCount == 1) "attachment" else "attachments"
@@ -15644,6 +15702,7 @@ class ViewerSession(
         val obj = scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val targetLocalId = root?.localId ?: localId
+        val isTemporary = root?.isTemporaryOnRez == true || obj?.isTemporaryOnRez == true
         val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
         if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
@@ -15654,14 +15713,16 @@ class ViewerSession(
         attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
         if (attachItemId != null) {
             val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
-            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
+            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = !isTemporary)
             for (id in idsToClear) {
                 rlva.releaseObject(id)
             }
-            val cofId = currentOutfitFolderId()
-            if (cofId != null) {
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
+            if (!isTemporary) {
+                val cofId = currentOutfitFolderId()
+                if (cofId != null) {
+                    appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                        val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
+                    }
                 }
             }
         }
@@ -15747,7 +15808,8 @@ class ViewerSession(
         for (event in events) {
             when (event) {
                 is SceneStore.AttachmentLifecycleEvent.Attached -> {
-                    val attachItemId = event.attachItemId
+                    if (event.isTemporary) continue
+                    val attachItemId = event.attachItemId ?: continue
                     attachmentStateReconciler.onSimulatorAttached(
                         attachItemId = attachItemId,
                         fullId = event.fullId,
@@ -15784,7 +15846,24 @@ class ViewerSession(
 
                 is SceneStore.AttachmentLifecycleEvent.Detached -> {
                     if (!canMutateCof) continue
-                    val attachItemId = event.attachItemId
+                    if (event.isTemporary) {
+                        val stillWornBySelf = event.fullId?.let { fullId ->
+                            scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
+                        } == true
+                        if (stillWornBySelf) continue
+                        val tempAttachItemId = event.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+                        if (tempAttachItemId != null) {
+                            val idsToClear = expandAttachmentItemIds(setOf(tempAttachItemId))
+                            attachmentStateReconciler.onSimulatorDetached(idsToClear)
+                            for (id in idsToClear) {
+                                rlva.releaseObject(id)
+                            }
+                        }
+                        event.fullId?.let { rlva.releaseObject(it) }
+                        rlvaChanged = true
+                        continue
+                    }
+                    val attachItemId = event.attachItemId ?: continue
                     val stillWornBySelf = scene.findByAttachItemId(attachItemId, ownerLocalId = ownerLocalId)?.let {
                         it.parentId == ownerLocalId && it.attachmentPoint > 0
                     } == true
