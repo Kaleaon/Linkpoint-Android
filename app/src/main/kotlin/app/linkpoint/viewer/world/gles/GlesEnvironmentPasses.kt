@@ -1310,9 +1310,11 @@ internal class GlesEnvironmentPasses(
         frame: WeatherFrame,
         cameraPos: FloatArray,
         timeSeconds: Float,
+        maxDropCount: Int = weatherDropCount,
     ) {
         if (program == null || weatherVbo == 0 || weatherIbo == 0) return
-        if (!frame.isPrecipitationVisible || frame.activeDensity <= 0.01f) return
+        val activeDropCount = resolveActiveWeatherDropCount(maxDropCount, weatherDropCount)
+        if (activeDropCount <= 0 || !frame.isPrecipitationVisible || frame.activeDensity <= 0.01f) return
 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthMask(false)
@@ -1351,7 +1353,7 @@ internal class GlesEnvironmentPasses(
             GLES20.glEnableVertexAttribArray(locSeed)
             GLES20.glVertexAttribPointer(locSeed, 2, GLES20.GL_FLOAT, false, weatherStride, 20)
         }
-        GLES20.glDrawElements(GLES20.GL_TRIANGLES, weatherDropCount * 6, GLES20.GL_UNSIGNED_SHORT, 0)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, activeDropCount * 6, GLES20.GL_UNSIGNED_SHORT, 0)
         if (locSeed >= 0) GLES20.glDisableVertexAttribArray(locSeed)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
@@ -2226,3 +2228,5 @@ internal fun handleGlesTerrainDetailTextureDestroy(
         }
     }
 }
+
+internal fun resolveActiveWeatherDropCount(maxDropCount: Int, capacity: Int): Int = maxDropCount.coerceIn(0, capacity.coerceAtLeast(0))

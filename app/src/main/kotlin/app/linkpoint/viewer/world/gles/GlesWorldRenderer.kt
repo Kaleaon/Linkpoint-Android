@@ -89,6 +89,8 @@ import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
@@ -120,7 +122,9 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
@@ -1412,16 +1416,59 @@ class GlesWorldRenderer(
         }
     }
 
+    private fun currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
+        WorldRenderOptimization.nearestPresetLevel(
+            GraphicsQualitySnapshot(
+                drawDistanceMeters = drawDistanceMeters,
+                maxDrawnObjects = maxDrawnObjects,
+                lodFactor = lodFactor,
+                dynamicResolutionEnabled = dynamicResolutionEnabled,
+                shadowDetail = shadowDetail,
+                shadowResolutionScale = shadowResolutionScale,
+                glowOn = glowOn,
+                bounceLightLevel = bounceLightLevel,
+                adaptiveExposure = adaptiveExposureEnabled,
+                dynamicSkyIbl = dynamicSkyIbl,
+                gpuSkinningEnabled = gpuSkinningEnabled,
+                vramBudgetMb = 256,
+                maxAvatarComplexity = 120_000,
+                antiAliasingMode = antiAliasingMode,
+                ssaoQuality = ssaoQuality,
+                ssrEnabled = ssrEnabled,
+            ),
+        ),
+    )
+
+    private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
+        preset = currentGraphicsPreset(),
+        deviceTier = deviceTier,
+        drawDistanceMeters = drawDistanceMeters,
+        governorBudget = currentBudget,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        baseWeatherShelterCheckIntervalNs = WEATHER_SHELTER_CHECK_INTERVAL_NS,
+    )
+
     internal fun evaluateWeatherForFrame(
         cameraEye: Vec3,
         waterHeight: Float,
         nowNanos: Long,
         timeSeconds: Float,
     ): WeatherFrame {
+        val effectsBudget = resolveEffectsBudget()
         val wSettings = weatherSettings
-        val weatherActiveSetting = wSettings.precipitationKind != PrecipitationKind.NONE && wSettings.intensity > 0.01f
-        if (weatherActiveSetting && wSettings.shelterCullingEnabled &&
-            nowNanos - lastWeatherShelterCheckNs > WEATHER_SHELTER_CHECK_INTERVAL_NS
+        val effectiveFilter =
+            resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
+        val allowWeatherEffects = effectiveFilter.showSky &&
+            !cinematicLook.studioBackdrop.overridesWorldSky &&
+            effectsBudget.allowWeather
+        val weatherActiveSetting = allowWeatherEffects &&
+            wSettings.precipitationKind != PrecipitationKind.NONE &&
+            wSettings.intensity > 0.01f
+        if (weatherActiveSetting &&
+            effectsBudget.allowWeatherShelterQuery &&
+            wSettings.shelterCullingEnabled &&
+            nowNanos - lastWeatherShelterCheckNs > effectsBudget.weatherShelterCheckIntervalNs
         ) {
             lastWeatherShelterCheckNs = nowNanos
             val nearbyForShelter = ArrayList<SimObject>(64)
@@ -1434,7 +1481,7 @@ class GlesWorldRenderer(
                 outObjects = nearbyForShelter,
             )
             cachedWeatherSheltered = WeatherEngine.isCameraSheltered(cameraEye, nearbyForShelter, waterHeight)
-        } else if (!weatherActiveSetting || !wSettings.shelterCullingEnabled) {
+        } else if (!weatherActiveSetting || !effectsBudget.allowWeatherShelterQuery || !wSettings.shelterCullingEnabled) {
             cachedWeatherSheltered = false
         }
         val weatherFrame =
@@ -1446,9 +1493,6 @@ class GlesWorldRenderer(
                 overheadRoofDetected = cachedWeatherSheltered,
             )
         latestWeatherFrame = weatherFrame
-        val effectiveFilter =
-            resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
-        val allowWeatherEffects = effectiveFilter.showSky && !cinematicLook.studioBackdrop.overridesWorldSky
         val lightningFlash = if (allowWeatherEffects) weatherFrame.lightningFlashIntensity else 0f
         modulateSunLightForLightning(baseSunLightColor, lightningFlash, modulatedSunLightColor)
         lighting.lightColor = modulatedSunLightColor
@@ -2402,15 +2446,16 @@ class GlesWorldRenderer(
                     intensity = l.intensity,
                 )
         }
+        val effectsBudget = resolveEffectsBudget()
         val selected =
             LocalLightBudgeter.selectTopLights(
                 candidates = candidates,
                 cameraPos = eye,
                 maxLights =
-                LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS.coerceAtMost(
+                effectsBudget.maxGlesLocalLights.coerceAtMost(
                     GlesShaderCatalog.MAX_POINT_LIGHTS,
                 ),
-                maxRangeMeters = effectiveDrawDistanceMeters(),
+                maxRangeMeters = effectsBudget.maxLightRangeMeters,
                 idOf = { it.first },
                 posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
                 radiusOf = { it.second.radius },
@@ -2489,7 +2534,7 @@ class GlesWorldRenderer(
     private val particleBatches = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
 
     private fun stepParticles(dt: Float) {
-        val budget = currentBudget
+        val effectsBudget = resolveEffectsBudget()
         val effectiveFilter =
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
         val result = particleStepCoordinator.step(
@@ -2501,8 +2546,8 @@ class GlesWorldRenderer(
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             filter = effectiveFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-            maxParticles = budget.maxParticles,
-            particleStepDivisor = budget.particleStepDivisor,
+            maxParticles = effectsBudget.maxParticles,
+            particleStepDivisor = effectsBudget.particleStepDivisor,
             frustumCuller = frustumCuller,
             assetBlacklist = assetBlacklist,
             ownLocalId = ownLocalId,
@@ -2932,6 +2977,7 @@ class GlesWorldRenderer(
         }
 
         // 6. Particles & 3D sky beacon
+        val effectsBudget = resolveEffectsBudget()
         if (particleBatches.isNotEmpty() || activeBeacon != null) {
             val rx = viewMat[0]
             val ry = viewMat[4]
@@ -2950,7 +2996,7 @@ class GlesWorldRenderer(
                 ux = ux,
                 uy = uy,
                 uz = uz,
-                maxSpritesTotal = currentBudget.maxParticles,
+                maxSpritesTotal = effectsBudget.maxParticles,
             )
         }
 
@@ -2959,6 +3005,7 @@ class GlesWorldRenderer(
         if (
             effectiveFilter.showSky &&
             !studioOverride &&
+            effectsBudget.allowWeather &&
             weatherFrame.isPrecipitationVisible &&
             isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier)
         ) {
@@ -2968,6 +3015,7 @@ class GlesWorldRenderer(
                 frame = weatherFrame,
                 cameraPos = viewCamPos,
                 timeSeconds = shaderTimeSeconds,
+                maxDropCount = effectsBudget.maxWeatherDrops,
             )
         }
 

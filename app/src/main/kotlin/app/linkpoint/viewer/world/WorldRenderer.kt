@@ -39,7 +39,9 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
@@ -1428,6 +1430,39 @@ class WorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    private fun currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
+        WorldRenderOptimization.nearestPresetLevel(
+            GraphicsQualitySnapshot(
+                drawDistanceMeters = drawDistanceMeters,
+                maxDrawnObjects = maxDrawnObjects,
+                lodFactor = lodFactor,
+                dynamicResolutionEnabled = dynamicResolutionEnabled,
+                shadowDetail = shadowDetail,
+                shadowResolutionScale = shadowResolutionScale,
+                glowOn = glowOn,
+                bounceLightLevel = bounceLightLevel,
+                adaptiveExposure = adaptiveExposureEnabled,
+                dynamicSkyIbl = dynamicSkyIbl,
+                gpuSkinningEnabled = gpuSkinningEnabled,
+                vramBudgetMb = 256,
+                maxAvatarComplexity = 120_000,
+                antiAliasingMode = antiAliasingMode,
+                ssaoQuality = ssaoQuality,
+                ssrEnabled = ssrEnabled,
+            ),
+        ),
+    )
+
+    private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
+        preset = currentGraphicsPreset(),
+        deviceTier = deviceTier,
+        drawDistanceMeters = drawDistanceMeters,
+        governorBudget = currentBudget,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        lightFarClipMeters = LIGHT_FAR_CLIP,
+    )
+
     private fun currentPowerLoadPolicy(): FilamentPowerLoadPolicy {
         val powerState = displayPowerMonitor.telemetry.value.powerState
         val thermalThrottling = powerState.thermalThrottling ||
@@ -2492,9 +2527,17 @@ class WorldRenderer(
         )
         syncStudioBackdrop(lookSnap.studioBackdrop)
 
+        val effectsBudget = resolveEffectsBudget()
         val wSettings = weatherSettings
-        val weatherActiveSetting = wSettings.precipitationKind != PrecipitationKind.NONE && wSettings.intensity > 0.01f
-        if (weatherActiveSetting && wSettings.shelterCullingEnabled && now - lastWeatherShelterCheckNs > 350_000_000L) {
+        val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather
+        val weatherActiveSetting = showWeather &&
+            wSettings.precipitationKind != PrecipitationKind.NONE &&
+            wSettings.intensity > 0.01f
+        if (weatherActiveSetting &&
+            effectsBudget.allowWeatherShelterQuery &&
+            wSettings.shelterCullingEnabled &&
+            now - lastWeatherShelterCheckNs > effectsBudget.weatherShelterCheckIntervalNs
+        ) {
             lastWeatherShelterCheckNs = now
             val nearbyForShelter = ArrayList<SimObject>(64)
             session.scene.queryVisibleWorldObjects(
@@ -2506,7 +2549,7 @@ class WorldRenderer(
                 outObjects = nearbyForShelter,
             )
             cachedWeatherSheltered = WeatherEngine.isCameraSheltered(pose.eye, nearbyForShelter, waterH)
-        } else if (!weatherActiveSetting || !wSettings.shelterCullingEnabled) {
+        } else if (!weatherActiveSetting || !effectsBudget.allowWeatherShelterQuery || !wSettings.shelterCullingEnabled) {
             cachedWeatherSheltered = false
         }
         val weatherFrame = WeatherEngine.evaluate(
@@ -2517,12 +2560,12 @@ class WorldRenderer(
             overheadRoofDetected = cachedWeatherSheltered,
         )
         latestWeatherFrame = weatherFrame
-        val showWeather = showSkyLayer && !studioOverride
         weatherRenderer.update(
             frame = weatherFrame,
             cameraPos = camPos,
             timeSeconds = elapsedSeconds,
             enabledByFilter = showWeather,
+            maxDropCount = effectsBudget.maxWeatherDrops,
         )
         val targetLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
         if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f) {
@@ -3947,17 +3990,18 @@ class WorldRenderer(
             candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
             o.lightImage?.let { projectorInputs[o.localId] = Triple(wt.second, o.scale, it) }
         }
+        val effectsBudget = resolveEffectsBudget()
         val budgetedCandidates = LocalLightBudgeter.selectTopLights(
             candidates = candidates,
             cameraPos = cam,
-            maxLights = LocalLightBudgeter.DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS,
-            maxRangeMeters = LIGHT_FAR_CLIP,
+            maxLights = effectsBudget.maxFilamentLocalLights,
+            maxRangeMeters = effectsBudget.maxLightRangeMeters,
             idOf = { it.localId },
             posOf = { it.position },
             radiusOf = { it.params.radius },
             intensityOf = { it.params.intensity },
         )
-        val faded = lightFader.update(budgetedCandidates, cam, LIGHT_FAR_CLIP, deferred = true, frameIntervalSeconds = dt)
+        val faded = lightFader.update(budgetedCandidates, cam, effectsBudget.maxLightRangeMeters, deferred = true, frameIntervalSeconds = dt)
         val specs = resolveFilamentLights(
             faded.map {
                 NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage)
@@ -3972,10 +4016,12 @@ class WorldRenderer(
         // Residency is remembered here so the bound-projector resolve below
         // (and the width it needs for PROJECTOR_LOD) costs no second fetch.
         val residentProjectorTextures = HashMap<UUID, GpuTexture>()
-        for (spec in specs) {
-            val tex = spec.projectionTexture ?: continue
-            gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
-                ?.let { residentProjectorTextures[tex] = it }
+        if (effectsBudget.allowProjectorPrefetch) {
+            for (spec in specs) {
+                val tex = spec.projectionTexture ?: continue
+                gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+                    ?.let { residentProjectorTextures[tex] = it }
+            }
         }
         // The bound projector is the FIRST textured spot in selection order
         // (closest-first) whose texture is resident. Its Filament entity is
@@ -6505,7 +6551,7 @@ class WorldRenderer(
     // ---- particles -----------------------------------------------------------------------------
 
     private fun stepParticles(dt: Float) {
-        val budget = currentBudget
+        val effectsBudget = resolveEffectsBudget()
         val groups = particleStepCoordinator.step(
             dt = dt,
             scene = session.scene,
@@ -6515,8 +6561,8 @@ class WorldRenderer(
             drawDistanceMeters = drawDistanceMeters,
             filter = renderDebugFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-            maxParticles = budget.maxParticles,
-            particleStepDivisor = budget.particleStepDivisor,
+            maxParticles = effectsBudget.maxParticles,
+            particleStepDivisor = effectsBudget.particleStepDivisor,
             frustumCuller = frustumCuller,
             assetBlacklist = assetBlacklist,
             ownLocalId = ownLocalId,
