@@ -248,6 +248,11 @@ android {
                     device = "Pixel 6"
                     apiLevel = 34
                     systemImageSource = "aosp-atd"
+                    // Explicit ABI: without it the AGP 9.5 managed-device setup
+                    // task queries an unset testedAbi provider and dies with
+                    // MissingValueException before the emulator even starts
+                    // (Publish #588-#590), blocking every release.
+                    testedAbi = "x86_64"
                 }
             }
         }
@@ -809,3 +814,4 @@ val testNativeTexcomp =
 tasks.named("check") {
     dependsOn(verifyDesignTokensParity, testNativeTexcomp)
 }
+
