@@ -1088,6 +1088,226 @@ class SharedHudCoordinatorTest {
         assertNull(controls.activeHudGrab)
     }
 
+    @Test
+    fun `region transition preserves manual hide and per-HUD layout across reassigned localIds and staggered arrival`() {
+        val scene = SceneStore()
+        val sourceAvatarId = 10L
+        val hudAAttach = UUID.randomUUID()
+        val hudBAttach = UUID.randomUUID()
+        val hudA = SimObject(
+            localId = 811L,
+            fullId = UUID.randomUUID(),
+            parentId = sourceAvatarId,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            attachItemId = hudAAttach,
+        )
+        val hudB = SimObject(
+            localId = 812L,
+            fullId = UUID.randomUUID(),
+            parentId = sourceAvatarId,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            attachItemId = hudBAttach,
+        )
+        scene.putForTest(hudA)
+        scene.putForTest(hudB)
+
+        val multiHudState = MultiHudState()
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _ -> null },
+            onTap = { _, _, _, _ -> false },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ -> false },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+
+        controls.updateWornHuds(sourceAvatarId)
+        assertEquals(listOf(811L, 812L), controls.visibleHudIds)
+        assertEquals(hudAAttach, controls.wornHuds.first { it.localId == 811L }.attachItemId)
+        assertEquals(hudA.fullId, controls.wornHuds.first { it.localId == 811L }.fullId)
+
+        // Customize HUD A layout and manually hide HUD B.
+        controls.startEditingHud(811L)
+        controls.adjustHudScale(0.30f)
+        controls.nudgeHudOffset(0.15f, -0.10f)
+        controls.setHudVisible(812L, false)
+        assertEquals(listOf(811L), controls.visibleHudIds)
+
+        // Region transition clears scene and drops ownLocalId to null.
+        scene.clear()
+        controls.updateWornHuds(null)
+        assertTrue(controls.visibleHudIds.isEmpty())
+
+        // Destination avatar root arrives before HUD ObjectUpdate packets (empty HUD list).
+        val destAvatarId = 20L
+        controls.updateWornHuds(destAvatarId)
+        assertTrue(controls.visibleHudIds.isEmpty())
+
+        // Staggered arrival: HUD A arrives first with a new localId and new fullId, same attachItemId.
+        scene.putForTest(
+            SimObject(
+                localId = 1811L,
+                fullId = UUID.randomUUID(),
+                parentId = destAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                attachItemId = hudAAttach,
+            ),
+        )
+        controls.updateWornHuds(destAvatarId)
+        assertEquals(listOf(1811L), controls.visibleHudIds)
+        assertEquals(1.30f, controls.hudTransformFor(1811L).scaleFactor, 1e-4f)
+        assertEquals(0.15f, controls.hudTransformFor(1811L).offsetX, 1e-4f)
+        assertEquals(-0.10f, controls.hudTransformFor(1811L).offsetY, 1e-4f)
+
+        // HUD B arrives next with a new localId: must remain manually hidden.
+        scene.putForTest(
+            SimObject(
+                localId = 1812L,
+                fullId = UUID.randomUUID(),
+                parentId = destAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                attachItemId = hudBAttach,
+            ),
+        )
+        controls.updateWornHuds(destAvatarId)
+        assertEquals(listOf(1811L), controls.visibleHudIds)
+        assertFalse(1812L in controls.visibleHudIds)
+
+        // Genuine detach of HUD B in destination region clears its manual-hide memory.
+        scene.clear()
+        scene.putForTest(
+            SimObject(
+                localId = 1811L,
+                fullId = UUID.randomUUID(),
+                parentId = destAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                attachItemId = hudAAttach,
+            ),
+        )
+        controls.updateWornHuds(destAvatarId)
+        assertEquals(listOf(1811L), controls.visibleHudIds)
+
+        // Re-wearing HUD B auto-shows it again.
+        scene.putForTest(
+            SimObject(
+                localId = 1813L,
+                fullId = UUID.randomUUID(),
+                parentId = destAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                attachItemId = hudBAttach,
+            ),
+        )
+        controls.updateWornHuds(destAvatarId)
+        assertEquals(listOf(1811L, 1813L), controls.visibleHudIds)
+    }
+
+    @Test
+    fun `direct ownLocalId change clears worn tracking and preserves preferences across reassigned localIds`() {
+        val scene = SceneStore()
+        val sourceAvatarId = 30L
+        val hudAAttach = UUID.randomUUID()
+        val hudBAttach = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 911L,
+                fullId = UUID.randomUUID(),
+                parentId = sourceAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_LEFT,
+                attachItemId = hudAAttach,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 912L,
+                fullId = UUID.randomUUID(),
+                parentId = sourceAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT,
+                attachItemId = hudBAttach,
+            ),
+        )
+
+        val multiHudState = MultiHudState()
+        var invalidations = 0
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _ -> null },
+            onTap = { _, _, _, _ -> false },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ -> false },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+
+        controls.updateWornHuds(sourceAvatarId)
+        controls.startEditingHud(911L)
+        controls.adjustHudScale(0.25f)
+        controls.setHudVisible(912L, false)
+
+        // Direct region crossing: ownLocalId jumps from 30L to 40L without an intermediate null frame,
+        // and destination HUDs have not arrived yet.
+        val destAvatarId = 40L
+        scene.clear()
+        val invalidationsBeforeSwitch = invalidations
+        controls.updateWornHuds(destAvatarId)
+        assertTrue(controls.visibleHudIds.isEmpty())
+        assertTrue(invalidations > invalidationsBeforeSwitch)
+
+        // Destination HUDs arrive with fresh localIds and preserved preferences.
+        scene.putForTest(
+            SimObject(
+                localId = 1911L,
+                fullId = UUID.randomUUID(),
+                parentId = destAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_LEFT,
+                attachItemId = hudAAttach,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 1912L,
+                fullId = UUID.randomUUID(),
+                parentId = destAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT,
+                attachItemId = hudBAttach,
+            ),
+        )
+        controls.updateWornHuds(destAvatarId)
+        assertEquals(listOf(1911L), controls.visibleHudIds)
+        assertFalse(1912L in controls.visibleHudIds)
+        assertEquals(1.25f, controls.hudTransformFor(1911L).scaleFactor, 1e-4f)
+    }
+
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {
         multiHudState.focusForEdit(id)
     }

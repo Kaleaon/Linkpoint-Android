@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 
 class MultiHudStateTest {
 
@@ -206,6 +207,152 @@ class MultiHudStateTest {
         assertFalse(state.reconcileWornHuds(listOf(701L, 703L)))
         assertTrue(state.reconcileWornHuds(listOf(701L, 702L, 703L)))
         assertTrue(702L in state.visibleHudIds)
+    }
+
+    @Test
+    fun regionTransitionWithReassignedLocalIdsEarlyEmptyFrameAndStaggeredArrivalPreservesPreferences() {
+        val state = MultiHudState()
+        val hudAAttach = UUID.randomUUID()
+        val hudBAttach = UUID.randomUUID()
+        val hudCFullId = UUID.randomUUID()
+
+        val sourceRegionHuds = listOf(
+            WornHudIdentity(localId = 101L, attachItemId = hudAAttach, fullId = UUID.randomUUID()),
+            WornHudIdentity(localId = 102L, attachItemId = hudBAttach, fullId = UUID.randomUUID()),
+            WornHudIdentity(localId = 103L, attachItemId = null, fullId = hudCFullId),
+        )
+        assertTrue(state.reconcileWornHuds(sourceRegionHuds))
+        assertEquals(listOf(101L, 102L, 103L), state.visibleHudIds)
+
+        // Customize HUD A layout, manually hide HUD B, customize HUD C layout (fullId fallback).
+        state.focusForEdit(101L)
+        assertNotNull(state.adjustScale(0.35f))
+        state.nudgeOffset(0.12f, -0.08f)
+        assertTrue(state.setVisible(102L, false))
+        state.focusForEdit(103L)
+        assertNotNull(state.adjustScale(-0.20f))
+        state.nudgeOffset(-0.05f, 0.10f)
+
+        // Region clear when avatar leaves source region.
+        assertTrue(state.clearWornTracking())
+        assertTrue(state.visibleHudIds.isEmpty())
+
+        // Early empty frame in destination region before HUD ObjectUpdates arrive must NOT wipe preferences.
+        assertFalse(state.reconcileWornHuds(emptyList<WornHudIdentity>()))
+
+        // Staggered arrival: HUD A arrives first with a fresh simulator localId.
+        val destHudA = WornHudIdentity(localId = 501L, attachItemId = hudAAttach, fullId = UUID.randomUUID())
+        assertTrue(state.reconcileWornHuds(listOf(destHudA)))
+        assertEquals(listOf(501L), state.visibleHudIds)
+        assertEquals(1.35f, state.transformFor(501L).scaleFactor, 1e-4f)
+        assertEquals(0.12f, state.transformFor(501L).offsetX, 1e-4f)
+        assertEquals(-0.08f, state.transformFor(501L).offsetY, 1e-4f)
+
+        // HUD B (manually hidden) and HUD C (fullId fallback) arrive in a subsequent frame with new localIds.
+        val destHudB = WornHudIdentity(localId = 502L, attachItemId = hudBAttach, fullId = UUID.randomUUID())
+        val destHudC = WornHudIdentity(localId = 503L, attachItemId = null, fullId = hudCFullId)
+        assertTrue(state.reconcileWornHuds(listOf(destHudA, destHudB, destHudC)))
+        assertEquals(listOf(501L, 503L), state.visibleHudIds)
+        assertFalse("Manually hidden HUD B must stay hidden across teleport", 502L in state.visibleHudIds)
+        assertEquals(0.80f, state.transformFor(503L).scaleFactor, 1e-4f)
+        assertEquals(-0.05f, state.transformFor(503L).offsetX, 1e-4f)
+        assertEquals(0.10f, state.transformFor(503L).offsetY, 1e-4f)
+
+        // Genuine detach of HUD A and HUD B in destination region prunes both layout and manual-hide state.
+        assertTrue(state.reconcileWornHuds(listOf(destHudC)))
+        assertEquals(listOf(503L), state.visibleHudIds)
+        assertFalse(501L in state.layoutSnapshots())
+
+        // Re-wearing HUD A and HUD B auto-shows both with default layouts.
+        val rewornA = WornHudIdentity(localId = 601L, attachItemId = hudAAttach, fullId = UUID.randomUUID())
+        val rewornB = WornHudIdentity(localId = 602L, attachItemId = hudBAttach, fullId = UUID.randomUUID())
+        assertTrue(state.reconcileWornHuds(listOf(destHudC, rewornA, rewornB)))
+        assertEquals(listOf(503L, 601L, 602L), state.visibleHudIds)
+        assertEquals(HudLayoutTransform(), state.transformFor(601L))
+    }
+
+    @Test
+    fun keyUpgradeFromObjectUuidOrLocalToAttachItemMigratesLayoutAndManualHide() {
+        val state = MultiHudState()
+        val objUuidA = UUID.randomUUID()
+        val attachUuidA = UUID.randomUUID()
+        val objUuidB = UUID.randomUUID()
+        val attachUuidB = UUID.randomUUID()
+
+        // HUD A starts with only fullId (ObjectUuid); HUD B starts with only localId (Local).
+        assertTrue(
+            state.reconcileWornHuds(
+                listOf(
+                    WornHudIdentity(localId = 201L, attachItemId = null, fullId = objUuidA),
+                    WornHudIdentity(localId = 202L, attachItemId = null, fullId = null),
+                ),
+            ),
+        )
+        state.focusForEdit(201L)
+        assertNotNull(state.adjustScale(0.25f))
+        state.nudgeOffset(0.10f, 0.05f)
+        assertTrue(state.setVisible(202L, false))
+
+        // Late AttachItemID arrives on both active localIds -> migrate layouts, hides, and worn tracking.
+        assertFalse(
+            state.reconcileWornHuds(
+                listOf(
+                    WornHudIdentity(localId = 201L, attachItemId = attachUuidA, fullId = objUuidA),
+                    WornHudIdentity(localId = 202L, attachItemId = attachUuidB, fullId = objUuidB),
+                ),
+            ),
+        )
+        assertEquals(listOf(201L), state.visibleHudIds)
+        assertEquals(1.25f, state.transformFor(201L).scaleFactor, 1e-4f)
+        assertEquals(0.10f, state.transformFor(201L).offsetX, 1e-4f)
+
+        // Teleport to a new region with new localIds and new fullIds: upgraded AttachItem keys survive!
+        assertTrue(state.clearWornTracking())
+        assertTrue(
+            state.reconcileWornHuds(
+                listOf(
+                    WornHudIdentity(localId = 901L, attachItemId = attachUuidA, fullId = UUID.randomUUID()),
+                    WornHudIdentity(localId = 902L, attachItemId = attachUuidB, fullId = UUID.randomUUID()),
+                ),
+            ),
+        )
+        assertEquals(listOf(901L), state.visibleHudIds)
+        assertFalse(902L in state.visibleHudIds)
+        assertEquals(1.25f, state.transformFor(901L).scaleFactor, 1e-4f)
+        assertEquals(0.10f, state.transformFor(901L).offsetX, 1e-4f)
+        assertEquals(0.05f, state.transformFor(901L).offsetY, 1e-4f)
+    }
+
+    @Test
+    fun lateAttachItemArrivalAfterTeleportRestoresPreExistingManualHide() {
+        val state = MultiHudState()
+        val attachUuid = UUID.randomUUID()
+
+        assertTrue(
+            state.reconcileWornHuds(
+                listOf(WornHudIdentity(localId = 301L, attachItemId = attachUuid, fullId = UUID.randomUUID())),
+            ),
+        )
+        assertTrue(state.setVisible(301L, false))
+        assertTrue(state.visibleHudIds.isEmpty())
+
+        // Teleport: destination packet first arrives without AttachItemID (only fullId), then AttachItemID arrives.
+        assertFalse(state.clearWornTracking())
+        val destFullId = UUID.randomUUID()
+        assertTrue(
+            state.reconcileWornHuds(
+                listOf(WornHudIdentity(localId = 801L, attachItemId = null, fullId = destFullId)),
+            ),
+        )
+        assertEquals(listOf(801L), state.visibleHudIds)
+
+        // Once AttachItemID arrives on 801L, the saved manual hide for attachUuid takes effect.
+        assertTrue(
+            state.reconcileWornHuds(
+                listOf(WornHudIdentity(localId = 801L, attachItemId = attachUuid, fullId = destFullId)),
+            ),
+        )
+        assertTrue(state.visibleHudIds.isEmpty())
     }
 
     @Test
