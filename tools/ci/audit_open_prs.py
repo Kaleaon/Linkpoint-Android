@@ -478,6 +478,30 @@ def detect_conflicting_files_git(
     if not base_sha or not head_sha:
         return ()
     try:
+        shallow_check = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if shallow_check.returncode == 0 and shallow_check.stdout.strip() == "true":
+            unshallow = subprocess.run(
+                ["git", "fetch", "--unshallow", "--no-tags", "origin"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=60,
+            )
+            if unshallow.returncode != 0:
+                print(
+                    f"[audit_open_prs] warning: git fetch --unshallow failed for PR #{pr_number} "
+                    f"(exit={unshallow.returncode}): {unshallow.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return ()
+
         fetch_base = subprocess.run(
             ["git", "cat-file", "-e", f"{base_sha}^{{commit}}"],
             cwd=repo_root,
@@ -522,8 +546,19 @@ def detect_conflicting_files_git(
             check=False,
             timeout=30,
         )
+        if merge_tree.returncode not in (0, 1):
+            print(
+                f"[audit_open_prs] warning: git merge-tree failed for PR #{pr_number} "
+                f"(exit={merge_tree.returncode}): {merge_tree.stderr.strip()}",
+                file=sys.stderr,
+            )
+            return ()
         return parse_merge_tree_conflicts(merge_tree.returncode, merge_tree.stdout)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(
+            f"[audit_open_prs] warning: conflict detection failed for PR #{pr_number}: {exc}",
+            file=sys.stderr,
+        )
         return ()
 
 
