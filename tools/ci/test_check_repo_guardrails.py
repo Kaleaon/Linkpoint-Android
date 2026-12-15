@@ -260,7 +260,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: linkpoint-release-apk-${{ github.run_number }}\n"
+            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -319,7 +319,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: linkpoint-release-apk-${{ github.run_number }}\n"
+            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -341,7 +341,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: linkpoint-release-apk-${{ github.run_number }}\n"
+            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
             "          path: release-assets\n"
         )
         replacement = (
