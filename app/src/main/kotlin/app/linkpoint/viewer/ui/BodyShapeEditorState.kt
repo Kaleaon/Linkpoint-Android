@@ -231,13 +231,29 @@ internal data class BodyShapeEditorState(
         val baseParams = baselineParams ?: params
         val synced = wearable.applyToVisualParams(baseParams)
         val nextParams = if (!hasAnyDirty) synced.copyOf() else params
+        val nextDraftWearables =
+            when {
+                key !in dirtySlots -> draftWearables + (key to wearable)
+
+                key !in draftWearables -> {
+                    var rebased = wearable
+                    for (spec in VisualParams.slidersFor(slot)) {
+                        if (spec.paramIndex in params.indices) {
+                            rebased = rebased.withSliderNormalized(spec, VisualParams.readSlider(params, spec))
+                        }
+                    }
+                    draftWearables + (key to rebased)
+                }
+
+                else -> draftWearables
+            }
         return copy(
             hydrated = true,
             baselineParams = synced,
             params = nextParams,
             wearableLoadStates = wearableLoadStates + (key to WearableLoadState.Loaded(wearable)),
             savedWearables = savedWearables + (key to wearable),
-            draftWearables = if (key in dirtySlots) draftWearables else draftWearables + (key to wearable),
+            draftWearables = nextDraftWearables,
         )
     }
 
@@ -257,6 +273,14 @@ internal data class BodyShapeEditorState(
         itemId: UUID? = null,
     ): BodyShapeEditorState {
         val key = slot to itemId
+        if (nextWearable == null &&
+            (
+                wearableLoadStates[key] is WearableLoadState.Loading ||
+                    wearableLoadStates[key] is WearableLoadState.LoadFailed
+                )
+        ) {
+            return this
+        }
         return copy(
             params = nextParams,
             dirty = true,

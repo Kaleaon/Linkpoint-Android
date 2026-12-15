@@ -98,6 +98,17 @@ object BodyShapeEditorLogic {
         !saving &&
         !syncActive
 
+    /** True when the Appearance editor's wearable parameter sliders and shape reset should be enabled. */
+    internal fun canEditWearableSliders(
+        loadState: WearableLoadState?,
+        hasActiveWearable: Boolean,
+        saving: Boolean,
+        syncActive: Boolean,
+    ): Boolean = loadState is WearableLoadState.Loaded &&
+        hasActiveWearable &&
+        !saving &&
+        !syncActive
+
     /** Localized caption indicating which sex-specific sliders are currently shown. */
     @StringRes
     fun sexFilterCaptionRes(isMale: Boolean): Int = if (isMale) {

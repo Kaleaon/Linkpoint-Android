@@ -1392,6 +1392,13 @@ private fun AppearanceEditorTab(
             saving = savingWearable,
             syncActive = isSyncActive,
         )
+    val canEditSliders =
+        BodyShapeEditorLogic.canEditWearableSliders(
+            loadState = slotLoadState,
+            hasActiveWearable = activeWearable != null,
+            saving = savingWearable,
+            syncActive = isSyncActive,
+        )
 
     fun applyPreview(
         nextWearable: LLWearable?,
@@ -2268,6 +2275,7 @@ private fun AppearanceEditorTab(
                                     }
                                 }
                             },
+                            enabled = canEditSliders,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
                         ) {
@@ -2325,6 +2333,7 @@ private fun AppearanceEditorTab(
                                             applyPreview(updatedWearable, nextParams, editedSpec = spec)
                                         },
                                         valueRange = 0f..1f,
+                                        enabled = canEditSliders,
                                         unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
                                         valueFormatter =
                                         if (isWearableHover) {
@@ -2377,6 +2386,7 @@ private fun AppearanceEditorTab(
                                             applyPreview(updatedWearable, nextParams, editedSpec = spec)
                                         },
                                         valueRange = 0f..1f,
+                                        enabled = canEditSliders,
                                         unit = SliderValueUnit.PERCENT,
                                         sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
                                     )
