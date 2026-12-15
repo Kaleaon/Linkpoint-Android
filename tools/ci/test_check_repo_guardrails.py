@@ -606,6 +606,30 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("required file 'app/src/main/AndroidManifest.xml' is missing", result.stderr)
 
+    def test_fails_when_ruleset_drift_workflow_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        (fixture / ".github/workflows/ruleset-drift-check.yml").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-drift-check.yml: file not found", result.stderr)
+
+    def test_fails_when_ruleset_drift_workflow_omits_schedule_or_verify(self) -> None:
+        fixture = self._create_repo_fixture()
+        wf_path = fixture / ".github/workflows/ruleset-drift-check.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        content = content.replace("  schedule:\n    - cron: '0 */6 * * *'\n", "", 1)
+        content = content.replace("--verify", "--dry-run", 1)
+        wf_path.write_text(content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-drift-check.yml: must declare schedule trigger", result.stderr)
+        self.assertIn(
+            "ruleset-drift-check.yml: must invoke tools/ci/apply_main_ruleset.sh with --verify",
+            result.stderr,
+        )
+
     def test_passes_with_synced_docs_and_guardrail_parity(self) -> None:
         fixture = self._create_repo_fixture()
         agents_text = (fixture / "AGENTS.md").read_text(encoding="utf-8")
@@ -866,6 +890,47 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("python3 is required to validate XML files", result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_omits_required_local_checks(self) -> None:
+        required_checks = (
+            "python3 -m unittest discover -s tools/ci",
+            "python3 -m unittest discover -s tools/opensim",
+            ":app:compileDebugAndroidTestKotlin",
+        )
+        for rel_path in (".githooks/pre-commit", "AGENTS.md"):
+            for check in required_checks:
+                with self.subTest(file=rel_path, check=check):
+                    fixture = self._create_repo_fixture()
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(check, content)
+                    target_path.write_text(content.replace(check, "REMOVED_CHECK"), encoding="utf-8")
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f'{rel_path}: missing required local check "{check}"',
+                        result.stderr,
+                    )
+
+    def test_fails_when_pre_commit_uses_gnu_grep_p(self) -> None:
+        for forbidden_line in (
+            "if grep -qUaP '\\xef\\xbf\\xbd\\xef\\xbf\\xbd' foo; then exit 1; fi",
+            "if grep -Pqa 'foo' bar; then exit 1; fi",
+            "if grep --perl-regexp 'foo' bar; then exit 1; fi",
+        ):
+            with self.subTest(line=forbidden_line):
+                fixture = self._create_repo_fixture()
+                hook_path = fixture / ".githooks/pre-commit"
+                content = hook_path.read_text(encoding="utf-8")
+                hook_path.write_text(content + f"\n{forbidden_line}\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags",
+                    result.stderr,
+                )
 
 
 if __name__ == "__main__":

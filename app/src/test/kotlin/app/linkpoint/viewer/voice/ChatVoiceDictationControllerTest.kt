@@ -372,6 +372,7 @@ class ChatVoiceDictationControllerTest {
         var throwOnDestroy: Boolean = false,
     ) : PlatformSpeechRecognizer {
         var activeListener: SpeechRecognitionCallback? = null
+        var lastAssignedNonNullListener: SpeechRecognitionCallback? = null
         val startedLocales = mutableListOf<String>()
         var stopCalls = 0
         var cancelCalls = 0
@@ -379,6 +380,9 @@ class ChatVoiceDictationControllerTest {
 
         override fun setListener(listener: SpeechRecognitionCallback?) {
             this.activeListener = listener
+            if (listener != null) {
+                lastAssignedNonNullListener = listener
+            }
         }
 
         override fun startListening(languageTag: String) {
@@ -412,6 +416,8 @@ class ChatVoiceDictationControllerTest {
         var standardAvailable: Boolean = true,
         var throwOnCreateStandard: Boolean = false,
         var standardThrowOnStart: Boolean = false,
+        var onDeviceThrowOnCancel: Boolean = false,
+        var onDeviceThrowOnDestroy: Boolean = false,
     ) : PlatformSpeechRecognizerProvider {
         val createdOnDevice = mutableListOf<FakePlatformSpeechRecognizer>()
         val createdStandard = mutableListOf<FakePlatformSpeechRecognizer>()
@@ -422,7 +428,11 @@ class ChatVoiceDictationControllerTest {
 
         override fun createOnDeviceRecognizer(): PlatformSpeechRecognizer? {
             if (!onDeviceAvailable) return null
-            val instance = FakePlatformSpeechRecognizer(onDevice = true)
+            val instance = FakePlatformSpeechRecognizer(
+                onDevice = true,
+                throwOnCancel = onDeviceThrowOnCancel,
+                throwOnDestroy = onDeviceThrowOnDestroy,
+            )
             createdOnDevice += instance
             return instance
         }
@@ -484,6 +494,7 @@ class ChatVoiceDictationControllerTest {
 
         assertEquals(1, onDevice.cancelCalls)
         assertEquals(1, onDevice.destroyCalls)
+        assertEquals(null, onDevice.activeListener)
         assertEquals(1, provider.createdStandard.size)
         assertTrue("Language error must be absorbed when fallback starts", callback.errors.isEmpty())
 
@@ -498,6 +509,36 @@ class ChatVoiceDictationControllerTest {
         assertEquals(1, callback.readyCount)
         assertEquals(listOf("Kon"), callback.partials)
         assertEquals(listOf("Konnichiwa"), callback.results)
+        assertTrue(callback.errors.isEmpty())
+    }
+
+    @Test
+    fun onDeviceLanguageUnavailableFallsBackEvenWhenTeardownThrows() {
+        val provider = FakePlatformSpeechRecognizerProvider(
+            onDeviceThrowOnCancel = true,
+            onDeviceThrowOnDestroy = true,
+        )
+        val client = AndroidSpeechRecognizerClient(
+            provider = provider,
+            defaultLocaleTagProvider = { "ko-KR" },
+        )
+        val callback = RecordingSpeechRecognitionCallback()
+        client.setCallback(callback)
+
+        client.startListening()
+        val onDevice = provider.createdOnDevice.single()
+        assertEquals(listOf("ko-KR"), onDevice.startedLocales)
+
+        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+
+        assertEquals(1, onDevice.cancelCalls)
+        assertEquals(1, onDevice.destroyCalls)
+        assertEquals(1, provider.createdStandard.size)
+        val standard = provider.createdStandard.single()
+        assertEquals(listOf("ko-KR"), standard.startedLocales)
+
+        standard.activeListener?.onResults("Annyeong")
+        assertEquals(listOf("Annyeong"), callback.results)
         assertTrue(callback.errors.isEmpty())
     }
 
@@ -650,6 +691,12 @@ class ChatVoiceDictationControllerTest {
         assertEquals(0, onDevice.destroyCalls)
         assertEquals(0, provider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_NO_MATCH), callback.errors)
+
+        client.startListening("en-US")
+        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_NETWORK)
+        assertEquals(0, onDevice.destroyCalls)
+        assertEquals(0, provider.createdStandard.size)
+        assertEquals(listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_NETWORK), callback.errors)
     }
 
     @Test
@@ -664,13 +711,14 @@ class ChatVoiceDictationControllerTest {
 
         client.startListening("es-ES")
         val onDevice = provider.createdOnDevice.single()
-        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+        val staleListener = onDevice.lastAssignedNonNullListener!!
+        staleListener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
 
         // Late events from the destroyed on-device recognizer must be ignored
-        onDevice.activeListener?.onReadyForSpeech()
-        onDevice.activeListener?.onPartialResults("stale partial")
-        onDevice.activeListener?.onResults("stale result")
-        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_CLIENT)
+        staleListener.onReadyForSpeech()
+        staleListener.onPartialResults("stale partial")
+        staleListener.onResults("stale result")
+        staleListener.onError(SpeechRecognizer.ERROR_CLIENT)
 
         assertEquals(0, callback.readyCount)
         assertTrue(callback.partials.isEmpty())
@@ -695,18 +743,25 @@ class ChatVoiceDictationControllerTest {
 
         client.startListening("pt-BR")
         val onDevice = provider.createdOnDevice.single()
+        val onDeviceListener = onDevice.lastAssignedNonNullListener!!
         client.cancel()
         assertEquals(1, onDevice.cancelCalls)
 
         // Late language error after cancel must NOT trigger fallback standard recognizer
-        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+        onDeviceListener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
         assertEquals(0, provider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED), callback.errors)
 
         // Destroy ignores any further late callbacks
         client.destroy()
         assertEquals(1, onDevice.destroyCalls)
-        onDevice.activeListener?.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        onDeviceListener.onReadyForSpeech()
+        onDeviceListener.onPartialResults("after destroy")
+        onDeviceListener.onResults("after destroy")
+        onDeviceListener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        assertEquals(0, callback.readyCount)
+        assertTrue(callback.partials.isEmpty())
+        assertTrue(callback.results.isEmpty())
         assertEquals(0, provider.createdStandard.size)
         assertEquals(listOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED), callback.errors)
     }

@@ -234,6 +234,53 @@ class LitMaterialTest {
         assertEquals(0f, uColor[3], 1e-6f)
     }
 
+    @Test
+    fun resolveLitColorLinearizesSrgbFaceTintsAndPreservesLinearBaseColor() {
+        val defaultResolved = ResolvedPbr.resolve(null, null)
+
+        // Mid-gray 0.5 sRGB decodes to ~0.2140 linear; alpha stays linear.
+        val midGray = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(0.5f, 0.5f, 0.5f, 0.5f)),
+            defaultResolved,
+        )
+        assertEquals(0.2140f, midGray[0], 1e-4f)
+        assertEquals(0.2140f, midGray[1], 1e-4f)
+        assertEquals(0.2140f, midGray[2], 1e-4f)
+        assertEquals(0.5f, midGray[3], 1e-6f)
+
+        // Boundary values 0 and 1 map cleanly to 0 and 1, and out-of-range floats clamp without NaN.
+        val bounds = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(0f, 1f, -0.25f, 1f)),
+            defaultResolved,
+        )
+        assertEquals(0f, bounds[0], 1e-6f)
+        assertEquals(1f, bounds[1], 1e-6f)
+        assertEquals(0f, bounds[2], 1e-6f)
+        assertFalse(bounds[2].isNaN())
+
+        val upperClamp = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(1.5f, 1f, 0f, 1f)),
+            defaultResolved,
+        )
+        assertEquals(1f, upperClamp[0], 1e-6f)
+
+        // Linear glTF baseColorFactor is not double-decoded when multiplied with white face tint.
+        val linearPbr = ResolvedPbr.resolve(
+            base = null,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.5f, 0.25f, 0.1f, 0.8f),
+            ),
+        )
+        val whiteFaceWithLinearPbr = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(1f, 1f, 1f, 1f)),
+            linearPbr,
+        )
+        assertEquals(0.5f, whiteFaceWithLinearPbr[0], 1e-6f)
+        assertEquals(0.25f, whiteFaceWithLinearPbr[1], 1e-6f)
+        assertEquals(0.1f, whiteFaceWithLinearPbr[2], 1e-6f)
+        assertEquals(0.8f, whiteFaceWithLinearPbr[3], 1e-6f)
+    }
+
     // ---- Static PBR shader KHR_texture_transform UV independence ----
 
     private fun materialsDir(): File {

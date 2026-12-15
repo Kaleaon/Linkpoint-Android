@@ -532,7 +532,7 @@ fun BomWearablesStatusCard(
                 ) {
                     Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Manage BoM & Clothing Layers")
+                    Text(stringResource(R.string.bom_layer_manage_button))
                 }
             }
         }

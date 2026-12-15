@@ -109,14 +109,12 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
@@ -849,18 +847,16 @@ fun NotificationCenterDrawer(
         baseScrimAlpha = 0.55f,
         reducedMotion = reducedMotion,
     ).scrimAlpha
-    val performUiAudio = rememberUiAudioPerformer()
-
     AccessibleModalOverlayHost(
         paneTitle = drawerTitle,
         onDismiss = onDismiss,
         scrimColor = cs.scrim.copy(alpha = scrimAlpha),
         overlayTestTag = "notification_center_overlay",
         scrimTestTag = "notification_center_scrim",
-    ) { headerFocusRequester ->
+    ) { headerFocusRequester, dismissOverlay ->
         // Slide-over drawer panel
         PredictiveBackDrawerContainer(
-            onDismiss = onDismiss,
+            onDismiss = dismissOverlay,
             onProgressChanged = { backProgress = it },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -915,10 +911,7 @@ fun NotificationCenterDrawer(
                                 }
                             }
                             IconButton(
-                                onClick = {
-                                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                                    onDismiss()
-                                },
+                                onClick = dismissOverlay,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("notification_drawer_close"),

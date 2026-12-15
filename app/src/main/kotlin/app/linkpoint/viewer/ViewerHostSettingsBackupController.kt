@@ -82,11 +82,7 @@ internal class ViewerHostSettingsBackupController(
         host.ssaoQuality.value = prefs.ssaoQuality
         host.ssrEnabled.value = prefs.ssrEnabled
         host.vramBudgetMb.value = prefs.vramBudgetMb
-        host.sharedRenderPool.updateVramBudgetMb(
-            vramBudgetMb = prefs.vramBudgetMb,
-            maxHeapBytes = host.memoryBudgetProfile.maxHeapBytes,
-            totalDeviceRamBytes = host.memoryBudgetProfile.totalDeviceRamBytes,
-        )
+        host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.maxTextureDimension.value = prefs.maxTextureDimension
         val prevTexDim = host.textures.maxDimension
         host.textures.updateMaxDimension(prefs.maxTextureDimension)

@@ -54,6 +54,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/check_main_merge_commit.sh"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/prune_merged_branches.sh"
@@ -941,11 +942,22 @@ required_ci_tasks.each do |task|
   end
 end
 
+required_local_checks = [
+  "python3 -m unittest discover -s tools/ci",
+  "python3 -m unittest discover -s tools/opensim",
+  ":app:compileDebugAndroidTestKotlin"
+]
+
 [".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_ci_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required CI task #{task.inspect}"
+    end
+  end
+  required_local_checks.each do |check|
+    unless file_text.include?(check)
+      errors << "#{rel_path}: missing required local check #{check.inspect}"
     end
   end
   if file_text.include?("platforms;android-37.2")
@@ -954,6 +966,12 @@ end
   if file_text.include?("app/lint-baseline.xml")
     errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
   end
+end
+
+pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
+pre_commit_uncommented = pre_commit_text.lines.reject { |line| line.lstrip.start_with?("#") }.join
+if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s--perl-regexp\b)/)
+  errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
@@ -1337,6 +1355,46 @@ if check_release_builds == "false"
           errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false"
         end
       end
+    end
+  end
+end
+
+# 10. Validate .github/workflows/ruleset-drift-check.yml runs live ruleset drift verification on schedule and workflow_dispatch.
+drift_wf_path = File.join(repo_root, ".github", "workflows", "ruleset-drift-check.yml")
+if !File.exist?(drift_wf_path)
+  errors << "ruleset-drift-check.yml: file not found"
+else
+  drift_wf = YAML.safe_load(File.read(drift_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  if !drift_wf.is_a?(Hash)
+    errors << "ruleset-drift-check.yml: workflow YAML must parse to a mapping"
+  else
+    drift_triggers = drift_wf.key?("on") ? drift_wf["on"] : drift_wf[true]
+    drift_trigger_names = case drift_triggers
+                          when Hash then drift_triggers.keys.map(&:to_s)
+                          when Array then drift_triggers.map(&:to_s)
+                          when String, Symbol then [drift_triggers.to_s]
+                          else []
+                          end
+    %w[schedule workflow_dispatch].each do |req_trigger|
+      unless drift_trigger_names.include?(req_trigger)
+        errors << "ruleset-drift-check.yml: must declare #{req_trigger} trigger"
+      end
+    end
+
+    drift_run_scripts = (drift_wf["jobs"].is_a?(Hash) ? drift_wf["jobs"].values : []).flat_map do |job|
+      next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      job["steps"].map { |step| step.is_a?(Hash) ? step["run"].to_s : "" }
+    end.join("\n")
+
+    invokes_verify = drift_run_scripts.lines.any? do |line|
+      stripped = line.strip
+      next false if stripped.start_with?("#", "echo ")
+
+      stripped.match?(/tools\/ci\/apply_main_ruleset\.sh[^\n]*--verify(?:-effective)?(?:\s|$)/)
+    end
+    unless invokes_verify
+      errors << "ruleset-drift-check.yml: must invoke tools/ci/apply_main_ruleset.sh with --verify"
     end
   end
 end

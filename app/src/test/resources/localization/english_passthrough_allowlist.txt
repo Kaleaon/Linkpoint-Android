@@ -70,6 +70,7 @@ string:commerce_inventory_shopping_too_bytes_utf_8
 string:frame_rate_cap_auto
 string:group_tab_roles
 string:inventory_properties_sale_original
+string:login_disconnect_chat_tab_local
 string:parcel_prim_usage_label
 string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
@@ -90,6 +91,7 @@ string:world_world_objs_fps_mb
 string:chat_link_clipboard_link_label
 string:frame_rate_cap_auto
 string:inventory_properties_sale_original
+string:login_disconnect_chat_tab_local
 string:notif_offer_inventory_item_fallback
 string:parcel_prim_usage_label
 string:presence_widget_status_badge_cd
@@ -115,6 +117,8 @@ string:group_post_notice_body
 string:group_role_description_label
 string:hud_layout_padding_preset_compact
 string:inventory_filter_animations
+string:login_disconnect_chat_tab_im
+string:login_disconnect_chat_tab_local
 string:media_action_pause
 string:more_destinations_label
 string:parcel_prim_usage_label
@@ -159,6 +163,7 @@ string:dest_teleport_title
 string:frame_rate_cap_auto
 string:group_member_status_unknown
 string:inventory_properties_sale_original
+string:login_disconnect_chat_tab_im
 string:media_action_pause
 string:more_outfits_short
 string:more_section_viewer_system
@@ -215,6 +220,7 @@ string:world_world_performance_perf_fps
 string:commerce_buy_land_subtitle
 string:frame_rate_cap_auto
 string:group_member_status_unknown
+string:login_disconnect_chat_tab_im
 string:offline_grid_password
 string:parcel_area_sqm_label
 string:presence_status_offline
@@ -268,9 +274,11 @@ string:shell_design_pack_pip_os
 
 [values-ja]
 string:diagnostics_sim_fps_label
+string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:shell_design_pack_pip_os
 
 [values-ko]
 string:diagnostics_sim_fps_label
+string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge

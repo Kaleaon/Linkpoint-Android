@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
@@ -146,6 +147,13 @@ fun LoginScreen(host: ViewerHost) {
     val ui by host.loginUi.collectAsState()
     val localGridStatus by LocalGridRuntime.status.collectAsState()
     val disconnectNotice by host.lastDisconnectNotice.collectAsState()
+    val hasRetainedDisconnectChat by host.hasRetainedDisconnectChat.collectAsState()
+    var showDisconnectChatSheet by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(disconnectNotice, hasRetainedDisconnectChat) {
+        if (disconnectNotice == null || !hasRetainedDisconnectChat) {
+            showDisconnectChatSheet = false
+        }
+    }
     val autoReconnectState by host.autoReconnectState.collectAsState()
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
@@ -1162,7 +1170,37 @@ fun LoginScreen(host: ViewerHost) {
                             Spacer(Modifier.width(8.dp))
                             Text(reconnectLabel)
                         }
+                        if (hasRetainedDisconnectChat) {
+                            ThemedButton(
+                                onClick = { showDisconnectChatSheet = true },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("login_disconnect_view_chat"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.login_disconnect_view_chat))
+                            }
+                        }
                     }
+                }
+                if (showDisconnectChatSheet && hasRetainedDisconnectChat) {
+                    PostDisconnectChatSheet(
+                        host = host,
+                        notice = notice,
+                        reconnectLabel = reconnectLabel,
+                        canReconnect = canReconnect,
+                        onDismiss = { showDisconnectChatSheet = false },
+                        onReconnect = {
+                            host.login(grid, name, password, rememberMe, "last", mfa, savePassword, effectiveTosAccepted)
+                        },
+                    )
                 }
             }
 
@@ -1201,6 +1239,10 @@ fun LoginScreen(host: ViewerHost) {
                                     role = Role.Tab,
                                     onClick = {
                                         if (!working) {
+                                            if (!selected) {
+                                                host.clearRetainedChat()
+                                                showDisconnectChatSheet = false
+                                            }
                                             gridKey = account.gridKey
                                             prefs.gridKey = account.gridKey
                                             name = account.residentName
