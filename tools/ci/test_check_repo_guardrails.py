@@ -16,8 +16,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
-    "app/src/main/res",
-    "app/src/test/kotlin",
     "gradle/wrapper",
     "tools/ci",
 )
@@ -36,16 +34,66 @@ FIXTURE_FILES = (
     "tools/compile_materials.sh",
 )
 
+STUB_STRINGS_XML = (
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    "<resources>\n"
+    '    <string name="app_name">Linkpoint</string>\n'
+    '    <string name="stub_greeting">Hello</string>\n'
+    "</resources>\n"
+)
+
+STUB_ALLOWLIST_HEADER = (
+    "# Allowlist of legacy Android unit tests that read production .kt source files\n"
+    "# Format: <repo-relative-path> <max_scraping_checks>\n"
+)
+
 
 class CheckRepoGuardrailsTest(unittest.TestCase):
+    _base_fixture_dir: tempfile.TemporaryDirectory[str]
+    _base_fixture_path: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls._base_fixture_dir = tempfile.TemporaryDirectory()
+        try:
+            base = Path(cls._base_fixture_dir.name)
+            for rel_dir in FIXTURE_DIRS:
+                shutil.copytree(
+                    REPO_ROOT / rel_dir,
+                    base / rel_dir,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
+            for rel_file in FIXTURE_FILES:
+                dest = base / rel_file
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO_ROOT / rel_file, dest)
+
+            # Stub large XML resource and Kotlin test trees to keep isolated tests fast.
+            stub_strings = base / "app/src/main/res/values/strings.xml"
+            stub_strings.parent.mkdir(parents=True, exist_ok=True)
+            stub_strings.write_text(STUB_STRINGS_XML, encoding="utf-8")
+
+            (base / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
+                parents=True, exist_ok=True
+            )
+
+            allowlist_path = base / "tools/ci/source_scraping_test_allowlist.txt"
+            allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
+
+            cls._base_fixture_path = base
+        except Exception:
+            cls._base_fixture_dir.cleanup()
+            raise
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._base_fixture_dir.cleanup()
+        super().tearDownClass()
+
     def _create_repo_fixture(self) -> Path:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for rel_dir in FIXTURE_DIRS:
-            shutil.copytree(REPO_ROOT / rel_dir, tmpdir / rel_dir)
-        for rel_file in FIXTURE_FILES:
-            dest = tmpdir / rel_file
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(REPO_ROOT / rel_file, dest)
+        shutil.copytree(self._base_fixture_path, tmpdir, dirs_exist_ok=True)
         return tmpdir
 
     def _run_guardrails(self, root: Path) -> subprocess.CompletedProcess[str]:
@@ -58,8 +106,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
     def test_passes_with_current_reusable_verify_workflow(self) -> None:
-        fixture = self._create_repo_fixture()
-        result = self._run_guardrails(fixture)
+        # Full-repository end-to-end smoke test covering all XML catalogs,
+        # Kotlin tests, and real allowlist entries.
+        result = self._run_guardrails(REPO_ROOT)
         self.assertEqual(
             result.returncode,
             0,
@@ -644,17 +693,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_allowlisted_test_exceeds_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture()
+        rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
-        first_entry = next(
-            line.strip()
-            for line in allowlist.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.strip().startswith("#")
+        allowlist.write_text(
+            allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
+            encoding="utf-8",
         )
-        rel_path = first_entry.split()[0]
         target_test = fixture / rel_path
+        target_test.parent.mkdir(parents=True, exist_ok=True)
         target_test.write_text(
-            target_test.read_text(encoding="utf-8")
-            + '\n// Extra scraping check\nfun extra() { "".contains("x") }\n',
+            'package app.linkpoint.viewer.ui\n'
+            'import java.io.File\n'
+            'class SyntheticAllowlistedScraperTest {\n'
+            '    fun check() {\n'
+            '        val src = File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()\n'
+            '        src.contains("WorldScreen")\n'
+            '    }\n'
+            '    // Extra scraping check\n'
+            '    fun extra() { "".contains("x") }\n'
+            '}\n',
             encoding="utf-8",
         )
 
@@ -665,14 +722,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
         fixture = self._create_repo_fixture()
+        rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
-        first_entry = next(
-            line.strip()
-            for line in allowlist.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.strip().startswith("#")
+        allowlist.write_text(
+            allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
+            encoding="utf-8",
         )
-        rel_path = first_entry.split()[0]
         target_test = fixture / rel_path
+        target_test.parent.mkdir(parents=True, exist_ok=True)
         target_test.write_text(
             "package app.linkpoint.viewer\nclass MigratedTest { fun ok() {} }\n",
             encoding="utf-8",
