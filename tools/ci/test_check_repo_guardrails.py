@@ -445,6 +445,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
 
+    def test_fails_when_audit_open_prs_misses_sensitive_path_pattern(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = "return any(path_matches_pattern(normalized, pattern) for pattern in patterns)"
+        replacement = "return False"
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("audit_open_prs.py: does not protect sensitive-paths.json pattern", result.stderr)
+        self.assertIn("app/src/main/kotlin/app/linkpoint/viewer/world/", result.stderr)
+
+    def test_fails_when_audit_open_prs_default_merge_method_mismatches_ruleset(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = 'DEFAULT_MERGE_METHOD = "SQUASH"'
+        replacement = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('SQUASH'), got 'MERGE'",
+            result.stderr,
+        )
+
     def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
