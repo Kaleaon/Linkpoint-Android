@@ -470,4 +470,126 @@ class LitMaterialTest {
             assertTrue("$name: emissive mask additive precedes material.emissive assignment", addIdx < assignIdx)
         }
     }
+
+    @Test
+    fun legacySpecularRoutingRespectsGltfPrecedenceAndHudExclusion() {
+        val legacySpecUuid = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val gltfMrUuid = UUID.fromString("bbbbbbbb-5555-6666-7777-888888888888")
+        val specXform = TextureTransform(offsetU = 0.2f, offsetV = -0.1f, scaleU = 3f, scaleV = 2f, rotation = 0.5f)
+        val legacy = LegacyMaterial(
+            specMap = legacySpecUuid,
+            specTransform = specXform,
+            specColorR = 0.8f,
+            specColorG = 0.5f,
+            specColorB = 0.2f,
+            specExp = 180,
+            envIntensity = 96,
+        )
+
+        // Non-HUD legacy face routes SpecMap into the MR slot and enables legacy specular mode.
+        assertEquals(legacySpecUuid, resolveEffectiveMrOrSpecTextureId(pbr = null, legacyMaterial = legacy, hud = false))
+        assertTrue(resolveLegacySpecularMode(pbr = null, legacyMaterial = legacy, hud = false))
+        val fromLegacy = resolveEffectiveFacePbr(pbr = null, legacyMaterial = legacy, hud = false)
+        assertEquals(legacySpecUuid, fromLegacy.legacySpecular?.specMap)
+        assertEquals(specXform, fromLegacy.legacySpecular?.specTransform)
+
+        // HUD faces skip legacy specular resolution entirely.
+        assertNull(resolveEffectiveMrOrSpecTextureId(pbr = null, legacyMaterial = legacy, hud = true))
+        assertFalse(resolveLegacySpecularMode(pbr = null, legacyMaterial = legacy, hud = true))
+        assertNull(resolveEffectiveFacePbr(pbr = null, legacyMaterial = legacy, hud = true).legacySpecular)
+
+        // Explicit glTF PBR (with or without MR texture) strictly overrides legacy SpecMap.
+        val gltfNoMr = ResolvedPbr.resolve(null, null)
+        assertNull(resolveEffectiveMrOrSpecTextureId(pbr = gltfNoMr, legacyMaterial = legacy, hud = false))
+        assertFalse(resolveLegacySpecularMode(pbr = gltfNoMr, legacyMaterial = legacy, hud = false))
+        assertNull(resolveEffectiveFacePbr(pbr = gltfNoMr, legacyMaterial = legacy, hud = false).legacySpecular)
+
+        val gltfWithMr = gltfNoMr.copy(textures = mapOf(TextureSlot.METALLIC_ROUGHNESS to gltfMrUuid))
+        assertEquals(gltfMrUuid, resolveEffectiveMrOrSpecTextureId(pbr = gltfWithMr, legacyMaterial = legacy, hud = false))
+        assertFalse(resolveLegacySpecularMode(pbr = gltfWithMr, legacyMaterial = legacy, hud = false))
+    }
+
+    @Test
+    fun litMaterialKeysSeparateLegacySpecularInstancesAcrossOpaqueMaskedAndBlend() {
+        val face = app()
+        val xform = TextureTransform(offsetU = 0.1f, scaleU = 2f, scaleV = 2f)
+        val gltfPbr = LitMaterial.LEGACY_PRIM_PBR
+        val legacyBase = LegacyMaterial(
+            specColorR = 1.0f,
+            specColorG = 0.8f,
+            specColorB = 0.6f,
+            specExp = 128,
+            envIntensity = 64,
+        )
+        val legacyPbr = legacyBase.toDielectricPbr()
+        val legacyDiffColor = legacyBase.copy(specColorB = 0.2f).toDielectricPbr()
+        val legacyDiffExp = legacyBase.copy(specExp = 220).toDielectricPbr()
+        val legacyDiffEnv = legacyBase.copy(envIntensity = 200).toDielectricPbr()
+
+        // Opaque cache separation
+        val opaqueGltf = LitMaterialKey.ofOpaque(face, 1L, gltfPbr, xform, 0L, xform, 5L, xform, 0L, xform)
+        val opaqueLegacy = LitMaterialKey.ofOpaque(face, 1L, legacyPbr, xform, 0L, xform, 5L, xform, 0L, xform)
+        assertNotEquals(opaqueGltf, opaqueLegacy)
+        assertNotEquals(opaqueLegacy, LitMaterialKey.ofOpaque(face, 1L, legacyDiffColor, xform, 0L, xform, 5L, xform, 0L, xform))
+        assertNotEquals(opaqueLegacy, LitMaterialKey.ofOpaque(face, 1L, legacyDiffExp, xform, 0L, xform, 5L, xform, 0L, xform))
+        assertNotEquals(opaqueLegacy, LitMaterialKey.ofOpaque(face, 1L, legacyDiffEnv, xform, 0L, xform, 5L, xform, 0L, xform))
+
+        // Masked cache separation
+        val maskedGltf = LitMaterialKey.ofMasked(face, 1L, gltfPbr, xform, 0L, xform, 5L, xform, 0L, xform, cutoff = 0.5f)
+        val maskedLegacy = LitMaterialKey.ofMasked(face, 1L, legacyPbr, xform, 0L, xform, 5L, xform, 0L, xform, cutoff = 0.5f)
+        assertNotEquals(maskedGltf, maskedLegacy)
+        assertNotEquals(maskedLegacy, LitMaterialKey.ofMasked(face, 1L, legacyDiffColor, xform, 0L, xform, 5L, xform, 0L, xform, cutoff = 0.5f))
+        assertNotEquals(maskedLegacy, LitMaterialKey.ofMasked(face, 1L, legacyDiffExp, xform, 0L, xform, 5L, xform, 0L, xform, cutoff = 0.5f))
+        assertNotEquals(maskedLegacy, LitMaterialKey.ofMasked(face, 1L, legacyDiffEnv, xform, 0L, xform, 5L, xform, 0L, xform, cutoff = 0.5f))
+
+        // Blend cache separation
+        val blendGltf = LitMaterialKey.ofBlend(face, 1L, gltfPbr, xform, 0L, xform, 5L, xform, 0L, xform)
+        val blendLegacy = LitMaterialKey.ofBlend(face, 1L, legacyPbr, xform, 0L, xform, 5L, xform, 0L, xform)
+        assertNotEquals(blendGltf, blendLegacy)
+        assertNotEquals(blendLegacy, LitMaterialKey.ofBlend(face, 1L, legacyDiffColor, xform, 0L, xform, 5L, xform, 0L, xform))
+        assertNotEquals(blendLegacy, LitMaterialKey.ofBlend(face, 1L, legacyDiffExp, xform, 0L, xform, 5L, xform, 0L, xform))
+        assertNotEquals(blendLegacy, LitMaterialKey.ofBlend(face, 1L, legacyDiffEnv, xform, 0L, xform, 5L, xform, 0L, xform))
+    }
+
+    @Test
+    fun litShadersReuseMetallicRoughnessSlotForLegacySpecularWithinSixSamplerBudget() {
+        val samplerRegex = Regex("""type\s*:\s*sampler2d\b""")
+        for (name in listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")) {
+            val src = mat(name)
+            val samplerCount = samplerRegex.findAll(src).count()
+            assertTrue("$name must stay at <= 6 sampler2d parameters (found $samplerCount)", samplerCount <= 6)
+            assertEquals("$name expected exactly 6 sampler2d parameters", 6, samplerCount)
+
+            assertTrue("$name: uLegacySpecularMode uniform", src.contains("{ type : float,  name : uLegacySpecularMode }"))
+            assertTrue("$name: uSpecColor uniform", src.contains("{ type : float3, name : uSpecColor }"))
+            assertTrue("$name: uSpecExp uniform", src.contains("{ type : float,  name : uSpecExp }"))
+            assertTrue("$name: uEnvIntensity uniform", src.contains("{ type : float,  name : uEnvIntensity }"))
+
+            // Normal-map alpha glossiness must be captured before prepareMaterial(material).
+            val normalAlphaIdx = src.indexOf("normalAlpha = normalSample.a;")
+            val prepareIdx = src.indexOf("prepareMaterial(material);")
+            assertTrue("$name: normalAlpha captured from normalSample.a", normalAlphaIdx >= 0)
+            assertTrue("$name: normalAlpha captured before prepareMaterial", normalAlphaIdx < prepareIdx)
+
+            // Legacy specular branch must reuse uMetallicRoughnessMap with teUv and clamp roughness >= 0.08.
+            assertTrue("$name: uLegacySpecularMode branch present", src.contains("if (materialParams.uLegacySpecularMode > 0.5)"))
+            assertTrue(
+                "$name: legacy spec UV uses teUv with uKhrMrXform/uKhrMrRotation",
+                src.contains("vec2 specUv = teUv(rawUv, materialParams.uKhrMrXform.zw, materialParams.uKhrMrXform.xy, materialParams.uKhrMrRotation);"),
+            )
+            assertTrue(
+                "$name: legacy roughness clamps at MIN_DIELECTRIC_ROUGHNESS (0.08)",
+                src.contains("material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);"),
+            )
+            assertTrue(
+                "$name: legacy reflectance computed from specPeak and env",
+                src.contains("material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);"),
+            )
+        }
+
+        // Translucent underwater fog must scale computed reflectance instead of overwriting it.
+        val blendSrc = mat("prim_lit_blend.mat")
+        assertTrue("prim_lit_blend.mat: underwater fog multiplies material.reflectance by sqrt(D)", blendSrc.contains("material.reflectance *= sqrt(D);"))
+        assertFalse("prim_lit_blend.mat: underwater fog must not overwrite material.reflectance", blendSrc.contains("material.reflectance = 0.5 * sqrt(D);"))
+    }
 }
