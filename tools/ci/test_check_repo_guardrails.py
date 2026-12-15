@@ -445,6 +445,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
 
+    def test_fails_when_audit_open_prs_reintroduces_hardcoded_protected_paths(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        audit_path.write_text(
+            content + '\nPROTECTED_PATH_PREFIXES = ("core/",)\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not define hardcoded PROTECTED_PATH_PREFIXES or PROTECTED_PATH_GLOBS tuples", result.stderr)
+
+    def test_fails_when_audit_open_prs_omits_sensitive_paths_import(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = "import sensitive_paths  # noqa: E402\n"
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("audit_open_prs.py: must import shared tools/ci/sensitive_paths.py policy loader", result.stderr)
+
+    def test_fails_when_audit_open_prs_misses_sensitive_paths_pattern(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = "    return sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
+        replacement = (
+            '    if normalized.startswith("app/src/main/cpp/"):\n'
+            "        return False\n"
+            "    return sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
+        )
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("audit_open_prs.is_protected_path did not exclude", result.stderr)
+        self.assertIn("app/src/main/cpp/", result.stderr)
+
     def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"

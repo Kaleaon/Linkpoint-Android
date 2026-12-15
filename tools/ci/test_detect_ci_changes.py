@@ -786,6 +786,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             ".github/rulesets/main-protection.json",
             "tools/ci/check_repo_guardrails.sh",
             "gradle/verification-metadata.xml",
+            "gradle/verification-keyring.keys",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
             "app/src/main/AndroidManifest.xml",
