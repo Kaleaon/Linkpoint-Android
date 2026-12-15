@@ -188,6 +188,144 @@ class SharedHudCoordinatorTest {
         assertNotEquals("Fingerprint must change when backend geometrySignature changes", fp1, fp2)
     }
 
+    @Test
+    fun `fingerprint changes when rootObj attachmentPoint changes without transform or geometry changes`() {
+        val scene = SceneStore()
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { it.params.hashCode() },
+        )
+
+        val rootTopLeft = SimObject(
+            localId = 10L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            params = PrimParams(),
+        )
+        val rootBottomRight = rootTopLeft.copy(attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT)
+        val child = SimObject(localId = 11L, parentId = 10L, pcode = PCode.PRIM, params = PrimParams())
+
+        val fpTopLeft = coordinator.fingerprint(rootTopLeft, listOf(rootTopLeft, child))
+        val fpBottomRight = coordinator.fingerprint(rootBottomRight, listOf(rootBottomRight, child))
+
+        assertNotEquals("Fingerprint must change when rootObj.attachmentPoint changes", fpTopLeft, fpBottomRight)
+    }
+
+    @Test
+    fun `reattaching HUD to a new corner updates pickHud virtualNodes projectedHoverLabels and activateVirtualPrim`() {
+        val scene = SceneStore()
+        val hudId = 250L
+        val rootTopLeft = SimObject(
+            localId = hudId,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+            text = "Status",
+            textColor = 0xFFFFFFFF.toInt(),
+        )
+        scene.putForTest(rootTopLeft)
+
+        val touches = ArrayList<RecordedTouch>()
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("tap", localId, faceIndex, position, uv, st, normal, binormal)
+            },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { it.params.hashCode() },
+        )
+
+        val placements = listOf(HudPrimPlacement(rootTopLeft, Vec3.ZERO, Quat.IDENTITY))
+        val extents = HudLayout.extents(placements)!!
+        coordinator.publishSnapshots(listOf(hudId)) { id -> if (id == hudId) placements to extents else null }
+
+        // Initial corner: HUD_TOP_LEFT -> screen pixel (250, 250) in 1000x1000 viewport
+        val initialHit = coordinator.pickHud(hudId, HudLayoutTransform(), 250f, 250f, 1000, 1000)
+        assertNotNull("Expected pickHud to hit at HUD_TOP_LEFT", initialHit)
+        assertEquals(AttachmentPoint.HUD_TOP_LEFT, initialHit!!.point.id)
+        assertNull(coordinator.pickHud(hudId, HudLayoutTransform(), 750f, 750f, 1000, 1000))
+
+        val initialNodes = coordinator.virtualNodes(listOf(hudId), { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(1, initialNodes.size)
+        assertTrue("Expected initial virtual node in top-left quadrant", initialNodes[0].centerXPx < 500f && initialNodes[0].centerYPx < 500f)
+
+        val initialLabels = coordinator.projectedHoverLabels(listOf(hudId), { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(1, initialLabels.size)
+        assertTrue("Expected initial hover label in top-left quadrant", initialLabels[0].screenX < 500f && initialLabels[0].screenY < 500f)
+
+        // Move worn HUD to HUD_BOTTOM_RIGHT without republishing snapshots yet (one-frame race window)
+        val rootBottomRight = rootTopLeft.copy(attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT)
+        scene.putForTest(rootBottomRight)
+
+        assertEquals(AttachmentPoint.HUD_BOTTOM_RIGHT, coordinator.snapshotFor(hudId)?.rootObj?.attachmentPoint)
+
+        // pickHud must now miss the old corner and hit the new corner
+        assertNull("Old HUD_TOP_LEFT corner must no longer pick after reattach", coordinator.pickHud(hudId, HudLayoutTransform(), 250f, 250f, 1000, 1000))
+        val movedHit = coordinator.pickHud(hudId, HudLayoutTransform(), 750f, 750f, 1000, 1000)
+        assertNotNull("Expected pickHud to hit at new HUD_BOTTOM_RIGHT corner", movedHit)
+        assertEquals(AttachmentPoint.HUD_BOTTOM_RIGHT, movedHit!!.point.id)
+
+        // virtualNodes must project to bottom-right quadrant
+        val movedNodes = coordinator.virtualNodes(listOf(hudId), { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(1, movedNodes.size)
+        assertTrue("Expected moved virtual node in bottom-right quadrant", movedNodes[0].centerXPx > 500f && movedNodes[0].centerYPx > 500f)
+
+        // projectedHoverLabels must project to bottom-right quadrant
+        val movedLabels = coordinator.projectedHoverLabels(listOf(hudId), { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(1, movedLabels.size)
+        assertTrue("Expected moved hover label in bottom-right quadrant", movedLabels[0].screenX > 500f && movedLabels[0].screenY > 500f)
+
+        // activateVirtualPrim at new corner must use HUD_BOTTOM_RIGHT touch position and ray-pick hit
+        val activated = coordinator.activateVirtualPrim(
+            visibleIds = listOf(hudId),
+            transformFor = { HudLayoutTransform() },
+            localId = hudId,
+            centerX = 750f,
+            centerY = 750f,
+            viewWidth = 1000,
+            viewHeight = 1000,
+        )
+        assertTrue(activated)
+        assertEquals(1, touches.size)
+        val expectedPos = HudLayout.touchPosition(
+            AttachmentPoint.of(AttachmentPoint.HUD_BOTTOM_RIGHT)!!,
+            750f,
+            750f,
+            1000f,
+            1000f,
+        )
+        assertEquals(expectedPos.x, touches[0].position.x, 1e-4f)
+        assertEquals(expectedPos.y, touches[0].position.y, 1e-4f)
+        assertEquals(expectedPos.z, touches[0].position.z, 1e-4f)
+        assertNotEquals("Expected ray-picked surface normal at new corner", Vec3.ZERO, touches[0].normal)
+
+        // Transient detach race: scene.get(hudId) == null falls back safely to cached snapshot without throwing
+        scene.clear()
+        val fallbackSnap = coordinator.snapshotFor(hudId)
+        assertNotNull("snapshotFor must fall back to cached snapshot when scene.get returns null", fallbackSnap)
+        assertEquals(AttachmentPoint.HUD_TOP_LEFT, fallbackSnap!!.rootObj.attachmentPoint)
+    }
+
     // ---- 3. Permanent asset failure gating ----
 
     @Test

@@ -416,6 +416,40 @@ class HudSyncGateTest {
     }
 
     @Test
+    fun `changing rootObj attachmentPoint triggers slot rebuild and marks snapshots dirty on structural sync`() {
+        val scene = SceneStore()
+        buildHudLinkset(scene, rootLocalId = 4000L, childCount = 2, attachmentPoint = AttachmentPoint.HUD_TOP_LEFT)
+        val hudState = MultiHudState().apply { reconcileWornHuds(listOf(4000L)) }
+        val harness = HudSyncHarness(scene, hudState)
+
+        // Initial build at HUD_TOP_LEFT
+        harness.sync(structuralVersion = 1L)
+        assertEquals(1, harness.counters.rebuilds)
+        assertEquals(1, harness.counters.snapshotPublishes)
+        harness.counters.reset()
+
+        // Reattach HUD to HUD_BOTTOM_RIGHT with identical localId, transform, and geometry
+        val movedRoot = scene.get(4000L)!!.copy(attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT)
+        scene.putForTest(movedRoot)
+
+        // Next structural sync must detect fingerprint change, rebuild slot, update transform, and publish snapshots
+        harness.sync(structuralVersion = 2L)
+        assertEquals(1, harness.counters.membersWalks)
+        assertEquals(1, harness.counters.fingerprintCalls)
+        assertEquals(1, harness.counters.rebuilds)
+        assertEquals(1, harness.counters.setTransformCalls)
+        assertEquals(1, harness.counters.snapshotPublishes)
+        harness.counters.reset()
+
+        // Subsequent steady-state frames return to zero-work fast path
+        harness.sync(structuralVersion = 2L)
+        assertEquals(0, harness.counters.membersWalks)
+        assertEquals(0, harness.counters.rebuilds)
+        assertEquals(0, harness.counters.setTransformCalls)
+        assertEquals(0, harness.counters.snapshotPublishes)
+    }
+
+    @Test
     fun `incomplete slots and pending textures retry only on allowStreamPoll and settle cleanly`() {
         val scene = SceneStore()
         val pendingMatId = UUID.randomUUID()
