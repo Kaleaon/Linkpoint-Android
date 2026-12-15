@@ -3757,6 +3757,9 @@ class ViewerHost(
                 clearActiveGridCachesOnIo()
                 return@launch
             }
+            withContext(Dispatchers.Main) {
+                webViewStorage.clearGridStorage(targetKey)
+            }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             cacheOverview.value = caches.overview()

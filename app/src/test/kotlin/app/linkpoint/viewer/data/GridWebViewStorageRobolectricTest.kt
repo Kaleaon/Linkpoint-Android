@@ -8,6 +8,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -114,7 +115,7 @@ class GridWebViewStorageRobolectricTest {
             val _ = host.prefs.addCustomGrid(customGrid)
             host.customGrids.value = host.prefs.loadCustomGrids()
 
-            backend.profiles.addAll(listOf("grid_agni", "grid_osgrid", customProfile))
+            backend.profiles.addAll(listOf("grid_agni", "grid_aditi", "grid_osgrid", customProfile))
 
             // Switch to OSGrid on IO -> multi-profile mode keeps existing profiles intact.
             val switchDone = CompletableDeferred<Unit>()
@@ -126,12 +127,23 @@ class GridWebViewStorageRobolectricTest {
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
             assertTrue(backend.deletedProfiles.isEmpty())
 
+            // clearGridCache on an inactive grid -> clears and deletes ONLY that inactive profile.
+            host.clearGridCache(Grid.ADITI.key)
+            backend.changed.awaitConditionBlocking(what = "inactive aditi profile cleared and deleted") {
+                "grid_aditi" in backend.clearedProfiles && "grid_aditi" in backend.deletedProfiles
+            }
+            assertFalse("grid_aditi" in backend.profiles)
+            assertTrue("grid_osgrid" in backend.profiles)
+            assertTrue("grid_agni" in backend.profiles)
+            assertTrue(customProfile in backend.profiles)
+            assertEquals(0, backend.defaultProfileClearCount)
+
             // clearAllCaches -> clears ONLY active grid (osgrid), leaves agni and custom intact.
             host.clearAllCaches()
             backend.changed.awaitConditionBlocking(what = "osgrid profile cleared") {
                 "grid_osgrid" in backend.clearedProfiles
             }
-            assertEquals(listOf("grid_osgrid"), backend.clearedProfiles)
+            assertEquals(listOf("grid_aditi", "grid_osgrid"), backend.clearedProfiles)
             assertTrue("grid_agni" in backend.profiles)
             assertTrue(customProfile in backend.profiles)
 
@@ -150,6 +162,57 @@ class GridWebViewStorageRobolectricTest {
             }
             assertFalse("grid_agni" in backend.profiles)
             assertTrue(backend.defaultProfileClearCount >= 1)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun viewerHostClearGridCacheInFallbackModePreservesActiveDefaultStorageForInactiveGrid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            // Populate an inactive grid's cache (aditi) and switch active grid to osgrid.
+            val setupDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.ADITI)
+                val aditiMarker = File(host.caches.rootDirectory(), "fallback-marker.bin")
+                val _ = aditiMarker.parentFile?.mkdirs()
+                aditiMarker.writeBytes(ByteArray(64) { 1 })
+                host.switchActiveGridCache(Grid.OSGRID)
+                setupDone.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { setupDone.await() } }
+            assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+            assertTrue(
+                "Expected inactive aditi entry in cacheOverview before clear",
+                host.cacheOverview.value.gridEntries.any { it.gridKey == Grid.ADITI.key && !it.isActive },
+            )
+
+            val clearsBeforeInactiveClear = backend.defaultProfileClearCount
+
+            // Clearing inactive grid removes its disk cache without wiping active default WebView storage.
+            host.clearGridCache(Grid.ADITI.key)
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOverview.first { overview ->
+                        overview.gridEntries.none { it.gridKey == Grid.ADITI.key }
+                    }
+                }
+            }
+            assertEquals(clearsBeforeInactiveClear, backend.defaultProfileClearCount)
+
+            // Clearing the active grid still purges default WebView storage.
+            host.clearGridCache(Grid.OSGRID.key)
+            backend.changed.awaitConditionBlocking(what = "active osgrid fallback default storage cleared") {
+                backend.defaultProfileClearCount > clearsBeforeInactiveClear
+            }
+            assertEquals(clearsBeforeInactiveClear + 1, backend.defaultProfileClearCount)
         } finally {
             host.webViewStorage.backend = originalBackend
         }
