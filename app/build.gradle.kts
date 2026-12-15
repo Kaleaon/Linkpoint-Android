@@ -814,4 +814,3 @@ val testNativeTexcomp =
 tasks.named("check") {
     dependsOn(verifyDesignTokensParity, testNativeTexcomp)
 }
-
