@@ -575,6 +575,30 @@ object RenderBackendProbe {
         vulkanCapability = vulkanCapability,
     )
 
+    /** Encode a crash-recovery marker for an in-flight Filament attempt. */
+    fun encodeRenderAttemptMarker(apiPreference: FilamentGraphicsApi): String =
+        "${RenderEngineBackend.FILAMENT.key}:${apiPreference.key}"
+
+    /**
+     * Decide whether a leftover render-attempt [marker] from a previous process
+     * means that attempt died before an engine was ready (native crash / process
+     * death) and the persisted backend must auto-revert to Lumiya GLES instead of
+     * retrying the same Filament configuration on every launch. Returns a short
+     * human-readable detail for the fallback notice, or null when no recovery is
+     * needed (no marker, malformed marker, or the user already switched to GLES).
+     */
+    fun interruptedRenderAttemptDetail(
+        marker: String?,
+        persistedBackend: RenderEngineBackend,
+    ): String? {
+        val parts = marker?.trim()?.split(":") ?: return null
+        if (parts.size != 2) return null
+        if (RenderEngineBackend.byKey(parts[0]) != RenderEngineBackend.FILAMENT) return null
+        if (persistedBackend != RenderEngineBackend.FILAMENT) return null
+        val api = FilamentGraphicsApi.byKey(parts[1])
+        return "previous Filament (${api.shortLabel}) start did not finish"
+    }
+
     /**
      * Construct the requested [WorldRenderEngine] with automatic Vulkan -> OpenGL ES and
      * Filament -> OpenGL ES fallback, returning both the active engine instance and the

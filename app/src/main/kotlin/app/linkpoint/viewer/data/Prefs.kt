@@ -513,6 +513,7 @@ class Prefs(
         internal const val KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE = "keyword_alerts_highlight_style"
         internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
+        internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -1461,6 +1462,22 @@ class Prefs(
             ?: app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key
         set(v) = sp.edit {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
+        }
+
+    /**
+     * Crash-recovery marker for an in-flight Filament engine attempt, encoded by
+     * `RenderBackendProbe.encodeRenderAttemptMarker`. Written synchronously (commit)
+     * before native engine creation and cleared once an engine is ready; if it is
+     * still present at next process start, the previous attempt never completed
+     * (native crash / process death) and the backend auto-reverts to Lumiya GLES
+     * instead of crash-looping on the persisted Filament preference.
+     */
+    var renderAttemptMarker: String
+        get() = sp.getString(KEY_RENDER_ATTEMPT_MARKER, "") ?: ""
+        set(v) {
+            val editor = sp.edit()
+            if (v.isEmpty()) editor.remove(KEY_RENDER_ATTEMPT_MARKER) else editor.putString(KEY_RENDER_ATTEMPT_MARKER, v)
+            editor.commit()
         }
 
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
