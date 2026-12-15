@@ -27,7 +27,7 @@ app/src/test/kotlin/app/linkpoint/viewer/OutboundChatQueueIntegrationTest.kt 34
 app/src/test/kotlin/app/linkpoint/viewer/PictureInPictureModeTest.kt 19
 app/src/test/kotlin/app/linkpoint/viewer/ReconnectBackoffAndBatteryControlsTest.kt 14
 app/src/test/kotlin/app/linkpoint/viewer/SessionTeardownAndWorldLifecycleTest.kt 68
-app/src/test/kotlin/app/linkpoint/viewer/SlurlManifestAndFlowTest.kt 16
+app/src/test/kotlin/app/linkpoint/viewer/SlurlManifestAndFlowTest.kt 17
 app/src/test/kotlin/app/linkpoint/viewer/ViewerServiceLifecycleTest.kt 49
 app/src/test/kotlin/app/linkpoint/viewer/ViewerUriRouterTest.kt 9
 app/src/test/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackendLockOrderTest.kt 24
@@ -37,6 +37,7 @@ app/src/test/kotlin/app/linkpoint/viewer/audio/HeadTrackedSpatialAudioTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 10
 app/src/test/kotlin/app/linkpoint/viewer/audio/UiAudioPolicyCoordinatorTest.kt 28
 app/src/test/kotlin/app/linkpoint/viewer/audio/UiSoundPolicyTest.kt 3
+app/src/test/kotlin/app/linkpoint/viewer/data/GridWebViewStorageRobolectricTest.kt 14
 app/src/test/kotlin/app/linkpoint/viewer/data/PrefsPerGridCacheTest.kt 38
 app/src/test/kotlin/app/linkpoint/viewer/data/PrefsPhototoolsPersistenceTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/data/SettingsBackupAndResetTest.kt 9
@@ -52,7 +53,7 @@ app/src/test/kotlin/app/linkpoint/viewer/security/BiometricGatePolicyTest.kt 15
 app/src/test/kotlin/app/linkpoint/viewer/theme/LookTokenAndControlContractTest.kt 85
 app/src/test/kotlin/app/linkpoint/viewer/theme/TypographyScaleAndMicroLabelTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/theme/UiEffectsPolicyTest.kt 31
-app/src/test/kotlin/app/linkpoint/viewer/ui/AccountMaturityUiContractTest.kt 19
+app/src/test/kotlin/app/linkpoint/viewer/ui/AccountMaturityUiContractTest.kt 20
 app/src/test/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpitTest.kt 54
 app/src/test/kotlin/app/linkpoint/viewer/ui/AreaSearchCoroutineOffloadTest.kt 35
 app/src/test/kotlin/app/linkpoint/viewer/ui/AssetUploadLogicTest.kt 11
@@ -75,12 +76,12 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/ConferenceUiTest.kt 29
 app/src/test/kotlin/app/linkpoint/viewer/ui/ControllerMappingAccessibilityTest.kt 18
 app/src/test/kotlin/app/linkpoint/viewer/ui/DeclutterUiContractTest.kt 86
 app/src/test/kotlin/app/linkpoint/viewer/ui/DestructiveActionGuardsTest.kt 61
-app/src/test/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsTest.kt 36
+app/src/test/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsTest.kt 37
 app/src/test/kotlin/app/linkpoint/viewer/ui/EditorDirtyGuardsTest.kt 26
 app/src/test/kotlin/app/linkpoint/viewer/ui/EepEditorDraftTest.kt 11
 app/src/test/kotlin/app/linkpoint/viewer/ui/EepMyEnvironmentsUiTest.kt 29
 app/src/test/kotlin/app/linkpoint/viewer/ui/FontScaleAdaptiveShellTest.kt 33
-app/src/test/kotlin/app/linkpoint/viewer/ui/FormInputAccessibilityTest.kt 38
+app/src/test/kotlin/app/linkpoint/viewer/ui/FormInputAccessibilityTest.kt 40
 app/src/test/kotlin/app/linkpoint/viewer/ui/GridSearchControlsContractTest.kt 35
 app/src/test/kotlin/app/linkpoint/viewer/ui/GroupAdminUiContractTest.kt 30
 app/src/test/kotlin/app/linkpoint/viewer/ui/GroupChatAndOffersSourceTest.kt 30
@@ -171,7 +172,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/crystal/CrystalGeometryTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/ui/crystal/TeleportCrystalHeroTest.kt 9
 app/src/test/kotlin/app/linkpoint/viewer/voice/VoiceAudioFocusControllerTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/voice/VoiceForegroundServiceAndCallNotificationTest.kt 58
-app/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt 80
+app/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt 81
 app/src/test/kotlin/app/linkpoint/viewer/world/AsyncMaterialPreloadAndStagedInitTest.kt 21
 app/src/test/kotlin/app/linkpoint/viewer/world/BounceIblWiringTest.kt 18
 app/src/test/kotlin/app/linkpoint/viewer/world/BoundedRenderCachesTest.kt 36
@@ -191,7 +192,7 @@ app/src/test/kotlin/app/linkpoint/viewer/world/GyroCameraControllerTest.kt 16
 app/src/test/kotlin/app/linkpoint/viewer/world/HudSyncGateTest.kt 11
 app/src/test/kotlin/app/linkpoint/viewer/world/MultiHudStateTest.kt 23
 app/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererLifecycleTest.kt 43
-app/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererOptimizationTest.kt 12
+app/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererOptimizationTest.kt 14
 app/src/test/kotlin/app/linkpoint/viewer/world/ProjectedWorldLabelsTest.kt 19
 app/src/test/kotlin/app/linkpoint/viewer/world/ProjectorShadowPassTest.kt 28
 app/src/test/kotlin/app/linkpoint/viewer/world/ReflectionsManagerAsyncTest.kt 15
@@ -214,4 +215,5 @@ app/src/test/kotlin/app/linkpoint/viewer/world/WaterFogMaterialTest.kt 63
 app/src/test/kotlin/app/linkpoint/viewer/world/WaterRefractionMaterialTest.kt 96
 app/src/test/kotlin/app/linkpoint/viewer/world/WaterVolumetricMaterialTest.kt 15
 app/src/test/kotlin/app/linkpoint/viewer/world/WorldRenderOptimizationTest.kt 41
+app/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedEffectsBudgetResolverTest.kt 17
 app/src/test/kotlin/app/linkpoint/viewer/xr/OpenXrSessionManagerTest.kt 7
