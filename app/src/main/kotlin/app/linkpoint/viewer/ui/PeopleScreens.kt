@@ -2737,14 +2737,12 @@ internal fun ConferenceSelectionActionBar(
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(barTestTag),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ThemedFlowActionRow(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            Spacer(Modifier.weight(1f))
             ThemedButton(
                 onClick = onCancel,
                 variant = ThemedButtonVariant.TEXT,
