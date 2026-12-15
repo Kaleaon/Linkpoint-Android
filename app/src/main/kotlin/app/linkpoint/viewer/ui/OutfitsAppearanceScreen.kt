@@ -2236,20 +2236,15 @@ private fun AppearanceEditorTab(
                         ThemedSectionTitle(heading)
                         ThemedButton(
                             onClick = {
-                                val previousWearable = activeWearable
-                                val previousParams = params.copyOf()
-                                val wasSlotDirty = isSlotDirty
-                                val neutralParams = VisualParams.defaultParams()
-                                val neutralWearable =
-                                    activeWearable?.let { base ->
-                                        var updated = base
-                                        for (spec in VisualParams.EDITABLE_SLIDERS) {
-                                            updated = updated.withSliderNormalized(spec, spec.defaultNormalized)
-                                        }
-                                        updated
-                                    }
-                                applyPreview(neutralWearable, neutralParams)
+                                val itemId = wornItemId
+                                val current = host.appearanceDraft.state.value
+                                val previousWearable = current.activeWearableFor(WearableType.SHAPE, itemId)
+                                val previousParams = current.params.copyOf()
+                                val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
+                                val nextState = host.appearanceDraft.onResetNeutral(itemId)
                                 statusMessage = "Reset local shape sliders"
+                                errorMessage = null
+                                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
                                 val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
                                 val undoLabel = ctx.getString(R.string.shell_undo_action)
                                 scope.launch {
@@ -2260,7 +2255,7 @@ private fun AppearanceEditorTab(
                                                 previousWearable = previousWearable,
                                                 previousParams = previousParams,
                                                 wasSlotDirty = wasSlotDirty,
-                                                itemId = wornItemId,
+                                                itemId = itemId,
                                             )
                                         statusMessage = "Restored previous shape sliders"
                                         errorMessage = null
