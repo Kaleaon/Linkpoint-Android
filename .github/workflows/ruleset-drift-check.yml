@@ -1,0 +1,36 @@
+name: Ruleset Drift Check
+
+# Read-only server-side drift detection for refs/heads/main branch protection.
+# Queries GET /repos/<owner>/<repo>/rules/branches/main using the default
+# read-only GITHUB_TOKEN (permissions: contents: read) and compares effective
+# rules against .github/rulesets/main-protection.json.
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ruleset-drift-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-main-ruleset:
+    name: Verify Effective Main Branch Ruleset
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Verify effective branch rules on main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify-effective

@@ -889,6 +889,7 @@ internal fun PanelChromeHeader(
     title: String,
     style: PanelChromeStyle,
     accentColor: Color,
+    modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     subtitle: String? = null,
     onClose: (() -> Unit)? = null,
@@ -907,7 +908,7 @@ internal fun PanelChromeHeader(
         else -> Modifier
     }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(headerBgModifier)
             .padding(style.headerPadding),

@@ -22,6 +22,8 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.GitHubIssuePayload
+import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
@@ -391,6 +393,19 @@ class AutoBugReporter(
             )
         return persistAndPublish(report, syncToDisk = false)
     }
+
+    /**
+     * Captures a single canonical [BugReport] for a 3D Mesh Integrity Scan [summary].
+     *
+     * All mesh-scan submission paths share this title/message/details format so repeated
+     * actions on the same scan deduplicate to one report and one fingerprint.
+     */
+    fun captureMeshIntegrityScanReport(summary: SceneMeshScanSummary): BugReport? = captureEvent(
+        severity = BugReportSeverity.RENDERER_ERROR,
+        title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
+        message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
+        details = MeshAssetDiagnostics.formatMarkdownReport(summary),
+    )
 
     /** Returns the verified local snapshot image file stored alongside a [BugReport], or null. */
     fun snapshotFileFor(report: BugReport): File? {
@@ -1531,6 +1546,15 @@ class AutoBugReporter(
         report: BugReport,
     ) {
         copyTextToClipboard(ctx, "Linkpoint Bug Report", BugReportFormatter.toMarkdown(report))
+    }
+
+    /** Copies sanitized diagnostic Markdown to the clipboard without creating or uploading a [BugReport]. */
+    fun copyDiagnosticMarkdownToClipboard(
+        ctx: Context,
+        label: String,
+        markdown: String,
+    ) {
+        copyTextToClipboard(ctx, label, markdown)
     }
 
     private fun copyTextToClipboard(
