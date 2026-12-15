@@ -229,6 +229,58 @@ class MultiHudState(
         changed
     }
 
+    /** Snapshot of visible HUD order and active edit target for temporary suppression (e.g. snapshot capture). */
+    data class HudVisibilitySnapshot(
+        val visibleIds: List<Long>,
+        val activeEditHudId: Long?,
+    )
+
+    /**
+     * Atomically hide all currently visible HUDs without modifying [manuallyHiddenIds], returning
+     * a [HudVisibilitySnapshot] that [restoreTemporarySuppression] can restore verbatim.
+     */
+    fun suppressAllTemporarily(): HudVisibilitySnapshot = synchronized(lock) {
+        val snapshot = HudVisibilitySnapshot(
+            visibleIds = visible.toList(),
+            activeEditHudId = activeEditHudId,
+        )
+        if (visible.isNotEmpty() || activeEditHudId != null) {
+            visible.clear()
+            activeEditHudId = null
+            visibleHudIds = emptyList()
+            stateRevision++
+        }
+        snapshot
+    }
+
+    /**
+     * Restore the exact HUD visibility order and active HUD from a [HudVisibilitySnapshot] captured
+     * by [suppressAllTemporarily], without modifying [manuallyHiddenIds].
+     *
+     * Returns `true` if visibility or active target changed.
+     */
+    fun restoreTemporarySuppression(snapshot: HudVisibilitySnapshot): Boolean = synchronized(lock) {
+        val nextVisible = LinkedHashSet<Long>(snapshot.visibleIds.size)
+        val filterByWorn = lastWornIds.isNotEmpty()
+        for (id in snapshot.visibleIds) {
+            if (!filterByWorn || id in lastWornIds) {
+                nextVisible.add(id)
+            }
+        }
+        val nextActive = snapshot.activeEditHudId?.takeIf { it in nextVisible } ?: nextVisible.lastOrNull()
+        val prevVisibleList = visible.toList()
+        val nextVisibleList = nextVisible.toList()
+        val changed = prevVisibleList != nextVisibleList || activeEditHudId != nextActive
+        if (changed) {
+            visible.clear()
+            visible.addAll(nextVisible)
+            activeEditHudId = nextActive
+            visibleHudIds = nextVisibleList
+            stateRevision++
+        }
+        changed
+    }
+
     fun hideAll(): Boolean = synchronized(lock) {
         manuallyHiddenIds.addAll(lastWornIds)
         manuallyHiddenIds.addAll(visible)

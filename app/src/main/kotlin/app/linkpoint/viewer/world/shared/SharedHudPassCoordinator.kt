@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.VirtualWorldNode
@@ -317,6 +318,92 @@ class SharedHudPassCoordinator(
 
         out.sortWith(compareBy({ it.boundsInParent.top / 24 }, { it.boundsInParent.left }, { -it.hitPriority }))
         return out
+    }
+
+    /**
+     * Project visible HUD prim `llSetText` hovertext into 2D screen-space [ProjectedWorldLabel]s
+     * using the active HUD projection matrix ([HudLayout.fitMatrix]), ordered front-most HUD first
+     * so HUD status text draws cleanly over 3D world labels in `ProjectedWorldLabelOverlay`.
+     */
+    fun projectedHoverLabels(
+        visibleIds: List<Long>,
+        transformFor: (Long) -> HudLayoutTransform,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): List<ProjectedWorldLabel> {
+        if (visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
+
+        val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
+        val cornerOffsets = floatArrayOf(-0.5f, 0.5f)
+        var out: ArrayList<ProjectedWorldLabel>? = null
+
+        for (orderIndex in visibleIds.lastIndex downTo 0) {
+            val hudId = visibleIds[orderIndex]
+            val snap = snapshotFor(hudId) ?: continue
+            var fit: FloatArray? = null
+
+            for (p in snap.placements) {
+                val liveObj = scene.get(p.obj.localId) ?: p.obj
+                if (!liveObj.hasVisibleHoverText) continue
+                if (WaterPrim.isWaterMarker(liveObj.text)) continue
+                val sanitizedText = WorldLabelProjector.sanitizeHoverText(liveObj.text) ?: continue
+
+                val matrix = fit ?: run {
+                    val point = AttachmentPoint.of(snap.rootObj.attachmentPoint)
+                    val transform = transformFor(hudId)
+                    HudLayout.fitMatrix(
+                        extents = snap.extents,
+                        userScale = transform.scaleFactor,
+                        offsetH = transform.offsetX,
+                        offsetV = transform.offsetY,
+                        anchorY = point?.anchorY ?: 0f,
+                        anchorZ = point?.anchorZ ?: 0f,
+                        aspect = safeAspect,
+                        zOffset = orderIndex * HUD_LAYER_Z_STEP,
+                        maxDepth = HUD_LAYER_MAX_DEPTH,
+                        paddingH = transform.paddingH,
+                        paddingTop = transform.paddingTop,
+                        paddingBottom = transform.paddingBottom,
+                    ).also { fit = it }
+                }
+
+                val s = liveObj.scale
+                var minPx = Float.MAX_VALUE
+                var maxPx = -Float.MAX_VALUE
+                var minPy = Float.MAX_VALUE
+                var maxPy = -Float.MAX_VALUE
+                for (sx in cornerOffsets) {
+                    for (sy in cornerOffsets) {
+                        for (sz in cornerOffsets) {
+                            val hudPt = p.position + p.rotation.rotate(Vec3(sx * s.x, sy * s.y, sz * s.z))
+                            val viewPt = HudLayout.applyMatrix(matrix, hudPt)
+                            val px = ((viewPt.x / safeAspect) + 1f) * 0.5f * viewWidth
+                            val py = (1f - viewPt.y) * 0.5f * viewHeight
+                            if (px < minPx) minPx = px
+                            if (px > maxPx) maxPx = px
+                            if (py < minPy) minPy = py
+                            if (py > maxPy) maxPy = py
+                        }
+                    }
+                }
+
+                if (!minPx.isFinite() || !maxPx.isFinite() || !minPy.isFinite() || !maxPy.isFinite()) continue
+                if (maxPx < 0f || minPx > viewWidth.toFloat() || maxPy < 0f || minPy > viewHeight.toFloat()) continue
+
+                val target = out ?: ArrayList<ProjectedWorldLabel>(4).also { out = it }
+                target += ProjectedWorldLabel(
+                    localId = liveObj.localId,
+                    kind = ProjectedWorldLabelKind.HOVER_TEXT,
+                    text = sanitizedText,
+                    secondaryText = null,
+                    textColorArgb = liveObj.textColor,
+                    screenX = ((minPx + maxPx) * 0.5f).coerceIn(0f, viewWidth.toFloat()),
+                    screenY = minPy.coerceIn(0f, viewHeight.toFloat()),
+                    distanceMeters = 0f,
+                )
+            }
+        }
+        return out ?: emptyList()
     }
 
     /**

@@ -84,21 +84,112 @@ class HudTest {
         assertNull(HudLayout.extents(emptyList()))
     }
 
-    @Test fun fitCentresTheHudAndScalesYAndZOnly() {
+    @Test fun fitPreservesNativeSlRootOriginAndScaleWithoutBoundsNormalization() {
         val e = HudExtents(Vec3(0.02f, -0.2f, -0.1f), Vec3(0.06f, 0.35f, 0.1f))
         val m = HudLayout.fitMatrix(e, userScale = 1f, offsetH = 0f, offsetV = 0f)
-        // The bounds centre lands at the view origin, the nearest face at depth 0.
-        val centre = HudLayout.applyMatrix(m, Vec3(0.04f, e.centreY, e.centreZ))
-        assertEquals(0f, centre.x, 1e-6f)
-        assertEquals(0f, centre.y, 1e-6f)
-        val nearest = HudLayout.applyMatrix(m, Vec3(e.min.x, e.centreY, e.centreZ))
+        // Native SL origin (0, 0) lands at the attachment anchor (0, 0), and nearest face at depth 0.
+        val origin = HudLayout.applyMatrix(m, Vec3(0.04f, 0f, 0f))
+        assertEquals(0f, origin.x, 1e-6f)
+        assertEquals(0f, origin.y, 1e-6f)
+        val nearest = HudLayout.applyMatrix(m, Vec3(e.min.x, 0f, 0f))
         assertEquals(0f, nearest.z, 1e-6f)
-        // The largest dimension (y, 0.55) spans exactly 1.0 view units at scale 1:
-        // its far edge sits at +0.5, and min y (the SL-right edge) maps to +x.
-        val top = HudLayout.applyMatrix(m, Vec3(0.04f, e.centreY, e.max.z))
-        assertEquals((0.1f / 0.55f), top.y, 1e-5f)
-        val left = HudLayout.applyMatrix(m, Vec3(0.04f, e.min.y, e.centreZ))
-        assertEquals(0.5f, left.x, 1e-5f)
+        // At userScale = 1f, 1.0 SL HUD meter = 2.0 view units (full ±1 vertical viewport).
+        val top = HudLayout.applyMatrix(m, Vec3(0.04f, 0f, e.max.z))
+        assertEquals(0.2f, top.y, 1e-5f)
+        val rightEdge = HudLayout.applyMatrix(m, Vec3(0.04f, e.min.y, 0f))
+        assertEquals(0.4f, rightEdge.x, 1e-5f)
+        val leftEdge = HudLayout.applyMatrix(m, Vec3(0.04f, e.max.y, 0f))
+        assertEquals(-0.7f, leftEdge.x, 1e-5f)
+    }
+
+    @Test fun scriptedLlSetPosAndLlSetScaleShiftAndResizeProjectedBoundsAndRayPicksProportionally() {
+        val aspect = 16f / 9f
+        // Full-size HUD panel at origin: 0.4m wide (y) x 0.2m tall (z).
+        val fullPos = Vec3.ZERO
+        val fullScale = Vec3(0.05f, 0.4f, 0.2f)
+        val fullPlacement = HudPrimPlacement(
+            SimObject(localId = 10, position = fullPos, scale = fullScale),
+            fullPos,
+            Quat.IDENTITY,
+        )
+        val fullExtents = HudLayout.extents(listOf(fullPlacement))!!
+        val fullMat = HudLayout.fitMatrix(fullExtents, userScale = 1f, offsetH = 0f, offsetV = 0f, aspect = aspect)
+        val fullTop = HudLayout.applyMatrix(fullMat, Vec3(0f, fullPos.y, fullPos.z + fullScale.z * 0.5f))
+        val fullBottom = HudLayout.applyMatrix(fullMat, Vec3(0f, fullPos.y, fullPos.z - fullScale.z * 0.5f))
+        val fullHeightView = fullTop.y - fullBottom.y
+        assertEquals(0.4f, fullHeightView, 1e-5f)
+
+        // Script calls llSetPos(<0, 0.25, -0.3>) and llSetScale(<0.05, 0.1, 0.05>) to minimize into corner.
+        val minPos = Vec3(0f, 0.25f, -0.3f)
+        val minScale = Vec3(0.05f, 0.1f, 0.05f)
+        val minPlacement = HudPrimPlacement(
+            SimObject(localId = 10, position = minPos, scale = minScale),
+            minPos,
+            Quat.IDENTITY,
+        )
+        val minExtents = HudLayout.extents(listOf(minPlacement))!!
+        val minMat = HudLayout.fitMatrix(minExtents, userScale = 1f, offsetH = 0f, offsetV = 0f, aspect = aspect)
+
+        // Projected center shifts proportionally by (-2 * Δy, +2 * Δz).
+        val shiftedCenter = HudLayout.applyMatrix(minMat, minPos)
+        assertEquals(-0.5f, shiftedCenter.x, 1e-5f)
+        assertEquals(-0.6f, shiftedCenter.y, 1e-5f)
+
+        // Projected height shrinks by 4x (0.2m -> 0.05m => 0.4 -> 0.1 view units).
+        val minTop = HudLayout.applyMatrix(minMat, Vec3(0f, minPos.y, minPos.z + minScale.z * 0.5f))
+        val minBottom = HudLayout.applyMatrix(minMat, Vec3(0f, minPos.y, minPos.z - minScale.z * 0.5f))
+        assertEquals(fullHeightView * 0.25f, minTop.y - minBottom.y, 1e-5f)
+
+        // Ray pick at the new minimized center hits; tapping the old center (0, 0) now misses.
+        val minPickPrim = HudPickPrim(10, minPlacement, minScale, listOf(frontFace()))
+        val (hitOrigin, hitDir) = HudLayout.pickRay(
+            ndcX = shiftedCenter.x / aspect,
+            ndcY = shiftedCenter.y,
+            aspect = aspect,
+            extents = minExtents,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+        )
+        val hit = HudLayout.pick(hitOrigin, hitDir, listOf(minPickPrim))
+        assertNotNull("Expected ray at minimized HUD center to hit", hit)
+        assertEquals(10L, hit!!.localId)
+
+        val (oldOrigin, oldDir) = HudLayout.pickRay(
+            ndcX = 0f,
+            ndcY = 0f,
+            aspect = aspect,
+            extents = minExtents,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+        )
+        assertNull("Old HUD center must miss after llSetPos + llSetScale minimize", HudLayout.pick(oldOrigin, oldDir, listOf(minPickPrim)))
+    }
+
+    @Test fun extremeAndNonFiniteScriptedHudValuesClampSafelyWithoutNaN() {
+        val extreme = listOf(
+            prim(1, Vec3(Float.NaN, 1e9f, Float.POSITIVE_INFINITY), Vec3(Float.NEGATIVE_INFINITY, 1e8f, 0f)),
+        )
+        val ext = HudLayout.extents(extreme)!!
+        assertTrue(ext.min.x.isFinite() && ext.min.y.isFinite() && ext.min.z.isFinite())
+        assertTrue(ext.max.x.isFinite() && ext.max.y.isFinite() && ext.max.z.isFinite())
+
+        val mat = HudLayout.fitMatrix(ext, userScale = 0f, offsetH = Float.NaN, offsetV = Float.POSITIVE_INFINITY, aspect = 0f)
+        for (v in mat) {
+            assertTrue("Matrix entry must be finite", v.isFinite())
+        }
+        val (origin, dir) = HudLayout.pickRay(
+            ndcX = Float.NaN,
+            ndcY = Float.NEGATIVE_INFINITY,
+            aspect = Float.NaN,
+            extents = ext,
+            userScale = -5f,
+            offsetH = Float.NaN,
+            offsetV = Float.NaN,
+        )
+        assertTrue(origin.x.isFinite() && origin.y.isFinite() && origin.z.isFinite())
+        assertTrue(dir.x.isFinite() && dir.y.isFinite() && dir.z.isFinite())
     }
 
     @Test fun fitCompressesThickStackedHudsIntoDisjointZSlabs() {
@@ -139,26 +230,28 @@ class HudTest {
     }
 
     @Test fun fitMapsSlAxesToScreenAxes() {
-        // Unit extents already centred: pure axis map at scale 1.
+        // Unit extents already centred: native SL scale maps 0.5m to 1.0 view unit at userScale 1.
         val e = HudExtents(Vec3(0f, -0.5f, -0.5f), Vec3(0f, 0.5f, 0.5f))
         val m = HudLayout.fitMatrix(e, 1f, 0f, 0f)
         // SL +y is LEFT, so a point at +y appears at negative screen x; +z is up.
         val p = HudLayout.applyMatrix(m, Vec3(0f, 0.5f, 0.5f))
-        assertEquals(-0.5f, p.x, 1e-6f)
-        assertEquals(0.5f, p.y, 1e-6f)
+        assertEquals(-1.0f, p.x, 1e-6f)
+        assertEquals(1.0f, p.y, 1e-6f)
         assertEquals(0f, p.z, 1e-6f)
         // User offsets move the HUD: offsetH feeds screen x through -y, offsetV feeds screen y through z.
         val m2 = HudLayout.fitMatrix(e, 1f, offsetH = 0.25f, offsetV = -0.5f)
-        val q = HudLayout.applyMatrix(m2, Vec3(0f, e.centreY, e.centreZ))
+        val q = HudLayout.applyMatrix(m2, Vec3(0f, 0f, 0f))
         assertEquals(-0.25f, q.x, 1e-6f)
         assertEquals(-0.5f, q.y, 1e-6f)
     }
 
-    @Test fun tinyHudIsLeftUnscaled() {
-        val e = HudExtents(Vec3(0f, -0.0002f, -0.0002f), Vec3(0f, 0.0002f, 0.0002f))
-        assertEquals(1f, HudLayout.fitScale(e, userScale = 2f), 0f)
+    @Test fun nativeScaleDependsOnlyOnUserScaleAndClampsSafely() {
+        val tiny = HudExtents(Vec3(0f, -0.0002f, -0.0002f), Vec3(0f, 0.0002f, 0.0002f))
         val big = HudExtents(Vec3(0f, -1f, -1f), Vec3(0f, 1f, 1f))
-        assertEquals(0.75f, HudLayout.fitScale(big, userScale = 1.5f), 1e-6f)
+        assertEquals(4f, HudLayout.fitScale(tiny, userScale = 2f), 1e-6f)
+        assertEquals(3f, HudLayout.fitScale(big, userScale = 1.5f), 1e-6f)
+        assertEquals(HudLayout.MIN_USER_SCALE * HudLayout.NATIVE_HUD_SCALE, HudLayout.nativeScale(0f), 1e-6f)
+        assertEquals(HudLayout.MAX_USER_SCALE * HudLayout.NATIVE_HUD_SCALE, HudLayout.nativeScale(100f), 1e-6f)
     }
 
     // --- Touch conversion ---------------------------------------------------
@@ -355,9 +448,9 @@ class HudTest {
         assertEquals(e.min.x - 1f, origin.x, 1e-6f)
         assertEquals(0f, origin.y, 1e-5f)
         assertEquals(0f, origin.z, 1e-5f)
-        // NDC x = +0.5 at aspect 2 is view x = 1.0; inverting the fit gives SL y = -1.0 / 2.5.
+        // NDC x = +0.5 at aspect 2 is view x = 1.0; inverting native scale (2.0) gives SL y = -1.0 / 2.0.
         val (o2, _) = HudLayout.pickRay(0.5f, 0f, 2f, e, 1f, 0f, 0f)
-        assertEquals(-0.4f, o2.y, 1e-5f)
+        assertEquals(-0.5f, o2.y, 1e-5f)
     }
 
     @Test fun pickHitsTheFrontFaceWithInterpolatedUv() {

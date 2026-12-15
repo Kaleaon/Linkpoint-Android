@@ -75,6 +75,12 @@ data class DeviceTierDefaults(
     val inventoryMaxLoadedItems: Int,
     val inventoryMaxLoadedFolders: Int,
     val inventoryMaxKnownIds: Int,
+    val mapBlocksCacheCap: Int = DEFAULT_MAP_BLOCKS_CACHE_CAP,
+    val mapItemsCacheCap: Int = DEFAULT_MAP_ITEMS_CACHE_CAP,
+    val taskInventoryCacheCap: Int = DEFAULT_TASK_INVENTORY_CACHE_CAP,
+    val areaSearchPrefetchMaxRequests: Int = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
+    val worldMapTileBitmapCacheEntries: Int = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
+    val worldMapRenderHalfSpan: Int = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -86,6 +92,12 @@ data class DeviceTierDefaults(
         private const val DEFAULT_SHADOW_RESOLUTION_SCALE = 1.0f
         private const val FRAME_RATE_CAP_30_KEY = "30"
         private const val FRAME_RATE_CAP_AUTO_KEY = "auto"
+        const val DEFAULT_MAP_BLOCKS_CACHE_CAP = 512
+        const val DEFAULT_MAP_ITEMS_CACHE_CAP = 128
+        const val DEFAULT_TASK_INVENTORY_CACHE_CAP = 64
+        const val DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS = 160
+        const val DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES = 64
+        const val DEFAULT_WORLD_MAP_RENDER_HALF_SPAN = 12
         const val CONSTRAINED_CHAT_LOG_MAX_BYTES: Long = 1L * 1024L * 1024L
         const val DEFAULT_CHAT_LOG_MAX_BYTES: Long = 4L * 1024L * 1024L
         const val CONSTRAINED_MAX_CHAT_ENTRIES: Int = 300
@@ -137,6 +149,12 @@ data class DeviceTierDefaults(
             inventoryMaxLoadedItems = CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
             inventoryMaxKnownIds = CONSTRAINED_INVENTORY_MAX_KNOWN_IDS,
+            mapBlocksCacheCap = 128,
+            mapItemsCacheCap = 32,
+            taskInventoryCacheCap = 16,
+            areaSearchPrefetchMaxRequests = 48,
+            worldMapTileBitmapCacheEntries = 24,
+            worldMapRenderHalfSpan = 6,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -168,6 +186,12 @@ data class DeviceTierDefaults(
             inventoryMaxLoadedItems = STANDARD_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = STANDARD_INVENTORY_MAX_LOADED_FOLDERS,
             inventoryMaxKnownIds = STANDARD_INVENTORY_MAX_KNOWN_IDS,
+            mapBlocksCacheCap = DEFAULT_MAP_BLOCKS_CACHE_CAP,
+            mapItemsCacheCap = DEFAULT_MAP_ITEMS_CACHE_CAP,
+            taskInventoryCacheCap = DEFAULT_TASK_INVENTORY_CACHE_CAP,
+            areaSearchPrefetchMaxRequests = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
+            worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
+            worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -199,6 +223,12 @@ data class DeviceTierDefaults(
             inventoryMaxLoadedItems = HIGH_END_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = HIGH_END_INVENTORY_MAX_LOADED_FOLDERS,
             inventoryMaxKnownIds = HIGH_END_INVENTORY_MAX_KNOWN_IDS,
+            mapBlocksCacheCap = 1024,
+            mapItemsCacheCap = 256,
+            taskInventoryCacheCap = 128,
+            areaSearchPrefetchMaxRequests = 320,
+            worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
+            worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

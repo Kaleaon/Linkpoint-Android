@@ -924,6 +924,123 @@ class SharedHudCoordinatorTest {
     }
 
     @Test
+    fun `stereo preview mode blocks dispatchHudTap and onHudGrabDown completely`() {
+        val scene = SceneStore()
+        val multiHudState = MultiHudState()
+        var stereoEnabled = true
+        var tapCalls = 0
+        var pickCalls = 0
+        var beginTouchCalls = 0
+        val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+        val hit = HudPickHit(
+            hudRootId = 700L,
+            point = hudCenterPoint,
+            pick = HudPick(700L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 0.1f),
+            position = Vec3.ZERO,
+        )
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { stereoEnabled },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ ->
+                pickCalls++
+                hit
+            },
+            pickHud = { _, _, _, _, _ -> hit },
+            onTap = { _, _, _, _ ->
+                tapCalls++
+                true
+            },
+            activateVirtualPrim = { _, _, _, _, _ -> true },
+            beginTouchObject = { _, _, _, _, _, _, _ ->
+                beginTouchCalls++
+                true
+            },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+
+        controls.setHudVisible(700L, true)
+
+        // Stereo preview ON: tap falls through (null) and grab returns false with zero HUD callbacks.
+        assertNull(controls.dispatchHudTap(null, 500f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertNull(controls.activeHudGrab)
+        assertEquals(0, tapCalls)
+        assertEquals(0, pickCalls)
+        assertEquals(0, beginTouchCalls)
+
+        // Stereo preview OFF: tap and grab work normally.
+        stereoEnabled = false
+        assertEquals(true, controls.dispatchHudTap(null, 500f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertEquals(1, tapCalls)
+        assertEquals(1, pickCalls)
+        assertEquals(1, beginTouchCalls)
+    }
+
+    @Test
+    fun `suppressAllHudsTemporarily and restoreTemporaryHudSuppression preserve multi-HUD visibility and cancel grabs`() {
+        val scene = SceneStore()
+        val multiHudState = MultiHudState()
+        val endedIds = ArrayList<Long>()
+        var invalidations = 0
+        val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+        val hit = HudPickHit(
+            hudRootId = 710L,
+            point = hudCenterPoint,
+            pick = HudPick(710L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 0.1f),
+            position = Vec3.ZERO,
+        )
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> hit },
+            pickHud = { _, _, _, _, _ -> hit },
+            onTap = { _, _, _, _ -> true },
+            activateVirtualPrim = { _, _, _, _, _ -> true },
+            beginTouchObject = { _, _, _, _, _, _, _ -> true },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { localId, _, _, _, _, _, _ -> endedIds += localId },
+        )
+
+        multiHudState.reconcileWornHuds(listOf(710L, 711L, 712L))
+        controls.setHudVisible(711L, false)
+        controls.focusForEditForTest(710L)
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        controls.hudEditLayoutMode = true
+
+        val snapshot = controls.suppressAllHudsTemporarily()
+        assertTrue(controls.visibleHudIds.isEmpty())
+        assertNull(controls.displayedHudId)
+        assertFalse(controls.hudEditLayoutMode)
+        assertNull(controls.activeHudGrab)
+        assertEquals(listOf(710L), endedIds)
+
+        controls.restoreTemporaryHudSuppression(snapshot)
+        assertEquals(listOf(710L, 712L), controls.visibleHudIds)
+        assertEquals(710L, controls.displayedHudId)
+        assertTrue(invalidations > 0)
+    }
+
+    @Test
     fun `onHudGrabDown returns false without throwing when beginTouchObject fails while disconnected`() {
         val scene = SceneStore()
         val ownAvatarId = 1L
@@ -969,5 +1086,9 @@ class SharedHudCoordinatorTest {
         controls.updateWornHuds(ownAvatarId)
         assertFalse(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
         assertNull(controls.activeHudGrab)
+    }
+
+    private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {
+        multiHudState.focusForEdit(id)
     }
 }

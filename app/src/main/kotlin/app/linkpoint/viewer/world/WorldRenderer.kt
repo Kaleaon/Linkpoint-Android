@@ -1352,6 +1352,10 @@ class WorldRenderer(
 
     override fun hideAllHuds() = hudControls.hideAllHuds()
 
+    override fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = hudControls.suppressAllHudsTemporarily()
+
+    override fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = hudControls.restoreTemporaryHudSuppression(snapshot)
+
     override fun startEditingHud(id: Long) = hudControls.startEditingHud(id)
 
     /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */
@@ -2548,6 +2552,7 @@ class WorldRenderer(
             stereoPreviewEnabled = stereoPreviewEnabled,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
+            hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
         )
     }
 
@@ -3774,6 +3779,7 @@ class WorldRenderer(
 
     /** Tick live `llSetTextureAnim` UV offsets and `PARAMS_FLEXIBLE` spine bends on drawn prims. */
     private fun stepDynamicEffects() {
+        hudRenderer.stepTextureAnims(elapsedSeconds, rm)
         if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
         for (localId in flexDrawnIds) {
             val d = drawn[localId] ?: continue
@@ -5259,7 +5265,7 @@ class WorldRenderer(
             meshLod = meshLod,
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
-            isolatedMaterialKey = if (!hud && o.textureAnim?.isEnabled == true) o.localId else 0L,
+            isolatedMaterialKey = if (o.textureAnim?.isEnabled == true) o.localId else 0L,
         ).also { d ->
             val initialLitBlendAllowed = isLitBlendAllowed()
             for (i in faces.indices) {
@@ -7322,7 +7328,8 @@ internal fun resolveWorldMeshLod(
     preferredLod: String? = null,
 ): String = preferredLod ?: MeshLod.selectLodName(distance, radius, lodFactor)
 
-internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (!hud && o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
+@Suppress("UNUSED_PARAMETER")
+internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
 
