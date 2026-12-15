@@ -986,6 +986,7 @@ class GlesWorldRenderer(
             uniformBuffers.init()
         }
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        texCache.collectActiveTextureIds = ::collectActiveTextureIds
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
@@ -3077,6 +3078,9 @@ class GlesWorldRenderer(
                     val effectiveTexId = if (isJelly || bomHidden || resolved.isInvisible) null else resolved.textureId
                     d.appliedIsBom[i] = resolved.isBom
                     d.appliedTextureIds[i] = effectiveTexId
+                    d.appliedNormalIds[i] = null
+                    d.appliedMrIds[i] = null
+                    d.appliedEmissiveIds[i] = null
                     val highPrioTex = auroraSettings.progressiveAvatarStreaming
                     val glesTex =
                         effectiveTexId?.let { texId ->
@@ -3207,14 +3211,33 @@ class GlesWorldRenderer(
                 }
                 d.appliedIsBom[i] = isBom
                 d.appliedTextureIds[i] = effectiveTexId
+                d.appliedNormalIds[i] = null
+                d.appliedMrIds[i] = null
+                d.appliedEmissiveIds[i] = null
 
                 val highPrioTex = auroraSettings.progressiveAvatarStreaming && ownerAv != null
 
-                fun loadSlotTexture(slotTexId: UUID?): GlesTexture? {
+                fun loadSlotTexture(
+                    slotTexId: UUID?,
+                    allowCompactRgb565: Boolean = true,
+                ): GlesTexture? {
                     if (isJelly || slotTexId == null) return null
-                    val res = tex.get(slotTexId, highPriority = highPrioTex, targetMaxDimension = targetDim)
+                    val res =
+                        tex.get(
+                            id = slotTexId,
+                            highPriority = highPrioTex,
+                            targetMaxDimension = targetDim,
+                            allowCompactRgb565 = allowCompactRgb565,
+                        )
                     if (res == null || res.isPreviewMip) {
-                        tex.enqueuePriority(slotTexId, prioTier, distSq, targetDim, highPriority = highPrioTex)
+                        tex.enqueuePriority(
+                            id = slotTexId,
+                            priorityTier = prioTier,
+                            distanceSq = distSq,
+                            targetMaxDimension = targetDim,
+                            highPriority = highPrioTex,
+                            allowCompactRgb565 = allowCompactRgb565,
+                        )
                         anyPendingTextures = true
                     }
                     return res
@@ -3269,8 +3292,11 @@ class GlesWorldRenderer(
                         } else {
                             rawEmissiveId
                         }
-                    normalTex = loadSlotTexture(normalId)
-                    mrTex = loadSlotTexture(mrId)
+                    d.appliedNormalIds[i] = normalId
+                    d.appliedMrIds[i] = mrId
+                    d.appliedEmissiveIds[i] = emissiveId
+                    normalTex = loadSlotTexture(normalId, allowCompactRgb565 = false)
+                    mrTex = loadSlotTexture(mrId, allowCompactRgb565 = false)
                     emissiveTex = loadSlotTexture(emissiveId)
                 } else {
                     normalTex = null
@@ -3880,6 +3906,22 @@ class GlesWorldRenderer(
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         pickingSupport.clearSculptFaceCache()
+    }
+
+    private fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(drawn.size * 2)
+        for (d in drawn.values) {
+            for (id in d.appliedTextureIds) if (id != null) active += id
+            for (id in d.appliedNormalIds) if (id != null) active += id
+            for (id in d.appliedMrIds) if (id != null) active += id
+            for (id in d.appliedEmissiveIds) if (id != null) active += id
+        }
+        envPasses?.collectActiveTextures(active)
+        hudPass?.collectActiveTextures(active)
+        for (key in particleBatches.keys) {
+            active += key.first
+        }
+        return active
     }
 
     private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {

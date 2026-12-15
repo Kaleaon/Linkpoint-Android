@@ -199,6 +199,7 @@ internal class GlesEnvironmentPasses(
     private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
     private var starIntensity = 0f
     private var waterNormalGlId = 0
+    private var waterNormalId: UUID? = null
     private var waterNormalFlipY = false
     private var waterFresnel = floatArrayOf(0.4f, 0.25f)
     private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
@@ -311,8 +312,9 @@ internal class GlesEnvironmentPasses(
         waterWaveDirs[1] = w.wave1Direction[1].toFloat()
         waterWaveDirs[2] = w.wave2Direction[0].toFloat()
         waterWaveDirs[3] = w.wave2Direction[1].toFloat()
-        val waterNormalTex = textures.get(w.normalMap)
+        val waterNormalTex = textures.get(w.normalMap, allowCompactRgb565 = false)
         waterNormalGlId = waterNormalTex?.glId ?: 0
+        waterNormalId = if (waterNormalGlId != 0) w.normalMap else null
         waterNormalFlipY = waterNormalTex?.isTopDown == true
 
         lighting.lightDir =
@@ -1366,6 +1368,16 @@ internal class GlesEnvironmentPasses(
         GLES20.glDepthMask(true)
     }
 
+    /** Record all texture UUIDs currently bound to terrain detail and water normal-map samplers. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        for (i in 0..3) {
+            if (detailApplied[i]) {
+                detailIds[i]?.let { out += it }
+            }
+        }
+        waterNormalId?.let { out += it }
+    }
+
     fun onBeforeDestroyTexture(
         oldGlId: Int,
         replacementGlId: Int?,
@@ -1384,6 +1396,7 @@ internal class GlesEnvironmentPasses(
         if (oldGlId != 0 && waterNormalGlId == oldGlId) {
             val validReplacement = replacementGlId?.takeIf { it != 0 }
             waterNormalGlId = validReplacement ?: 0
+            if (validReplacement == null) waterNormalId = null
             waterNormalFlipY = if (validReplacement != null) replacementFlipY else false
         }
     }
@@ -1415,6 +1428,7 @@ internal class GlesEnvironmentPasses(
             detailFlipY[i] = false
         }
         waterNormalGlId = 0
+        waterNormalId = null
         waterNormalFlipY = false
         val bufs =
             intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo, weatherVbo, weatherIbo)
@@ -1632,6 +1646,20 @@ internal class GlesHudPass(
     ) {
         aspect = (width.toFloat() / height.coerceAtLeast(1)).coerceAtLeast(0.1f)
         Matrix.orthoM(orthoProj, 0, -aspect, aspect, -1f, 1f, -10f, 10f)
+    }
+
+    /** Record all texture UUIDs currently bound to displayed HUD prim faces. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        for (slot in slots.values) {
+            for (m in slot.members) {
+                val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+                for (i in m.faces.indices) {
+                    val buf = m.faces[i]
+                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                    GlesHudDrawPlanner.preloadTextureId(app)?.let { out += it }
+                }
+            }
+        }
     }
 
     fun syncAndDraw(
