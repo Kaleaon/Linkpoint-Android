@@ -14,18 +14,23 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.recordIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -2589,6 +2594,199 @@ class VoiceSessionTest {
             assertTrue(peer.closed)
             sc.cancel()
         }
+    }
+
+    @Test fun cancellingJoinInternalRethrowsWithoutClearingContinuityOrDroppingRejoinIntent() = runBlocking {
+        val features2Requested = CompletableDeferred<Unit>()
+        val allowFeatures2 = CompletableDeferred<Unit>()
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+
+                url == "https://sim/features2" -> {
+                    val _ = features2Requested.complete(Unit)
+                    allowFeatures2.await()
+                    ok(mapOf("VoiceServerType" to "webrtc"))
+                }
+
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
+                url == "https://sim/provision" -> ok(answerReply)
+
+                url == "https://sim/signaling" -> ok(emptyMap())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc, capabilities = { caps }).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+
+        // 1. Multiagent rejoin cancelled inside joinInternal must rethrow CancellationException,
+        //    keep voiceContinuityActive = true, and preserve pendingMultiagentForRejoin.
+        controller.onRegionEntered("https://sim/seed")
+        controller.joinMultiagent("group-chan-cancel", "group-cred-cancel", callLabel = "Cancel Test Call")
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        controller.onDisconnected(preserveIntent = true)
+        engine.peers[0].signal.awaitCondition(what = "peer 0 closed") { engine.peers[0].closed }
+        val _ = controller.state.awaitState(what = "IDLE after disconnect") { it == VoiceSessionState.IDLE }
+        assertTrue(controller.voiceContinuityActive.value)
+
+        val multiOfferStarted = CompletableDeferred<Unit>()
+        val multiCaughtCancellation = CompletableDeferred<Boolean>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = {
+                val _ = multiOfferStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val cancelledMultiJob = sc.launch {
+            try {
+                controller.onRegionEntered("https://sim/seed")
+                val _ = multiCaughtCancellation.complete(false)
+            } catch (e: CancellationException) {
+                val _ = multiCaughtCancellation.complete(true)
+                throw e
+            }
+        }
+        withTimeout(5_000) { multiOfferStarted.await() }
+        cancelledMultiJob.cancelAndJoin()
+
+        assertTrue("Expected CancellationException to be rethrown", withTimeout(5_000) { multiCaughtCancellation.await() })
+        assertTrue("voiceContinuityActive must remain true on cancellation", controller.voiceContinuityActive.value)
+        assertNotEquals("Cancellation must not mark session FAILED", VoiceSessionState.FAILED, controller.state.value)
+        assertNull("Cancellation must not record a failure message", controller.failure.value)
+
+        // Subsequent region entry must still rejoin the preserved pendingMultiagentForRejoin.
+        engine.configure = {}
+        controller.onRegionEntered("https://sim/seed")
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+        val lastMultiProvision = bodies(http, "https://sim/provision").last { it["logout"] != true }
+        assertEquals("multiagent", lastMultiProvision["channel_type"])
+        assertEquals("group-chan-cancel", lastMultiProvision["channel"])
+        assertEquals("group-cred-cancel", lastMultiProvision["credentials"])
+
+        // 2. Spatial pendingParcelForRejoin cancelled inside joinInternal for the same regionGeneration
+        //    must preserve pendingParcelForRejoin and voiceContinuityActive.
+        controller.joinLocal()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        val spatialOfferStarted = CompletableDeferred<Unit>()
+        val spatialCaughtCancellation = CompletableDeferred<Boolean>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = {
+                val _ = spatialOfferStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val cancelledSpatialJob = sc.launch {
+            try {
+                controller.onRegionEntered(
+                    seedUrl = "https://sim/seed2",
+                    featuresCapUrl = "https://sim/features2",
+                    seedAlreadyFetched = true,
+                )
+                val _ = spatialCaughtCancellation.complete(false)
+            } catch (e: CancellationException) {
+                val _ = spatialCaughtCancellation.complete(true)
+                throw e
+            }
+        }
+        withTimeout(5_000) { features2Requested.await() }
+        val _ = controller.refreshParcelVoice()
+        assertTrue("Parcel info should queue while availability is Unknown", controller.hasPendingParcelForRejoinForTesting())
+
+        val _ = allowFeatures2.complete(Unit)
+        withTimeout(5_000) { spatialOfferStarted.await() }
+        cancelledSpatialJob.cancelAndJoin()
+
+        assertTrue("Expected CancellationException to be rethrown for spatial join", withTimeout(5_000) { spatialCaughtCancellation.await() })
+        assertTrue("voiceContinuityActive must remain true on spatial cancellation", controller.voiceContinuityActive.value)
+        assertTrue(
+            "pendingParcelForRejoin must be restored when cancelled in the same regionGeneration",
+            controller.hasPendingParcelForRejoinForTesting(),
+        )
+        sc.cancel()
+    }
+
+    @Test fun simulatorFeaturesCapUrlRetriesTransientFailureAndJoinsQueuedParcelVoice() = runBlocking {
+        val featuresAttempts = AtomicInteger(0)
+        val firstFailureObserved = CompletableDeferred<Unit>()
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed1" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+
+                url == "https://sim/features-flaky" -> {
+                    when (featuresAttempts.incrementAndGet()) {
+                        1 -> {
+                            val _ = firstFailureObserved.complete(Unit)
+                            HttpResponse(503, ByteArray(0))
+                        }
+
+                        2 -> throw IOException("Simulated mobile network reset")
+
+                        else -> ok(mapOf("VoiceServerType" to "webrtc"))
+                    }
+                }
+
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
+                url == "https://sim/provision" -> ok(answerReply)
+
+                url == "https://sim/signaling" -> ok(emptyMap())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc, capabilities = { caps }).apply {
+            this.engine = engine
+            gridKey = "agni"
+            simulatorFeaturesRetryBaseBackoffMs = 25L
+        }
+
+        // Join spatial voice in region 1 so spatialJoinDesired is true.
+        controller.onRegionEntered("https://sim/seed1")
+        controller.joinLocal()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertEquals(1, engine.peers.size)
+
+        // Enter region 2 where SimulatorFeatures cap URL suffers transient failures before recovering.
+        val entryJob = sc.launch {
+            controller.onRegionEntered(
+                seedUrl = "https://sim/seed2",
+                featuresCapUrl = "https://sim/features-flaky",
+                seedAlreadyFetched = true,
+            )
+        }
+        withTimeout(5_000) { firstFailureObserved.await() }
+        // Queue parcel voice while availability is still Unknown during retry backoff.
+        assertEquals(VoiceAvailability.Unknown, controller.availability.value)
+        val _ = controller.refreshParcelVoice()
+        assertTrue(controller.hasPendingParcelForRejoinForTesting())
+
+        // Notify network handover to wake retry promptly on the recovered network.
+        controller.onNetworkHandover()
+        withTimeout(5_000) { entryJob.join() }
+
+        assertEquals(3, featuresAttempts.get())
+        assertEquals(VoiceAvailability.WebRtc, controller.availability.value)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertEquals(2, engine.peers.size)
+        assertTrue(controller.voiceContinuityActive.value)
+        sc.cancel()
     }
     companion object {
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"

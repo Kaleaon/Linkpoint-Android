@@ -427,6 +427,7 @@ class ViewerSession(
 
     private val capsJobLock = Any()
     private val capsGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    private val voiceRegionEntryGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     /** Offline IMs are fetched once per login (not per region/teleport). */
     private val offlineMsgsFetched = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2013,6 +2014,7 @@ class ViewerSession(
      */
     fun setActiveGrid(grid: Grid) {
         cancelActiveCapsJob()
+        cancelVoiceRegionEntryJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
         if (_state.value == ConnectionState.DISCONNECTED) {
@@ -2556,6 +2558,7 @@ class ViewerSession(
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         appearanceBakeCoordinator.onDisconnected()
         cancelActiveCapsJob()
+        cancelVoiceRegionEntryJob()
         resetEnvironmentState()
         _viewerTime.value = null
         cancelProfileWaits()
@@ -3864,11 +3867,55 @@ class ViewerSession(
 
     @Volatile private var capsJob: Job? = null
 
+    @Volatile private var voiceRegionEntryJob: Job? = null
+
     private fun cancelActiveCapsJob() {
         synchronized(capsJobLock) {
             val _ = capsGeneration.incrementAndGet()
             capsJob?.cancel()
             capsJob = null
+        }
+    }
+
+    private fun cancelVoiceRegionEntryJob() {
+        synchronized(capsJobLock) {
+            val _ = voiceRegionEntryGeneration.incrementAndGet()
+            voiceRegionEntryJob?.cancel()
+            voiceRegionEntryJob = null
+        }
+    }
+
+    private fun launchVoiceRegionEntry(
+        expectedVoiceEntryGen: Long,
+        seed: String,
+        prefetchedFeatures: Map<String, Any?>?,
+        featuresCapUrl: String?,
+    ) {
+        // Launch on session scope rather than capsJob so handover rebinds and
+        // EventQueue restarts with reuseExistingCaps=true cannot cancel voice setup.
+        val launched = scope.launch(start = CoroutineStart.LAZY) {
+            voice.onRegionEntered(
+                seedUrl = seed,
+                prefetchedFeatures = prefetchedFeatures,
+                featuresCapUrl = featuresCapUrl,
+                seedAlreadyFetched = true,
+            )
+        }
+        val shouldStart = synchronized(capsJobLock) {
+            if (voiceRegionEntryGeneration.get() == expectedVoiceEntryGen &&
+                _state.value != ConnectionState.DISCONNECTED &&
+                _state.value != ConnectionState.LOGGING_OUT
+            ) {
+                voiceRegionEntryJob?.cancel()
+                voiceRegionEntryJob = launched
+                true
+            } else {
+                launched.cancel()
+                false
+            }
+        }
+        if (shouldStart) {
+            val _ = launched.start()
         }
     }
 
@@ -3883,11 +3930,18 @@ class ViewerSession(
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
-        val myCapsGen = synchronized(capsJobLock) {
+        val (myCapsGen, myVoiceEntryGen) = synchronized(capsJobLock) {
             val gen = capsGeneration.incrementAndGet()
             capsJob?.cancel()
             capsJob = null
-            gen
+            val voiceGen = if (!reuseExistingCaps) {
+                voiceRegionEntryJob?.cancel()
+                voiceRegionEntryJob = null
+                voiceRegionEntryGeneration.incrementAndGet()
+            } else {
+                voiceRegionEntryGeneration.get()
+            }
+            gen to voiceGen
         }
         eventQueueRecoveryPending.set(false)
         currentSeedCapability = seed
@@ -3982,14 +4036,12 @@ class ViewerSession(
                         // EventQueue 404 cap-refresh retries so a retry cannot race with
                         // teardown(preserveVoiceIntent = true) and consume rejoin intent.
                         if (goneRefreshes == 0) {
-                            launch {
-                                voice.onRegionEntered(
-                                    seedUrl = seed,
-                                    prefetchedFeatures = seedResult.simulatorFeatures,
-                                    featuresCapUrl = caps["SimulatorFeatures"],
-                                    seedAlreadyFetched = true,
-                                )
-                            }
+                            launchVoiceRegionEntry(
+                                expectedVoiceEntryGen = myVoiceEntryGen,
+                                seed = seed,
+                                prefetchedFeatures = seedResult.simulatorFeatures,
+                                featuresCapUrl = caps["SimulatorFeatures"],
+                            )
                         }
                         launch { fetchOfflineMsgs(caps) }
                         launch(Dispatchers.IO) {
@@ -23589,6 +23641,7 @@ class ViewerSession(
         lastSimTelemetryEmitAtMs = 0L
         _simTelemetry.value = SimTelemetry()
         stopInventoryCrawl()
+        cancelVoiceRegionEntryJob()
         voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         appearanceBakeCoordinator.onDisconnected()
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)

@@ -303,6 +303,10 @@ class VoiceChannelSession(
             if (isSpatial) {
                 startSpatialTicker()
             }
+        } catch (e: CancellationException) {
+            scope.cancel()
+            closePeer()
+            throw e
         } catch (e: VoiceException) {
             fail(e.message ?: "Voice failed")
             scope.cancel()

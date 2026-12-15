@@ -7,15 +7,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -167,6 +170,15 @@ class VoiceController(
 
     private val regionGeneration = AtomicLong(0L)
     private val sessionGeneration = AtomicLong(0L)
+    private val networkHandoverEpoch = AtomicLong(0L)
+    private val networkHandoverSignal = MutableSharedFlow<Long>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    internal var simulatorFeaturesRetryBaseBackoffMs: Long = DEFAULT_SIMULATOR_FEATURES_RETRY_BASE_BACKOFF_MS
+
+    internal fun hasPendingParcelForRejoinForTesting(): Boolean = pendingParcelForRejoin != null
 
     private fun isRecoveryGenerationCurrent(
         spec: VoiceChannelSpec,
@@ -268,13 +280,7 @@ class VoiceController(
         val features = when {
             prefetchedFeatures != null -> prefetchedFeatures
 
-            !featuresCapUrl.isNullOrBlank() -> try {
-                signaling.simulatorFeaturesFromCapUrl(featuresCapUrl)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
+            !featuresCapUrl.isNullOrBlank() -> fetchSimulatorFeaturesFromCapWithRetry(featuresCapUrl, gen)
 
             seedAlreadyFetched -> null
 
@@ -295,6 +301,9 @@ class VoiceController(
                 try {
                     joinInternal(pendingMulti, primary = true, iceRetryAttempt = 0)
                 } catch (e: CancellationException) {
+                    if (regionGeneration.get() == gen && pendingMultiagentForRejoin == null) {
+                        pendingMultiagentForRejoin = pendingMulti
+                    }
                     throw e
                 } catch (_: Exception) {
                     // Failure is reflected in state/failure flows.
@@ -308,9 +317,46 @@ class VoiceController(
                 activeSpec !is VoiceChannelSpec.Multiagent &&
                 _availability.value is VoiceAvailability.WebRtc
             ) {
-                applyParcelVoiceForSpatial(pendingInfo, gen)
+                try {
+                    applyParcelVoiceForSpatial(pendingInfo, gen)
+                } catch (e: CancellationException) {
+                    if (regionGeneration.get() == gen &&
+                        spatialJoinDesired &&
+                        pendingParcelForRejoin == null
+                    ) {
+                        pendingParcelForRejoin = pendingInfo
+                    }
+                    throw e
+                }
             }
         }
+    }
+
+    private suspend fun fetchSimulatorFeaturesFromCapWithRetry(
+        featuresCapUrl: String,
+        expectedRegionGen: Long,
+    ): Map<String, Any?>? {
+        for (attempt in 0 until MAX_SIMULATOR_FEATURES_FETCH_ATTEMPTS) {
+            if (regionGeneration.get() != expectedRegionGen) return null
+            val epochBeforeAttempt = networkHandoverEpoch.get()
+            val result = try {
+                signaling.simulatorFeaturesFromCapUrl(featuresCapUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (result != null) return result
+            if (attempt + 1 >= MAX_SIMULATOR_FEATURES_FETCH_ATTEMPTS) return null
+            if (regionGeneration.get() != expectedRegionGen) return null
+            val backoffMs = simulatorFeaturesRetryBaseBackoffMs * (1L shl attempt.coerceAtMost(3))
+            if (backoffMs > 0L && networkHandoverEpoch.get() == epochBeforeAttempt) {
+                withTimeoutOrNull(backoffMs) {
+                    networkHandoverSignal.first { it > epochBeforeAttempt }
+                }
+            }
+        }
+        return null
     }
 
     /**
@@ -369,6 +415,8 @@ class VoiceController(
 
     /** Notify the active voice session of a network handover so it can restart ICE, or recover a deferred offline failure. */
     fun onNetworkHandover() {
+        val handoverEpoch = networkHandoverEpoch.incrementAndGet()
+        val _ = networkHandoverSignal.tryEmit(handoverEpoch)
         val pending = synchronized(offlineRecoveryLock) {
             val current = pendingOfflineRecovery
             if (current != null && isOnline()) {
@@ -830,6 +878,8 @@ class VoiceController(
                 _parcelVoice.value = info
                 activeChannelUri = info.channelUri.ifEmpty { null }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // The session object stays reachable through the flows so the
             // app can read the failure; a later join replaces it.
@@ -1128,6 +1178,12 @@ class VoiceController(
 
         /** Base exponential backoff delay for bounded ICE re-provision retries. */
         const val DEFAULT_ICE_RETRY_BASE_BACKOFF_MS: Long = 1_000L
+
+        /** Maximum attempts for fetching SimulatorFeatures from a capability URL on transient failure. */
+        const val MAX_SIMULATOR_FEATURES_FETCH_ATTEMPTS: Int = 4
+
+        /** Base exponential backoff delay for retrying transient SimulatorFeatures capability fetches. */
+        const val DEFAULT_SIMULATOR_FEATURES_RETRY_BASE_BACKOFF_MS: Long = 500L
         const val DEFAULT_PEER_VOLUME: Float = 0.5f
     }
 }
