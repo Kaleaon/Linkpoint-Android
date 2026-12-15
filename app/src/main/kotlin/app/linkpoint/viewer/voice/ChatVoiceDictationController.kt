@@ -278,7 +278,8 @@ class AndroidSpeechRecognizerClient internal constructor(
         val locale = languageTag?.takeIf { it.isNotBlank() } ?: defaultLocaleTagProvider()
         fallbackRetryAttempted = false
         activeLocaleTag = locale
-        val active = ensureRecognizer(preferOnDevice = locale !in onDeviceUnsupportedLocales)
+        val preferOnDevice = locale !in onDeviceUnsupportedLocales || !provider.isStandardRecognitionAvailable()
+        val active = ensureRecognizer(preferOnDevice = preferOnDevice)
         try {
             active.startListening(locale)
         } catch (error: RuntimeException) {
@@ -373,6 +374,10 @@ class AndroidSpeechRecognizerClient internal constructor(
         recognizer = null
         usingOnDeviceRecognizer = false
         if (current != null) {
+            try {
+                current.setListener(null)
+            } catch (_: RuntimeException) {
+            }
             try {
                 current.cancel()
             } catch (_: RuntimeException) {

@@ -31,12 +31,14 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -510,6 +512,7 @@ class WorldRenderer(
         preloadedCorePayloads = preloadedCorePayloads,
         deferOptionalMaterials = deferOptionalMaterials,
         targetApi = activeFilamentApi.toMaterialTargetApi(),
+        deviceTier = deviceTier,
     )
     private val gpuTextures = GpuTextures(
         engine = engine,
@@ -610,7 +613,7 @@ class WorldRenderer(
     private val texAnimDrawnIds = HashSet<Long>()
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
-    private val frameGovernor = AdaptiveFrameGovernor()
+    private val frameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier)
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-filament-frame-prep")
@@ -644,7 +647,9 @@ class WorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
+    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
     private val pendingTrim = PendingTrimSignal()
+    private val pendingBudget = PendingBudgetSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -878,6 +883,7 @@ class WorldRenderer(
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedViewDithering: FilamentDithering? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedDynamicResolutionEnabled: Boolean = false
     private var appliedBloomEnabled: Boolean = false
@@ -988,24 +994,16 @@ class WorldRenderer(
         renderDebugFilter = RenderDebugFilter(hideSelfInMouselook = mouselookPref)
     }
 
-    /** Configure GPU texture VRAM cap in megabytes. */
+    /** Configure GPU texture VRAM cap and unified renderer cache budgets in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        // Heap- and physical-RAM-clamped like the CPU pools: an unclamped 256MB GPU budget on a
-        // 256MB-heap or 2–4 GB physical-RAM device is the LMK shape of issue #37.
-        val (probedTotalMemBytes, isLowRam) = DeviceCapabilityProbe.probeMemory(context)
-        val totalMemBytes = if (probedTotalMemBytes > 0L) probedTotalMemBytes else memoryBudgetProfile.totalDeviceRamBytes
-        val profile = MemoryBudgetProfile.forDevice(
-            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-            totalDeviceRamBytes = totalMemBytes,
-            vramBudgetMb = mb,
-            isLowRamDevice = isLowRam || memoryBudgetProfile.isLowRamDevice,
+        if (destroyed) return
+        val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
+        pendingBudget.request(budget)
+        sharedPool.configureDeviceMemory(
+            totalMemBytes = deviceMemoryProfile.totalPhysicalRamBytes,
+            isLowRamDevice = deviceMemoryProfile.isLowRamDevice,
         )
-        gpuTextures.budgetBytes = profile.gpuTextureBudgetBytes
-        primCache.updateLimits(profile.gpuPrimCacheEntries, profile.gpuPrimCacheBytes)
-        meshCache.updateLimits(profile.gpuMeshCacheEntries, profile.gpuMeshCacheBytes)
-        sculptCache.updateLimits(profile.gpuSculptCacheEntries, profile.gpuSculptCacheBytes)
-        sharedPool.configureDeviceMemory(totalMemBytes, profile.isLowRamDevice)
-        sharedPool.applyBudgetProfile(profile)
+        sharedPool.applyBudget(budget)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
@@ -1354,6 +1352,10 @@ class WorldRenderer(
 
     override fun hideAllHuds() = hudControls.hideAllHuds()
 
+    override fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = hudControls.suppressAllHudsTemporarily()
+
+    override fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = hudControls.restoreTemporaryHudSuppression(snapshot)
+
     override fun startEditingHud(id: Long) = hudControls.startEditingHud(id)
 
     /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */
@@ -1525,7 +1527,11 @@ class WorldRenderer(
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = true
         view.antiAliasing = View.AntiAliasing.FXAA
-        view.dithering = View.Dithering.TEMPORAL
+        view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
+            View.Dithering.TEMPORAL
+        } else {
+            View.Dithering.NONE
+        }
         scene.skybox = reflections.activeSkybox
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
@@ -1572,6 +1578,7 @@ class WorldRenderer(
             thermalTier = appliedThermalTier,
             governorMaxScale = currentBudget.dynamicResMaxScale,
             governorMinScale = currentBudget.dynamicResMinScale,
+            deviceTier = deviceTier,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -2040,6 +2047,7 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         batterySaver = batterySaverEnabled,
                         gpuOverloaded = lowBudgetOrOverloaded,
+                        deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
                     )
                     if (!runStereoRefractionBase && FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)) {
@@ -2167,6 +2175,7 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         batterySaver = batterySaverEnabled,
                         gpuOverloaded = lowBudgetOrOverloaded,
+                        deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
                     ) &&
                         refractionPass.hasViewportSize &&
@@ -2365,6 +2374,7 @@ class WorldRenderer(
 
         gpuTextures.beginFrame(currentBudget)
         drainPendingTrim()
+        drainPendingBudget()
         drainPendingGpuCacheFlush()
         applyReadyReflections()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
@@ -2542,6 +2552,7 @@ class WorldRenderer(
             stereoPreviewEnabled = stereoPreviewEnabled,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
+            hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
         )
     }
 
@@ -3769,6 +3780,7 @@ class WorldRenderer(
 
     /** Tick live `llSetTextureAnim` UV offsets and `PARAMS_FLEXIBLE` spine bends on drawn prims. */
     private fun stepDynamicEffects() {
+        hudRenderer.stepTextureAnims(elapsedSeconds, rm)
         if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
         for (localId in flexDrawnIds) {
             val d = drawn[localId] ?: continue
@@ -5254,7 +5266,7 @@ class WorldRenderer(
             meshLod = meshLod,
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
-            isolatedMaterialKey = if (!hud && o.textureAnim?.isEnabled == true) o.localId else 0L,
+            isolatedMaterialKey = if (o.textureAnim?.isEnabled == true) o.localId else 0L,
         ).also { d ->
             val initialLitBlendAllowed = isLitBlendAllowed()
             for (i in faces.indices) {
@@ -6077,6 +6089,7 @@ class WorldRenderer(
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
             cascadeReduction = budget.sunCascadeReduction,
+            deviceTier = deviceTier,
         )
         val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
@@ -6097,8 +6110,12 @@ class WorldRenderer(
             shadowDetail = shadowDetail,
             gpuOverloaded = gpuOverloaded,
             batterySaver = batterySaverEnabled,
+            deviceTier = deviceTier,
         )
-        val contactShadows = shadowDetail >= 2 && !gpuOverloaded && !batterySaverEnabled
+        val contactShadows = shadowDetail >= 2 &&
+            !gpuOverloaded &&
+            !batterySaverEnabled &&
+            deviceTier != DeviceTier.CONSTRAINED
         val applied = appliedSunShadowOptions
         val needsOptions = enabled && (
             applied == null ||
@@ -6181,8 +6198,9 @@ class WorldRenderer(
      * while [adaptiveExposureEnabled] only contributes its EV offset.
      */
     private fun syncGlow() {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val powerPolicy = currentPowerLoadPolicy()
-        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx
+        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val baseGrade = CinematicLook.resolve(cinematicLook)
         val grade = FilamentRenderPolicy.applyAdaptiveExposure(
             baseGrade = baseGrade,
@@ -6190,7 +6208,7 @@ class WorldRenderer(
             adaptiveExposureEv = adaptiveExposureEv,
         )
         val plan = FilamentRenderPolicy.resolvePostProcess(
-            glowOn = glowOn,
+            glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
@@ -6216,6 +6234,7 @@ class WorldRenderer(
             postProcessingActive = true,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
+            deviceTier = deviceTier,
         ).requiresPostProcessing
         if (
             appliedPostProcessPlan == plan &&
@@ -6261,6 +6280,10 @@ class WorldRenderer(
         }
         view.setDepthOfFieldOptions(dof)
 
+        val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
+            viewQualityDithering = tierPolicy.dithering,
+            colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
+        )
         val oldGrading = appliedColorGrading
         val toneMapper: ToneMapper = when (grade.toneMapper) {
             ToneMapperCurve.LINEAR -> ToneMapper.Linear()
@@ -6290,16 +6313,26 @@ class WorldRenderer(
             )
             .build(engine)
         view.colorGrading = newGrading
-        view.dithering = if (colorGradingProfile.temporalDitheringEnabled) {
-            View.Dithering.TEMPORAL
-        } else {
-            View.Dithering.NONE
-        }
         appliedColorGrading = newGrading
         if (oldGrading != null) {
             engine.destroyColorGrading(oldGrading)
         }
-        view.isPostProcessingEnabled = true
+        view.dithering = when (resolvedDithering) {
+            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+            FilamentDithering.NONE -> View.Dithering.NONE
+        }
+        appliedViewDithering = resolvedDithering
+        val filamentViewRequiresPost =
+            view.dynamicResolutionOptions.enabled ||
+                antiAliasingMode != AntiAliasingMode.NONE ||
+                resolvedDithering == FilamentDithering.TEMPORAL
+        view.isPostProcessingEnabled = WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+            bloomEnabled = plan.bloomEnabled && plan.postProcessingEnabled,
+            colorGradingActive = grade.active || grade.toneMapper != ToneMapperCurve.LINEAR,
+            dofEnabled = dof.enabled,
+            taaOrSsrRequired = qualityRequiresPost,
+            filamentViewRequiresPostProcessing = filamentViewRequiresPost,
+        )
         qualityPostDirty = true
     }
 
@@ -6333,6 +6366,7 @@ class WorldRenderer(
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(
             presetLevel = effectiveTier,
             dynamicSkyIbl = dynamicSkyIbl,
+            deviceTier = deviceTier,
             powerPolicy = powerPolicy,
         )
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
@@ -6345,17 +6379,29 @@ class WorldRenderer(
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
             bloomEnabled = appliedBloomEnabled,
+            deviceTier = deviceTier,
         )
-        if (!qualityPostDirty && appliedViewQualityPlan == viewQuality && appliedQualityPostOptions == profile) return
+        val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
+            viewQualityDithering = viewQuality.dithering,
+            colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled
+                ?: (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL),
+        )
+        if (
+            !qualityPostDirty &&
+            appliedViewQualityPlan == viewQuality &&
+            appliedQualityPostOptions == profile &&
+            appliedViewDithering == resolvedDithering
+        ) {
+            return
+        }
         qualityPostDirty = false
         appliedViewQualityPlan = viewQuality
         appliedQualityPostOptions = profile
+        appliedViewDithering = resolvedDithering
 
-        val allowTemporalDithering = appliedColorGradingProfile?.temporalDitheringEnabled != false
-        view.dithering = if (allowTemporalDithering && viewQuality.dithering == FilamentDithering.TEMPORAL) {
-            View.Dithering.TEMPORAL
-        } else {
-            View.Dithering.NONE
+        view.dithering = when (resolvedDithering) {
+            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+            FilamentDithering.NONE -> View.Dithering.NONE
         }
         view.shadowType = when (viewQuality.shadowType) {
             FilamentShadowType.PCF -> View.ShadowType.PCF
@@ -6385,7 +6431,8 @@ class WorldRenderer(
         }
         view.temporalAntiAliasingOptions = taa
 
-        val throttled = !powerPolicy.allowHighViewQuality
+        val throttled = !powerPolicy.allowHighViewQuality ||
+            !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
         val effectiveMsaaSamples = if (throttled) {
             1
         } else {
@@ -6658,6 +6705,25 @@ class WorldRenderer(
         if (fromStoppedHandler) {
             engine.flushAndWait()
         }
+    }
+
+    private fun drainPendingBudget() {
+        val budget = pendingBudget.consume() ?: return
+        gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        materials.resizeCaches(
+            maxUnlit = budget.maxUnlitMaterials,
+            maxLit = budget.maxLitMaterials,
+            maxLitMasked = budget.maxLitMaskedMaterials,
+            maxLitBlend = budget.maxLitBlendMaterials,
+        )
+        reclaimUnusedRetiredMaterials()
+        val activeFaces = collectActiveGpuFaces()
+        primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeFaces)
+        meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeFaces)
+        sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeFaces)
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
     }
 
     private fun drainPendingGpuCacheFlush() {
@@ -7263,7 +7329,8 @@ internal fun resolveWorldMeshLod(
     preferredLod: String? = null,
 ): String = preferredLod ?: MeshLod.selectLodName(distance, radius, lodFactor)
 
-internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (!hud && o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
+@Suppress("UNUSED_PARAMETER")
+internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
 

@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
@@ -127,6 +128,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -585,7 +587,15 @@ fun MapScreen(host: ViewerHost) {
     val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
     val isMiniMap = activeMapSubView == "mini"
     val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
-    val tileBitmapCache = remember(activeGridCacheKey) { MapTileBitmapLruCache<ImageBitmap>(maxEntries = 64) }
+    val tierDefaults = remember(host.deviceTier) { DeviceTierDefaults.forTier(host.deviceTier) }
+    val tileBitmapCache = remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries) {
+        MapTileBitmapLruCache<ImageBitmap>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)
+    }
+    LaunchedEffect(host, tileBitmapCache) {
+        host.mapTileCacheTrimSignal.drop(1).collect {
+            tileBitmapCache.clear()
+        }
+    }
 
     var viewport by remember(r.handle) {
         mutableStateOf(
@@ -920,6 +930,7 @@ fun MapScreen(host: ViewerHost) {
                 worldZoomLevel = worldZoomLevel,
                 tileSpan = tileSpan,
                 displayTileSizePx = viewport.tileSizePx,
+                maxHalfSpan = tierDefaults.worldMapRenderHalfSpan,
             )
 
             // 2. Live avatar radar dots, remote MapItem markers, YOU reticle, tracked friend beacon, and YOU badge
@@ -1648,32 +1659,21 @@ fun MapScreen(host: ViewerHost) {
                         val qrRegion = parsedDestination?.region ?: sel?.regionName ?: (r.name?.takeIf { it.isNotBlank() } ?: "Region")
                         val qrX = parsedDestination?.x ?: resolvedX.toInt()
                         val qrY = parsedDestination?.y ?: resolvedY.toInt()
-                        val qrZ = parsedDestination?.z ?: (snapshotAgentZ(host)?.toInt() ?: resolvedZ.toInt())
                         val qrGridHost = parsedDestination?.gridHost
-                        val canonicalSlurl = PairingPayloadCodec.encodeSlurl(
-                            regionName = qrRegion,
-                            x = qrX,
-                            y = qrY,
-                            z = qrZ,
-                            gridHost = qrGridHost,
-                        )
-                        QrPairingSheet(
-                            title = stringResource(R.string.qr_sheet_title_slurl),
-                            qrPayload = canonicalSlurl,
-                            summaryRows = listOfNotNull(
-                                QrSummaryRow(stringResource(R.string.qr_summary_destination), "$qrRegion ($qrX, $qrY, $qrZ)"),
-                                canonicalSlurl?.let { QrSummaryRow(stringResource(R.string.qr_summary_slurl), it) },
-                            ),
-                            isSensitive = false,
-                            copyActionLabel = stringResource(R.string.qr_copy_slurl),
-                            onCopyClick = {
-                                canonicalSlurl?.let { slurl ->
-                                    scope.launch {
-                                        clipboard.setClipEntry(
-                                            ClipData.newPlainText("SLurl", slurl).toClipEntry(),
-                                        )
-                                        snack.showSnackbar("Copied SLurl: $slurl")
-                                    }
+                        MapSlurlQrSheet(
+                            agentPositionFlow = host.session.agentPosition,
+                            qrRegion = qrRegion,
+                            qrX = qrX,
+                            qrY = qrY,
+                            parsedZ = parsedDestination?.z,
+                            fallbackZ = resolvedZ.toInt(),
+                            qrGridHost = qrGridHost,
+                            onCopySlurl = { slurl ->
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                                    )
+                                    snack.showSnackbar("Copied SLurl: $slurl")
                                 }
                             },
                             onDismiss = { showSlurlQrSheet = false },
@@ -2471,6 +2471,7 @@ internal fun WorldMapTileLayer(
     worldZoomLevel: Int = 1,
     tileSpan: Int = 1,
     displayTileSizePx: Float = viewport.tileSizePx,
+    maxHalfSpan: Int = WorldMapViewport.MAX_RENDER_HALF_SPAN,
     onComposed: (() -> Unit)? = null,
     tileSlot: (@Composable (WorldMapTileSpec) -> Unit)? = null,
 ) {
@@ -2478,9 +2479,10 @@ internal fun WorldMapTileLayer(
     val cw = canvasSize.width.toFloat().coerceAtLeast(1f)
     val ch = canvasSize.height.toFloat().coerceAtLeast(1f)
     val safeTileSpan = tileSpan.coerceAtLeast(1)
-    val renderBounds = remember(viewport, cw, ch, safeTileSpan) {
+    val safeMaxHalfSpan = maxHalfSpan.coerceAtLeast(1)
+    val renderBounds = remember(viewport, cw, ch, safeTileSpan, safeMaxHalfSpan) {
         val visible = viewport.visibleGridBounds(widthPx = cw, heightPx = ch, paddingTiles = safeTileSpan)
-        viewport.renderGridBounds(visible, maxHalfSpan = WorldMapViewport.MAX_RENDER_HALF_SPAN * safeTileSpan)
+        viewport.renderGridBounds(visible, maxHalfSpan = safeMaxHalfSpan * safeTileSpan)
     }
     val alignedStartX = (renderBounds.minX / safeTileSpan) * safeTileSpan
     val alignedEndX = (renderBounds.maxX / safeTileSpan) * safeTileSpan
@@ -3243,6 +3245,45 @@ private fun WorldMapSimInfoSection(
         onCopySlurl = { onCopySlurl(simInfoSnapshot) },
         onRefreshInfo = { onRefreshInfo(simInfoSnapshot) },
         onSelectMapItem = { item -> onSelectMapItem(simInfoSnapshot, item) },
+    )
+}
+
+@Composable
+private fun MapSlurlQrSheet(
+    agentPositionFlow: StateFlow<Vec3?>,
+    qrRegion: String,
+    qrX: Int,
+    qrY: Int,
+    parsedZ: Int?,
+    fallbackZ: Int,
+    qrGridHost: String?,
+    onCopySlurl: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onScanQrClick: () -> Unit,
+) {
+    val agentPos by agentPositionFlow.collectAsState()
+    val qrZ = parsedZ ?: (agentPos?.z?.toInt() ?: fallbackZ)
+    val canonicalSlurl = PairingPayloadCodec.encodeSlurl(
+        regionName = qrRegion,
+        x = qrX,
+        y = qrY,
+        z = qrZ,
+        gridHost = qrGridHost,
+    )
+    QrPairingSheet(
+        title = stringResource(R.string.qr_sheet_title_slurl),
+        qrPayload = canonicalSlurl,
+        summaryRows = listOfNotNull(
+            QrSummaryRow(stringResource(R.string.qr_summary_destination), "$qrRegion ($qrX, $qrY, $qrZ)"),
+            canonicalSlurl?.let { QrSummaryRow(stringResource(R.string.qr_summary_slurl), it) },
+        ),
+        isSensitive = false,
+        copyActionLabel = stringResource(R.string.qr_copy_slurl),
+        onCopyClick = {
+            canonicalSlurl?.let(onCopySlurl)
+        },
+        onDismiss = onDismiss,
+        onScanQrClick = onScanQrClick,
     )
 }
 

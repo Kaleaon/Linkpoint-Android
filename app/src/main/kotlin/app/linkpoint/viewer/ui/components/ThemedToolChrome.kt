@@ -570,6 +570,7 @@ internal fun PanelLeadingDecoration(
     badge: PanelLeadingBadge,
     accentColor: Color,
     onClose: (() -> Unit)?,
+    playCloseSound: Boolean = true,
 ) {
     when (badge) {
         PanelLeadingBadge.NONE -> Unit
@@ -595,7 +596,10 @@ internal fun PanelLeadingDecoration(
                 .background(accentColor.copy(alpha = 0.7f)),
         )
 
-        PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS -> MacAquaTrafficLights(onClose = onClose)
+        PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS -> MacAquaTrafficLights(
+            onClose = onClose,
+            playCloseSound = playCloseSound,
+        )
 
         PanelLeadingBadge.M3_PILL -> {
             Box(
@@ -809,7 +813,7 @@ fun ThemedToolPanel(
                 title = title,
                 style = style,
                 accentColor = accentColor,
-                modifier = Modifier.then(
+                titleModifier = Modifier.then(
                     if (headerFocusRequester != null) {
                         Modifier.linkpointFocusableHeader(headerFocusRequester)
                     } else {
@@ -890,6 +894,7 @@ internal fun PanelChromeHeader(
     style: PanelChromeStyle,
     accentColor: Color,
     modifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier,
     subtitle: String? = null,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
@@ -907,7 +912,7 @@ internal fun PanelChromeHeader(
         else -> Modifier
     }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(headerBgModifier)
             .padding(style.headerPadding),
@@ -922,6 +927,7 @@ internal fun PanelChromeHeader(
             badge = style.leadingBadge,
             accentColor = accentColor,
             onClose = onClose,
+            playCloseSound = playCloseSound,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -930,7 +936,7 @@ internal fun PanelChromeHeader(
                 color = style.titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = modifier,
+                modifier = titleModifier,
             )
             if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER) {
                 Text(
@@ -1266,6 +1272,7 @@ fun AudioMuteHudChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
         label = if (muted) "Audio Off" else "Audio On",
         icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
@@ -1275,7 +1282,11 @@ fun AudioMuteHudChip(
         checked = muted,
         contentDescription = AccessibleControlsDefaults.MASTER_AUDIO_MUTE_LABEL,
         stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(muted),
-        onClick = onToggle,
+        playInteractionSound = false,
+        onClick = {
+            LinkpointUiAudio.performToggle(performUiAudio, muted)
+            onToggle()
+        },
         modifier = modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
     )
 }

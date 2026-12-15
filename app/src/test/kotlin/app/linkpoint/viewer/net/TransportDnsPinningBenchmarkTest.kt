@@ -174,7 +174,7 @@ class TransportDnsPinningBenchmarkTest {
                 seedUrl = seedUrl,
                 endpointPolicy = afterPolicy,
             )
-            assertEquals(Caps.WANTED.toSet().size, seedResult.caps.size)
+            assertEquals(capMap.size, seedResult.caps.size)
             afterSamples.add(System.nanoTime() - afterCapsStart)
             val afterTotalNs = System.nanoTime() - afterStart
             val afterStats = computeStats(afterLookups.get(), afterTotalNs, afterSamples)

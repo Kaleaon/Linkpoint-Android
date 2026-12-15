@@ -41,6 +41,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -88,6 +90,7 @@ import java.util.UUID
 import kotlin.math.floor
 
 internal const val AREA_SEARCH_DEBOUNCE_MS = 150L
+internal const val AREA_SEARCH_FALLBACK_POLL_MS = 3_000L
 internal val DEFAULT_AREA_SEARCH_REFERENCE_POS = Vec3(128f, 128f, 30f)
 
 private fun normalizeZero(value: Float): Float = if (value == 0f) 0f else value
@@ -164,8 +167,12 @@ fun AreaSearchPanel(
 
     // Prefetch missing object names so rows resolve from placeholders to real names.
     LaunchedEffect(Unit) {
-        val _ = runCatching {
-            session.prefetchMissingObjectNames { remaining -> resolvingCount = remaining }
+        try {
+            val _ = session.prefetchMissingObjectNames { remaining -> resolvingCount = remaining }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Keep Area Search usable if prefetch fails transiently.
         }
         resolvingCount = 0
     }
@@ -180,21 +187,26 @@ fun AreaSearchPanel(
     var freezeOrder by rememberSaveable { mutableStateOf(false) }
     var listHasFocus by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    var tick by remember { mutableIntStateOf(0) }
+    val refPos by rememberQuantizedAgentPosition(session.agentPosition)
+    val structuralRevision by session.scene.structuralRevision.collectAsState()
+    var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
+    var sceneVersionTick by remember { mutableIntStateOf(0) }
 
-    // Refresh results once per second while open in search mode so moving objects/avatars update distances.
+    // Slow fallback refresh while visible in search mode: only triggers re-search when scene.version advances
+    // (for example, moving objects or avatars that do not bump structuralRevision).
     LaunchedEffect(showInlineInspect) {
         if (!showInlineInspect) {
             while (true) {
-                delay(1000)
-                tick++
+                delay(AREA_SEARCH_FALLBACK_POLL_MS)
+                val currentVersion = session.scene.version
+                if (currentVersion != observedSceneVersion) {
+                    observedSceneVersion = currentVersion
+                    sceneVersionTick++
+                }
             }
         }
     }
 
-    val refPos = remember(tick) {
-        session.agentPosition.value ?: DEFAULT_AREA_SEARCH_REFERENCE_POS
-    }
     val debouncedQueryText by rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)
     val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
 
@@ -207,10 +219,13 @@ fun AreaSearchPanel(
             onlyScripted,
             onlyHoverText,
             onlyLights,
-            tick,
+            refPos,
+            structuralRevision,
+            sceneVersionTick,
             debouncedKnownNames,
         ),
     ) {
+        observedSceneVersion = session.scene.version
         value = withContext(Dispatchers.Default) {
             AreaSearchEngine.search(
                 scene = session.scene,
@@ -234,7 +249,7 @@ fun AreaSearchPanel(
         frozen = isOrderFrozen,
         keySelector = { it.localId },
     )
-    val seatedObjectLocalId = remember(isSeated, tick, results) {
+    val seatedObjectLocalId = remember(isSeated, structuralRevision, sceneVersionTick, results) {
         resolveSeatedObjectLocalId(session.scene, session.selfId, isSeated)
     }
 
