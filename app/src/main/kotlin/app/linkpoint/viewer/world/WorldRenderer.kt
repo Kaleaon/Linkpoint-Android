@@ -2507,15 +2507,20 @@ class WorldRenderer(
         val lookSnap = cinematicLook
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val powerPolicy = currentPowerLoadPolicy()
+        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
             rawStrength = auroraFrame.auroraStrength,
             showSky = showSkyLayer,
             filter = renderDebugFilter,
+            capOptionalPostFx = capOptionalPostFx,
         )
         val effectiveGodRaysStrength = FilamentRenderPolicy.resolveGodRaysStrength(
             rawStrength = auroraFrame.godRaysStrength,
             showSky = showSkyLayer,
             filter = renderDebugFilter,
+            capOptionalPostFx = capOptionalPostFx,
         )
         environmentRenderer.updateAurora(
             aurora = auroraFrame,

@@ -441,6 +441,7 @@ internal class GlesEnvironmentPasses(
         timeSeconds: Float,
         aurora: AuroraAtmosphereFrame,
         directToneMap: Boolean = true,
+        allowAurora: Boolean = true,
     ) {
         if (program == null || skyVbo == 0 || skyIbo == 0) return
         val activeHorizon =
@@ -460,7 +461,7 @@ internal class GlesEnvironmentPasses(
         GLES20.glUniform4fv(program.uniform("uCloudTint"), 1, cloudTint, 0)
         GLES20.glUniform1f(program.uniform("uStarIntensity"), starIntensity)
         GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
-        GLES20.glUniform1f(program.uniform("uAuroraStrength"), aurora.auroraStrength)
+        GLES20.glUniform1f(program.uniform("uAuroraStrength"), if (allowAurora) aurora.auroraStrength else 0f)
         GLES20.glUniform1f(program.uniform("uAuroraPhase"), aurora.auroraPhase)
         GLES20.glUniform3fv(program.uniform("uAuroraPrimary"), 1, aurora.auroraPrimaryColor, 0)
         GLES20.glUniform3fv(program.uniform("uAuroraSecondary"), 1, aurora.auroraSecondaryColor, 0)
