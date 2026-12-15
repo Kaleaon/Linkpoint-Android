@@ -731,13 +731,13 @@ class ViewerHost(
             }
         },
         externalReclaimer = { bucket, bytesToFree ->
-            val sc = streamingCacheRef
-            if (sc == null || bytesToFree <= 0L) {
+            if (bytesToFree <= 0L) {
                 PurgeResult()
             } else {
                 when (bucket) {
-                    CacheBucket.DOWNLOADS -> sc.reclaimDownloadsExtraBytes(bytesToFree)
-                    CacheBucket.STREAMING -> sc.reclaimStreamingBytes(bytesToFree)
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.reclaimDownloadsExtraBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.reclaimStagedBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.reclaimStreamingBytes(bytesToFree) ?: PurgeResult()
                     else -> PurgeResult()
                 }
             }

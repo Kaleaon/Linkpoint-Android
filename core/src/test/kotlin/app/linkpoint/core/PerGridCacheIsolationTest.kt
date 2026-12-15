@@ -684,6 +684,111 @@ class PerGridCacheIsolationTest {
     }
 
     @Test
+    fun tier2ReclaimInvokesSoundsAtPriorityOneAndContinuesWhenSoundsProtected() {
+        val baseDir = File(tempRoot, "tier2-sounds-reclaim")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+
+        val externalDownloadsBytes = AtomicLong(10_000L)
+        val externalSoundsBytes = AtomicLong(40_000L)
+        val externalStreamingBytes = AtomicLong(30_000L)
+        val soundsProtected = AtomicInteger(0)
+        val reclaimerOrder = mutableListOf<CacheBucket>()
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 100_000L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.70f,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            externalBytesProvider = { bucket ->
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> externalDownloadsBytes.get()
+                    CacheBucket.SOUNDS -> externalSoundsBytes.get()
+                    CacheBucket.STREAMING -> externalStreamingBytes.get()
+                    else -> 0L
+                }
+            },
+            externalReclaimer = { bucket, bytesToFree ->
+                reclaimerOrder.add(bucket)
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> {
+                        val freed = minOf(externalDownloadsBytes.get(), bytesToFree)
+                        externalDownloadsBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    }
+
+                    CacheBucket.SOUNDS -> {
+                        if (soundsProtected.get() != 0) {
+                            PurgeResult()
+                        } else {
+                            val freed = minOf(externalSoundsBytes.get(), bytesToFree)
+                            externalSoundsBytes.addAndGet(-freed)
+                            PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                        }
+                    }
+
+                    CacheBucket.STREAMING -> {
+                        val freed = minOf(externalStreamingBytes.get(), bytesToFree)
+                        externalStreamingBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    }
+
+                    else -> PurgeResult()
+                }
+            },
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val now = 25_000_000L
+        // Seed inactive grid sound_stage file and switch to OSgrid; it must be preserved on switch.
+        val agniSoundStageDir = File(manager.gridDirectory(agniKey), "sound_stage").apply { mkdirs() }
+        val agniStagedSound = File(agniSoundStageDir, "${UUID.randomUUID()}.ogg").apply {
+            writeBytes(ByteArray(5_000) { 1 })
+            val _ = setLastModified(now - 20_000L)
+        }
+        assertTrue(manager.switchGrid(osgridKey))
+        assertTrue("Inactive grid sound_stage file must survive switchGrid", agniStagedSound.isFile)
+
+        // Seed active-grid TEXTURES (25K <= 30K limit) + GLTF (10K <= 15K limit).
+        // Total = 5K (inactive) + 10K + 40K + 30K + 25K + 10K = 120K > 100K limit -> overflow 20K.
+        manager.textures.putImmediate("active_tex", ByteArray(25_000) { 2 }, timestampMs = now - 1_000L)
+        manager.gltfAssets.putImmediate("active_gltf", ByteArray(10_000) { 3 }, timestampMs = now - 500L)
+        manager.enforceGlobalBudget()
+
+        // Overflow 20K: Tier 1 reclaims 5K inactive sound_stage, Tier 2 reclaims 10K DOWNLOADS + 5K SOUNDS.
+        assertFalse("Tier 1 must reclaim inactive sound_stage file first", agniStagedSound.exists())
+        assertEquals(0L, externalDownloadsBytes.get())
+        assertEquals(35_000L, externalSoundsBytes.get())
+        assertEquals(30_000L, externalStreamingBytes.get())
+        assertEquals(listOf(CacheBucket.DOWNLOADS, CacheBucket.SOUNDS), reclaimerOrder)
+        assertNotNull("Active grid TEXTURES must remain untouched", manager.textures.get("active_tex"))
+        assertNotNull("Active grid GLTF must remain untouched", manager.gltfAssets.get("active_gltf"))
+
+        // Now mark all staged sounds as active/protected and push over budget again -> must continue to STREAMING.
+        reclaimerOrder.clear()
+        soundsProtected.set(1)
+        manager.meshesAssets.putImmediate("active_mesh", ByteArray(12_000) { 4 }, timestampMs = now - 250L)
+        // Total = 35K (protected SOUNDS) + 30K (STREAMING) + 25K (TEXTURES) + 10K (GLTF) + 12K (MESH) = 112K > 100K.
+        manager.enforceGlobalBudget()
+
+        assertEquals(35_000L, externalSoundsBytes.get())
+        assertEquals(18_000L, externalStreamingBytes.get())
+        assertTrue(
+            "SOUNDS (priority 1) must be queried before STREAMING (priority 2)",
+            reclaimerOrder.indexOf(CacheBucket.SOUNDS) < reclaimerOrder.indexOf(CacheBucket.STREAMING),
+        )
+        assertNotNull("Active grid TEXTURES must still survive", manager.textures.get("active_tex"))
+        assertNotNull("Active grid GLTF must still survive", manager.gltfAssets.get("active_gltf"))
+        assertNotNull("Active grid MESH must still survive", manager.meshesAssets.get("active_mesh"))
+    }
+
+    @Test
     fun gridSwitchWithBackgroundSweepPreservesIsolationAndBoundsMultiGridUsage() = runBlocking {
         val baseDir = File(tempRoot, "switch-bounded")
         val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
