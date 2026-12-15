@@ -20,7 +20,7 @@ app/src/test/kotlin/app/linkpoint/viewer/LocalizedContextAndStringsTest.kt 26
 app/src/test/kotlin/app/linkpoint/viewer/LovenseIntegrationTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/McpBridgeServiceTimeoutAndLifecycleTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/MemoryBudgetProfileTest.kt 6
-app/src/test/kotlin/app/linkpoint/viewer/MemoryTrimPipelineTest.kt 4
+app/src/test/kotlin/app/linkpoint/viewer/MemoryTrimPipelineTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/MobileNetworkHandoverAndDisconnectUiTest.kt 38
 app/src/test/kotlin/app/linkpoint/viewer/NotificationPermissionAndMissedVoiceCallTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/OutboundChatQueueIntegrationTest.kt 34
@@ -54,7 +54,7 @@ app/src/test/kotlin/app/linkpoint/viewer/theme/TypographyScaleAndMicroLabelTest.
 app/src/test/kotlin/app/linkpoint/viewer/theme/UiEffectsPolicyTest.kt 31
 app/src/test/kotlin/app/linkpoint/viewer/ui/AccountMaturityUiContractTest.kt 19
 app/src/test/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpitTest.kt 54
-app/src/test/kotlin/app/linkpoint/viewer/ui/AreaSearchCoroutineOffloadTest.kt 32
+app/src/test/kotlin/app/linkpoint/viewer/ui/AreaSearchCoroutineOffloadTest.kt 35
 app/src/test/kotlin/app/linkpoint/viewer/ui/AssetUploadLogicTest.kt 11
 app/src/test/kotlin/app/linkpoint/viewer/ui/AttachmentUiControlsTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/ui/AvatarHealthUiContractTest.kt 14
@@ -99,7 +99,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/LiveRegionsAndPanelFocusTest.kt 52
 app/src/test/kotlin/app/linkpoint/viewer/ui/LoginMfaFlowTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/ui/LslScriptEditorLogicTest.kt 16
 app/src/test/kotlin/app/linkpoint/viewer/ui/MapRadarLogoAccessibilityTest.kt 21
-app/src/test/kotlin/app/linkpoint/viewer/ui/MapScreenRecompositionTest.kt 30
+app/src/test/kotlin/app/linkpoint/viewer/ui/MapScreenRecompositionTest.kt 33
 app/src/test/kotlin/app/linkpoint/viewer/ui/McpWorldHudSafetyContractTest.kt 62
 app/src/test/kotlin/app/linkpoint/viewer/ui/MoreNavigationAndConsolidationTest.kt 75
 app/src/test/kotlin/app/linkpoint/viewer/ui/MoreNoticesDrawerRoutingTest.kt 8
@@ -121,6 +121,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/PlanetScreenAccessibilityTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/ui/PlanetScreenAndMyWorldTest.kt 9
 app/src/test/kotlin/app/linkpoint/viewer/ui/PlanetScreenContractTest.kt 27
 app/src/test/kotlin/app/linkpoint/viewer/ui/PlanetScreenTest.kt 7
+app/src/test/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheetTest.kt 27
 app/src/test/kotlin/app/linkpoint/viewer/ui/PredictiveBackTest.kt 9
 app/src/test/kotlin/app/linkpoint/viewer/ui/ProfileIntegrationTest.kt 110
 app/src/test/kotlin/app/linkpoint/viewer/ui/QuickRoutinesContractTest.kt 20

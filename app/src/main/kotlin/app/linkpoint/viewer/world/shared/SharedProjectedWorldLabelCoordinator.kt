@@ -81,6 +81,7 @@ class SharedProjectedWorldLabelCoordinator {
         stereoPreviewEnabled: Boolean,
         lastStereoEyes: Pair<CameraPose, CameraPose>?,
         derenderedIds: Set<UUID> = emptySet(),
+        hudHoverLabelsProvider: (() -> List<ProjectedWorldLabel>)? = null,
     ) {
         update(
             scene = session.scene,
@@ -99,6 +100,7 @@ class SharedProjectedWorldLabelCoordinator {
             stereoPreviewEnabled = stereoPreviewEnabled,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = derenderedIds,
+            hudHoverLabelsProvider = hudHoverLabelsProvider,
         )
     }
 
@@ -123,6 +125,7 @@ class SharedProjectedWorldLabelCoordinator {
         stereoPreviewEnabled: Boolean,
         lastStereoEyes: Pair<CameraPose, CameraPose>?,
         derenderedIds: Set<UUID> = emptySet(),
+        hudHoverLabelsProvider: (() -> List<ProjectedWorldLabel>)? = null,
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
@@ -143,7 +146,7 @@ class SharedProjectedWorldLabelCoordinator {
         val isStereo = stereoPreviewEnabled && viewportWidth >= 2
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        val next = WorldLabelProjector.projectLabels(
+        val worldLabels = WorldLabelProjector.projectLabels(
             scene = scene,
             selfAvatarId = selfAvatarId,
             knownNameProvider = knownNameProvider,
@@ -162,6 +165,21 @@ class SharedProjectedWorldLabelCoordinator {
             viewportOffsetX = 0,
             viewportWidth = vpWidth,
         )
+        val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
+            hudHoverLabelsProvider()
+        } else {
+            emptyList()
+        }
+        val next = when {
+            hudLabels.isEmpty() -> worldLabels
+
+            worldLabels.isEmpty() -> hudLabels
+
+            else -> ArrayList<ProjectedWorldLabel>(hudLabels.size + worldLabels.size).apply {
+                addAll(hudLabels)
+                addAll(worldLabels)
+            }
+        }
         if (WorldLabelProjector.labelsChanged(_projectedWorldLabels.value, next)) {
             _projectedWorldLabels.value = next
         }

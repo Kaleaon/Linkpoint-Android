@@ -132,15 +132,23 @@ class MemoryTrimPipelineTest {
             host.sharedRenderPool.putTexture(texId, sample)
             assertTrue(host.sharedRenderPool.textureCount >= 1)
 
-            // Verify source wiring for streamingCache, animations, and soundController plus runtime execution.
+            // Verify source wiring for streamingCache, animations, soundController, and navigation caches plus runtime execution.
             val hostSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
             assertTrue(hostSource.contains("streamingCache.clearMemoryCache()"))
             assertTrue(hostSource.contains("animations.trimMemory()"))
             assertTrue(hostSource.contains("soundController.trimMemory(aggressive)"))
+            assertTrue(hostSource.contains("session.trimNavigationCaches(tier)"))
 
+            val trimSignalBefore = host.mapTileCacheTrimSignal.value
             host.trimMemory(MemoryTrimTier.MODERATE)
             host.trimMemory(MemoryTrimTier.NORMAL)
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+            assertEquals(
+                "ViewerHost.trimMemory must signal map tile bitmap cache clears on each trim",
+                trimSignalBefore + 3L,
+                host.mapTileCacheTrimSignal.value,
+            )
 
             assertEquals(
                 listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE),
