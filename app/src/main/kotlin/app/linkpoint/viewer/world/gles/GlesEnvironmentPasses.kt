@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.blurHappySize
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -1636,6 +1638,7 @@ internal class GlesHudPass(
         program: GlesProgram?,
         visibleHudIds: List<Long>,
         transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
+        elapsedSeconds: Float = 0f,
     ): Boolean {
         if (visibleHudIds.isEmpty()) {
             if (slots.isNotEmpty()) {
@@ -1741,6 +1744,8 @@ internal class GlesHudPass(
                         modelMatrix = modelMatrix,
                         mesh = buf,
                         appearance = app,
+                        faceIndex = buf.faceIndex,
+                        textureAnim = liveObj.textureAnim,
                     )
                 }
             }
@@ -1752,6 +1757,7 @@ internal class GlesHudPass(
             resolveTexture = { texId ->
                 textures.peekResident(texId) ?: textures.get(texId, highPriority = true)
             },
+            elapsedSeconds = elapsedSeconds,
         )
         executeDrawPlan(program, plan, RealGlesHudDrawOps)
         return snapshotsDirty
@@ -1823,6 +1829,13 @@ internal class GlesHudPass(
         viewWidth: Int,
         viewHeight: Int,
     ): List<VirtualWorldNode> = passCoordinator.virtualNodes(visibleHudIds, transformFor, viewWidth, viewHeight)
+
+    fun projectedHoverLabels(
+        visibleHudIds: List<Long>,
+        transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): List<ProjectedWorldLabel> = passCoordinator.projectedHoverLabels(visibleHudIds, transformFor, viewWidth, viewHeight)
 
     /**
      * Trigger a HUD touch on [localId] from an accessibility `ACTION_CLICK` or focused HUD activation,
@@ -1980,6 +1993,8 @@ internal data class GlesHudFaceCandidate<T>(
     val modelMatrix: FloatArray,
     val mesh: T,
     val appearance: FaceAppearance?,
+    val faceIndex: Int = 0,
+    val textureAnim: TextureAnimParams? = null,
 )
 
 internal data class GlesHudDrawCommand<T>(
@@ -2030,6 +2045,7 @@ private object RealGlesHudDrawOps : GlesHudDrawOps {
 
 internal object GlesHudDrawPlanner {
     private val DEFAULT_WHITE = floatArrayOf(1f, 1f, 1f, 1f)
+    private val DEFAULT_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, DEFAULT_WHITE, 1f, 1f, 0f)
 
     /** Returns the texture UUID to pre-upload for [app], skipping unset and invisible sentinel textures. */
     fun preloadTextureId(app: FaceAppearance?): UUID? {
@@ -2039,18 +2055,26 @@ internal object GlesHudDrawPlanner {
     }
 
     /**
-     * Filter invisible/fully-transparent HUD faces, classify remaining faces via [AlphaResolver.resolve],
-     * and partition into opaque and back-to-front blended draw lists.
+     * Filter invisible/fully-transparent HUD faces, evaluate active `TEXTURE_ANIM` UV parameters
+     * at [elapsedSeconds], classify remaining faces via [AlphaResolver.resolve], and partition
+     * into opaque and back-to-front blended draw lists.
      */
     fun <T> plan(
         candidates: List<GlesHudFaceCandidate<T>>,
         whiteTextureId: Int,
         resolveTexture: (UUID) -> GlesTexture?,
+        elapsedSeconds: Float = 0f,
     ): GlesHudDrawPlan<T> {
         val opaque = ArrayList<GlesHudDrawCommand<T>>(candidates.size)
         val blended = ArrayList<GlesHudDrawCommand<T>>()
         for (candidate in candidates) {
-            val app = candidate.appearance
+            val baseApp = candidate.appearance
+            val anim = candidate.textureAnim
+            val app = if (anim != null && anim.appliesToFace(candidate.faceIndex)) {
+                anim.applyTo(baseApp ?: DEFAULT_APPEARANCE, candidate.faceIndex, elapsedSeconds)
+            } else {
+                baseApp
+            }
             val c = app?.color ?: DEFAULT_WHITE
             if (c[3] < 0.01f) continue
             val texId = if (app?.hasTexture == true) app.textureId else null

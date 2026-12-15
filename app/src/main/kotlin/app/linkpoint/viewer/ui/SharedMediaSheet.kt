@@ -63,6 +63,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -111,15 +112,20 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -937,9 +943,21 @@ fun SharedMediaSheet(
                                         SharedMediaLogic.formatMediaTimestamp(shownPosMs),
                                         SharedMediaLogic.formatMediaTimestamp(durationMs),
                                     )
+                                    val performHaptic = rememberHapticPerformer()
+                                    val performUiAudio = rememberUiAudioPerformer()
+                                    val scrubberHapticTracker = remember {
+                                        SliderHapticTracker(initialValue = displayFraction, valueRange = 0f..1f, steps = 0)
+                                    }
+                                    SideEffect {
+                                        scrubberHapticTracker.sync(displayFraction, 0f..1f, 0)
+                                    }
                                     SkinSlider(
                                         value = displayFraction,
                                         onValueChange = { frac ->
+                                            if (scrubberHapticTracker.onUserValueChange(frac, 0f..1f, 0)) {
+                                                performHaptic(HapticEffect.SLIDER_STEP)
+                                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                                            }
                                             isScrubbing = true
                                             scrubPositionFraction = frac
                                         },

@@ -750,6 +750,10 @@ class GlesWorldRenderer(
 
     override fun hideAllHuds() = hudControls.hideAllHuds()
 
+    override fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = hudControls.suppressAllHudsTemporarily()
+
+    override fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = hudControls.restoreTemporaryHudSuppression(snapshot)
+
     override fun startEditingHud(id: Long) = hudControls.startEditingHud(id)
 
     override fun adjustHudScale(delta: Float) = hudControls.adjustHudScale(delta)
@@ -1357,6 +1361,9 @@ class GlesWorldRenderer(
             stereoPreviewEnabled = stereoPreviewEnabled,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
+            hudHoverLabelsProvider = {
+                hudPass?.projectedHoverLabels(visibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
+            },
         )
     }
 
@@ -2834,7 +2841,7 @@ class GlesWorldRenderer(
                 )
             }
             if (!pictureInPictureMode &&
-                hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor) == true
+                hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor, elapsedSeconds) == true
             ) {
                 attachedSurface?.invalidateVirtualNodes()
             }

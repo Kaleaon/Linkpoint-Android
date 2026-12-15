@@ -150,6 +150,7 @@ fun LslScriptEditorDialog(
     host: ViewerHost,
     inventoryItem: InventoryItem,
     onDismiss: () -> Unit,
+    readOnly: Boolean = false,
 ) {
     LslScriptEditorDialogContent(
         host = host,
@@ -158,6 +159,7 @@ fun LslScriptEditorDialog(
         assetId = inventoryItem.assetId,
         scriptName = inventoryItem.name,
         onDismiss = onDismiss,
+        readOnly = readOnly,
     )
 }
 
@@ -169,6 +171,7 @@ private fun LslScriptEditorDialogContent(
     assetId: UUID?,
     scriptName: String,
     onDismiss: () -> Unit,
+    readOnly: Boolean = false,
 ) {
     val isTaskScript = objectId != null
     val cs = MaterialTheme.colorScheme
@@ -196,13 +199,13 @@ private fun LslScriptEditorDialogContent(
     var statusIsError by remember(itemId) { mutableStateOf(false) }
     var showDiscardConfirm by remember(itemId) { mutableStateOf(false) }
 
-    val isDirty = LslScriptEditorLogic.isDirty(
+    val isDirty = !readOnly && LslScriptEditorLogic.isDirty(
         hasLoadedSource = hasLoadedSource,
         loadError = loadError,
         source = source,
         initialSource = initialSource,
     )
-    val canSave = LslScriptEditorLogic.canSave(
+    val canSave = !readOnly && LslScriptEditorLogic.canSave(
         saving = saving,
         loading = loading,
         loadError = loadError,
@@ -394,20 +397,22 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier.testTag("lsl_running_toggle"),
                             )
                         }
-                        ThemedChip(
-                            selected = isMono,
-                            onClick = { isMono = !isMono },
-                            label = {
-                                Text(
-                                    if (isMono) {
-                                        stringResource(R.string.world_lsl_script_editor_mono)
-                                    } else {
-                                        stringResource(R.string.world_lsl_script_editor_lsl2)
-                                    },
-                                )
-                            },
-                            modifier = Modifier.testTag("lsl_mono_toggle"),
-                        )
+                        if (!readOnly) {
+                            ThemedChip(
+                                selected = isMono,
+                                onClick = { isMono = !isMono },
+                                label = {
+                                    Text(
+                                        if (isMono) {
+                                            stringResource(R.string.world_lsl_script_editor_mono)
+                                        } else {
+                                            stringResource(R.string.world_lsl_script_editor_lsl2)
+                                        },
+                                    )
+                                },
+                                modifier = Modifier.testTag("lsl_mono_toggle"),
+                            )
+                        }
                         IconButton(
                             onClick = requestDismiss,
                             enabled = !saving,
@@ -551,7 +556,8 @@ private fun LslScriptEditorDialogContent(
                                     )
                                     BasicTextField(
                                         value = source,
-                                        onValueChange = { source = it },
+                                        onValueChange = { if (!readOnly) source = it },
+                                        readOnly = readOnly,
                                         textStyle = TextStyle(
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = 13.sp,
@@ -654,82 +660,92 @@ private fun LslScriptEditorDialogContent(
                                 Text(stringResource(R.string.world_lsl_script_editor_reset))
                             }
                         }
-                        ThemedButton(
-                            enabled = isConnected && canSave,
-                            onClick = {
-                                if (!host.session.isConnected()) {
-                                    statusText = disconnectedMsg
-                                    statusIsError = true
-                                    return@ThemedButton
-                                }
-                                saving = true
-                                compileErrors = emptyList()
-                                statusText = context.getString(R.string.world_lsl_script_editor_status_compiling)
-                                statusIsError = false
-                                scope.launch {
-                                    try {
-                                        val res = if (objectId != null) {
-                                            host.session.saveTaskScript(
-                                                taskId = objectId,
-                                                itemId = itemId,
-                                                source = source,
-                                                isMono = isMono,
-                                                running = running,
-                                            )
-                                        } else {
-                                            host.session.saveAgentScript(
-                                                itemId = itemId,
-                                                source = source,
-                                                isMono = isMono,
-                                            )
-                                        }
-                                        compileErrors = res.errors
-                                        if (res.compiled) {
-                                            initialSource = source
-                                            statusIsError = false
-                                            statusText = when {
-                                                isTaskScript && res.running ->
-                                                    context.getString(R.string.world_lsl_script_editor_status_compiled_running)
-
-                                                isTaskScript ->
-                                                    context.getString(R.string.world_lsl_script_editor_status_compiled_stopped)
-
-                                                else ->
-                                                    context.getString(R.string.world_lsl_script_editor_status_compiled_inventory)
-                                            }
-                                        } else {
-                                            statusIsError = true
-                                            statusText = context.resources.getQuantityString(
-                                                R.plurals.world_lsl_script_editor_status_compile_failed,
-                                                res.errors.size,
-                                                res.errors.size,
-                                            )
-                                        }
-                                    } catch (ce: CancellationException) {
-                                        throw ce
-                                    } catch (err: Exception) {
+                        if (readOnly) {
+                            ThemedButton(
+                                onClick = requestDismiss,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.world_lsl_script_editor_close))
+                            }
+                        } else {
+                            ThemedButton(
+                                enabled = isConnected && canSave,
+                                onClick = {
+                                    if (!host.session.isConnected()) {
+                                        statusText = disconnectedMsg
                                         statusIsError = true
-                                        statusText = if (err is IllegalStateException) {
-                                            disconnectedMsg
-                                        } else {
-                                            err.message?.takeIf { it.isNotBlank() }
-                                                ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
-                                        }
-                                    } finally {
-                                        saving = false
+                                        return@ThemedButton
                                     }
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_save_compile_button"),
-                        ) {
-                            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                            Text(
-                                if (saving) {
-                                    stringResource(R.string.world_lsl_script_editor_saving)
-                                } else {
-                                    stringResource(R.string.world_lsl_script_editor_save_compile)
+                                    saving = true
+                                    compileErrors = emptyList()
+                                    statusText = context.getString(R.string.world_lsl_script_editor_status_compiling)
+                                    statusIsError = false
+                                    scope.launch {
+                                        try {
+                                            val res = if (objectId != null) {
+                                                host.session.saveTaskScript(
+                                                    taskId = objectId,
+                                                    itemId = itemId,
+                                                    source = source,
+                                                    isMono = isMono,
+                                                    running = running,
+                                                )
+                                            } else {
+                                                host.session.saveAgentScript(
+                                                    itemId = itemId,
+                                                    source = source,
+                                                    isMono = isMono,
+                                                )
+                                            }
+                                            compileErrors = res.errors
+                                            if (res.compiled) {
+                                                initialSource = source
+                                                statusIsError = false
+                                                statusText = when {
+                                                    isTaskScript && res.running ->
+                                                        context.getString(R.string.world_lsl_script_editor_status_compiled_running)
+
+                                                    isTaskScript ->
+                                                        context.getString(R.string.world_lsl_script_editor_status_compiled_stopped)
+
+                                                    else ->
+                                                        context.getString(R.string.world_lsl_script_editor_status_compiled_inventory)
+                                                }
+                                            } else {
+                                                statusIsError = true
+                                                statusText = context.resources.getQuantityString(
+                                                    R.plurals.world_lsl_script_editor_status_compile_failed,
+                                                    res.errors.size,
+                                                    res.errors.size,
+                                                )
+                                            }
+                                        } catch (ce: CancellationException) {
+                                            throw ce
+                                        } catch (err: Exception) {
+                                            statusIsError = true
+                                            statusText = if (err is IllegalStateException) {
+                                                disconnectedMsg
+                                            } else {
+                                                err.message?.takeIf { it.isNotBlank() }
+                                                    ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                                            }
+                                        } finally {
+                                            saving = false
+                                        }
+                                    }
                                 },
-                            )
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_save_compile_button"),
+                            ) {
+                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                                Text(
+                                    if (saving) {
+                                        stringResource(R.string.world_lsl_script_editor_saving)
+                                    } else {
+                                        stringResource(R.string.world_lsl_script_editor_save_compile)
+                                    },
+                                )
+                            }
                         }
                     }
                 }

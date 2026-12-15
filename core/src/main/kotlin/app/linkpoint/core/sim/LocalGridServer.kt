@@ -71,27 +71,50 @@ class LocalGridServer(
         val loginUrl: String get() = "http://$host:$httpPort/login"
     }
 
-    private class AccountInventory(ownerId: UUID, rootId: UUID) {
+    private class AccountInventory(ownerId: UUID, rootId: UUID, isLibrary: Boolean = false) {
         val lock = Any()
         val folders = LinkedHashMap<UUID, InventoryFolder>()
         val items = LinkedHashMap<UUID, InventoryItem>()
 
         init {
-            folders[rootId] = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
-            val objectsId = childId(rootId, "Objects")
-            val notecardsId = childId(rootId, "Notecards")
-            val texturesId = childId(rootId, "Textures")
-            folders[objectsId] = InventoryFolder(objectsId, rootId, "Objects", 6, 1)
-            folders[notecardsId] = InventoryFolder(notecardsId, rootId, "Notecards", 7, 1)
-            folders[texturesId] = InventoryFolder(texturesId, rootId, "Textures", 0, 1)
-            addStarterItem(ownerId, objectsId, "Starter cube", 6)
-            addStarterItem(ownerId, notecardsId, "Welcome", 7)
-            addStarterItem(ownerId, texturesId, "Local texture", 0)
+            if (isLibrary) {
+                folders[rootId] = InventoryFolder(rootId, UUID(0, 0), "Library", 8, 1)
+                val texturesId = childId(rootId, "Textures")
+                val notecardsId = childId(rootId, "Notecards")
+                val scriptsId = childId(rootId, "Scripts")
+                val clothingId = childId(rootId, "Clothing")
+                folders[texturesId] = InventoryFolder(texturesId, rootId, "Textures", 0, 1)
+                folders[notecardsId] = InventoryFolder(notecardsId, rootId, "Notecards", 7, 1)
+                folders[scriptsId] = InventoryFolder(scriptsId, rootId, "Scripts", 10, 1)
+                folders[clothingId] = InventoryFolder(clothingId, rootId, "Clothing", 5, 1)
+                addStarterItem(ownerId, texturesId, "Library Grid Texture", 0, "Grid Library starter texture")
+                addStarterItem(ownerId, notecardsId, "Library Welcome Note", 7, "Grid Library welcome notecard")
+                addStarterItem(ownerId, scriptsId, "Library Hello Script", 10, "Grid Library sample LSL script")
+                addStarterItem(ownerId, clothingId, "Library Starter Shirt", 5, "Grid Library starter clothing", invType = 18)
+            } else {
+                folders[rootId] = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+                val objectsId = childId(rootId, "Objects")
+                val notecardsId = childId(rootId, "Notecards")
+                val texturesId = childId(rootId, "Textures")
+                folders[objectsId] = InventoryFolder(objectsId, rootId, "Objects", 6, 1)
+                folders[notecardsId] = InventoryFolder(notecardsId, rootId, "Notecards", 7, 1)
+                folders[texturesId] = InventoryFolder(texturesId, rootId, "Textures", 0, 1)
+                addStarterItem(ownerId, objectsId, "Starter cube", 6)
+                addStarterItem(ownerId, notecardsId, "Welcome", 7)
+                addStarterItem(ownerId, texturesId, "Local texture", 0)
+            }
         }
 
         private fun childId(root: UUID, name: String) = UUID.nameUUIDFromBytes("$root:$name".toByteArray(Charsets.UTF_8))
 
-        private fun addStarterItem(ownerId: UUID, folderId: UUID, name: String, type: Int) {
+        private fun addStarterItem(
+            ownerId: UUID,
+            folderId: UUID,
+            name: String,
+            type: Int,
+            description: String = "Local region starter item",
+            invType: Int = type,
+        ) {
             val itemId = UUID.nameUUIDFromBytes("$folderId:$name".toByteArray(Charsets.UTF_8))
             val assetId = UUID.nameUUIDFromBytes("$itemId:asset".toByteArray(Charsets.UTF_8))
             items[itemId] = InventoryItem(
@@ -99,8 +122,8 @@ class LocalGridServer(
                 parentId = folderId,
                 name = name,
                 assetType = type,
-                invType = type,
-                description = "Local region starter item",
+                invType = invType,
+                description = description,
                 assetId = assetId,
                 ownerId = ownerId,
                 creatorId = ownerId,
@@ -158,6 +181,7 @@ class LocalGridServer(
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
+    private val libraryInventory = AccountInventory(LIBRARY_OWNER_ID, LIBRARY_ROOT_ID, isLibrary = true)
     private val sceneObjects = CopyOnWriteArrayList<LocalScenePrim>(DEFAULT_SCENE_PRIMS)
     private val activeHttpSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val sequence = AtomicInteger()
@@ -477,6 +501,9 @@ class LocalGridServer(
                             mapOf(
                                 "EventQueueGet" to "http://$advertisedHost:${endpoint.httpPort}/eq/$token",
                                 "FetchInventoryDescendents2" to "http://$advertisedHost:${endpoint.httpPort}/inv/$token",
+                                "FetchInventory2" to "http://$advertisedHost:${endpoint.httpPort}/invitems/$token",
+                                "FetchLibDescendents2" to "http://$advertisedHost:${endpoint.httpPort}/libinv/$token",
+                                "FetchLib2" to "http://$advertisedHost:${endpoint.httpPort}/libitems/$token",
                             ),
                         ),
                     )
@@ -497,11 +524,19 @@ class LocalGridServer(
                 }
             }
 
-            request.path.startsWith("/inv/") -> {
+            request.path.startsWith("/inv/") || request.path.startsWith("/libinv/") -> {
                 if (owner == null) {
                     HttpResponse(403, "text/plain", ByteArray(0))
                 } else {
                     inventory(request.body, owner)
+                }
+            }
+
+            request.path.startsWith("/invitems/") || request.path.startsWith("/libitems/") -> {
+                if (owner == null) {
+                    HttpResponse(403, "text/plain", ByteArray(0))
+                } else {
+                    inventoryItems(request.body, owner)
                 }
             }
 
@@ -599,7 +634,10 @@ class LocalGridServer(
             "map-server-url" to "http://$advertisedHost:${endpoint.httpPort}/map",
             "message" to "Welcome to Linkpoint Local Region",
             "inventory-root" to listOf(mapOf("folder_id" to user.root.toString())),
-            "inventory-skeleton" to inventorySkeleton(user),
+            "inventory-skeleton" to inventorySkeleton(user.inventory),
+            "inventory-lib-root" to listOf(mapOf("folder_id" to LIBRARY_ROOT_ID.toString())),
+            "inventory-lib-owner" to listOf(mapOf("agent_id" to LIBRARY_OWNER_ID.toString())),
+            "inventory-skel-lib" to inventorySkeleton(libraryInventory),
             "buddy-list" to emptyList<Any>(),
         )
         return xmlRpc(XmlRpc.methodResponse(response))
@@ -608,11 +646,15 @@ class LocalGridServer(
     private fun inventory(body: ByteArray, owner: Account): HttpResponse {
         val request = Llsd.parseXml(body) as? Map<*, *> ?: throw IllegalArgumentException("Missing inventory request")
         val folders = request["folders"] as? List<*> ?: emptyList<Any>()
-        val inv = owner.inventory
-        val responseFolders = synchronized(inv.lock) {
-            folders.mapNotNull { entry ->
-                val id = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
-                val folderRecord = inv.folders[id] ?: return@mapNotNull null
+        val responseFolders = folders.mapNotNull { entry ->
+            val map = entry as? Map<*, *> ?: return@mapNotNull null
+            val id = map["folder_id"] as? UUID ?: return@mapNotNull null
+            val requestedOwnerId = map["owner_id"] as? UUID
+            val isLibraryRequest = requestedOwnerId == LIBRARY_OWNER_ID
+            val inv = if (isLibraryRequest) libraryInventory else owner.inventory
+            val effectiveOwnerId = if (isLibraryRequest) LIBRARY_OWNER_ID else owner.id
+            synchronized(inv.lock) {
+                val folderRecord = inv.folders[id] ?: return@synchronized null
                 val categories = inv.folders.values
                     .filter { it.parentId == id }
                     .map { child ->
@@ -640,7 +682,7 @@ class LocalGridServer(
                     }
                 mapOf(
                     "folder_id" to id,
-                    "owner_id" to owner.id,
+                    "owner_id" to effectiveOwnerId,
                     "version" to folderRecord.version,
                     "descendents" to categories.size + items.size,
                     "categories" to categories,
@@ -651,12 +693,34 @@ class LocalGridServer(
         return xml(Llsd.toXml(mapOf("folders" to responseFolders)))
     }
 
-    private fun inventorySkeleton(owner: Account): List<Map<String, Any>> {
-        val inv = owner.inventory
-        return synchronized(inv.lock) {
-            inv.folders.values.map { f ->
-                folder(f.id, f.parentId ?: UUID(0, 0), f.name, f.typeDefault, f.version)
+    private fun inventoryItems(body: ByteArray, owner: Account): HttpResponse {
+        val request = Llsd.parseXml(body) as? Map<*, *> ?: throw IllegalArgumentException("Missing inventory items request")
+        val requestedItems = request["items"] as? List<*> ?: emptyList<Any>()
+        val responseItems = requestedItems.mapNotNull { entry ->
+            val map = entry as? Map<*, *> ?: return@mapNotNull null
+            val id = map["item_id"] as? UUID ?: return@mapNotNull null
+            val requestedOwnerId = map["owner_id"] as? UUID
+            val inv = if (requestedOwnerId == LIBRARY_OWNER_ID) libraryInventory else owner.inventory
+            synchronized(inv.lock) {
+                val item = inv.items[id] ?: return@synchronized null
+                mapOf(
+                    "item_id" to item.id,
+                    "parent_id" to item.parentId,
+                    "name" to item.name,
+                    "type" to item.assetType,
+                    "inv_type" to item.invType,
+                    "desc" to item.description,
+                    "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+                    "owner_id" to item.ownerId,
+                )
             }
+        }
+        return xml(Llsd.toXml(mapOf("items" to responseItems)))
+    }
+
+    private fun inventorySkeleton(inv: AccountInventory): List<Map<String, Any>> = synchronized(inv.lock) {
+        inv.folders.values.map { f ->
+            folder(f.id, f.parentId ?: UUID(0, 0), f.name, f.typeDefault, f.version)
         }
     }
 
@@ -1136,20 +1200,25 @@ class LocalGridServer(
                 r.uuid()
                 val count = r.u8()
                 val inv = peer.account.inventory
-                synchronized(inv.lock) {
-                    repeat(count) {
-                        r.u32() // CallbackID
-                        r.uuid() // OldAgentID
-                        val oldItemId = r.uuid()
-                        val newFolderId = r.uuid()
-                        val newName = r.str1()
-                        val existing = inv.items[oldItemId]
-                        if (existing != null) {
-                            val copiedId = UUID.randomUUID()
+                repeat(count) {
+                    r.u32() // CallbackID
+                    val oldAgentId = r.uuid() // OldAgentID
+                    val oldItemId = r.uuid()
+                    val newFolderId = r.uuid()
+                    val newName = r.str1()
+                    val existing = if (oldAgentId == LIBRARY_OWNER_ID) {
+                        synchronized(libraryInventory.lock) { libraryInventory.items[oldItemId] }
+                    } else {
+                        synchronized(inv.lock) { inv.items[oldItemId] }
+                    }
+                    if (existing != null) {
+                        val copiedId = UUID.randomUUID()
+                        synchronized(inv.lock) {
                             inv.items[copiedId] = existing.copy(
                                 id = copiedId,
                                 parentId = newFolderId,
                                 name = newName.ifBlank { existing.name },
+                                ownerId = peer.account.id,
                             )
                         }
                     }
@@ -1208,7 +1277,7 @@ class LocalGridServer(
                 r.s32() // SortOrder
                 val fetchFolders = r.bool()
                 val fetchItems = r.bool()
-                val inv = peer.account.inventory
+                val inv = if (ownerId == LIBRARY_OWNER_ID) libraryInventory else peer.account.inventory
                 val (version, childFolders, childItems) = synchronized(inv.lock) {
                     val folder = inv.folders[folderId]
                     val fList = if (fetchFolders && folder != null) {
@@ -1789,6 +1858,8 @@ class LocalGridServer(
         private const val EVENT_QUEUE_POLL_MS = 8_000L
         private val MAP_TILE_REGEX = Regex("""map-(\d+)-(\d+)-(\d+)-objects\.jpg""")
         private val REGION_ID = UUID.nameUUIDFromBytes("linkpoint-local-region".toByteArray(Charsets.UTF_8))
+        val LIBRARY_OWNER_ID: UUID = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val LIBRARY_ROOT_ID: UUID = UUID.nameUUIDFromBytes("linkpoint-local-library-root".toByteArray(Charsets.UTF_8))
         private val DEFAULT_SCENE_PRIMS = listOf(
             LocalScenePrim(1, "Welcome Monolith", 128f, 122f, TERRAIN_HEIGHT + 1f, 2f, 2f, 2f),
             LocalScenePrim(2, "East Pillar", 134f, 128f, TERRAIN_HEIGHT + 1.5f, 2f, 2f, 3f),

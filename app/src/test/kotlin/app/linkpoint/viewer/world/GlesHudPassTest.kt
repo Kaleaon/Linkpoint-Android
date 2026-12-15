@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.viewer.world.gles.GlesHudDrawOps
 import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
 import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
@@ -162,5 +163,82 @@ class GlesHudPassTest {
         assertTrue("glDepthMask(true) must be restored before returning", depthMask)
         assertFalse("GL_BLEND must be disabled before returning", blendEnabled)
         assertEquals(listOf("depthMask(true)", "disableBlend"), events.takeLast(2))
+    }
+
+    @Test
+    fun textureAnimUpdatesHudDrawCommandUvRepeatOffsetAndRotationAtElapsedTime() {
+        val texId = UUID.randomUUID()
+        val baseApp = FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0.1f,
+            offsetV = 0.2f,
+            rotation = 0.25f,
+        )
+        val slideAnim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+            face = 0,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0f,
+            length = 1f,
+            rate = 0.5f,
+        )
+        val rotateAnim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH or TextureAnimParams.ROTATE,
+            face = TextureAnimParams.ALL_SIDES,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0.5f,
+            length = 1f,
+            rate = 2.0f,
+        )
+        val spriteAnim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP,
+            face = 2,
+            sizeX = 4,
+            sizeY = 2,
+            start = 0f,
+            length = 8f,
+            rate = 2.0f,
+        )
+
+        val elapsedSeconds = 1.5f
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = listOf(
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "slide-face-0", baseApp, faceIndex = 0, textureAnim = slideAnim),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "static-face-1", baseApp, faceIndex = 1, textureAnim = slideAnim),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "rotate-face", baseApp, faceIndex = 0, textureAnim = rotateAnim),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "sprite-face-2", baseApp, faceIndex = 2, textureAnim = spriteAnim),
+            ),
+            whiteTextureId = 1,
+            resolveTexture = { GlesTexture(glId = 55, hasAlpha = false, width = 64, height = 64) },
+            elapsedSeconds = elapsedSeconds,
+        )
+
+        val byMesh = plan.opaque.associateBy { it.mesh }
+        val expectedSlide = slideAnim.applyTo(baseApp, 0, elapsedSeconds)
+        val slideCmd = byMesh["slide-face-0"]!!
+        assertEquals(expectedSlide.offsetU, slideCmd.offsetU, 1e-5f)
+        assertEquals(expectedSlide.offsetV, slideCmd.offsetV, 1e-5f)
+
+        // Face 1 is unaffected by face-0-only animation.
+        val staticCmd = byMesh["static-face-1"]!!
+        assertEquals(baseApp.offsetU, staticCmd.offsetU, 1e-5f)
+        assertEquals(baseApp.rotation, staticCmd.rotation, 1e-5f)
+
+        val expectedRotate = rotateAnim.applyTo(baseApp, 0, elapsedSeconds)
+        val rotateCmd = byMesh["rotate-face"]!!
+        assertEquals(expectedRotate.rotation, rotateCmd.rotation, 1e-5f)
+
+        val expectedSprite = spriteAnim.applyTo(baseApp, 2, elapsedSeconds)
+        val spriteCmd = byMesh["sprite-face-2"]!!
+        assertEquals(expectedSprite.repeatU, spriteCmd.repeatU, 1e-5f)
+        assertEquals(expectedSprite.repeatV, spriteCmd.repeatV, 1e-5f)
+        assertEquals(expectedSprite.offsetU, spriteCmd.offsetU, 1e-5f)
+        assertEquals(expectedSprite.offsetV, spriteCmd.offsetV, 1e-5f)
     }
 }
