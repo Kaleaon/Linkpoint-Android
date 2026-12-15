@@ -851,6 +851,7 @@ class SharedWorldHelpersTest {
                 backend = recordingBackend(glesUploads),
                 maxUploadsPerFrame = 8,
                 clockNs = { 1_000_000L },
+                forceLinearColorSpace = true,
             )
             val coordinator = SharedPredictivePreloadCoordinator(
                 bgPrepWorker = glesWorker,

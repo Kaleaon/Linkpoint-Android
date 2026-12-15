@@ -157,17 +157,10 @@ class SystemAudioPolicyGate internal constructor(
                 audioManager: AudioManager,
                 executor: Executor,
                 onModeChanged: (Int) -> Unit,
-            ): AudioManager.OnModeChangedListener {
+            ): () -> Unit {
                 val listener = AudioManager.OnModeChangedListener { mode -> onModeChanged(mode) }
                 audioManager.addOnModeChangedListener(executor, listener)
-                return listener
-            }
-
-            fun unregister(
-                audioManager: AudioManager,
-                listener: AudioManager.OnModeChangedListener,
-            ) {
-                audioManager.removeOnModeChangedListener(listener)
+                return { audioManager.removeOnModeChangedListener(listener) }
             }
         }
 
@@ -231,16 +224,13 @@ class SystemAudioPolicyGate internal constructor(
                 }
 
                 val manager = audioManager
-                if (sdkInt >= Build.VERSION_CODES.S && manager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sdkInt >= Build.VERSION_CODES.S && manager != null) {
                     val _ = runCatching {
-                        val listener = Api31ModeChangedBridge.register(
+                        unregisterModeListener = Api31ModeChangedBridge.register(
                             audioManager = manager,
                             executor = refreshExecutor,
                             onModeChanged = onAudioModeChanged,
                         )
-                        unregisterModeListener = {
-                            Api31ModeChangedBridge.unregister(manager, listener)
-                        }
                     }
                 }
             }

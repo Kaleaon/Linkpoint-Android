@@ -116,6 +116,11 @@ internal fun ScriptDialogInteractionContent(
                 label = { Text(stringResource(R.string.shell_notification_center_response)) },
                 singleLine = true,
                 isError = byteState.isOverLimit,
+                errorMessage = if (byteState.isOverLimit) {
+                    "Reply exceeds the ${byteState.maxBytes}-byte UTF-8 limit."
+                } else {
+                    null
+                },
                 supportingText = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(

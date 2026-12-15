@@ -766,7 +766,7 @@ class AdaptiveOptimizationPipelineTest {
             readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
         assertTrue(preloadCoordinatorSource.contains("prefetchTextureMipAsync("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.schedulePredictivePreload("))
-        assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.drainQueuedPreloadRequests("))
+        assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
         assertTrue(filamentSource.contains("session.scene.structuralVersion"))
         assertTrue(filamentSource.contains("drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)"))
         assertTrue(filamentSource.contains("patchMovedDrawnTransforms("))
