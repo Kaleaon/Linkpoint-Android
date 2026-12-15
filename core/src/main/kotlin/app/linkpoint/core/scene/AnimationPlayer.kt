@@ -178,28 +178,11 @@ class AnimationPlayer {
     /** Currently active + easing-out animation UUIDs. */
     fun trackIds(): Set<UUID> = tracks.keys.toSet()
 
-    /**
-     * Evaluate all loaded animations at [nowSec] directly into [workspace]'s flat primitive
-     * buffers with zero per-tick heap allocations in steady state, pruning finished non-looping
-     * and fully-eased-out tracks.
-     *
-     * Expects `workspace.localRot` to already contain the underlying procedural locomotion pose
-     * (via [AvatarRig.writeProceduralLocalRotationsInto]). Partially-eased tracks cross-fade
-     * directly against `workspace.localRot` and write normalized blended rotations back into
-     * `workspace.localRot`. Blended position offsets and active constraints are written into
-     * [workspace]'s flat animation buffers for [AvatarRig.computePoseInto] (`useWorkspaceAnim = true`).
-     *
-     * Returns `true` if at least one keyframe rotation or position contribution was applied.
-     */
-    fun evaluateInto(
+    private inline fun forEachLiveTrack(
         nowSec: Float,
-        workspace: AvatarPoseWorkspace,
         resolve: (UUID) -> KeyframeAnim?,
-    ): Boolean {
-        workspace.clearAnimWorkspace()
-        if (trackList.isEmpty()) return false
-
-        var liveCount = 0
+        onLive: (anim: KeyframeAnim, sequenceId: Int, sampleTime: Float, weight: Float) -> Unit,
+    ) {
         var idx = 0
         while (idx < trackList.size) {
             val track = trackList[idx]
@@ -247,13 +230,40 @@ class AnimationPlayer {
                 continue
             }
 
+            onLive(anim, track.sequenceId, anim.sampleTime(elapsed), weight)
+            idx++
+        }
+    }
+
+    /**
+     * Evaluate all loaded animations at [nowSec] directly into [workspace]'s flat primitive
+     * buffers with zero per-tick heap allocations in steady state, pruning finished non-looping
+     * and fully-eased-out tracks.
+     *
+     * Expects `workspace.localRot` to already contain the underlying procedural locomotion pose
+     * (via [AvatarRig.writeProceduralLocalRotationsInto]). Partially-eased tracks cross-fade
+     * directly against `workspace.localRot` and write normalized blended rotations back into
+     * `workspace.localRot`. Blended position offsets and active constraints are written into
+     * [workspace]'s flat animation buffers for [AvatarRig.computePoseInto] (`useWorkspaceAnim = true`).
+     *
+     * Returns `true` if at least one keyframe rotation or position contribution was applied.
+     */
+    fun evaluateInto(
+        nowSec: Float,
+        workspace: AvatarPoseWorkspace,
+        resolve: (UUID) -> KeyframeAnim?,
+    ): Boolean {
+        workspace.clearAnimWorkspace()
+        if (trackList.isEmpty()) return false
+
+        var liveCount = 0
+        forEachLiveTrack(nowSec, resolve) { anim, sequenceId, sampleTime, weight ->
             ensureLiveCapacity(liveCount + 1)
             liveAnims[liveCount] = anim
-            liveSequenceIds[liveCount] = track.sequenceId
-            liveSampleTimes[liveCount] = anim.sampleTime(elapsed)
+            liveSequenceIds[liveCount] = sequenceId
+            liveSampleTimes[liveCount] = sampleTime
             liveWeights[liveCount] = weight
             liveCount++
-            idx++
         }
 
         if (liveCount == 0) return false
@@ -528,54 +538,8 @@ class AnimationPlayer {
         )
 
         val live = ArrayList<Sample>(trackList.size)
-        var idx = 0
-        while (idx < trackList.size) {
-            val track = trackList[idx]
-            val anim = resolve(track.id)
-            if (anim == null) {
-                // Asset is still downloading/decoding: clear any tentative start timestamp so
-                // playback starts from t = 0 on the first frame the decoded clip resolves.
-                if (!track.assetResolved) {
-                    track.startTimeSec = null
-                }
-                idx++
-                continue
-            }
-            track.assetResolved = true
-            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
-            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
-
-            // Non-looping animations auto-stop once they reach their end.
-            if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
-                track.stopTimeSec = startAt + anim.duration
-            }
-
-            val easeInW = if (anim.easeInDuration > 1e-4f) {
-                (elapsed / anim.easeInDuration).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-
-            val stopAt = track.stopTimeSec
-            val easeOutW = if (stopAt != null) {
-                val sinceStop = (nowSec - stopAt).coerceAtLeast(0f)
-                if (anim.easeOutDuration <= 1e-4f || sinceStop >= anim.easeOutDuration) {
-                    val _ = tracks.remove(track.id)
-                    val _ = trackList.removeAt(idx)
-                    continue
-                }
-                (1f - sinceStop / anim.easeOutDuration).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-
-            val weight = (easeInW * easeOutW).coerceIn(0f, 1f)
-            if (weight <= 1e-4f) {
-                idx++
-                continue
-            }
-            live += Sample(anim, track.sequenceId, anim.sampleTime(elapsed), weight)
-            idx++
+        forEachLiveTrack(nowSec, resolve) { anim, sequenceId, sampleTime, weight ->
+            live += Sample(anim, sequenceId, sampleTime, weight)
         }
 
         if (live.isEmpty()) return BlendedPose()
