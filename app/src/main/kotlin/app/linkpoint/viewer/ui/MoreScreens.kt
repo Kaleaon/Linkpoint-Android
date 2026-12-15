@@ -113,6 +113,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
@@ -1188,6 +1189,8 @@ internal fun DestinationsGuideScreen(
         SlurlWebView(
             url = destinationsUrl,
             reloadKey = "more-destinations-${activeGrid.key}-$reloadNonce",
+            gridCacheKey = GridCacheKey.fromGrid(activeGrid),
+            webViewStorage = host.webViewStorage,
             onSlurlSelected = { dest ->
                 host.pendingTeleportPrompt.value = dest
             },

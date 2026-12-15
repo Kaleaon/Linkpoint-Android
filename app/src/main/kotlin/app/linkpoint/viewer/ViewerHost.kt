@@ -159,6 +159,7 @@ import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -771,6 +772,9 @@ class ViewerHost(
 
     /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
+
+    /** Per-grid AndroidX WebKit profile manager isolating WebView cookies, DOM storage, and HTTP cache. */
+    val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(initialGridKey = initialGridCacheKey)
 
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
@@ -3535,7 +3539,7 @@ class ViewerHost(
      * Switch all disk and in-memory caches to [grid]'s isolated namespace before connecting to a
      * session on that grid, preventing cross-grid asset/UUID collisions and data leakage.
      */
-    private suspend fun switchActiveGridCache(
+    internal suspend fun switchActiveGridCache(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
     ) {
@@ -3561,7 +3565,10 @@ class ViewerHost(
         }
         outboundChatQueue.clear()
         clearSessionNotifications()
-        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        withContext(Dispatchers.Main) {
+            parcelAudio.releaseActivePlayersForCacheReset()
+            webViewStorage.onGridSwitched(targetKey)
+        }
         withContext(Dispatchers.IO) {
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = false)
@@ -3698,7 +3705,11 @@ class ViewerHost(
     }
 
     private suspend fun clearActiveGridCachesOnIo() {
-        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        val activeKey = caches.activeGridKey()
+        withContext(Dispatchers.Main) {
+            parcelAudio.releaseActivePlayersForCacheReset()
+            webViewStorage.clearGridStorage(activeKey)
+        }
         backgroundCache.resetPendingWrites()
         clearInMemoryAssetCaches(clearStagedSoundFiles = true)
         val activeScope = caches.activeGridKey()
@@ -3713,7 +3724,10 @@ class ViewerHost(
     /** Clear cached data and ephemeral session caches across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
     fun clearAllGridCaches() {
         scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            withContext(Dispatchers.Main) {
+                parcelAudio.releaseActivePlayersForCacheReset()
+                webViewStorage.clearAllGridsStorage()
+            }
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             caches.clearAllGrids()
@@ -5997,6 +6011,9 @@ class ViewerHost(
                     removedCacheKey == prefs.activeGridCacheKey
                 if (isActiveCache) {
                     switchActiveGridCacheLocked(Grid.AGNI)
+                }
+                withContext(Dispatchers.Main) {
+                    webViewStorage.deleteGridStorage(removedCacheKey)
                 }
                 caches.clearGrid(removedCacheKey)
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
