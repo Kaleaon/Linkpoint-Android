@@ -633,7 +633,6 @@ class GlesWorldRenderer(
             sharedPool,
             textureFetcher,
             peekMaterial = { id -> materialFetcher?.peek(id) },
-            prepareTopDownSlab = false,
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
     private val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
@@ -2581,7 +2580,7 @@ class GlesWorldRenderer(
             },
         )
         if (particleBatches.isNotEmpty()) {
-            sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
+            sharedPool.pumpAsyncStreams(textureFetcher)
             textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
         }
         stats = stats.copy(particles = result.totalSprites)
@@ -2595,7 +2594,7 @@ class GlesWorldRenderer(
         val post = postBloomPass
         val aurora = latestAuroraFrame
 
-        sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
+        sharedPool.pumpAsyncStreams(textureFetcher)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         val matVersion = materialFetcher?.completionVersion ?: 0L
         if (shouldInvalidateDrawCacheForTextures(
@@ -2621,7 +2620,7 @@ class GlesWorldRenderer(
             try {
                 var pending = buildDrawItems(tex)
                 if (pending && tex.canAcceptForegroundUpload()) {
-                    sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
+                    sharedPool.pumpAsyncStreams(textureFetcher)
                     val postUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
                     if (postUploaded.isNotEmpty()) {
                         pending = buildDrawItems(tex)
