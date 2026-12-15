@@ -295,6 +295,47 @@ class MultiHudStateTest {
     }
 
     @Test
+    fun temporarySuppressionHidesAllVisibleHudsAndRestoresExactOrderAndActiveWithoutMutatingManualHides() {
+        val state = MultiHudState()
+        val worn = listOf(901L, 902L, 903L, 904L)
+        assertTrue(state.reconcileWornHuds(worn))
+        // Manually hide 902L and focus 901L (leaving [901, 903, 904] visible, active = 901).
+        assertTrue(state.setVisible(902L, false))
+        state.focusForEdit(901L)
+        assertEquals(listOf(901L, 903L, 904L), state.visibleHudIds)
+        assertEquals(901L, state.activeEditHudId)
+
+        val revBeforeSuppress = state.stateRevision
+        val snapshot = state.suppressAllTemporarily()
+        assertEquals(listOf(901L, 903L, 904L), snapshot.visibleIds)
+        assertEquals(901L, snapshot.activeEditHudId)
+        assertTrue(state.visibleHudIds.isEmpty())
+        assertNull(state.activeEditHudId)
+        assertNull(state.displayedHudId)
+        assertTrue(state.stateRevision > revBeforeSuppress)
+
+        // A reconcile during suppression must not re-show any HUD or lose manual-hide state.
+        assertFalse(state.reconcileWornHuds(worn))
+        assertTrue(state.visibleHudIds.isEmpty())
+
+        // Restoring brings back exact visibility order and active HUD while keeping 902L manually hidden.
+        val revBeforeRestore = state.stateRevision
+        assertTrue(state.restoreTemporarySuppression(snapshot))
+        assertEquals(listOf(901L, 903L, 904L), state.visibleHudIds)
+        assertEquals(901L, state.activeEditHudId)
+        assertEquals(901L, state.displayedHudId)
+        assertTrue(state.stateRevision > revBeforeRestore)
+
+        // Subsequent reconcile confirms 902L is still manually hidden and 901/903/904 were NOT added to manuallyHiddenIds.
+        assertFalse(state.reconcileWornHuds(worn))
+        assertEquals(listOf(901L, 903L, 904L), state.visibleHudIds)
+        assertTrue(state.clearWornTracking())
+        assertTrue(state.reconcileWornHuds(worn))
+        assertEquals(listOf(901L, 903L, 904L), state.visibleHudIds)
+        assertFalse("Manually hidden HUD 902L must remain hidden", 902L in state.visibleHudIds)
+    }
+
+    @Test
     fun worldScreenAndRenderersWireMultiHudControlsAndDragGrabLifecycle() {
         val projectRoot = File(".").canonicalFile
         val appRoot = if (projectRoot.name == "app") projectRoot else File(projectRoot, "app")
