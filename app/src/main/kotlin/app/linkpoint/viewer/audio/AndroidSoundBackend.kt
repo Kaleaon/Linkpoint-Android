@@ -16,6 +16,7 @@ import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SpatialSourcePose
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -965,6 +966,82 @@ class AndroidSoundBackend private constructor(
 
     /** Stop playback, unload cached samples, and delete staged `.ogg` files in the active directory. */
     fun clearStagedSounds() = resetForGridSwitch(newDir = null, clearOldDir = true)
+
+    /**
+     * Reclaim up to [bytesToFree] bytes of least-recently-used idle staged `.ogg` files, skipping
+     * any sound currently referenced by active [channels], [stagingSamples], or [decodingPcm].
+     * All file deletions execute outside [lock].
+     */
+    fun reclaimStagedSounds(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val (currentDir, expectedGeneration) = synchronized(lock) {
+            if (released) return PurgeResult()
+            dir to gridGeneration
+        }
+        seedStagedFilesFromDiskIfNeeded(currentDir, expectedGeneration)
+
+        val candidates = ArrayList<Pair<UUID, Long>>()
+        synchronized(lock) {
+            if (released || gridGeneration != expectedGeneration || dir != currentDir) return PurgeResult()
+            val busy = HashSet<UUID>(channels.size + stagingSamples.size + decodingPcm.size)
+            for (c in channels.values) busy += c.soundId
+            busy.addAll(stagingSamples)
+            busy.addAll(decodingPcm)
+
+            var planned = 0L
+            val it = stagedFiles.entries.iterator()
+            while (planned < bytesToFree && it.hasNext()) {
+                val (id, sz) = it.next()
+                if (id in busy) continue
+                it.remove()
+                stagedBytesTotal = (stagedBytesTotal - sz).coerceAtLeast(0L)
+                candidates += id to sz
+                planned += sz
+            }
+        }
+
+        if (candidates.isEmpty()) return PurgeResult()
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for ((id, trackedSize) in candidates) {
+            val canDelete = synchronized(lock) {
+                !released &&
+                    gridGeneration == expectedGeneration &&
+                    dir == currentDir &&
+                    id !in stagingSamples &&
+                    id !in decodingPcm &&
+                    channels.values.none { it.soundId == id }
+            }
+            val file = File(currentDir, "$id.ogg")
+            if (!canDelete) {
+                val existingLen = runCatching { if (file.isFile) file.length().coerceAtLeast(0L) else 0L }.getOrDefault(0L)
+                if (existingLen > 0L) {
+                    synchronized(lock) {
+                        if (!released && gridGeneration == expectedGeneration && dir == currentDir && id !in stagedFiles) {
+                            stagedFiles[id] = existingLen
+                            stagedBytesTotal += existingLen
+                        }
+                    }
+                }
+                continue
+            }
+            val fileSize = runCatching { if (file.isFile) file.length().coerceAtLeast(0L) else 0L }.getOrDefault(0L)
+            val deleted = runCatching { file.delete() }.getOrDefault(false)
+            if (deleted) {
+                filesRemoved++
+                bytesFreed += if (fileSize > 0L) fileSize else trackedSize
+            } else if (file.exists()) {
+                synchronized(lock) {
+                    if (!released && gridGeneration == expectedGeneration && dir == currentDir && id !in stagedFiles) {
+                        stagedFiles[id] = trackedSize
+                        stagedBytesTotal += trackedSize
+                    }
+                }
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
 
     /** Total bytes currently occupied by staged `.ogg` files on disk. */
     fun stagedBytesUsed(): Long {

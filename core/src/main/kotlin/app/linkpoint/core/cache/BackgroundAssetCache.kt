@@ -210,12 +210,14 @@ class BackgroundAssetCacheEngine(
                     val _ = enabled.first { it }
                 }
                 if (!isActive) break
-                val scene = sceneProvider()
-                if (scene != null) {
-                    val v = scene.structuralVersion
-                    if (v != lastVersion) {
-                        lastVersion = v
-                        val _ = prefetchAvatarAssets(scene, selfIdProvider(), hooks)
+                if (!cacheManager.isDiskPressureActive()) {
+                    val scene = sceneProvider()
+                    if (scene != null) {
+                        val v = scene.structuralVersion
+                        if (v != lastVersion) {
+                            lastVersion = v
+                            val _ = prefetchAvatarAssets(scene, selfIdProvider(), hooks)
+                        }
                     }
                 }
                 if (enabled.value) {
@@ -239,6 +241,7 @@ class BackgroundAssetCacheEngine(
         hooks: AvatarPrefetchHooks,
         maxAvatars: Int = DEFAULT_PREFETCH_MAX_AVATARS,
     ): Int {
+        if (cacheManager.isDiskPressureActive()) return 0
         val all = scene.snapshot()
         if (all.isEmpty()) return 0
 
@@ -431,6 +434,14 @@ class BackgroundAssetCacheEngine(
         }
     }
 
+    /**
+     * Record bytes written by external caches (e.g. Media3 SimpleCache or OkHttp HTTP cache) so
+     * cumulative external writes trigger background purge sweeps at [writePurgeThresholdBytes].
+     */
+    fun recordExternalBytesWritten(bytesWritten: Long) {
+        recordPersistedBytes(bytesWritten)
+    }
+
     private fun recordPersistedBytes(bytesWritten: Long) {
         if (bytesWritten <= 0L) return
         if (bytesSinceLastSweep.addAndGet(bytesWritten) >= writePurgeThresholdBytes) {
@@ -446,6 +457,7 @@ class BackgroundAssetCacheEngine(
         data: ByteArray,
         timestampMs: Long,
     ): Boolean {
+        if (cacheManager.isDiskPressureActive()) return true
         if (writerJob?.isActive != true) return false
         val limit = cache.maxBytes()
         val payloadSize = data.size.toLong()
