@@ -4968,13 +4968,23 @@ class ViewerHost(
         applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
+    internal fun applyMaxTextureDimension(dimension: Int) {
+        maxTextureDimension.value = dimension
+        val prev = textures.maxDimension
+        textures.updateMaxDimension(dimension)
+        val current = textures.maxDimension
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
+        if (prev != current) {
+            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+            )
+        }
+    }
+
     fun setMaxTextureDimension(dimension: Int) {
         prefs.maxTextureDimension = dimension
-        val clamped = prefs.maxTextureDimension
-        maxTextureDimension.value = clamped
-        val prev = textures.maxDimension
-        textures.updateMaxDimension(clamped)
-        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
+        applyMaxTextureDimension(prefs.maxTextureDimension)
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
