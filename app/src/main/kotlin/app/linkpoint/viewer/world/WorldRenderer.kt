@@ -6383,12 +6383,34 @@ class WorldRenderer(
     }
 
     /**
+     * Synchronize Filament texture-sampler hardware anisotropic filtering (`0f..8f`) from the
+     * active [GraphicsPreset], Battery Saver toggle, and thermal headroom tier, rebinding terrain
+     * detail slots and water normal maps whenever the anisotropy level changes.
+     */
+    private fun syncAnisotropy() {
+        val powerPolicy = currentPowerLoadPolicy()
+        val preset = currentGraphicsPreset()
+        val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
+            preset = preset,
+            batterySaverEnabled = powerPolicy.batterySaverEnabled,
+            thermalTier = appliedThermalTier,
+            thermalThrottling = powerPolicy.thermalThrottling,
+        )
+        if (materials.setAnisotropy(targetAnisotropy)) {
+            terrain.rebindDetailSamplers()
+            environmentRenderer.rebindWaterSamplers()
+            waterPrimRenderer.rebindWaterSamplers()
+        }
+    }
+
+    /**
      * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA`),
      * temporal dithering, shadow filtering (`PCF`/`DPCF`/`PCSS`), Screen-Space Ambient Occlusion
      * (`AmbientOcclusionOptions`), and Screen-Space Reflections (`ScreenSpaceReflectionsOptions`),
      * respecting Battery Saver, GPU load step-down, and thermal throttling.
      */
     private fun syncQualityPostOptions() {
+        syncAnisotropy()
         val powerPolicy = currentPowerLoadPolicy()
         val effectiveTier = WorldRenderOptimization.nearestPresetLevel(
             GraphicsQualitySnapshot(

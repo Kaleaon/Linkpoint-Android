@@ -296,6 +296,19 @@ class WaterMaterialDriver(
         appliedNormalMap2?.let { out += it }
     }
 
+    /** Rebind `uNormalMap` and `uNormalMap2` using the updated [Materials.sampler]. */
+    fun rebindNormalMapSamplers() {
+        if (safeMaterialNativeObject(waterMi) == 0L) return
+        rebindWaterNormalMapSlots(
+            normalMapTex = appliedNormalMapTex,
+            normalMap2Tex = appliedNormalMap2Tex,
+            fallbackTexture = materials.white,
+            isTextureAlive = { safeTextureNativeObject(it) != 0L },
+            bindNormalMap = { tex -> waterMi.setParameter("uNormalMap", tex, materials.sampler) },
+            bindNormalMap2 = { tex -> waterMi.setParameter("uNormalMap2", tex, materials.sampler) },
+        )
+    }
+
     /** Rebind or safely unbind normal-map samplers referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         if (appliedNormalMapTex === oldTexture || appliedNormalMap2Tex === oldTexture) {
@@ -322,4 +335,16 @@ class WaterMaterialDriver(
         engine.destroyMaterialInstance(waterMi)
         engine.destroyMaterialInstance(underwaterMi)
     }
+}
+
+internal fun <T : Any> rebindWaterNormalMapSlots(
+    normalMapTex: T?,
+    normalMap2Tex: T?,
+    fallbackTexture: T,
+    isTextureAlive: (T) -> Boolean = { true },
+    bindNormalMap: (T) -> Unit,
+    bindNormalMap2: (T) -> Unit,
+) {
+    bindNormalMap(normalMapTex?.takeIf(isTextureAlive) ?: fallbackTexture)
+    bindNormalMap2(normalMap2Tex?.takeIf(isTextureAlive) ?: fallbackTexture)
 }
