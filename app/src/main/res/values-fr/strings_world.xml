@@ -81,12 +81,17 @@
     <string name="sound_ui_pack_theme_title">Thèmes acoustiques des packs d\'interface</string>
     <string name="teleport_error_access_denied">L\'accès à la destination de téléportation est restreint.</string>
     <string name="teleport_error_cancelled">La téléportation a été annulée.</string>
+    <string name="teleport_error_couldnt_start">Impossible de démarrer la téléportation. Veuillez réessayer dans un instant.</string>
     <string name="teleport_error_in_progress">Une autre téléportation est déjà en cours.</string>
+    <string name="teleport_error_invalid_tport">Un problème est survenu lors du traitement de votre demande de téléportation. Veuillez réessayer, ou vous déconnecter puis vous reconnecter si le problème persiste.</string>
     <string name="teleport_error_landmark_not_found">La destination du repère est introuvable.</string>
     <string name="teleport_error_maturity_restricted">Les paramètres de maturité de votre compte n\'autorisent pas l\'accès à cette destination.</string>
+    <string name="teleport_error_no_home">Vous n\'avez pas défini de lieu de domicile.</string>
     <string name="teleport_error_no_host">Impossible de localiser la destination de téléportation. La région est peut-être hors ligne ou n\'existe plus.</string>
+    <string name="teleport_error_no_response">La région de destination n\'a pas répondu à la demande de téléportation.</string>
     <string name="teleport_error_payment_info_required">La destination nécessite des informations de paiement enregistrées.</string>
     <string name="teleport_error_region_full">La région de destination est pleine.</string>
+    <string name="teleport_error_too_many_requests">Trop de demandes de téléportation. Veuillez patienter un instant avant de réessayer.</string>
     <string name="teleport_failed_with_reason">Échec de la téléportation : %1$s</string>
     <string name="teleport_maturity_account_current_only">Maturité du compte : %1$s</string>
     <string name="teleport_maturity_account_summary">Maturité du compte : %1$s · Éligible jusqu’à %2$s</string>

@@ -87,12 +87,17 @@
     <string name="sound_ui_pack_theme_title">سمات صوتية لحزمة التخطيط</string>
     <string name="teleport_error_access_denied">الوصول إلى وجهة الانتقال الفوري مقيد.</string>
     <string name="teleport_error_cancelled">تم إلغاء الانتقال الفوري.</string>
+    <string name="teleport_error_couldnt_start">تعذر بدء الانتقال الفوري. يرجى المحاولة مرة أخرى بعد قليل.</string>
     <string name="teleport_error_in_progress">هناك انتقال فوري آخر قيد التنفيذ بالفعل.</string>
+    <string name="teleport_error_invalid_tport">حدثت مشكلة أثناء معالجة طلب الانتقال الفوري. يرجى المحاولة مرة أخرى، أو تسجيل الخروج ثم الدخول مجددًا إذا استمرت المشكلة.</string>
     <string name="teleport_error_landmark_not_found">تعذر العثور على وجهة المعلم.</string>
     <string name="teleport_error_maturity_restricted">لا تسمح إعدادات تصنيف العمر لحسابك بالوصول إلى هذه الوجهة.</string>
+    <string name="teleport_error_no_home">لم يتم تعيين موقع منزل لحسابك.</string>
     <string name="teleport_error_no_host">تعذر العثور على وجهة الانتقال الفوري. قد تكون المنطقة غير متصلة أو لم تعد موجودة.</string>
+    <string name="teleport_error_no_response">لم تستجب المنطقة الوجهة لطلب الانتقال الفوري.</string>
     <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
     <string name="teleport_error_region_full">المنطقة الوجهة ممتلئة.</string>
+    <string name="teleport_error_too_many_requests">طلبات انتقال فوري كثيرة جدًا. يرجى الانتظار قليلًا ثم المحاولة مرة أخرى.</string>
     <string name="teleport_failed_with_reason">فشل الانتقال الفوري: %1$s</string>
     <string name="teleport_maturity_account_current_only">تصنيف الحساب: %1$s</string>
     <string name="teleport_maturity_account_summary">تصنيف الحساب: %1$s · مؤهل حتى %2$s</string>

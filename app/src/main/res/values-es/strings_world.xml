@@ -81,12 +81,17 @@
     <string name="sound_ui_pack_theme_title">Temas acústicos del paquete de diseño</string>
     <string name="teleport_error_access_denied">El acceso al destino del teletransporte está restringido.</string>
     <string name="teleport_error_cancelled">El teletransporte fue cancelado.</string>
+    <string name="teleport_error_couldnt_start">No se pudo iniciar el teletransporte. Inténtalo de nuevo en un momento.</string>
     <string name="teleport_error_in_progress">Ya hay otro teletransporte en curso.</string>
+    <string name="teleport_error_invalid_tport">Ocurrió un problema al procesar tu solicitud de teletransporte. Inténtalo de nuevo, o cierra sesión y vuelve a iniciarla si el problema persiste.</string>
     <string name="teleport_error_landmark_not_found">No se pudo encontrar el destino del hito.</string>
     <string name="teleport_error_maturity_restricted">La configuración de madurez de tu cuenta no permite acceder a este destino.</string>
+    <string name="teleport_error_no_home">No tienes una ubicación de inicio configurada.</string>
     <string name="teleport_error_no_host">No se pudo localizar el destino del teletransporte. La región puede estar desconectada o ya no existir.</string>
+    <string name="teleport_error_no_response">La región de destino no respondió a la solicitud de teletransporte.</string>
     <string name="teleport_error_payment_info_required">El destino requiere información de pago registrada.</string>
     <string name="teleport_error_region_full">La región de destino está llena.</string>
+    <string name="teleport_error_too_many_requests">Demasiadas solicitudes de teletransporte. Espera un momento e inténtalo de nuevo.</string>
     <string name="teleport_failed_with_reason">Error de teletransporte: %1$s</string>
     <string name="teleport_maturity_account_current_only">Clasificación de la cuenta: %1$s</string>
     <string name="teleport_maturity_account_summary">Clasificación de la cuenta: %1$s · Elegible hasta %2$s</string>

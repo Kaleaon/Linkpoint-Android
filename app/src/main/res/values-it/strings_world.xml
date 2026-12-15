@@ -81,12 +81,17 @@
     <string name="sound_ui_pack_theme_title">Temi acustici dei pacchetti layout</string>
     <string name="teleport_error_access_denied">L\'accesso alla destinazione del teletrasporto è limitato.</string>
     <string name="teleport_error_cancelled">Teletrasporto annullato.</string>
+    <string name="teleport_error_couldnt_start">Impossibile avviare il teletrasporto. Riprova tra un momento.</string>
     <string name="teleport_error_in_progress">Un altro teletrasporto è già in corso.</string>
+    <string name="teleport_error_invalid_tport">Si è verificato un problema durante l\'elaborazione della richiesta di teletrasporto. Riprova, oppure esci e accedi di nuovo se il problema persiste.</string>
     <string name="teleport_error_landmark_not_found">Impossibile trovare la destinazione del segnaposto.</string>
     <string name="teleport_error_maturity_restricted">Le impostazioni di classificazione del tuo account non consentono l\'accesso a questa destinazione.</string>
+    <string name="teleport_error_no_home">Non hai impostato una posizione di casa.</string>
     <string name="teleport_error_no_host">Impossibile individuare la destinazione del teletrasporto. La regione potrebbe essere offline o non esistere più.</string>
+    <string name="teleport_error_no_response">La regione di destinazione non ha risposto alla richiesta di teletrasporto.</string>
     <string name="teleport_error_payment_info_required">La destinazione richiede un metodo di pagamento registrato.</string>
     <string name="teleport_error_region_full">La regione di destinazione è piena.</string>
+    <string name="teleport_error_too_many_requests">Troppe richieste di teletrasporto. Attendi un momento e riprova.</string>
     <string name="teleport_failed_with_reason">Teletrasporto non riuscito: %1$s</string>
     <string name="teleport_maturity_account_current_only">Classificazione account: %1$s</string>
     <string name="teleport_maturity_account_summary">Classificazione account: %1$s · Idoneo fino a %2$s</string>

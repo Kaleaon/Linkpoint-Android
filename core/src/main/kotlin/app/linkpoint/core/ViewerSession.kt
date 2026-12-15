@@ -3054,9 +3054,12 @@ class ViewerSession(
             regionName = regionName ?: cur.regionName,
             completedAt = clock(),
         )
+        val completedAttemptId = cur.attemptId
         scope.launch {
             if (dismissDelayMs > 0L) delay(dismissDelayMs)
-            _teleportSession.value = null
+            if (_teleportSession.value?.attemptId == completedAttemptId) {
+                _teleportSession.value = null
+            }
         }
     }
 
@@ -3375,10 +3378,22 @@ class ViewerSession(
         }
         // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
         promoted?.handshake?.let { onMessage(it, allowMovementRetry = false) }
+        // Snapshot and encode the initial AgentUpdate before sending CompleteAgentMovement so a
+        // fast simulator AgentMovementComplete reply cannot overwrite _agentPosition / bodyYaw
+        // before the arrival position and heading (e.g. from CrossedRegion) are transmitted.
+        val initialSnapshot = currentAgentCameraSnapshot()
+        val initialAgentUpdate = buildAgentUpdate(initialSnapshot, effectiveControlFlags())
+        val initialChildUpdate = if (children.isNotEmpty()) buildAgentUpdate(initialSnapshot, flags = 0L) else null
         if (promoted == null) fresh.send(Messages.useCircuitCode(code, sessionId, agentId))
         fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
+        fresh.send(initialAgentUpdate)
+        if (initialChildUpdate != null) {
+            for (child in children.values) {
+                child.circuit.send(initialChildUpdate)
+            }
+        }
+        agentUpdateCoordinator.recordSent(initialSnapshot)
         syncSimulatorAlwaysRun()
-        sendAgentUpdate()
         val movementRetryJob = if (movementRetryIntervalMs > 0L) {
             scope.launch {
                 while (isActive && !done.isCompleted) {

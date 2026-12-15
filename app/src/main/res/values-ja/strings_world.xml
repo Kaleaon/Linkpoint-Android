@@ -77,12 +77,17 @@
     <string name="sound_ui_pack_theme_title">レイアウトパック音響テーマ</string>
     <string name="teleport_error_access_denied">テレポート先へのアクセスが制限されています。</string>
     <string name="teleport_error_cancelled">テレポートがキャンセルされました。</string>
+    <string name="teleport_error_couldnt_start">テレポートを開始できませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="teleport_error_in_progress">別のテレポートがすでに進行中です。</string>
+    <string name="teleport_error_invalid_tport">テレポート要求の処理中に問題が発生しました。もう一度お試しいただくか、問題が解決しない場合はログアウトして再ログインしてください。</string>
     <string name="teleport_error_landmark_not_found">ランドマークの目的地が見つかりませんでした。</string>
     <string name="teleport_error_maturity_restricted">アカウントのレーティング設定により、この目的地にアクセスできません。</string>
+    <string name="teleport_error_no_home">ホームの場所が設定されていません。</string>
     <string name="teleport_error_no_host">テレポート先が見つかりません。リージョンがオフラインか、存在しない可能性があります。</string>
+    <string name="teleport_error_no_response">目的地のリージョンからテレポート要求への応答がありませんでした。</string>
     <string name="teleport_error_payment_info_required">この目的地には支払い情報の登録が必要です。</string>
     <string name="teleport_error_region_full">目的地のリージョンが満員です。</string>
+    <string name="teleport_error_too_many_requests">テレポート要求が多すぎます。しばらく待ってからもう一度お試しください。</string>
     <string name="teleport_failed_with_reason">テレポートに失敗しました: %1$s</string>
     <string name="teleport_maturity_account_current_only">アカウントのレーティング: %1$s</string>
     <string name="teleport_maturity_account_summary">アカウントのレーティング: %1$s · 上限 %2$s</string>

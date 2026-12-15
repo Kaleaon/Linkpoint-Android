@@ -86,6 +86,7 @@ private fun teleportMaturityLabelResId(rating: MaturityRating): Int = when (rati
 @StringRes
 internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reasonCode) {
     TeleportMessages.CODE_NO_HOST -> R.string.teleport_error_no_host
+    TeleportMessages.CODE_INVALID_TELEPORT -> R.string.teleport_error_invalid_tport
     TeleportMessages.CODE_LANDMARK_NOT_FOUND -> R.string.teleport_error_landmark_not_found
     TeleportMessages.CODE_REGION_FULL -> R.string.teleport_error_region_full
     TeleportMessages.CODE_ACCESS_DENIED -> R.string.teleport_error_access_denied
@@ -93,6 +94,10 @@ internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reaso
     TeleportMessages.CODE_PAYMENT_INFO_REQUIRED -> R.string.teleport_error_payment_info_required
     TeleportMessages.CODE_IN_PROGRESS -> R.string.teleport_error_in_progress
     TeleportMessages.CODE_CANCELLED -> R.string.teleport_error_cancelled
+    TeleportMessages.CODE_NO_RESPONSE -> R.string.teleport_error_no_response
+    TeleportMessages.CODE_COULDNT_START -> R.string.teleport_error_couldnt_start
+    TeleportMessages.CODE_TOO_MANY_REQUESTS -> R.string.teleport_error_too_many_requests
+    TeleportMessages.CODE_NO_HOME -> R.string.teleport_error_no_home
     else -> null
 }
 
