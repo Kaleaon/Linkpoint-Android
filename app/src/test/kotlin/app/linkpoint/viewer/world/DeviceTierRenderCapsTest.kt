@@ -309,6 +309,20 @@ class DeviceTierRenderCapsTest {
     fun `GlesWorldRenderer helpers gate optional passes and scale surface resolution on CONSTRAINED`() {
         assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.CONSTRAINED))
         assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = true, deviceTier = DeviceTier.STANDARD))
+        assertFalse(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = false,
+            ),
+        )
+        assertFalse(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                gpuOverloaded = true,
+            ),
+        )
         assertTrue(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.STANDARD))
         assertTrue(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.HIGH_END))
 
@@ -342,17 +356,17 @@ class DeviceTierRenderCapsTest {
         assertEquals("Both GlesWorldRenderer fallback paths must forward deviceTier", 2, glesCtorMatches)
 
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        assertTrue(worldSrc.contains("AdaptiveFrameGovernor(deviceTier = deviceTier)"))
+        assertTrue(worldSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(worldSrc.contains("WorldRenderOptimization.resolveViewDithering("))
         assertTrue(worldSrc.contains("WorldRenderOptimization.resolveMainViewPostProcessingEnabled("))
 
         val glesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(glesSrc.contains("private val deviceTier: DeviceTier = DeviceTier.STANDARD"))
-        assertTrue(glesSrc.contains("AdaptiveFrameGovernor(deviceTier = deviceTier)"))
+        assertTrue(glesSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(glesSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
-        assertTrue(glesSrc.contains("gpuOverloaded = vsyncController.isSteppedDownForLoad"))
+        assertTrue(glesSrc.contains("gpuOverloaded = framePacing.isGpuOverloaded"))
         assertTrue(glesSrc.contains("holder.setFixedSize(targetW, targetH)"))
-        assertTrue(glesSrc.contains("isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier)"))
+        assertTrue(glesSrc.contains("allowOptionalPostFx = currentBudget.allowOptionalPostFx"))
 
         val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
         assertTrue(materialsSrc.contains("private val deviceTier: DeviceTier = DeviceTier.STANDARD"))

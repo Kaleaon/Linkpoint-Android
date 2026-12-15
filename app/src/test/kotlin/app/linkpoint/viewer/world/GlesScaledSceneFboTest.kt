@@ -388,11 +388,11 @@ class GlesScaledSceneFboTest {
         assertTrue(rendererSrc.contains("maxRangeMeters = effectsBudget.maxLightRangeMeters"))
         assertTrue(rendererSrc.contains("drawDistanceMeters = effectiveDrawDistanceMeters()"))
 
-        // Requirement 2: thermalPressure and gpuOverloaded forwarded to AdaptiveFrameGovernor.
-        assertTrue(rendererSrc.contains("thermalPressure: ThermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
-        assertTrue(rendererSrc.contains("gpuOverloaded: Boolean = vsyncController.isSteppedDownForLoad"))
-        assertTrue(rendererSrc.contains("thermalPressure = thermalPressure,"))
-        assertTrue(rendererSrc.contains("gpuOverloaded = gpuOverloaded,"))
+        // Requirement 2: thermalPressure and gpuOverloaded forwarded via SharedFramePacingCoordinator.
+        assertTrue(rendererSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
+        assertTrue(rendererSrc.contains("framePacing.recordRenderedFrame("))
+        assertTrue(rendererSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
+        assertTrue(rendererSrc.contains("gpuOverloaded = framePacing.isGpuOverloaded"))
 
         // Requirement 3 & 5: resolveRenderResolutionProfile, scaled scene FBO, linear blit, and composite.
         assertTrue(rendererSrc.contains("WorldRenderOptimization.resolveRenderResolutionProfile("))

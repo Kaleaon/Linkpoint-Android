@@ -561,7 +561,8 @@ internal class GlesEnvironmentPasses(
 
     /**
      * Renders a single-map directional Sun/Moon depth shadow map on OpenGL ES 3.0 when
-     * [sunShadowsEnabled] is active and battery saver is off.
+     * [sunShadowsEnabled] is active, battery saver is off, and the adaptive governor / GPU load
+     * state has not shed sun shadows.
      */
     fun renderSunShadowMap(
         depthProgram: GlesProgram?,
@@ -577,9 +578,20 @@ internal class GlesEnvironmentPasses(
         shadowResolutionScale: Float,
         batterySaverEnabled: Boolean,
         renderTerrain: Boolean,
+        sunCascadeReduction: Int = 0,
+        gpuOverloaded: Boolean = false,
     ) {
         shadowActiveThisFrame = false
-        if (!isEs3 || !sunShadowsEnabled(shadowDetail) || batterySaverEnabled) return
+        if (!shouldRenderGlesSunShadowMap(
+                isEs3 = isEs3,
+                shadowDetail = shadowDetail,
+                batterySaverEnabled = batterySaverEnabled,
+                sunCascadeReduction = sunCascadeReduction,
+                gpuOverloaded = gpuOverloaded,
+            )
+        ) {
+            return
+        }
         if (depthProgram == null) return
 
         val lx = lighting.lightDir[0]
@@ -2230,3 +2242,19 @@ internal fun handleGlesTerrainDetailTextureDestroy(
 }
 
 internal fun resolveActiveWeatherDropCount(maxDropCount: Int, capacity: Int): Int = maxDropCount.coerceIn(0, capacity.coerceAtLeast(0))
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES directional sun shadow depth rendering should
+ * execute for the current ES version, shadow detail, power mode, governor budget, and GPU load.
+ */
+internal fun shouldRenderGlesSunShadowMap(
+    isEs3: Boolean,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    sunCascadeReduction: Int = 0,
+    gpuOverloaded: Boolean = false,
+): Boolean = isEs3 &&
+    sunShadowsEnabled(shadowDetail) &&
+    !batterySaverEnabled &&
+    sunCascadeReduction < 2 &&
+    !gpuOverloaded

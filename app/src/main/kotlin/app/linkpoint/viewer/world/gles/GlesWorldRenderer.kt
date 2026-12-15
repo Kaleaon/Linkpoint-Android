@@ -82,10 +82,8 @@ import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
-import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
-import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
@@ -103,7 +101,6 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
-import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.ViewportTapDetector
@@ -125,6 +122,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
@@ -340,7 +338,7 @@ class GlesWorldRenderer(
                 displayPowerMonitor.updateAppBatterySaver(value)
                 vsyncDirty = true
                 renderScaleDirty = true
-                lastRenderedFrameNanos = 0L
+                val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = false)
             }
         }
 
@@ -351,7 +349,7 @@ class GlesWorldRenderer(
                 displayPowerMonitor.updatePictureInPictureMode(value)
                 vsyncDirty = true
                 renderScaleDirty = true
-                lastRenderedFrameNanos = 0L
+                val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = false)
             }
         }
 
@@ -359,9 +357,8 @@ class GlesWorldRenderer(
         set(value) {
             if (field != value) {
                 field = value
-                vsyncController.resetLoadState()
+                val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
                 vsyncDirty = true
-                lastRenderedFrameNanos = 0L
             }
         }
 
@@ -370,7 +367,7 @@ class GlesWorldRenderer(
             if (field != value) {
                 field = value
                 vsyncDirty = true
-                lastRenderedFrameNanos = 0L
+                val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = false)
             }
         }
 
@@ -420,6 +417,12 @@ class GlesWorldRenderer(
     @Volatile override var activeBeacon: WorldBeacon? = null
 
     @Volatile override var cubemapPoseOverride: CameraPose? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                framePacing.resetPresentedTimestamp()
+            }
+        }
     override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
     override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
@@ -488,16 +491,12 @@ class GlesWorldRenderer(
 
     // ---- Lifecycle & timing ----
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
-    private val vsyncController = AdaptiveVSyncController()
+    private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
 
     @Volatile private var vsyncDirty: Boolean = true
 
-    @Volatile private var currentVSyncDecision: VSyncDecision =
-        vsyncController.resolve(
-            mode = VSyncMode.DEFAULT,
-            displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
-            power = DevicePowerState(),
-        )
+    private val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
+    private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
 
     @Volatile private var attachedSurface: WorldSurfaceView? = null
@@ -541,8 +540,6 @@ class GlesWorldRenderer(
     private var lastAppliedMaxBonesSupported: Int = -1
     private var lastFrameNanos = 0L
     private var lastBackgroundWarmupNanos = 0L
-
-    @Volatile private var lastRenderedFrameNanos = 0L
     private var elapsedSeconds = 0f
     private var frames = 0
     private var fpsClock = 0L
@@ -559,9 +556,6 @@ class GlesWorldRenderer(
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
     private var lastMaterialCompletionVersion: Long = -1L
-    private val frameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier)
-
-    @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val renderScaleController = GlesRenderScaleController()
 
     @Volatile private var renderScaleDirty = true
@@ -579,34 +573,13 @@ class GlesWorldRenderer(
 
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
 
-    internal fun updateFrameGovernor(
-        frameDurationNanos: Long,
-        targetFps: Float,
-        thermalPressure: ThermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
-        gpuOverloaded: Boolean = vsyncController.isSteppedDownForLoad,
-    ) {
-        val previousTier = currentBudget.tier
-        val nextBudget =
-            frameGovernor.recordFrameTimeNanos(
-                frameDurationNanos = frameDurationNanos,
-                targetFps = targetFps,
-                batterySaverEnabled = batterySaverEnabled,
-                thermalPressure = thermalPressure,
-                gpuOverloaded = gpuOverloaded,
-            )
-        currentBudget = nextBudget
-        if (nextBudget.tier != previousTier) {
-            forceSync = true
-        }
-    }
-
     private fun resolveActiveRenderResolutionProfile(): RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
         dynamicResolutionEnabled = dynamicResolutionEnabled,
         drawDistanceMeters = drawDistanceMeters,
         maxDrawnObjects = maxDrawnObjects,
         batterySaverEnabled = batterySaverEnabled,
         pictureInPictureMode = pictureInPictureMode,
-        thermalTier = displayPowerMonitor.telemetry.value.powerState.thermalTier,
+        thermalTier = framePacing.appliedThermalTier,
         governorMaxScale = currentBudget.dynamicResMaxScale,
         governorMinScale = currentBudget.dynamicResMinScale,
         deviceTier = deviceTier,
@@ -842,7 +815,14 @@ class GlesWorldRenderer(
             includeAllRegionObjects = includeAllRegionObjects,
             pipelineTelemetry = run {
                 val effectivePost =
-                    glowOn && isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) && !pictureInPictureMode
+                    glowOn &&
+                        isGlesOptionalPostAllowed(
+                            batterySaverEnabled = batterySaverEnabled,
+                            deviceTier = deviceTier,
+                            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                            gpuOverloaded = framePacing.isGpuOverloaded,
+                        ) &&
+                        !pictureInPictureMode
                 app.linkpoint.core.diagnostics.RenderPipelineTelemetry(
                     backendLabel = if (glContext.isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
                     postProcessingEnabled = effectivePost,
@@ -880,8 +860,7 @@ class GlesWorldRenderer(
     override fun start() {
         if (!started && !destroyed) {
             started = true
-            lastRenderedFrameNanos = 0L
-            vsyncController.resetLoadState()
+            val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
             vsyncDirty = true
             displayPowerMonitor.start(attachedSurface?.display)
             Choreographer.getInstance().postFrameCallback(this)
@@ -892,7 +871,7 @@ class GlesWorldRenderer(
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrameNanos = 0L
-        lastRenderedFrameNanos = 0L
+        val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         projectedLabels.reset()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
@@ -945,6 +924,7 @@ class GlesWorldRenderer(
         appliedFixedSurfaceWidth = 0
         appliedFixedSurfaceHeight = 0
         surfaceFrameRateApplier.reset()
+        val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
         // Keep EGLContext + shaders + VBOs + GL textures alive on the 1x1 pbuffer so
         // switching tabs (background retention) resumes instantaneously without rebuilding.
         glContext.detachWindowSurface()
@@ -1058,6 +1038,7 @@ class GlesWorldRenderer(
         renderScaleController.reset()
         syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
         renderScaleDirty = true
+        val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         lastAppliedMaxBonesSupported = -1
         forceSync = true
 
@@ -1081,6 +1062,7 @@ class GlesWorldRenderer(
         Choreographer.getInstance().postFrameCallback(this)
         if (!glInitialized) return
         if (!glContext.hasWindowSurface) {
+            framePacing.resetPresentedTimestamp()
             if (backgroundWarmupEnabled && !batterySaverEnabled) {
                 if (lastBackgroundWarmupNanos == 0L ||
                     frameTimeNanos - lastBackgroundWarmupNanos >= BACKGROUND_WARMUP_INTERVAL_NS
@@ -1114,16 +1096,15 @@ class GlesWorldRenderer(
         syncVSyncAndDisplayInfo()
         applyConstrainedSurfaceScaleIfNeeded(attachedSurface?.holder)
         val decision = currentVSyncDecision
-        if (!AdaptiveVSyncController.shouldRenderFrame(
+        val capturingCubemap = cubemapPoseOverride != null
+        if (!framePacing.shouldRenderFrame(
                 frameTimeNanos = frameTimeNanos,
-                lastRenderedFrameNanos = lastRenderedFrameNanos,
-                decision = decision,
-                capturingCubemap = cubemapPoseOverride != null,
+                capturingCubemap = capturingCubemap,
             )
         ) {
             return
         }
-        lastRenderedFrameNanos = frameTimeNanos
+        framePacing.lastRenderedFrameNanos = frameTimeNanos
         val dt = if (lastFrameNanos == 0L) 0.016f else ((frameTimeNanos - lastFrameNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastFrameNanos = frameTimeNanos
         elapsedSeconds += dt
@@ -1136,7 +1117,10 @@ class GlesWorldRenderer(
                 return
             }
 
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> return
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+                framePacing.resetPresentedTimestamp()
+                return
+            }
         }
         val tex = textures ?: return
         val workStartNs = System.nanoTime()
@@ -1144,17 +1128,38 @@ class GlesWorldRenderer(
 
         updateSceneAndCamera(dt, frameTimeNanos)
         renderFrame(frameTimeNanos)
-        if (glContext.swapBuffersStatus() == GlesEglStatus.CONTEXT_LOST) {
-            handleContextLost()
-            return
+        val workNanos = System.nanoTime() - workStartNs
+        when (glContext.swapBuffersStatus()) {
+            GlesEglStatus.OK -> Unit
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                handleContextLost()
+                return
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+                framePacing.resetPresentedTimestamp()
+                return
+            }
         }
 
-        updateFrameGovernor(
-            frameDurationNanos = System.nanoTime() - workStartNs,
-            targetFps = decision.targetFps,
+        val frameResult = framePacing.recordRenderedFrame(
+            frameTimeNanos = frameTimeNanos,
+            workNanos = workNanos,
+            batterySaverEnabled = batterySaverEnabled,
             thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
-            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+            capturingCubemap = capturingCubemap,
+            targetFps = decision.targetFps,
         )
+        if (frameResult.vsyncDirty) {
+            vsyncDirty = true
+        }
+        if (frameResult.renderScaleDirty) {
+            renderScaleDirty = true
+        }
+        if (frameResult.budgetTierChanged) {
+            forceSync = true
+        }
 
         frames++
         val windowNanos = frameTimeNanos - fpsClock
@@ -2654,6 +2659,8 @@ class GlesWorldRenderer(
             shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = batterySaverEnabled,
             renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
+            sunCascadeReduction = currentBudget.sunCascadeReduction,
+            gpuOverloaded = framePacing.isGpuOverloaded,
         )
 
         val cubemap = cubemapPoseOverride
@@ -2755,7 +2762,12 @@ class GlesWorldRenderer(
                     forceImmediate = forceScaleUpdate,
                 )
             val isScaled = isEs3 && !fboBroken && targetScale < 0.999f
-            val allowOptionalPost = isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) && !pictureInPictureMode
+            val allowOptionalPost = isGlesOptionalPostAllowed(
+                batterySaverEnabled = batterySaverEnabled,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+            ) && !pictureInPictureMode
             val wantOffscreenPost =
                 (aurora.bloomEnabled || grade.active) && allowOptionalPost &&
                     lib[GlesShaderProgramId.POST_BLOOM] != null
@@ -3007,7 +3019,12 @@ class GlesWorldRenderer(
             !studioOverride &&
             effectsBudget.allowWeather &&
             weatherFrame.isPrecipitationVisible &&
-            isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier)
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = batterySaverEnabled,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+            )
         ) {
             env.drawWeatherPrecip(
                 program = lib[GlesShaderProgramId.WEATHER_PRECIP],
@@ -3749,14 +3766,30 @@ class GlesWorldRenderer(
     ): List<MeshFace>? = pickingSupport.cpuFacesForPick(o, distance)
 
     private fun syncVSyncAndDisplayInfo() {
-        val telem = displayPowerMonitor.telemetry.value
-        val pState = telem.powerState
-        val hz = telem.refreshRateHz
-        if (!vsyncDirty && currentVSyncDecision.displayRefreshHz == hz) return
+        val telemetry = displayPowerMonitor.telemetry.value
+        val force = vsyncDirty
         vsyncDirty = false
-        val decision = vsyncController.resolve(vsyncMode, hz, pState, userFrameRateCap = frameRateCap)
-        currentVSyncDecision = decision
-        applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
+        val syncResult = framePacing.syncDisplayTelemetry(
+            telemetry = telemetry,
+            vsyncMode = vsyncMode,
+            frameRateCap = frameRateCap,
+            batterySaverEnabled = batterySaverEnabled,
+            forceSync = force,
+        )
+        if (syncResult.renderScaleDirty) {
+            renderScaleDirty = true
+        }
+        if (syncResult.budgetTierChanged) {
+            forceSync = true
+        }
+        if (syncResult.vsyncDirty) {
+            applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
+            stats = stats.copy(
+                batterySaverActive = batterySaverEnabled || telemetry.powerState.osPowerSaveMode,
+                vsyncStatus = syncResult.decision.statusBadge,
+                targetFps = syncResult.decision.targetFps.roundToInt(),
+            )
+        }
     }
 
     private fun applySurfaceFrameRate(
@@ -4167,12 +4200,15 @@ internal fun shouldInvalidateDrawCacheForTextures(
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
- * and weather precipitation) may execute on the active power mode and [DeviceTier].
+ * and weather precipitation) may execute on the active power mode, [DeviceTier], governor budget,
+ * and GPU load state.
  */
 internal fun isGlesOptionalPostAllowed(
     batterySaverEnabled: Boolean,
     deviceTier: DeviceTier,
-): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED && allowOptionalPostFx && !gpuOverloaded
 
 /**
  * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy] when running on
