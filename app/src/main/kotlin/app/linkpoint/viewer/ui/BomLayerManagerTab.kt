@@ -39,7 +39,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
@@ -48,6 +51,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -84,6 +88,7 @@ fun BomLayerManagerTab(
     val structuralRevision by host.session.scene.structuralRevision.collectAsState()
     val materialRevision by host.materials.completionRevision.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
@@ -217,15 +222,29 @@ fun BomLayerManagerTab(
     ) {
         item(key = "bom_manager_header") {
             ThemedToolPanel(
-                title = "Multi-Layer & BoM Manager",
-                subtitle = "${mergedLayers.size} layers ($bomLayerCount BoM) · $activeBomChannelCount/11 mesh-bound · ${attachmentSummaries.size} attachments",
+                title = stringResource(R.string.bom_layer_manager_title),
+                subtitle = stringResource(
+                    R.string.bom_layer_manager_subtitle,
+                    pluralStringResource(R.plurals.bom_layer_count, mergedLayers.size, mergedLayers.size),
+                    bomLayerCount,
+                    activeBomChannelCount,
+                    pluralStringResource(
+                        R.plurals.bom_layer_attachment_count,
+                        attachmentSummaries.size,
+                        attachmentSummaries.size,
+                    ),
+                ),
                 headerActions = {
                     if (onBackToOutfits != null) {
                         IconButton(
                             onClick = onBackToOutfits,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_back_to_outfits_button"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Outfits", modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.bom_layer_back_to_outfits_cd),
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                     IconButton(
@@ -235,14 +254,14 @@ fun BomLayerManagerTab(
                                 try {
                                     val _ = runCatching { host.session.requestAgentWearables() }
                                     if (cofId != null) {
-                                        val err = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
+                                        val err = executeInventoryFolderFetch(context.getString(R.string.bom_layer_error_refresh_cof)) {
                                             host.session.fetchInventoryFolder(cofId)
                                         }
                                         statusIsError = err != null
-                                        status = err ?: "Synced wearables & Current Outfit"
+                                        status = err ?: context.getString(R.string.bom_layer_status_synced_cof)
                                     } else {
                                         statusIsError = false
-                                        status = "Requested simulator wearables update"
+                                        status = context.getString(R.string.bom_layer_status_requested_wearables)
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -253,7 +272,11 @@ fun BomLayerManagerTab(
                         },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_refresh_button"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh layers and BoM state", modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = stringResource(R.string.bom_layer_refresh_cd),
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 },
             ) {
@@ -267,7 +290,7 @@ fun BomLayerManagerTab(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text("Add Layer", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.bom_layer_add_layer), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
                         variant = ThemedButtonVariant.OUTLINED,
@@ -278,7 +301,7 @@ fun BomLayerManagerTab(
                             val _ = runCatching { host.session.rebakeAvatarTextures() }
                                 .onFailure {
                                     statusIsError = true
-                                    status = it.message ?: "Rebake unavailable"
+                                    status = it.message ?: context.getString(R.string.bom_layer_error_rebake_unavailable)
                                 }
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
@@ -286,22 +309,27 @@ fun BomLayerManagerTab(
                         if (isSyncActive) {
                             CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                             Spacer(Modifier.size(6.dp))
-                            Text("Rebaking…", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                stringResource(R.string.settings_outfit_bom_dialogs_rebaking),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         } else {
                             Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("Rebake BoM", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.bom_layer_rebake_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
                 if (refreshing) {
+                    val syncingWearablesText = stringResource(R.string.bom_layer_syncing_wearables)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.linkpointPoliteStatus("Syncing wearable layers…", mergeDescendants = true),
+                        modifier = Modifier.linkpointPoliteStatus(syncingWearablesText, mergeDescendants = true),
                     ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                        Text("Syncing wearable layers…", style = MaterialTheme.typography.labelMedium)
+                        Text(syncingWearablesText, style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 when (val st = syncState) {
@@ -380,9 +408,9 @@ fun BomLayerManagerTab(
                         ) {
                             Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.primary)
                             Column {
-                                Text("Bakes on Mesh Channels (11)", style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.bom_layer_channels_title), style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "Tap a channel to inspect its layer stack and filter slots",
+                                    stringResource(R.string.bom_layer_channels_subtitle),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -390,7 +418,7 @@ fun BomLayerManagerTab(
                         }
                         if (selectedBakeSlot != null) {
                             ThemedHudChip(
-                                label = "Clear",
+                                label = stringResource(R.string.bom_layer_clear_filter),
                                 icon = Icons.Filled.Close,
                                 onClick = { selectedBakeSlot = null },
                                 modifier = Modifier.testTag("bom_clear_channel_filter"),
@@ -437,7 +465,15 @@ fun BomLayerManagerTab(
             ) {
                 items(LayerManagerCategory.entries, key = { it.name }) { cat ->
                     ThemedHudChip(
-                        label = cat.label,
+                        label = stringResource(
+                            when (cat) {
+                                LayerManagerCategory.ALL -> R.string.bom_layer_cat_all
+                                LayerManagerCategory.BOM -> R.string.bom_layer_cat_bom
+                                LayerManagerCategory.CLOTHING -> R.string.bom_layer_cat_clothing
+                                LayerManagerCategory.BODY_PARTS -> R.string.bom_layer_cat_body_parts
+                                LayerManagerCategory.ATTACHMENTS -> R.string.bom_layer_cat_attachments
+                            },
+                        ),
                         selected = categoryFilter == cat,
                         onClick = { categoryFilter = cat },
                         modifier = Modifier.testTag("bom_filter_${cat.name.lowercase()}"),
@@ -448,17 +484,24 @@ fun BomLayerManagerTab(
 
         if (categoryFilter != LayerManagerCategory.ATTACHMENTS) {
             item(key = "sec_active_stacks") {
-                val filterSuffix = selectedChannelDiag?.let { " · ${it.spec.label}" } ?: ""
-                ThemedSectionTitle("Active Wearable Stacks (${slotStacks.sumOf { it.layers.size }})$filterSuffix")
+                val totalLayers = slotStacks.sumOf { it.layers.size }
+                ThemedSectionTitle(
+                    selectedChannelDiag?.let {
+                        stringResource(R.string.bom_layer_active_stacks_filtered, totalLayers, it.spec.label)
+                    } ?: stringResource(R.string.bom_layer_active_stacks, totalLayers),
+                )
             }
 
             if (slotStacks.isEmpty()) {
                 item(key = "no_matching_stacks") {
                     Text(
                         text = if (selectedBakeSlot != null) {
-                            "No worn layers composite onto ${selectedChannelDiag?.spec?.label ?: "this channel"}."
+                            stringResource(
+                                R.string.bom_layer_empty_channel_stacks,
+                                selectedChannelDiag?.spec?.label ?: stringResource(R.string.bom_layer_this_channel),
+                            )
                         } else {
-                            "No wearables worn in this category yet."
+                            stringResource(R.string.bom_layer_empty_category_stacks)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
@@ -471,26 +514,38 @@ fun BomLayerManagerTab(
                         onAddLayer = { openPicker(slot = stack.wearableType) },
                         onClearSlot = {
                             val result = runCatching { host.session.takeOffWearableResult(stack.wearableType) }
-                                .getOrElse { OutfitActionResult.Failed(it.message ?: "Could not clear ${stack.wearableType.label}") }
+                                .getOrElse {
+                                    OutfitActionResult.Failed(
+                                        it.message ?: context.getString(R.string.bom_layer_error_clear_slot, stack.wearableType.label),
+                                    )
+                                }
                             statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
-                                "Cleared ${stack.wearableType.label}"
+                                context.getString(R.string.bom_layer_status_cleared_slot, stack.wearableType.label)
                             }
                         },
                         onMoveLayer = { itemId, delta ->
                             val result = runCatching { host.session.moveWearableLayerResult(itemId, delta) }
-                                .getOrElse { OutfitActionResult.Failed(it.message ?: "Could not reorder layer") }
+                                .getOrElse {
+                                    OutfitActionResult.Failed(
+                                        it.message ?: context.getString(R.string.bom_layer_error_reorder),
+                                    )
+                                }
                             statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
-                                "Updated layer order for ${stack.wearableType.label}"
+                                context.getString(R.string.bom_layer_status_reordered, stack.wearableType.label)
                             }
                         },
                         onRemoveLayer = { layer ->
                             val result = runCatching { host.session.takeOffWearableItemResult(layer.itemId) }
-                                .getOrElse { OutfitActionResult.Failed(it.message ?: "Cannot remove ${stack.wearableType.label}") }
+                                .getOrElse {
+                                    OutfitActionResult.Failed(
+                                        it.message ?: context.getString(R.string.bom_layer_error_remove, stack.wearableType.label),
+                                    )
+                                }
                             statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
-                                "Took off ${layer.name.ifBlank { stack.wearableType.label }}"
+                                context.getString(R.string.bom_layer_status_took_off, layer.name.ifBlank { stack.wearableType.label })
                             }
                         },
                     )
@@ -500,7 +555,7 @@ fun BomLayerManagerTab(
             if (quickEmptySlots.isNotEmpty()) {
                 item(key = "quick_add_empty_slots") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ThemedSectionTitle("Add to Unoccupied Slot")
+                        ThemedSectionTitle(stringResource(R.string.bom_layer_add_unoccupied_slot))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -526,9 +581,12 @@ fun BomLayerManagerTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ThemedSectionTitle("Mesh & HUD Attachments (${attachmentSummaries.size})", modifier = Modifier.weight(1f))
+                    ThemedSectionTitle(
+                        stringResource(R.string.bom_layer_mesh_attachments_title, attachmentSummaries.size),
+                        modifier = Modifier.weight(1f),
+                    )
                     ThemedHudChip(
-                        label = "Attach Mesh",
+                        label = stringResource(R.string.bom_layer_attach_mesh),
                         icon = Icons.Filled.Add,
                         onClick = { openPicker(slot = null, category = LayerManagerCategory.ATTACHMENTS) },
                         modifier = Modifier.testTag("bom_add_attachment_button"),
@@ -538,7 +596,7 @@ fun BomLayerManagerTab(
             if (attachmentSummaries.isEmpty()) {
                 item(key = "no_attachments") {
                     Text(
-                        text = "No worn mesh bodies, heads, or HUD attachments detected.",
+                        text = stringResource(R.string.bom_layer_no_attachments),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -552,10 +610,14 @@ fun BomLayerManagerTab(
                             val pointName = if (att.attachmentPoint != 0) att.attachmentPointLabel else ""
                             val result = runCatching {
                                 host.session.detachInventoryItemResult(detachId, pointName)
-                            }.getOrElse { OutfitActionResult.Failed(it.message ?: "Could not detach ${att.name}") }
+                            }.getOrElse {
+                                OutfitActionResult.Failed(
+                                    it.message ?: context.getString(R.string.bom_layer_error_detach, att.name),
+                                )
+                            }
                             statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
-                                "Detached ${att.name}"
+                                context.getString(R.string.bom_layer_status_detached, att.name)
                             }
                         },
                     )
@@ -574,10 +636,18 @@ fun BomLayerManagerTab(
             onWearItem = { item, replaceSlot ->
                 val result = runCatching {
                     host.session.wearItemResult(item, replace = replaceSlot)
-                }.getOrElse { OutfitActionResult.Failed(it.message ?: "Could not equip ${item.name}") }
+                }.getOrElse {
+                    OutfitActionResult.Failed(
+                        it.message ?: context.getString(R.string.bom_layer_error_equip, item.name),
+                    )
+                }
                 statusIsError = !result.isSuccess
                 status = InventoryActionLogic.formatOutfitActionResult(result) {
-                    if (replaceSlot) "Equipped ${item.name}" else "Added layer ${item.name}"
+                    if (replaceSlot) {
+                        context.getString(R.string.bom_layer_status_equipped, item.name)
+                    } else {
+                        context.getString(R.string.bom_layer_status_added_layer, item.name)
+                    }
                 }
                 if (result.isSuccess) pickerOpen = false
             },

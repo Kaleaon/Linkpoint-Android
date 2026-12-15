@@ -1203,7 +1203,7 @@ fun AccessibleModalOverlayHost(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     playTransitionSound: Boolean = true,
-    content: @Composable BoxScope.(headerFocusRequester: FocusRequester) -> Unit,
+    content: @Composable BoxScope.(headerFocusRequester: FocusRequester, dismissOverlay: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
@@ -1217,11 +1217,13 @@ fun AccessibleModalOverlayHost(
     }
     var closeCueEmitted by remember { mutableStateOf(false) }
     val handleDismiss: () -> Unit = {
-        if (playTransitionSound && !closeCueEmitted) {
-            closeCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        if (currentCanDismiss) {
+            if (playTransitionSound && !closeCueEmitted) {
+                closeCueEmitted = true
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+            currentOnDismiss()
         }
-        currentOnDismiss()
     }
 
     Dialog(
@@ -1272,7 +1274,7 @@ fun AccessibleModalOverlayHost(
                     .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
             )
 
-            content(headerFocusRequester)
+            content(headerFocusRequester, handleDismiss)
         }
     }
 }

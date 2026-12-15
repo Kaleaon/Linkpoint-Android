@@ -332,7 +332,7 @@ fun SnapshotPreviewSheet(
         scrimColor = LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f),
         contentAlignment = Alignment.BottomCenter,
         scrimTestTag = "snapshot_preview_backdrop",
-    ) { headerFocusRequester ->
+    ) { headerFocusRequester, dismissOverlay ->
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -408,13 +408,7 @@ fun SnapshotPreviewSheet(
                         Text(stringResource(R.string.snapshot_preview_retake))
                     }
                     IconButton(
-                        onClick = {
-                            if (canDismiss) {
-                                activeUploadJob?.cancel()
-                                activeUploadJob = null
-                                onDismiss()
-                            }
-                        },
+                        onClick = dismissOverlay,
                         enabled = canDismiss,
                         modifier = Modifier
                             .size(48.dp)

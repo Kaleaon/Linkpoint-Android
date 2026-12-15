@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
@@ -1426,5 +1427,109 @@ class FilamentRenderPolicyTest {
         assertTrue("Normal-load avatar motion must not redraw every frame (<= 200/600), got $normalAvatar", normalAvatar in 1..200)
         assertTrue("Moderate-load motion must throttle further (<= 100/600), got $moderateMotion", moderateMotion in 1..100)
         assertTrue("Moderate load ($moderateMotion) must draw strictly less than normal load ($normalMotion)", moderateMotion < normalMotion)
+    }
+
+    @Test
+    fun `RenderTierPolicy and FilamentRenderPolicy enforce CONSTRAINED caps while preserving STANDARD and HIGH_END`() {
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertEquals(DeviceTier.CONSTRAINED, constrainedPolicy.tier)
+        assertEquals(RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE, constrainedPolicy.dynamicResMaxScale, 0.001f)
+        assertEquals(RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MIN_SCALE, constrainedPolicy.dynamicResMinScale, 0.001f)
+        assertFalse(constrainedPolicy.allowHighQualityUpscaling)
+        assertTrue(constrainedPolicy.forceDynamicResolution)
+        assertEquals(FilamentDithering.NONE, constrainedPolicy.dithering)
+        assertEquals(1, constrainedPolicy.maxSunShadowCascades)
+        assertEquals(1024, constrainedPolicy.maxShadowMapSize)
+        assertEquals(FilamentShadowType.PCF, constrainedPolicy.maxShadowType)
+        assertFalse(constrainedPolicy.allowWaterRefraction)
+        assertFalse(constrainedPolicy.allowHeavyPostAndAa)
+        assertTrue(constrainedPolicy.capOptionalPostFx)
+        assertEquals(256, constrainedPolicy.maxUnlitMaterialInstances)
+        assertEquals(256, constrainedPolicy.maxLitMaterialInstances)
+        assertEquals(128, constrainedPolicy.maxLitMaskedMaterialInstances)
+        assertEquals(128, constrainedPolicy.maxLitBlendMaterialInstances)
+        assertEquals(768, constrainedPolicy.totalMaterialCacheSlots)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val policy = RenderTierPolicy.forTier(tier)
+            assertEquals(tier, policy.tier)
+            assertEquals(1.0f, policy.dynamicResMaxScale, 0.001f)
+            assertTrue(policy.allowHighQualityUpscaling)
+            assertFalse(policy.forceDynamicResolution)
+            assertEquals(FilamentDithering.TEMPORAL, policy.dithering)
+            assertEquals(4, policy.maxSunShadowCascades)
+            assertEquals(2048, policy.maxShadowMapSize)
+            assertEquals(FilamentShadowType.PCSS, policy.maxShadowType)
+            assertTrue(policy.allowWaterRefraction)
+            assertTrue(policy.allowHeavyPostAndAa)
+            assertFalse(policy.capOptionalPostFx)
+            assertEquals(1536, policy.totalMaterialCacheSlots)
+        }
+
+        // resolveViewQuality on CONSTRAINED disables MSAA/SSAO/SSR, uses PCF, and sets dithering NONE.
+        val constrainedView = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            dynamicSkyIbl = true,
+            batterySaver = false,
+            gpuOverloaded = false,
+            thermalThrottling = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(FilamentDithering.NONE, constrainedView.dithering)
+        assertFalse(constrainedView.msaaEnabled)
+        assertEquals(1, constrainedView.msaaSampleCount)
+        assertFalse(constrainedView.ssaoEnabled)
+        assertFalse(constrainedView.ssrEnabled)
+        assertEquals(FilamentShadowType.PCF, constrainedView.shadowType)
+
+        // shouldRunRefractionPass returns false on CONSTRAINED even with high shadow detail and water prims.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = true,
+                cameraZ = 24f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 3,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                FilamentRenderPolicy.shouldRunRefractionPass(
+                    showWater = true,
+                    isolatedObject = false,
+                    isUnderwater = false,
+                    hasWaterPrims = true,
+                    cameraZ = 24f,
+                    regionWaterHeight = 20f,
+                    cameraForwardZ = -0.2f,
+                    shadowDetail = 3,
+                    batterySaver = false,
+                    gpuOverloaded = false,
+                    deviceTier = tier,
+                ),
+            )
+        }
+
+        // Sun cascades capped to <= 1 (and 0 when shadowDetail == 0) and shadow map size <= 1024 on CONSTRAINED.
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 0, deviceTier = DeviceTier.CONSTRAINED))
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, deviceTier = DeviceTier.CONSTRAINED))
+        assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3, deviceTier = DeviceTier.CONSTRAINED))
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(4, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, deviceTier = tier))
+            assertEquals(2048, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3, deviceTier = tier))
+            val ultra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true, deviceTier = tier)
+            assertEquals(FilamentDithering.TEMPORAL, ultra.dithering)
+            assertTrue(ultra.msaaEnabled)
+            assertTrue(ultra.ssaoEnabled)
+            assertTrue(ultra.ssrEnabled)
+            assertEquals(FilamentShadowType.PCSS, ultra.shadowType)
+        }
     }
 }

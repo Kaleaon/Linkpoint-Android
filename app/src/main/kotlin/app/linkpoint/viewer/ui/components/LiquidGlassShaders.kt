@@ -664,11 +664,21 @@ fun WinampEqVisualizer(
 fun MacAquaTrafficLights(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
+    playCloseSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val performUiAudio = rememberUiAudioPerformer()
+    val closeAction: (() -> Unit)? = onClose?.let { callback ->
+        {
+            if (playCloseSound) {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+            }
+            callback()
+        }
+    }
     val dots = listOf(
-        Triple(cs.error, "Close window", onClose),
+        Triple(cs.error, "Close window", closeAction),
         Triple(lp.warn, "Minimize window", null),
         Triple(lp.ok, "Zoom window", null),
     )
