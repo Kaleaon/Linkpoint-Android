@@ -18,7 +18,7 @@ loads it, runs the stable OpenSim live suites through Gradle, then stops OpenSim
 Needs: python3, java 17+, curl, unzip, .NET 8 runtime (`dotnet`) and libgdiplus
 (Debian/Ubuntu: apt-get install -y dotnet-sdk-8.0 libgdiplus).
 """
-import argparse, hashlib, os, re, shutil, stat, subprocess, sys, tarfile, time, urllib.request, zipfile
+import argparse, hashlib, os, re, shutil, ssl, stat, subprocess, sys, tarfile, time, urllib.error, urllib.request, zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CACHE = os.path.expanduser("~/.cache/linkpoint-opensim")
@@ -43,7 +43,11 @@ def parse_url_list(raw):
             urls.append(token)
     return urls
 
-DEFAULT_BIG_OAR = "https://www.outworldz.com/cgi/sculpt-save.plx?File=/Sculpts/cgi/files/OAR-Furniture_Vault(1X1).tgz"
+DEFAULT_BIG_OAR_TAG = "opensim-oar-furniture-vault-497ff7cb"
+DEFAULT_BIG_OAR = (
+    f"https://github.com/Kaleaon/Linkpoint-Android/releases/download/"
+    f"{DEFAULT_BIG_OAR_TAG}/OAR-Furniture_Vault(1X1).tgz"
+)
 DEFAULT_BIG_OAR_SHA256 = "497ff7cba7e5e2db0e40195ab0a80e5488839948848e6a6f32c8f4e618643b88"
 BIG_OAR_FILENAME = "OAR-Furniture_Vault(1X1).tgz"
 BIG_OAR = os.environ.get("OPENSIM_BIG_OAR_URL", DEFAULT_BIG_OAR)
@@ -65,14 +69,42 @@ def resolve_big_oar_urls(big_oar=None, mirror_urls=None):
     return tuple(urls)
 
 BIG_OAR_URLS = resolve_big_oar_urls()
-CURL_DOWNLOAD_FLAGS = (
-    "-fsSL",
-    "--connect-timeout", "30",
-    "--speed-limit", "102400",
-    "--speed-time", "30",
-    "-m", "420",
-    "--retry", "0",
-)
+DEFAULT_CURL_CONNECT_TIMEOUT = 30
+DEFAULT_CURL_SPEED_LIMIT = 32768
+DEFAULT_CURL_SPEED_TIME = 60
+DEFAULT_CURL_MAX_TIME = 1200
+DOWNLOAD_ATTEMPTS_PER_URL = 2
+DOWNLOAD_RETRY_BACKOFF_SECONDS = 2.0
+NON_RETRYABLE_TLS_CURL_EXIT_CODES = frozenset({35, 51, 58, 59, 60, 77, 83, 90, 91})
+
+def _env_positive_int(env, key, default):
+    raw = (env.get(key) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        sys.exit(f"invalid {key}={raw!r}: must be a positive integer")
+    if value <= 0:
+        sys.exit(f"invalid {key}={raw!r}: must be a positive integer")
+    return value
+
+def build_curl_download_flags(env=None):
+    source = os.environ if env is None else env
+    connect_timeout = _env_positive_int(source, "OPENSIM_CURL_CONNECT_TIMEOUT", DEFAULT_CURL_CONNECT_TIMEOUT)
+    speed_limit = _env_positive_int(source, "OPENSIM_CURL_SPEED_LIMIT", DEFAULT_CURL_SPEED_LIMIT)
+    speed_time = _env_positive_int(source, "OPENSIM_CURL_SPEED_TIME", DEFAULT_CURL_SPEED_TIME)
+    max_time = _env_positive_int(source, "OPENSIM_CURL_MAX_TIME", DEFAULT_CURL_MAX_TIME)
+    return (
+        "-fsSL",
+        "--connect-timeout", str(connect_timeout),
+        "--speed-limit", str(speed_limit),
+        "--speed-time", str(speed_time),
+        "-m", str(max_time),
+        "--retry", "0",
+    )
+
+CURL_DOWNLOAD_FLAGS = build_curl_download_flags()
 LOGIN_PORT = int(os.environ.get("OPENSIM_LOGIN_PORT", "9002"))
 UDP_PORT = int(os.environ.get("OPENSIM_UDP_PORT", "9100"))
 NEIGHBOUR_UDP = int(os.environ.get("OPENSIM_NEIGHBOUR_UDP_PORT", "9101"))
@@ -132,7 +164,7 @@ def download(url, dest, expected_sha256):
         _remove_if_exists(dest + ".ids")
     os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
     tmp = dest + ".part"
-    attempts_per_url = 2 if len(url_list) == 1 else 1
+    attempts_per_url = max(2, DOWNLOAD_ATTEMPTS_PER_URL)
     errors = []
     # curl honours the proxy settings of sandboxes and CI (urllib can ignore them and hang).
     use_curl = bool(shutil.which("curl"))
@@ -145,9 +177,16 @@ def download(url, dest, expected_sha256):
                     rc = subprocess.call(["curl", *CURL_DOWNLOAD_FLAGS, "-o", tmp, candidate_url])
                     if rc != 0:
                         _remove_if_exists(tmp)
+                        if rc in NON_RETRYABLE_TLS_CURL_EXIT_CODES:
+                            err = f"download failed (non-retryable TLS curl exit {rc}): {candidate_url}"
+                            log(err)
+                            errors.append(err)
+                            break
                         err = f"download failed (curl exit {rc}): {candidate_url}"
                         log(err)
                         errors.append(err)
+                        if attempt < attempts_per_url and DOWNLOAD_RETRY_BACKOFF_SECONDS > 0:
+                            time.sleep(DOWNLOAD_RETRY_BACKOFF_SECONDS)
                         continue
                 else:
                     try:
@@ -155,9 +194,19 @@ def download(url, dest, expected_sha256):
                             shutil.copyfileobj(r, f, 1 << 20)
                     except OSError as exc:
                         _remove_if_exists(tmp)
+                        is_tls_error = isinstance(exc, ssl.SSLError) or (
+                            isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, ssl.SSLError)
+                        )
+                        if is_tls_error:
+                            err = f"download failed (non-retryable TLS error: {exc}): {candidate_url}"
+                            log(err)
+                            errors.append(err)
+                            break
                         err = f"download failed ({exc}): {candidate_url}"
                         log(err)
                         errors.append(err)
+                        if attempt < attempts_per_url and DOWNLOAD_RETRY_BACKOFF_SECONDS > 0:
+                            time.sleep(DOWNLOAD_RETRY_BACKOFF_SECONDS)
                         continue
                 actual = sha256_file(tmp)
                 if actual != expected:

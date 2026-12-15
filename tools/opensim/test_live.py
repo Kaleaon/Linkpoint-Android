@@ -1,10 +1,12 @@
 import hashlib
 import importlib.util
 import os
+import ssl
 import stat
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from unittest import mock
 
@@ -68,9 +70,9 @@ class DownloadVerificationTests(unittest.TestCase):
                     "curl",
                     "-fsSL",
                     "--connect-timeout", "30",
-                    "--speed-limit", "102400",
-                    "--speed-time", "30",
-                    "-m", "420",
+                    "--speed-limit", "32768",
+                    "--speed-time", "60",
+                    "-m", "1200",
                     "--retry", "0",
                     "-o", dest + ".part",
                     "https://example.invalid/archive.zip",
@@ -213,11 +215,13 @@ class DownloadVerificationTests(unittest.TestCase):
 
             with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
                  mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep, \
                  mock.patch.object(live, "log") as mock_log:
                 result = live.download("https://example.invalid/archive.zip", dest, digest)
 
             self.assertEqual(result, dest)
             self.assertEqual(len(attempts), 2)
+            mock_sleep.assert_called_once_with(live.DOWNLOAD_RETRY_BACKOFF_SECONDS)
             with open(dest, "rb") as f:
                 self.assertEqual(f.read(), payload)
             self.assertFalse(os.path.exists(dest + ".part"))
@@ -225,7 +229,7 @@ class DownloadVerificationTests(unittest.TestCase):
             self.assertIn("curl exit 28", logged)
             self.assertIn("https://example.invalid/archive.zip", logged)
 
-    def test_mirror_fallback_advances_on_curl_failure(self):
+    def test_mirror_fallback_retries_each_url_before_advancing_on_curl_failure(self):
         payload = b"good fallback archive bytes"
         digest = sha256_bytes(payload)
         urls = [
@@ -251,17 +255,140 @@ class DownloadVerificationTests(unittest.TestCase):
 
             with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
                  mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep, \
                  mock.patch.object(live, "log") as mock_log:
                 result = live.download(urls, dest, digest)
 
             self.assertEqual(result, dest)
-            self.assertEqual(seen_urls, urls)
+            self.assertEqual(seen_urls, [urls[0], urls[0], urls[1]])
+            mock_sleep.assert_called_once_with(live.DOWNLOAD_RETRY_BACKOFF_SECONDS)
             with open(dest, "rb") as f:
                 self.assertEqual(f.read(), payload)
             self.assertFalse(os.path.exists(dest + ".part"))
             logged = " ".join(" ".join(map(str, call.args)) for call in mock_log.call_args_list)
             self.assertIn("curl exit 28", logged)
             self.assertIn(urls[0], logged)
+
+    def test_mirror_recovers_on_second_attempt_without_falling_back(self):
+        payload = b"recovered mirror1 bytes"
+        digest = sha256_bytes(payload)
+        urls = [
+            "https://mirror1.invalid/oar.tgz",
+            "https://mirror2.invalid/oar.tgz",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "oar.tgz")
+            seen_urls = []
+
+            def fake_curl(cmd):
+                url = cmd[-1]
+                seen_urls.append(url)
+                out_path = cmd[cmd.index("-o") + 1]
+                if len(seen_urls) == 1:
+                    with open(out_path, "wb") as f:
+                        f.write(b"partial")
+                    return 56
+                self.assertFalse(os.path.exists(out_path))
+                with open(out_path, "wb") as f:
+                    f.write(payload)
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep:
+                result = live.download(urls, dest, digest)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(seen_urls, [urls[0], urls[0]])
+            mock_sleep.assert_called_once_with(live.DOWNLOAD_RETRY_BACKOFF_SECONDS)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), payload)
+
+    def test_tls_curl_error_fails_fast_and_advances_to_next_url(self):
+        payload = b"verified fallback bytes"
+        digest = sha256_bytes(payload)
+        urls = [
+            "https://expired-cert.invalid/oar.tgz",
+            "https://github-release.invalid/oar.tgz",
+        ]
+        for tls_code in (60, 35):
+            with self.subTest(tls_code=tls_code):
+                with tempfile.TemporaryDirectory() as tmp:
+                    dest = os.path.join(tmp, "oar.tgz")
+                    seen_urls = []
+
+                    def fake_curl(cmd):
+                        url = cmd[-1]
+                        seen_urls.append(url)
+                        out_path = cmd[cmd.index("-o") + 1]
+                        if url == urls[0]:
+                            return tls_code
+                        with open(out_path, "wb") as f:
+                            f.write(payload)
+                        return 0
+
+                    with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                         mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                         mock.patch.object(live.time, "sleep") as mock_sleep, \
+                         mock.patch.object(live, "log") as mock_log:
+                        result = live.download(urls, dest, digest)
+
+                    self.assertEqual(result, dest)
+                    self.assertEqual(seen_urls, urls)
+                    mock_sleep.assert_not_called()
+                    logged = " ".join(" ".join(map(str, call.args)) for call in mock_log.call_args_list)
+                    self.assertIn(f"non-retryable TLS curl exit {tls_code}", logged)
+                    self.assertIn(urls[0], logged)
+
+    def test_urllib_tls_error_fails_fast_without_retry(self):
+        payload = b"verified fallback bytes via urllib"
+        digest = sha256_bytes(payload)
+        urls = [
+            "https://expired-cert.invalid/oar.tgz",
+            "https://github-release.invalid/oar.tgz",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "oar.tgz")
+            seen_urls = []
+
+            class FakeResponse:
+                def __init__(self, data):
+                    self._pos = 0
+                    self._data = data
+
+                def read(self, n=-1):
+                    if self._pos >= len(self._data):
+                        return b""
+                    if n < 0:
+                        chunk = self._data[self._pos:]
+                        self._pos = len(self._data)
+                        return chunk
+                    chunk = self._data[self._pos:self._pos + n]
+                    self._pos += len(chunk)
+                    return chunk
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+            def fake_urlopen(url, timeout=None):
+                seen_urls.append(url)
+                if url == urls[0]:
+                    raise urllib.error.URLError(ssl.SSLCertVerificationError("certificate has expired"))
+                return FakeResponse(payload)
+
+            with mock.patch.object(live.shutil, "which", return_value=None), \
+                 mock.patch.object(live.urllib.request, "urlopen", side_effect=fake_urlopen), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep:
+                result = live.download(urls, dest, digest)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(seen_urls, urls)
+            mock_sleep.assert_not_called()
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), payload)
 
     def test_mirror_sha256_mismatch_cleans_part_and_falls_back(self):
         good_payload = b"authentic mirror 2 bytes"
@@ -316,18 +443,61 @@ class DownloadVerificationTests(unittest.TestCase):
                 return 28 if url == urls[0] else 56
 
             with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
-                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl):
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep:
                 with self.assertRaises(SystemExit) as ctx:
                     live.download(urls, dest, expected_digest)
 
             msg = str(ctx.exception)
-            self.assertEqual(seen_urls, urls)
+            self.assertEqual(seen_urls, [urls[0], urls[0], urls[1], urls[1]])
+            self.assertEqual(mock_sleep.call_count, 2)
             self.assertIn("curl exit 28", msg)
             self.assertIn("curl exit 56", msg)
             self.assertIn(urls[0], msg)
             self.assertIn(urls[1], msg)
             self.assertFalse(os.path.exists(dest))
             self.assertFalse(os.path.exists(dest + ".part"))
+
+    def test_default_big_oar_targets_github_release_and_curl_flags_support_env_overrides(self):
+        self.assertEqual(
+            live.DEFAULT_BIG_OAR,
+            "https://github.com/Kaleaon/Linkpoint-Android/releases/download/"
+            f"{live.DEFAULT_BIG_OAR_TAG}/{live.BIG_OAR_FILENAME}",
+        )
+        self.assertEqual(
+            live.build_curl_download_flags({}),
+            (
+                "-fsSL",
+                "--connect-timeout", "30",
+                "--speed-limit", "32768",
+                "--speed-time", "60",
+                "-m", "1200",
+                "--retry", "0",
+            ),
+        )
+        override_env = {
+            "OPENSIM_CURL_CONNECT_TIMEOUT": "45",
+            "OPENSIM_CURL_SPEED_LIMIT": "16384",
+            "OPENSIM_CURL_SPEED_TIME": "90",
+            "OPENSIM_CURL_MAX_TIME": "1800",
+        }
+        with mock.patch.dict(os.environ, override_env, clear=False):
+            mod = load_live_module("opensim_live_curl_overrides")
+            self.assertEqual(
+                mod.CURL_DOWNLOAD_FLAGS,
+                (
+                    "-fsSL",
+                    "--connect-timeout", "45",
+                    "--speed-limit", "16384",
+                    "--speed-time", "90",
+                    "-m", "1800",
+                    "--retry", "0",
+                ),
+            )
+        for bad_val in ("0", "-10", "abc"):
+            with self.subTest(bad_val=bad_val):
+                with self.assertRaises(SystemExit):
+                    live.build_curl_download_flags({"OPENSIM_CURL_MAX_TIME": bad_val})
 
     def test_big_oar_mirror_urls_parsing_and_fail_closed_custom_url(self):
         base_env = {
