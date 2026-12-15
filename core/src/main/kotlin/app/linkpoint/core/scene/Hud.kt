@@ -110,7 +110,7 @@ object HudLayout {
      * - [paddingTop]: pushes top-anchored HUDs downward and gently re-centers vertically centered HUDs.
      * - [paddingBottom]: pushes bottom-anchored HUDs upward and gently re-centers vertically centered HUDs.
      *
-     * When all paddings are `0f`, reduces identically to `(-anchorY * safeAspect, anchorZ)`.
+     * When all paddings are `0f`, reduces identically to `(-anchorY * NATIVE_HUD_SCALE * safeAspect, anchorZ * NATIVE_HUD_SCALE)`.
      */
     fun anchorViewPosition(
         anchorY: Float,
@@ -120,19 +120,21 @@ object HudLayout {
         paddingTop: Float = 0f,
         paddingBottom: Float = 0f,
     ): Pair<Float, Float> {
+        val safeAnchorY = if (anchorY.isFinite()) anchorY else 0f
+        val safeAnchorZ = if (anchorZ.isFinite()) anchorZ else 0f
         val safeAspect = if (aspect.isFinite()) aspect.coerceAtLeast(0.1f) else 1f
         val clampedH = if (paddingH.isFinite()) paddingH.coerceIn(0f, MAX_EDGE_PADDING) else 0f
         val clampedTop = if (paddingTop.isFinite()) paddingTop.coerceIn(0f, MAX_EDGE_PADDING) else 0f
         val clampedBottom = if (paddingBottom.isFinite()) paddingBottom.coerceIn(0f, MAX_EDGE_PADDING) else 0f
         val anchorViewX = when {
-            anchorY > 0f -> (-anchorY + clampedH) * safeAspect
-            anchorY < 0f -> (-anchorY - clampedH) * safeAspect
+            safeAnchorY > 0f -> (-safeAnchorY + clampedH) * NATIVE_HUD_SCALE * safeAspect
+            safeAnchorY < 0f -> (-safeAnchorY - clampedH) * NATIVE_HUD_SCALE * safeAspect
             else -> 0f
         }
         val anchorViewY = when {
-            anchorZ > 0f -> anchorZ - clampedTop
-            anchorZ < 0f -> anchorZ + clampedBottom
-            else -> (clampedBottom - clampedTop) * 0.5f
+            safeAnchorZ > 0f -> (safeAnchorZ - clampedTop) * NATIVE_HUD_SCALE
+            safeAnchorZ < 0f -> (safeAnchorZ + clampedBottom) * NATIVE_HUD_SCALE
+            else -> (clampedBottom - clampedTop) * 0.5f * NATIVE_HUD_SCALE
         }
         return anchorViewX to anchorViewY
     }

@@ -283,33 +283,101 @@ class HudTest {
 
     @Test fun fitMatrixAndPickRayApplyAttachmentPointAnchorsOnPortraitAndLandscape() {
         val e = HudExtents(Vec3(-0.025f, -0.2f, -0.1f), Vec3(0.025f, 0.2f, 0.1f))
-        val topLeft = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!
-        val topRight = AttachmentPoint.of(AttachmentPoint.HUD_TOP_RIGHT)!!
+        val allHudPoints = listOf(
+            AttachmentPoint.HUD_CENTER_2,
+            AttachmentPoint.HUD_TOP_RIGHT,
+            AttachmentPoint.HUD_TOP,
+            AttachmentPoint.HUD_TOP_LEFT,
+            AttachmentPoint.HUD_CENTER,
+            AttachmentPoint.HUD_BOTTOM_LEFT,
+            AttachmentPoint.HUD_BOTTOM,
+            AttachmentPoint.HUD_BOTTOM_RIGHT,
+        ).map { AttachmentPoint.of(it)!! }
 
-        // Landscape (aspect = 16/9): Top Left anchor sits at (-0.5 * aspect, +0.5), Top Right at (+0.5 * aspect, +0.5).
+        // Landscape (aspect = 16/9): edge/corner anchors align with (±aspect, ±1.0) via NATIVE_HUD_SCALE.
         val landscapeAspect = 16f / 9f
-        val tlMatrix = HudLayout.fitMatrix(e, userScale = 0.5f, offsetH = 0.1f, offsetV = -0.05f, anchorY = topLeft.anchorY, anchorZ = topLeft.anchorZ, aspect = landscapeAspect)
-        val tlCenterView = HudLayout.applyMatrix(tlMatrix, Vec3(e.min.x, e.centreY, e.centreZ))
-        assertEquals(-0.1f - topLeft.anchorY * landscapeAspect, tlCenterView.x, 1e-5f)
-        assertEquals(-0.05f + topLeft.anchorZ, tlCenterView.y, 1e-5f)
+        for (point in allHudPoints) {
+            val matrix = HudLayout.fitMatrix(
+                e,
+                userScale = 0.5f,
+                offsetH = 0.1f,
+                offsetV = -0.05f,
+                anchorY = point.anchorY,
+                anchorZ = point.anchorZ,
+                aspect = landscapeAspect,
+            )
+            val centerView = HudLayout.applyMatrix(matrix, Vec3(e.min.x, e.centreY, e.centreZ))
+            assertEquals(
+                "Landscape viewX mismatch for ${point.name}",
+                -0.1f - point.anchorY * HudLayout.NATIVE_HUD_SCALE * landscapeAspect,
+                centerView.x,
+                1e-5f,
+            )
+            assertEquals(
+                "Landscape viewY mismatch for ${point.name}",
+                -0.05f + point.anchorZ * HudLayout.NATIVE_HUD_SCALE,
+                centerView.y,
+                1e-5f,
+            )
 
-        // Pick ray at the projected NDC of the anchored centre must invert back to (centreY, centreZ).
-        val ndcX = tlCenterView.x / landscapeAspect
-        val ndcY = tlCenterView.y
-        val (rayOrigin, rayDir) = HudLayout.pickRay(ndcX, ndcY, landscapeAspect, e, 0.5f, 0.1f, -0.05f, topLeft.anchorY, topLeft.anchorZ)
-        assertEquals(1f, rayDir.x, 0f)
-        assertEquals(e.centreY, rayOrigin.y, 1e-5f)
-        assertEquals(e.centreZ, rayOrigin.z, 1e-5f)
+            // Pick ray at the projected NDC of the anchored centre must invert back to (centreY, centreZ).
+            val ndcX = centerView.x / landscapeAspect
+            val ndcY = centerView.y
+            val (rayOrigin, rayDir) = HudLayout.pickRay(
+                ndcX,
+                ndcY,
+                landscapeAspect,
+                e,
+                0.5f,
+                0.1f,
+                -0.05f,
+                point.anchorY,
+                point.anchorZ,
+            )
+            assertEquals(1f, rayDir.x, 0f)
+            assertEquals("Landscape pickRay y mismatch for ${point.name}", e.centreY, rayOrigin.y, 1e-5f)
+            assertEquals("Landscape pickRay z mismatch for ${point.name}", e.centreZ, rayOrigin.z, 1e-5f)
+        }
 
-        // Portrait (aspect = 0.5): Top Right anchor sits on the right (+0.25 viewX, +0.5 viewY).
+        // Portrait (aspect = 0.5): edge/corner anchors sit on (±0.5 viewX, ±1.0 viewY), centers at (0, 0).
         val portraitAspect = 0.5f
-        val trMatrix = HudLayout.fitMatrix(e, userScale = 0.6f, offsetH = 0f, offsetV = 0f, anchorY = topRight.anchorY, anchorZ = topRight.anchorZ, aspect = portraitAspect)
-        val trCenterView = HudLayout.applyMatrix(trMatrix, Vec3(e.min.x, e.centreY, e.centreZ))
-        assertEquals(0.25f, trCenterView.x, 1e-5f)
-        assertEquals(0.5f, trCenterView.y, 1e-5f)
-        val (pOrigin, _) = HudLayout.pickRay(trCenterView.x / portraitAspect, trCenterView.y, portraitAspect, e, 0.6f, 0f, 0f, topRight.anchorY, topRight.anchorZ)
-        assertEquals(e.centreY, pOrigin.y, 1e-5f)
-        assertEquals(e.centreZ, pOrigin.z, 1e-5f)
+        for (point in allHudPoints) {
+            val matrix = HudLayout.fitMatrix(
+                e,
+                userScale = 0.6f,
+                offsetH = 0f,
+                offsetV = 0f,
+                anchorY = point.anchorY,
+                anchorZ = point.anchorZ,
+                aspect = portraitAspect,
+            )
+            val centerView = HudLayout.applyMatrix(matrix, Vec3(e.min.x, e.centreY, e.centreZ))
+            assertEquals(
+                "Portrait viewX mismatch for ${point.name}",
+                -point.anchorY * HudLayout.NATIVE_HUD_SCALE * portraitAspect,
+                centerView.x,
+                1e-5f,
+            )
+            assertEquals(
+                "Portrait viewY mismatch for ${point.name}",
+                point.anchorZ * HudLayout.NATIVE_HUD_SCALE,
+                centerView.y,
+                1e-5f,
+            )
+            val (pOrigin, _) = HudLayout.pickRay(
+                centerView.x / portraitAspect,
+                centerView.y,
+                portraitAspect,
+                e,
+                0.6f,
+                0f,
+                0f,
+                point.anchorY,
+                point.anchorZ,
+            )
+            assertEquals("Portrait pickRay y mismatch for ${point.name}", e.centreY, pOrigin.y, 1e-5f)
+            assertEquals("Portrait pickRay z mismatch for ${point.name}", e.centreZ, pOrigin.z, 1e-5f)
+        }
     }
 
     @Test fun stackedThickHudsOccupyDisjointZSlabsAndPreserveIntraHudOrder() {
