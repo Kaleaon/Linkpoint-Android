@@ -304,6 +304,16 @@ class InteractiveMapSearchTeleportTest {
         assertEquals(64f, MapScreenAccessibility.parseCoordinateOverride("abc", 64f, isZ = false), 0.001f)
         assertEquals(30f, MapScreenAccessibility.parseCoordinateOverride("NaN", 30f, isZ = true), 0.001f)
         assertEquals(30f, MapScreenAccessibility.parseCoordinateOverride("Infinity", 30f, isZ = true), 0.001f)
+        assertEquals(64f, MapScreenAccessibility.parseCoordinateOverride("1,2,3", 64f, isZ = false), 0.001f)
+        assertEquals(64f, MapScreenAccessibility.parseCoordinateOverride("1.2,3", 64f, isZ = false), 0.001f)
+
+        // Localized comma, Arabic-Indic digits, Arabic decimal separator, Unicode minus, and directional marks
+        assertEquals(128.5f, MapScreenAccessibility.parseCoordinateOverride("128,5", 64f, isZ = false), 0.001f)
+        assertEquals(250.25f, MapScreenAccessibility.parseCoordinateOverride("  250,25  ", 64f, isZ = false), 0.001f)
+        assertEquals(128.5f, MapScreenAccessibility.parseCoordinateOverride("١٢٨٫٥", 64f, isZ = false), 0.001f)
+        assertEquals(512.75f, MapScreenAccessibility.parseCoordinateOverride("\u200F٥١٢٫٧٥\u200E", 30f, isZ = true), 0.001f)
+        assertEquals(0f, MapScreenAccessibility.parseCoordinateOverride("−15,5", 64f, isZ = false), 0.001f)
+        assertEquals(255f, MapScreenAccessibility.parseCoordinateOverride("٣٠٠٫٥", 64f, isZ = false), 0.001f)
     }
 
     @Test
