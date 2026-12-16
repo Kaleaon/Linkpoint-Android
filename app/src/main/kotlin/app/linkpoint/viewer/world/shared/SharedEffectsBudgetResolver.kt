@@ -24,6 +24,8 @@ data class ResolvedEffectsBudget(
     val allowWeather: Boolean,
     val allowWeatherShelterQuery: Boolean,
     val weatherShelterCheckIntervalNs: Long,
+    val flexiStepDivisor: Int = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
+    val maxFlexiDistanceMeters: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
 )
 
 /**
@@ -145,6 +147,15 @@ object SharedEffectsBudgetResolver {
         val weatherShelterCheckIntervalNs =
             (baseWeatherShelterCheckIntervalNs.coerceAtLeast(1L) * effectiveShelterIntervalScale).toLong()
 
+        val effectiveFlexiStepDivisor = maxOf(
+            governorBudget.flexiStepDivisor.coerceAtLeast(1),
+            SharedFlexiblePrimPolicy.resolveStepDivisor(
+                tier = governorBudget.tier,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalPressure = thermalPressure,
+            ),
+        )
+
         return ResolvedEffectsBudget(
             maxFilamentLocalLights = maxFilamentLocalLights,
             maxGlesLocalLights = maxGlesLocalLights,
@@ -156,6 +167,8 @@ object SharedEffectsBudgetResolver {
             allowWeather = allowWeather,
             allowWeatherShelterQuery = allowWeatherShelterQuery,
             weatherShelterCheckIntervalNs = weatherShelterCheckIntervalNs,
+            flexiStepDivisor = effectiveFlexiStepDivisor,
+            maxFlexiDistanceMeters = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
         )
     }
 }

@@ -350,6 +350,10 @@
     <string name="social_info_wear_replace_desc">Заменить существующее вложение в точке по умолчанию</string>
     <string name="social_info_you_will_forfeit_your_group">Вы потеряете свою роль и титул в группе, пока вас не пригласят снова.</string>
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
+    <string name="social_people_hub_tab_contacts">Контакты</string>
+    <string name="social_people_hub_tab_friends">Друзья</string>
+    <string name="social_people_hub_tab_groups">Группы</string>
+    <string name="social_people_hub_tab_nearby">Рядом</string>
     <string name="social_people_locate_on_map">Найти на карте</string>
     <string name="social_people_look_at">Посмотреть</string>
     <string name="social_people_map_location">Положение на карте</string>

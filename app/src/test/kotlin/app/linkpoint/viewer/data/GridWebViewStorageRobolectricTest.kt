@@ -4,6 +4,7 @@ import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -173,6 +174,11 @@ class GridWebViewStorageRobolectricTest {
             backend.changed.awaitConditionBlocking(what = "inactive aditi profile cleared and deleted") {
                 "grid_aditi" in backend.clearedProfiles && "grid_aditi" in backend.deletedProfiles
             }
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
+            }
             assertFalse("grid_aditi" in backend.profiles)
             assertTrue("grid_osgrid" in backend.profiles)
             assertTrue("grid_agni" in backend.profiles)
@@ -183,6 +189,11 @@ class GridWebViewStorageRobolectricTest {
             host.clearAllCaches()
             backend.changed.awaitConditionBlocking(what = "osgrid profile cleared") {
                 "grid_osgrid" in backend.clearedProfiles
+            }
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
             }
             assertEquals(listOf("grid_aditi", "grid_osgrid"), backend.clearedProfiles)
             assertTrue("grid_agni" in backend.profiles)
@@ -208,7 +219,7 @@ class GridWebViewStorageRobolectricTest {
             }
             val _ = runBlocking {
                 withTimeout(10_000L) {
-                    host.cacheOverview.first { !inactiveGridDir.exists() }
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
                 }
             }
             assertFalse("grid_aditi" in backend.profiles)
@@ -219,6 +230,11 @@ class GridWebViewStorageRobolectricTest {
             host.clearAllGridCaches()
             backend.changed.awaitConditionBlocking(what = "agni profile deleted and default storage wiped") {
                 "grid_agni" in backend.deletedProfiles && backend.defaultProfileClearCount > 0
+            }
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
             }
             assertFalse("grid_agni" in backend.profiles)
             assertTrue(backend.defaultProfileClearCount >= 1)
@@ -281,6 +297,7 @@ class GridWebViewStorageRobolectricTest {
                             overview.gridEntries.none { it.gridKey == Grid.ADITI.key } &&
                             !aditiMarker.exists()
                     }
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
                 }
             }
             assertFalse("Expected inactive aditi marker file to be deleted", aditiMarker.exists())
@@ -290,6 +307,11 @@ class GridWebViewStorageRobolectricTest {
             host.clearGridCache(Grid.OSGRID.key)
             backend.changed.awaitConditionBlocking(what = "active osgrid fallback default storage cleared") {
                 backend.defaultProfileClearCount > clearsBeforeInactiveClear
+            }
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
             }
             assertEquals(clearsBeforeInactiveClear + 1, backend.defaultProfileClearCount)
         } finally {

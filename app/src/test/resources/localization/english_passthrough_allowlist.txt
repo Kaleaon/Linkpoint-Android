@@ -32,6 +32,7 @@ string:qs_tile_content_description
 string:service_title_connected_grid
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
+string:settings_estate_top_objects_caption
 string:settings_keyword_alerts_preview_sender
 string:settings_security_threshold_preset_amount
 string:settings_settings_theme_style_v
@@ -140,6 +141,7 @@ string:snapshot_preview_destination
 string:social_chat_local
 string:social_chat_messages
 string:social_info_inventory_sort_alpha
+string:social_people_hub_tab_contacts
 string:social_people_message
 string:tab_transactions
 string:world_area_search_avatars

@@ -337,6 +337,10 @@
     <string name="social_info_wear_replace_desc">Reemplazar el apego existente en el punto predeterminado</string>
     <string name="social_info_you_will_forfeit_your_group">Se perderá su papel y título de grupo a menos que vuelva a ser invitado.</string>
     <string name="social_outfit_attach_item_title">Acoplamiento %1$s</string>
+    <string name="social_people_hub_tab_contacts">Contactos</string>
+    <string name="social_people_hub_tab_friends">Amigos</string>
+    <string name="social_people_hub_tab_groups">Grupos</string>
+    <string name="social_people_hub_tab_nearby">Cercanos</string>
     <string name="social_people_locate_on_map">Localizar en Mapa</string>
     <string name="social_people_look_at">Mira.</string>
     <string name="social_people_map_location">Mapa Ubicación</string>

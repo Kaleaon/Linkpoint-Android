@@ -311,6 +311,10 @@
     <string name="social_info_wear_replace_desc">default point에 기존 첨부 파일을 대체하십시오.</string>
     <string name="social_info_you_will_forfeit_your_group">다시 초대하지 않는 한 그룹 역할과 제목을 금지합니다.</string>
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
+    <string name="social_people_hub_tab_contacts">연락처</string>
+    <string name="social_people_hub_tab_friends">친구</string>
+    <string name="social_people_hub_tab_groups">그룹</string>
+    <string name="social_people_hub_tab_nearby">주변</string>
     <string name="social_people_locate_on_map">오시는 길</string>
     <string name="social_people_look_at">더 보기</string>
     <string name="social_people_map_location">본문 바로가기</string>

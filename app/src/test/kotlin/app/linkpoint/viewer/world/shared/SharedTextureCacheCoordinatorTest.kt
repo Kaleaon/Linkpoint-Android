@@ -1512,8 +1512,11 @@ class SharedTextureCacheCoordinatorTest {
                 )
 
             val smallLitId = UUID.randomUUID()
-            // Small textures decode at full resolution (isPreviewMip = false).
-            val _ = pool.putTexture(smallLitId, sampleTexture(32, isPreviewMip = false))
+            // Small textures decode at full resolution (isPreviewMip = false) for the active cap.
+            val _ = pool.putTexture(
+                smallLitId,
+                sampleTexture(32, isPreviewMip = false, targetMaxDimension = fetcher.maxDimension),
+            )
             assertTrue(
                 pool.enqueueReadyForGpuIfPooled(
                     id = smallLitId,
