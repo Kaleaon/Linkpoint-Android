@@ -206,6 +206,61 @@ class BomLayerManagerLogicTest {
     }
 
     @Test
+    fun collectWardrobeCandidatesAndUnloadedWardrobeFolderIdsExcludeLibraryEntries() {
+        val rootId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val unloadedPersonalObjectsId = UUID.randomUUID()
+        val unloadedPersonalReceivedId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val libClothingId = UUID.randomUUID()
+        val unloadedLibObjectsId = UUID.randomUUID()
+        val unloadedLibReceivedId = UUID.randomUUID()
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+
+        val personalShirtId = UUID.randomUUID()
+        val libraryShirtId = UUID.randomUUID()
+        val personalLinkToLibraryId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                unloadedPersonalObjectsId to InventoryFolder(unloadedPersonalObjectsId, rootId, "Objects", 6, 1),
+                unloadedPersonalReceivedId to InventoryFolder(unloadedPersonalReceivedId, rootId, "Received Items", -1, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+                unloadedLibObjectsId to InventoryFolder(unloadedLibObjectsId, libRootId, "Objects", 6, 1),
+                unloadedLibReceivedId to InventoryFolder(unloadedLibReceivedId, libRootId, "Received Items", -1, 1),
+            ),
+            items = mapOf(
+                clothingId to listOf(
+                    InventoryItem(personalShirtId, clothingId, "Personal Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                    InventoryItem(personalLinkToLibraryId, clothingId, "Library Shirt Link", 24, 18, "", libraryShirtId, flags = WearableType.SHIRT.code),
+                ),
+                libClothingId to listOf(
+                    InventoryItem(libraryShirtId, libClothingId, "Library Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code, ownerId = libOwnerId),
+                ),
+            ),
+            loaded = setOf(rootId, clothingId, libRootId, libClothingId),
+        )
+
+        val candidates = BomLayerManagerLogic.collectWardrobeCandidates(
+            inv = inv,
+            wornWearableIds = emptySet(),
+            attachedIds = emptySet(),
+        )
+        assertEquals(listOf(personalShirtId), candidates.map { it.targetItemId })
+
+        val unloaded = BomLayerManagerLogic.unloadedWardrobeFolderIds(inv)
+        assertEquals(setOf(unloadedPersonalObjectsId, unloadedPersonalReceivedId), unloaded.toSet())
+        assertFalse(unloadedLibObjectsId in unloaded)
+        assertFalse(unloadedLibReceivedId in unloaded)
+    }
+
+    @Test
     fun attachmentSummariesCorrelateByAttachItemIdWithoutPropertiesIncludeHudsAndDetectPbrLinksetBom() {
         val cofFolderId = UUID.randomUUID()
         val bodyTargetId = UUID.randomUUID()
