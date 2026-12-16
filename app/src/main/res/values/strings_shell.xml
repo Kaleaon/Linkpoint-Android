@@ -162,6 +162,8 @@
     <string name="more_teleport_subtitle">Landmarks, recent history &amp; SLurl</string>
     <string name="more_transactions_label">Transactions &amp; L$</string>
     <string name="more_transactions_subtitle">Balance &amp; session payment history</string>
+    <string name="notif_channel_app_updates_desc">Notifications when a downloaded Linkpoint update is ready to install</string>
+    <string name="notif_channel_app_updates_name">App Updates</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
@@ -610,11 +612,14 @@
     <string name="shell_update_failed_title">Update failed</string>
     <string name="shell_update_install">Install</string>
     <string name="shell_update_later">Later</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s is downloaded. Tap to install.</string>
     <string name="shell_update_now">Update now</string>
     <string name="shell_update_open_settings">Open Settings</string>
     <string name="shell_update_permission_body">The update is downloaded, but Android needs your OK before Linkpoint can install it. Open Settings, turn on \"Allow from this source\" for Linkpoint, then come back here and tap Install.</string>
     <string name="shell_update_permission_title">Allow Linkpoint to install updates</string>
     <string name="shell_update_please_wait">Please wait</string>
+    <string name="shell_update_ready_body">The update has finished downloading and passed verification. Tap Install to open the Android installer.</string>
+    <string name="shell_update_ready_title">Update ready</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s is ready to install.</string>
     <string name="shell_update_retry">Retry</string>
     <string name="shell_update_skip_version">Skip this version</string>

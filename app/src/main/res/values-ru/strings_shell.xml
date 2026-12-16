@@ -171,6 +171,8 @@
     <string name="more_teleport_subtitle">Закладки, недавняя история и SLurl</string>
     <string name="more_transactions_label">Транзакции и L$</string>
     <string name="more_transactions_subtitle">Баланс и история платежей сеанса</string>
+    <string name="notif_channel_app_updates_desc">Уведомления о готовности загруженного обновления Linkpoint к установке</string>
+    <string name="notif_channel_app_updates_name">Обновления приложения</string>
     <string name="notif_channel_mcp_approvals_desc">Приоритетные уведомления для одобрения, отклонения или продления запросов инструментов MCP-агента в фоновом режиме или режиме «картинка в картинке»</string>
     <string name="notif_channel_mcp_approvals_name">Одобрения MCP</string>
     <string name="parcel_area_sqm_label">%1$s м²</string>
@@ -628,11 +630,14 @@
     <string name="shell_update_failed_title">Ошибка обновления</string>
     <string name="shell_update_install">Установить</string>
     <string name="shell_update_later">Позже</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s загружен. Нажмите, чтобы установить.</string>
     <string name="shell_update_now">Обновить сейчас</string>
     <string name="shell_update_open_settings">Открыть настройки</string>
     <string name="shell_update_permission_body">Обновление загружено, но Android требует вашего разрешения на установку. Откройте Настройки, включите «Разрешить установку из этого источника» для Linkpoint, затем вернитесь и нажмите «Установить».</string>
     <string name="shell_update_permission_title">Разрешите Linkpoint устанавливать обновления</string>
     <string name="shell_update_please_wait">Пожалуйста, подождите</string>
+    <string name="shell_update_ready_body">Обновление загружено и прошло проверку. Нажмите «Установить», чтобы открыть установщик Android.</string>
+    <string name="shell_update_ready_title">Обновление готово</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s готов к установке.</string>
     <string name="shell_update_retry">Повторить</string>
     <string name="shell_update_skip_version">Пропустить эту версию</string>

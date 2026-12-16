@@ -156,6 +156,8 @@
     <string name="more_teleport_subtitle">랜드마크, 최근 역사 &amp; SLurl</string>
     <string name="more_transactions_label">거래 및 L$</string>
     <string name="more_transactions_subtitle">균형 및 세션 결제 내역</string>
+    <string name="notif_channel_app_updates_desc">다운로드한 Linkpoint 업데이트를 설치할 준비가 되었을 때 알림</string>
+    <string name="notif_channel_app_updates_name">앱 업데이트</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
     <string name="parcel_area_sqm_label">모델 번호: %1$s m2</string>
@@ -598,11 +600,14 @@
     <string name="shell_update_failed_title">업데이트 실패</string>
     <string name="shell_update_install">설치하기</string>
     <string name="shell_update_later">을 핥는</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s 다운로드가 완료되었습니다. 탭하여 설치하세요.</string>
     <string name="shell_update_now">지금 업데이트</string>
     <string name="shell_update_open_settings">설정 열기</string>
     <string name="shell_update_permission_body">업데이트는 다운로드되지만 Android는 Linkpoint가 설치되기 전에 OK를 필요로합니다. 설정을 열고 Linkpoint의 \"Allow from this source\"를 켜고 설치를 탭합니다.</string>
     <string name="shell_update_permission_title">Linkpoint를 사용하여 업데이트를 설치하십시오.</string>
     <string name="shell_update_please_wait">자주 묻는 질문</string>
+    <string name="shell_update_ready_body">업데이트 다운로드 및 검증이 완료되었습니다. 설치를 탭하여 Android 설치 프로그램을 여세요.</string>
+    <string name="shell_update_ready_title">업데이트 준비 완료</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s는 설치 준비가되어 있습니다.</string>
     <string name="shell_update_retry">다시 시도</string>
     <string name="shell_update_skip_version">이 버전의 건너뛰기</string>

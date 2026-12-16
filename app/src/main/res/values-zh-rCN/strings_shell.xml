@@ -156,6 +156,8 @@
     <string name="more_teleport_subtitle">地标,近代历史 &amp; SLurl</string>
     <string name="more_transactions_label">交易 &amp; L$</string>
     <string name="more_transactions_subtitle">余额和会话支付历史</string>
+    <string name="notif_channel_app_updates_desc">已下载的 Linkpoint 更新准备好安装时的通知</string>
+    <string name="notif_channel_app_updates_name">应用更新</string>
     <string name="notif_channel_mcp_approvals_desc">当 Linkpoint 处于后台或画中画模式时，用于批准、拒绝或延长待处理 MCP 代理工具请求的高优先级通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
     <string name="parcel_area_sqm_label">%1$s平方米</string>
@@ -598,11 +600,14 @@
     <string name="shell_update_failed_title">更新失败</string>
     <string name="shell_update_install">安装</string>
     <string name="shell_update_later">回头见</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s 已下载完成，点按即可安装。</string>
     <string name="shell_update_now">现在更新</string>
     <string name="shell_update_open_settings">打开设置</string>
     <string name="shell_update_permission_body">更新被下载, 但Android在Linkpoint安装之前需要您确定。 打开设置, 打开 Linkpoint 的“ Allow from this source ” , 然后回到这里并启动安装 。</string>
     <string name="shell_update_permission_title">允许 Linkpoint 安装更新</string>
     <string name="shell_update_please_wait">请等一下</string>
+    <string name="shell_update_ready_body">更新已下载完成并通过验证。点按“安装”以打开 Android 安装程序。</string>
+    <string name="shell_update_ready_title">更新已就绪</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s准备安装.</string>
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
