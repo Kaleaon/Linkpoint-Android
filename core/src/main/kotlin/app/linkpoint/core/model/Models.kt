@@ -4726,6 +4726,8 @@ data class GroupMembersState(
     val members: List<GroupMember> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+    val truncated: Boolean = false,
+    val totalContribution: Int? = null,
 )
 
 /** Banned resident entry returned by the `GroupBanList` capability. */
