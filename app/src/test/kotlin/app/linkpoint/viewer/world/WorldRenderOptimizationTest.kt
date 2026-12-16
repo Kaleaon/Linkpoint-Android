@@ -78,14 +78,22 @@ class WorldRenderOptimizationTest {
                 "${curr.label} anisotropy level should not regress",
                 curr.anisotropyLevel >= prev.anisotropyLevel,
             )
+            assertTrue(
+                "${curr.label} terrain triplanar should not regress",
+                !prev.terrainTriplanarEnabled || curr.terrainTriplanarEnabled,
+            )
         }
 
         assertEquals(0f, GraphicsPreset.LOW.anisotropyLevel, 0.001f)
         assertEquals(2f, GraphicsPreset.LOW_MID.anisotropyLevel, 0.001f)
         assertEquals(4f, GraphicsPreset.MID.anisotropyLevel, 0.001f)
         assertEquals(4f, GraphicsPreset.MID_HIGH.anisotropyLevel, 0.001f)
+        for (preset in listOf(GraphicsPreset.LOW, GraphicsPreset.LOW_MID, GraphicsPreset.MID, GraphicsPreset.MID_HIGH)) {
+            assertFalse("${preset.label} should disable terrain triplanar", preset.terrainTriplanarEnabled)
+        }
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
             assertEquals(8f, preset.anisotropyLevel, 0.001f)
+            assertTrue("${preset.label} should enable terrain triplanar", preset.terrainTriplanarEnabled)
         }
 
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
@@ -2809,6 +2817,9 @@ class WorldRenderOptimizationTest {
                 assertEquals("${preset.name} on $tier profile bentNormals", expectBentNormals, profile.ssaoBentNormals)
                 assertEquals("${preset.name} on $tier view bentNormals", expectBentNormals, resolvedSsao.bentNormals)
 
+                val expectTriplanar = preset.level >= GraphicsPreset.HIGH.level
+                assertEquals("${preset.name} on $tier profile terrainTriplanarEnabled", expectTriplanar, profile.terrainTriplanarEnabled)
+
                 val expectSsct = preset.level >= GraphicsPreset.HIGH_ULTRA.level
                 assertEquals("${preset.name} on $tier profile ssct", expectSsct, profile.ssaoSsctEnabled)
                 assertEquals("${preset.name} on $tier view ssct", expectSsct, resolvedSsao.ssctEnabled)
@@ -2878,6 +2889,7 @@ class WorldRenderOptimizationTest {
             assertFalse("$label view bentNormals must be disabled", resolvedSsao.bentNormals)
             assertFalse("$label profile ssct must be disabled", profile.ssaoSsctEnabled)
             assertFalse("$label view ssct must be disabled", resolvedSsao.ssctEnabled)
+            assertFalse("$label profile terrainTriplanarEnabled must be disabled", profile.terrainTriplanarEnabled)
         }
 
         // Dirty-tracking equality: identical inputs produce equal profiles/plans, while HDR/SSCT transitions differ.

@@ -57,6 +57,7 @@ material {
         { type : float4, name : uMrXform3 },
         { type : float4, name : uMrRot },
         { type : float,  name : uTileScale },
+        { type : float,  name : uUseTriplanar },
         // Spot-light projector (matching prim_lit.mat).
         { type : float,  name : uUseProjector },
         { type : float3, name : uProjOrigin },
@@ -116,11 +117,86 @@ fragment {
         return vec2(kg.x * kcs + kg.y * ksn, -kg.x * ksn + kg.y * kcs);
     }
 
+    vec3 safeNormalize(vec3 v, vec3 fallback) {
+        float lenSq = dot(v, v);
+        return lenSq > 1e-8 ? v * inversesqrt(lenSq) : fallback;
+    }
+
+    vec3 sampleLayerDetail(
+        sampler2D detailTex,
+        vec2 uvXY,
+        vec2 ddxXY,
+        vec2 ddyXY,
+        vec2 uvXZ,
+        vec2 ddxXZ,
+        vec2 ddyXZ,
+        vec2 uvYZ,
+        vec2 ddxYZ,
+        vec2 ddyYZ,
+        bool useTriplanar,
+        vec3 triW,
+        vec4 xform,
+        float rot,
+        vec3 baseColorFactor
+    ) {
+        vec3 cXY = textureGrad(
+            detailTex,
+            khrUv(uvXY, xform, rot),
+            khrGrad(ddxXY, xform, rot),
+            khrGrad(ddyXY, xform, rot)
+        ).rgb;
+        if (!useTriplanar) {
+            return cXY * baseColorFactor;
+        }
+        vec3 cXZ = textureGrad(
+            detailTex,
+            khrUv(uvXZ, xform, rot),
+            khrGrad(ddxXZ, xform, rot),
+            khrGrad(ddyXZ, xform, rot)
+        ).rgb;
+        vec3 cYZ = textureGrad(
+            detailTex,
+            khrUv(uvYZ, xform, rot),
+            khrGrad(ddxYZ, xform, rot),
+            khrGrad(ddyYZ, xform, rot)
+        ).rgb;
+        return (cYZ * triW.x + cXZ * triW.y + cXY * triW.z) * baseColorFactor;
+    }
+
+    vec3 sampleLayerNormalPlane(
+        float layer,
+        vec2 uv,
+        vec2 ddx,
+        vec2 ddy,
+        float normalScale,
+        vec4 xform,
+        float rot
+    ) {
+        vec2 nuv = khrUv(uv, xform, rot);
+        vec2 nddx = khrGrad(ddx, xform, rot);
+        vec2 nddy = khrGrad(ddy, xform, rot);
+        vec3 n = textureGrad(materialParams_uNormalArray, vec3(nuv, layer), nddx, nddy).rgb * 2.0 - 1.0;
+        n.xy *= normalScale;
+        return safeNormalize(n, vec3(0.0, 0.0, 1.0));
+    }
+
     vec3 sampleLayerNormal(
         float layer,
         vec2 tiled,
         vec2 ddx,
         vec2 ddy,
+        vec2 uvXZ,
+        vec2 ddxXZ,
+        vec2 ddyXZ,
+        vec2 uvYZ,
+        vec2 ddxYZ,
+        vec2 ddyYZ,
+        bool useTriplanar,
+        vec3 triW,
+        vec3 worldGeoNormal,
+        mat3 worldTbn,
+        float signX,
+        float signY,
         float useNormal,
         float normalScale,
         vec4 xform,
@@ -129,20 +205,57 @@ fragment {
         if (useNormal <= 0.5) {
             return vec3(0.0, 0.0, 1.0);
         }
-        vec2 nuv = khrUv(tiled, xform, rot);
-        vec2 nddx = khrGrad(ddx, xform, rot);
-        vec2 nddy = khrGrad(ddy, xform, rot);
-        vec3 n = textureGrad(materialParams_uNormalArray, vec3(nuv, layer), nddx, nddy).rgb * 2.0 - 1.0;
-        n.xy *= normalScale;
-        return normalize(n);
+        vec3 nXY = sampleLayerNormalPlane(layer, tiled, ddx, ddy, normalScale, xform, rot);
+        if (!useTriplanar) {
+            return nXY;
+        }
+        vec3 nXZ = sampleLayerNormalPlane(layer, uvXZ, ddxXZ, ddyXZ, normalScale, xform, rot);
+        vec3 nYZ = sampleLayerNormalPlane(layer, uvYZ, ddxYZ, ddyYZ, normalScale, xform, rot);
+        // Whiteout-style world-space triplanar normal blending with axis-sign handling so
+        // negative-facing XZ/YZ cliffs never invert lighting and flat normal maps preserve
+        // worldGeoNormal on intermediate slopes.
+        vec3 worldNXY = worldTbn * nXY;
+        vec3 worldNXZ = vec3(-signY * nXZ.x + worldGeoNormal.x, nXZ.z * worldGeoNormal.y, nXZ.y + worldGeoNormal.z);
+        vec3 worldNYZ = vec3(nYZ.z * worldGeoNormal.x, signX * nYZ.x + worldGeoNormal.y, nYZ.y + worldGeoNormal.z);
+        vec3 worldBlended = safeNormalize(
+            worldNYZ * triW.x + worldNXZ * triW.y + worldNXY * triW.z,
+            worldGeoNormal
+        );
+        return safeNormalize(transpose(worldTbn) * worldBlended, vec3(0.0, 0.0, 1.0));
     }
 
     // Returns vec3(roughness, metallic, ambientOcclusion) for one terrain layer.
+    vec3 sampleLayerMrPlane(
+        float layer,
+        vec2 uv,
+        vec2 ddx,
+        vec2 ddy,
+        float roughFactor,
+        float metalFactor,
+        float occStrength,
+        vec4 xform,
+        float rot
+    ) {
+        vec2 mruv = khrUv(uv, xform, rot);
+        vec2 mrddx = khrGrad(ddx, xform, rot);
+        vec2 mrddy = khrGrad(ddy, xform, rot);
+        vec4 mr = textureGrad(materialParams_uMrArray, vec3(mruv, layer), mrddx, mrddy);
+        return vec3(mr.g * roughFactor, mr.b * metalFactor, mix(1.0, mr.r, occStrength));
+    }
+
     vec3 sampleLayerMr(
         float layer,
         vec2 tiled,
         vec2 ddx,
         vec2 ddy,
+        vec2 uvXZ,
+        vec2 ddxXZ,
+        vec2 ddyXZ,
+        vec2 uvYZ,
+        vec2 ddxYZ,
+        vec2 ddyYZ,
+        bool useTriplanar,
+        vec3 triW,
         float useMr,
         float roughFactor,
         float metalFactor,
@@ -153,11 +266,13 @@ fragment {
         if (useMr <= 0.5) {
             return vec3(roughFactor, metalFactor, 1.0);
         }
-        vec2 mruv = khrUv(tiled, xform, rot);
-        vec2 mrddx = khrGrad(ddx, xform, rot);
-        vec2 mrddy = khrGrad(ddy, xform, rot);
-        vec4 mr = textureGrad(materialParams_uMrArray, vec3(mruv, layer), mrddx, mrddy);
-        return vec3(mr.g * roughFactor, mr.b * metalFactor, mix(1.0, mr.r, occStrength));
+        vec3 mrXY = sampleLayerMrPlane(layer, tiled, ddx, ddy, roughFactor, metalFactor, occStrength, xform, rot);
+        if (!useTriplanar) {
+            return mrXY;
+        }
+        vec3 mrXZ = sampleLayerMrPlane(layer, uvXZ, ddxXZ, ddyXZ, roughFactor, metalFactor, occStrength, xform, rot);
+        vec3 mrYZ = sampleLayerMrPlane(layer, uvYZ, ddxYZ, ddyYZ, roughFactor, metalFactor, occStrength, xform, rot);
+        return mrYZ * triW.x + mrXZ * triW.y + mrXY * triW.z;
     }
 
     void material(inout MaterialInputs material) {
@@ -169,6 +284,40 @@ fragment {
         vec2 ddx = dFdx(tiled);
         vec2 ddy = dFdy(tiled);
 
+        // Compute world-space XZ/YZ triplanar coordinates and screen-space derivatives before
+        // any dynamic branch so textureGrad avoids mipmap seams at slope or layer boundaries.
+        vec3 worldPos = getWorldPosition();
+        mat3 worldTbn = getWorldTangentFrame();
+        vec3 worldGeoNormal = safeNormalize(worldTbn[2], vec3(0.0, 0.0, 1.0));
+        float triScale = materialParams.uTileScale / 256.0;
+        vec2 rawUvXZ = worldPos.xz * triScale;
+        vec2 rawUvYZ = worldPos.yz * triScale;
+        vec2 rawDdxXZ = dFdx(rawUvXZ);
+        vec2 rawDdyXZ = dFdy(rawUvXZ);
+        vec2 rawDdxYZ = dFdx(rawUvYZ);
+        vec2 rawDdyYZ = dFdy(rawUvYZ);
+
+        const float slopeThreshold = 0.90;
+        bool useTriplanar = materialParams.uUseTriplanar > 0.5 && abs(worldGeoNormal.z) < slopeThreshold;
+        float signX = worldGeoNormal.x < 0.0 ? -1.0 : 1.0;
+        float signY = worldGeoNormal.y < 0.0 ? -1.0 : 1.0;
+        vec2 uvXZ = vec2(-signY * rawUvXZ.x, rawUvXZ.y);
+        vec2 ddxXZ = vec2(-signY * rawDdxXZ.x, rawDdxXZ.y);
+        vec2 ddyXZ = vec2(-signY * rawDdyXZ.x, rawDdyXZ.y);
+        vec2 uvYZ = vec2(signX * rawUvYZ.x, rawUvYZ.y);
+        vec2 ddxYZ = vec2(signX * rawDdxYZ.x, rawDdxYZ.y);
+        vec2 ddyYZ = vec2(signX * rawDdyYZ.x, rawDdyYZ.y);
+
+        vec3 triW = vec3(0.0, 0.0, 1.0);
+        if (useTriplanar) {
+            vec3 triAbsN = abs(worldGeoNormal);
+            triW = pow(triAbsN, vec3(4.0));
+            float sideFade = smoothstep(slopeThreshold, slopeThreshold - 0.15, triAbsN.z);
+            triW.xy *= sideFade;
+            float triWSum = triW.x + triW.y + triW.z;
+            triW = triWSum > 1e-5 ? (triW / triWSum) : vec3(0.0, 0.0, 1.0);
+        }
+
         // Blend tangent-space normal maps before prepareMaterial so Filament transforms
         // material.normal into world space for shading, projector lighting, and analytic amblit.
         bool anyNormal = false;
@@ -177,24 +326,24 @@ fragment {
         if (base < 0.5) {
             anyNormal = materialParams.uNormalUse.x > 0.5 || materialParams.uNormalUse.y > 0.5;
             if (anyNormal) {
-                lowerNormal = sampleLayerNormal(0.0, tiled, ddx, ddy, materialParams.uNormalUse.x, materialParams.uNormalScales.x, materialParams.uNormalXform0, materialParams.uNormalRot.x);
-                upperNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, materialParams.uNormalUse.y, materialParams.uNormalScales.y, materialParams.uNormalXform1, materialParams.uNormalRot.y);
+                lowerNormal = sampleLayerNormal(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.x, materialParams.uNormalScales.x, materialParams.uNormalXform0, materialParams.uNormalRot.x);
+                upperNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.y, materialParams.uNormalScales.y, materialParams.uNormalXform1, materialParams.uNormalRot.y);
             }
         } else if (base < 1.5) {
             anyNormal = materialParams.uNormalUse.y > 0.5 || materialParams.uNormalUse.z > 0.5;
             if (anyNormal) {
-                lowerNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, materialParams.uNormalUse.y, materialParams.uNormalScales.y, materialParams.uNormalXform1, materialParams.uNormalRot.y);
-                upperNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, materialParams.uNormalUse.z, materialParams.uNormalScales.z, materialParams.uNormalXform2, materialParams.uNormalRot.z);
+                lowerNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.y, materialParams.uNormalScales.y, materialParams.uNormalXform1, materialParams.uNormalRot.y);
+                upperNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.z, materialParams.uNormalScales.z, materialParams.uNormalXform2, materialParams.uNormalRot.z);
             }
         } else {
             anyNormal = materialParams.uNormalUse.z > 0.5 || materialParams.uNormalUse.w > 0.5;
             if (anyNormal) {
-                lowerNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, materialParams.uNormalUse.z, materialParams.uNormalScales.z, materialParams.uNormalXform2, materialParams.uNormalRot.z);
-                upperNormal = sampleLayerNormal(3.0, tiled, ddx, ddy, materialParams.uNormalUse.w, materialParams.uNormalScales.w, materialParams.uNormalXform3, materialParams.uNormalRot.w);
+                lowerNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.z, materialParams.uNormalScales.z, materialParams.uNormalXform2, materialParams.uNormalRot.z);
+                upperNormal = sampleLayerNormal(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.w, materialParams.uNormalScales.w, materialParams.uNormalXform3, materialParams.uNormalRot.w);
             }
         }
         if (anyNormal) {
-            material.normal = normalize(mix(lowerNormal, upperNormal, f));
+            material.normal = safeNormalize(mix(lowerNormal, upperNormal, f), vec3(0.0, 0.0, 1.0));
         }
 
         prepareMaterial(material);
@@ -205,61 +354,61 @@ fragment {
         vec3 upperMrAo;
         if (base < 0.5) {
             lower = materialParams.uDetailUse.x > 0.5
-                ? textureGrad(
+                ? sampleLayerDetail(
                     materialParams_uDetail0,
-                    khrUv(tiled, materialParams.uBaseXform0, materialParams.uBaseRot.x),
-                    khrGrad(ddx, materialParams.uBaseXform0, materialParams.uBaseRot.x),
-                    khrGrad(ddy, materialParams.uBaseXform0, materialParams.uBaseRot.x)
-                ).rgb * materialParams.uBaseColorFactor0
+                    tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                    useTriplanar, triW,
+                    materialParams.uBaseXform0, materialParams.uBaseRot.x, materialParams.uBaseColorFactor0
+                )
                 : materialParams.uFallback0;
             upper = materialParams.uDetailUse.y > 0.5
-                ? textureGrad(
+                ? sampleLayerDetail(
                     materialParams_uDetail1,
-                    khrUv(tiled, materialParams.uBaseXform1, materialParams.uBaseRot.y),
-                    khrGrad(ddx, materialParams.uBaseXform1, materialParams.uBaseRot.y),
-                    khrGrad(ddy, materialParams.uBaseXform1, materialParams.uBaseRot.y)
-                ).rgb * materialParams.uBaseColorFactor1
+                    tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                    useTriplanar, triW,
+                    materialParams.uBaseXform1, materialParams.uBaseRot.y, materialParams.uBaseColorFactor1
+                )
                 : materialParams.uFallback1;
-            lowerMrAo = sampleLayerMr(0.0, tiled, ddx, ddy, materialParams.uMrUse.x, materialParams.uRoughnessFactors.x, materialParams.uMetallicFactors.x, materialParams.uOcclusionStrengths.x, materialParams.uMrXform0, materialParams.uMrRot.x);
-            upperMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrRot.y);
+            lowerMrAo = sampleLayerMr(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.x, materialParams.uRoughnessFactors.x, materialParams.uMetallicFactors.x, materialParams.uOcclusionStrengths.x, materialParams.uMrXform0, materialParams.uMrRot.x);
+            upperMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrRot.y);
         } else if (base < 1.5) {
             lower = materialParams.uDetailUse.y > 0.5
-                ? textureGrad(
+                ? sampleLayerDetail(
                     materialParams_uDetail1,
-                    khrUv(tiled, materialParams.uBaseXform1, materialParams.uBaseRot.y),
-                    khrGrad(ddx, materialParams.uBaseXform1, materialParams.uBaseRot.y),
-                    khrGrad(ddy, materialParams.uBaseXform1, materialParams.uBaseRot.y)
-                ).rgb * materialParams.uBaseColorFactor1
+                    tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                    useTriplanar, triW,
+                    materialParams.uBaseXform1, materialParams.uBaseRot.y, materialParams.uBaseColorFactor1
+                )
                 : materialParams.uFallback1;
             upper = materialParams.uDetailUse.z > 0.5
-                ? textureGrad(
+                ? sampleLayerDetail(
                     materialParams_uDetail2,
-                    khrUv(tiled, materialParams.uBaseXform2, materialParams.uBaseRot.z),
-                    khrGrad(ddx, materialParams.uBaseXform2, materialParams.uBaseRot.z),
-                    khrGrad(ddy, materialParams.uBaseXform2, materialParams.uBaseRot.z)
-                ).rgb * materialParams.uBaseColorFactor2
+                    tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                    useTriplanar, triW,
+                    materialParams.uBaseXform2, materialParams.uBaseRot.z, materialParams.uBaseColorFactor2
+                )
                 : materialParams.uFallback2;
-            lowerMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrRot.y);
-            upperMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrRot.z);
+            lowerMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrRot.y);
+            upperMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrRot.z);
         } else {
             lower = materialParams.uDetailUse.z > 0.5
-                ? textureGrad(
+                ? sampleLayerDetail(
                     materialParams_uDetail2,
-                    khrUv(tiled, materialParams.uBaseXform2, materialParams.uBaseRot.z),
-                    khrGrad(ddx, materialParams.uBaseXform2, materialParams.uBaseRot.z),
-                    khrGrad(ddy, materialParams.uBaseXform2, materialParams.uBaseRot.z)
-                ).rgb * materialParams.uBaseColorFactor2
+                    tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                    useTriplanar, triW,
+                    materialParams.uBaseXform2, materialParams.uBaseRot.z, materialParams.uBaseColorFactor2
+                )
                 : materialParams.uFallback2;
             upper = materialParams.uDetailUse.w > 0.5
-                ? textureGrad(
+                ? sampleLayerDetail(
                     materialParams_uDetail3,
-                    khrUv(tiled, materialParams.uBaseXform3, materialParams.uBaseRot.w),
-                    khrGrad(ddx, materialParams.uBaseXform3, materialParams.uBaseRot.w),
-                    khrGrad(ddy, materialParams.uBaseXform3, materialParams.uBaseRot.w)
-                ).rgb * materialParams.uBaseColorFactor3
+                    tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                    useTriplanar, triW,
+                    materialParams.uBaseXform3, materialParams.uBaseRot.w, materialParams.uBaseColorFactor3
+                )
                 : materialParams.uFallback3;
-            lowerMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrRot.z);
-            upperMrAo = sampleLayerMr(3.0, tiled, ddx, ddy, materialParams.uMrUse.w, materialParams.uRoughnessFactors.w, materialParams.uMetallicFactors.w, materialParams.uOcclusionStrengths.w, materialParams.uMrXform3, materialParams.uMrRot.w);
+            lowerMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrRot.z);
+            upperMrAo = sampleLayerMr(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.w, materialParams.uRoughnessFactors.w, materialParams.uMetallicFactors.w, materialParams.uOcclusionStrengths.w, materialParams.uMrXform3, materialParams.uMrRot.w);
         }
         vec3 albedo = mix(lower, upper, f);
         vec3 mrAo = mix(lowerMrAo, upperMrAo, f);
