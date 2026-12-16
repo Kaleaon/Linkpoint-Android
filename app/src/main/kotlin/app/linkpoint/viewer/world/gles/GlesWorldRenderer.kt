@@ -92,6 +92,7 @@ import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
+import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.HudLayoutTransform
@@ -320,6 +321,13 @@ class GlesWorldRenderer(
         maxEntries = memoryBudgetProfile.gpuMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuMeshCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
+    )
+    private val riggedCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, List<IntArray?>>()
+    private val riggedMeshCache = BoundedGpuGeometryCache<GlesRiggedMeshCacheKey, GlesMeshBuffer>(
+        maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
+        estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
+        onEvictKey = { val _ = riggedCompactedActiveJoints.remove(it) },
     )
     private val sculptCache = BoundedGpuGeometryCache<String, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuSculptCacheEntries,
@@ -1146,6 +1154,7 @@ class GlesWorldRenderer(
         particleBatches.clear()
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
+        riggedMeshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         waterPrimRenderer.resetAfterContextLoss()
         hudPass = null
@@ -1917,29 +1926,49 @@ class GlesWorldRenderer(
                             .coerceAtLeast(
                                 0,
                             )
-                    val bufs =
-                        uploadRiggedShared(
-                            assetId = AVATAR_BODY_MESH_ASSET_ID,
-                            lod = "avatar_body",
-                            faces = compactedFaces.map { it.face },
-                            maxBoneIndex = maxCompactedIdx,
-                            maxBonesLimit = maxBonesSupported,
-                            isEs3 = isEs3,
-                        )
-                    if (bufs.isNotEmpty()) {
-                        val activeJoints =
+                    val cacheKey = GlesRiggedMeshCacheKey(
+                        assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                        lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                        maxBoneIndex = maxCompactedIdx,
+                        maxBonesLimit = maxBonesSupported,
+                        isEs3 = isEs3,
+                    )
+                    val cachedBufs = riggedMeshCache[cacheKey]
+                    val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
+                    val bufs: List<GlesMeshBuffer>
+                    val activeJoints: List<IntArray?>
+                    if (cachedBufs != null && cachedActiveJoints != null && cachedActiveJoints.size == cachedBufs.size) {
+                        bufs = cachedBufs
+                        activeJoints = cachedActiveJoints
+                    } else {
+                        bufs =
+                            uploadRiggedShared(
+                                assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                                lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                                faces = compactedFaces.map { it.face },
+                                maxBoneIndex = maxCompactedIdx,
+                                maxBonesLimit = maxBonesSupported,
+                                isEs3 = isEs3,
+                            )
+                        activeJoints =
                             bufs.map { b ->
                                 compactedFaces
                                     .firstOrNull { it.face.faceIndex == b.faceIndex }
                                     ?.activeJointIndices
                             }
+                        if (bufs.isNotEmpty()) {
+                            riggedMeshCache[cacheKey] = bufs
+                            riggedCompactedActiveJoints[cacheKey] = activeJoints
+                        }
+                    }
+                    if (bufs.isNotEmpty()) {
                         val boneCounts = IntArray(bufs.size) { idx -> activeJoints[idx]?.size ?: 0 }
                         return GlesDrawnObject(
                             localId = o.localId,
                             signature = sig,
                             faces = bufs,
                             apps = bufs.map { o.textures?.face(it.faceIndex) },
-                            ownsFaces = true,
+                            ownsFaces = false,
                             ownerAvatarLocalId = o.localId,
                             isGpuSkinned = bufs.any { it.isRigged },
                             boneCount = boneCounts.maxOrNull() ?: 0,
@@ -2032,11 +2061,21 @@ class GlesWorldRenderer(
                 var faceActiveJoints: List<IntArray?>? = null
                 var faceBoneCounts: IntArray? = null
                 var effectiveBoneCount = 0
+                var ownsFaces = true
 
                 if (useDirectGpu) {
-                    bufs =
+                    val cacheKey = GlesRiggedMeshCacheKey(
+                        assetId = s.assetId,
+                        lod = chosenLod,
+                        maxBoneIndex = boneCount - 1,
+                        maxBonesLimit = maxBonesSupported,
+                        isEs3 = isEs3,
+                    )
+                    bufs = riggedMeshCache.getOrPut(cacheKey) {
                         uploadRiggedShared(s.assetId, chosenLod, decoded.faces, boneCount - 1, maxBonesSupported, isEs3)
+                    } ?: emptyList()
                     effectiveBoneCount = boneCount
+                    ownsFaces = false
                 } else if (canGpuSkin && boneCount > 0) {
                     val compacted =
                         decoded.faces.map { face ->
@@ -2057,24 +2096,44 @@ class GlesWorldRenderer(
                                 .coerceAtLeast(
                                     0,
                                 )
-                        bufs =
-                            uploadRiggedShared(
-                                assetId = s.assetId,
-                                lod = chosenLod,
-                                faces = compactedFaces.map { it.face },
-                                maxBoneIndex = maxCompactedIdx,
-                                maxBonesLimit = maxBonesSupported,
-                                isEs3 = isEs3,
-                            )
-                        val activeList =
-                            bufs.map { b ->
-                                compactedFaces
-                                    .firstOrNull { it.face.faceIndex == b.faceIndex }
-                                    ?.activeJointIndices
+                        val cacheKey = GlesRiggedMeshCacheKey(
+                            assetId = s.assetId,
+                            lod = chosenLod,
+                            maxBoneIndex = maxCompactedIdx,
+                            maxBonesLimit = maxBonesSupported,
+                            isEs3 = isEs3,
+                        )
+                        val cachedBufs = riggedMeshCache[cacheKey]
+                        val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
+                        val activeList: List<IntArray?>
+                        if (cachedBufs != null && cachedActiveJoints != null && cachedActiveJoints.size == cachedBufs.size) {
+                            bufs = cachedBufs
+                            activeList = cachedActiveJoints
+                        } else {
+                            bufs =
+                                uploadRiggedShared(
+                                    assetId = s.assetId,
+                                    lod = chosenLod,
+                                    faces = compactedFaces.map { it.face },
+                                    maxBoneIndex = maxCompactedIdx,
+                                    maxBonesLimit = maxBonesSupported,
+                                    isEs3 = isEs3,
+                                )
+                            activeList =
+                                bufs.map { b ->
+                                    compactedFaces
+                                        .firstOrNull { it.face.faceIndex == b.faceIndex }
+                                        ?.activeJointIndices
+                                }
+                            if (bufs.isNotEmpty()) {
+                                riggedMeshCache[cacheKey] = bufs
+                                riggedCompactedActiveJoints[cacheKey] = activeList
                             }
+                        }
                         faceActiveJoints = activeList
                         faceBoneCounts = IntArray(bufs.size) { idx -> activeList[idx]?.size ?: 0 }
                         effectiveBoneCount = faceBoneCounts.maxOrNull() ?: 0
+                        ownsFaces = false
                     } else if (compacted.any { it != null }) {
                         val pal = MeshSkinner.palette(skin, initialPose)
                         val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
@@ -2133,7 +2192,7 @@ class GlesWorldRenderer(
                     signature = sig,
                     faces = bufs,
                     apps = bufs.map { o.textures?.face(it.faceIndex) },
-                    ownsFaces = true,
+                    ownsFaces = ownsFaces,
                     isRiggedAttachment = ownerAv != null && !isAnimesh,
                     isAnimesh = isAnimesh,
                     animeshRootLocalId = animeshRootId,
@@ -4147,9 +4206,11 @@ class GlesWorldRenderer(
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive, activeBuffers)
         meshCache.trim(aggressive, activeBuffers)
+        riggedMeshCache.trim(aggressive, activeBuffers)
         sculptCache.trim(aggressive, activeBuffers)
         primCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
+        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
@@ -4162,9 +4223,11 @@ class GlesWorldRenderer(
         val activeBuffers = collectActiveMeshBuffers()
         primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeBuffers)
         meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeBuffers)
+        riggedMeshCache.resize(budget.gpuRiggedMeshCacheEntries, budget.gpuRiggedMeshCacheBytes, activeBuffers)
         sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeBuffers)
         primCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
+        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
     }
 
@@ -4187,9 +4250,11 @@ class GlesWorldRenderer(
                 }
             }
             meshCache.evictAll()
+            riggedMeshCache.evictAll()
             sculptCache.evictAll()
             val activeBuffers = collectActiveMeshBuffers()
             meshCache.sweepPending(activeBuffers) { it.destroy() }
+            riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
             sculptCache.sweepPending(activeBuffers) { it.destroy() }
             pickingSupport.clearSculptFaceCache()
         }
@@ -4201,9 +4266,11 @@ class GlesWorldRenderer(
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive = true, activeFaces = activeBuffers)
         meshCache.trim(aggressive = true, activeFaces = activeBuffers)
+        riggedMeshCache.trim(aggressive = true, activeFaces = activeBuffers)
         sculptCache.trim(aggressive = true, activeFaces = activeBuffers)
         primCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
+        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         pickingSupport.clearSculptFaceCache()
     }
@@ -4236,6 +4303,7 @@ class GlesWorldRenderer(
     private fun reclaimRetiredGeometry() {
         if (primCache.pendingRetirementCount == 0 &&
             meshCache.pendingRetirementCount == 0 &&
+            riggedMeshCache.pendingRetirementCount == 0 &&
             sculptCache.pendingRetirementCount == 0
         ) {
             return
@@ -4243,6 +4311,7 @@ class GlesWorldRenderer(
         val activeBuffers = collectActiveMeshBuffers()
         primCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
+        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
     }
 
@@ -4270,6 +4339,7 @@ class GlesWorldRenderer(
             particleBatches.clear()
             primCache.destroyAll { it.destroy() }
             meshCache.destroyAll { it.destroy() }
+            riggedMeshCache.destroyAll { it.destroy() }
             sculptCache.destroyAll { it.destroy() }
             waterPrimRenderer.destroy()
             hudPass?.destroy()
@@ -4324,7 +4394,6 @@ class GlesWorldRenderer(
         const val MAX_SCULPT_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES
         const val MAX_SCULPT_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES
         const val WEATHER_SHELTER_CHECK_INTERVAL_NS = 350_000_000L
-        val AVATAR_BODY_MESH_ASSET_ID: UUID = UUID(0x415641544152424FL, 0x44594D4553483031L)
     }
 }
 
