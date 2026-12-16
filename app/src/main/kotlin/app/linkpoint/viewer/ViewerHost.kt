@@ -5757,6 +5757,10 @@ class ViewerHost(
         parcelAudioLocaleRefresh.value += 1
     }
 
+    fun refreshVoiceLiveCaptionsLocale() {
+        voiceLiveCaptions.refreshLocale()
+    }
+
     fun setDynamicSkyIbl(on: Boolean) {
         prefs.dynamicSkyIbl = on
         dynamicSkyIbl.value = on

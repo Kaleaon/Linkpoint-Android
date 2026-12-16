@@ -464,6 +464,10 @@
     <string name="social_voice_captions_copy_action">文字起こしをコピー</string>
     <string name="social_voice_captions_copy_cd">音声の文字起こしをコピー</string>
     <string name="social_voice_captions_drag_cd">ライブ字幕オーバーレイをドラッグ</string>
+    <string name="social_voice_captions_error_audio_interrupted">音声字幕のオーディオストリームが中断されました。</string>
+    <string name="social_voice_captions_error_language_unavailable">端末内の音声言語パックが利用できません。</string>
+    <string name="social_voice_captions_error_recognizer_busy">端末内の音声認識エンジンが使用中です。</string>
+    <string name="social_voice_captions_error_unavailable">ライブ字幕は一時的に利用できません。</string>
     <string name="social_voice_captions_hide_cd">ライブ字幕を非表示</string>
     <string name="social_voice_captions_listening">受信音声を聞き取っています…</string>
     <string name="social_voice_captions_reset_position">字幕の位置をリセット</string>

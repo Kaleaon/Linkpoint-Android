@@ -496,6 +496,10 @@
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
     <string name="social_voice_captions_drag_cd">Arrastar sobreposição de legendas ao vivo</string>
+    <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
+    <string name="social_voice_captions_error_language_unavailable">Pacote de idioma de fala no dispositivo indisponível.</string>
+    <string name="social_voice_captions_error_recognizer_busy">O reconhecedor de fala no dispositivo está ocupado.</string>
+    <string name="social_voice_captions_error_unavailable">Legendas ao vivo temporariamente indisponíveis.</string>
     <string name="social_voice_captions_hide_cd">Ocultar legendas ao vivo</string>
     <string name="social_voice_captions_listening">Ouvindo voz recebida…</string>
     <string name="social_voice_captions_reset_position">Redefinir posição das legendas</string>

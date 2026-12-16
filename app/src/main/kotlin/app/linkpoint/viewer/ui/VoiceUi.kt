@@ -140,6 +140,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
+import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -2298,15 +2299,29 @@ internal fun VoiceLiveCaptionOverlayContent(
                     .testTag("voice_captions_lines"),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                val error = state.errorMessage
+                val error = state.error
                 when {
-                    !error.isNullOrBlank() -> {
+                    error != null -> {
+                        val errorRes = when (error) {
+                            VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
+                                R.string.social_voice_captions_error_language_unavailable
+
+                            VoiceCaptionError.RECOGNIZER_BUSY ->
+                                R.string.social_voice_captions_error_recognizer_busy
+
+                            VoiceCaptionError.AUDIO_INTERRUPTED ->
+                                R.string.social_voice_captions_error_audio_interrupted
+
+                            VoiceCaptionError.UNAVAILABLE ->
+                                R.string.social_voice_captions_error_unavailable
+                        }
                         Text(
-                            text = error,
+                            text = stringResource(errorRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("voice_captions_error"),
                         )
                     }
 

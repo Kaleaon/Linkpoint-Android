@@ -496,6 +496,10 @@
     <string name="social_voice_captions_copy_action">Copiar transcripción</string>
     <string name="social_voice_captions_copy_cd">Copiar transcripción de voz</string>
     <string name="social_voice_captions_drag_cd">Arrastrar superposición de subtítulos en vivo</string>
+    <string name="social_voice_captions_error_audio_interrupted">Se interrumpió la transmisión de audio para los subtítulos.</string>
+    <string name="social_voice_captions_error_language_unavailable">El paquete de idioma de voz en el dispositivo no está disponible.</string>
+    <string name="social_voice_captions_error_recognizer_busy">El reconocedor de voz en el dispositivo está ocupado.</string>
+    <string name="social_voice_captions_error_unavailable">Los subtítulos en vivo no están disponibles temporalmente.</string>
     <string name="social_voice_captions_hide_cd">Ocultar subtítulos en vivo</string>
     <string name="social_voice_captions_listening">Escuchando voz entrante…</string>
     <string name="social_voice_captions_reset_position">Restablecer posición de subtítulos</string>
