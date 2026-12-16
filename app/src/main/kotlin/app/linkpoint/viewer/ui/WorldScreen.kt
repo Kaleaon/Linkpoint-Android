@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
@@ -282,6 +283,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
     POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
@@ -2389,6 +2391,7 @@ fun WorldScreen(
                             ActiveWorldTool.EEP_EDITOR,
                             ActiveWorldTool.POSER,
                             ActiveWorldTool.BODY_SHAPE,
+                            ActiveWorldTool.OUTFITS,
                             ActiveWorldTool.AO,
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
@@ -4679,6 +4682,18 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.OUTFITS -> OutfitLookbookSheet(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                onCaptureViewportBitmap = {
+                                                    surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.BUILD_STUDIO -> {
                                                 val targetHit = buildStudioTarget?.first
                                                 val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
@@ -5001,6 +5016,18 @@ fun WorldScreen(
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     ) {
                                                         WorldToolGridChip(
+                                                            label = stringResource(R.string.settings_outfits_appearance_outfits),
+                                                            icon = Icons.Filled.Checkroom,
+                                                            selected = activeTool == ActiveWorldTool.OUTFITS,
+                                                            onClick = {
+                                                                selectedPick = null
+                                                                activeTool = ActiveWorldTool.OUTFITS
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("world_outfits_chip"),
+                                                        )
+                                                        WorldToolGridChip(
                                                             label = stringResource(R.string.world_tools_quick_routines),
                                                             icon = Icons.Filled.AutoAwesome,
                                                             selected = false,
@@ -5227,30 +5254,19 @@ fun WorldScreen(
                     }
                 }
 
-                // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
-                if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
-                    WorldChatBar(
-                        host = host,
-                        focusRequester = worldChatFocusRequester,
-                        onOpenFullChat = onFocusChat,
-                        onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
-                        onDismissed = {
-                            if (shouldRestoreViewportFocusAfterChatDismissal(
-                                    isActive = isActive,
-                                    anyOverlayOpen = anyOverlayOpen,
-                                    textInputFocused = host.worldInput.textInputFocused,
-                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                                    composeHudFocused = composeHudFocused,
-                                )
-                            ) {
-                                requestViewportFocus(clearComposeFocus = true)
-                            }
-                        },
-                        compactLayout = isCompactChatBar,
-                        feedExpanded = chatMiniFeedExpanded,
-                        onFeedExpandedChange = { expanded ->
-                            applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                        },
+                // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets),
+                // with the opt-in draggable 2-line live captions overlay stacked directly above it.
+                val liveCaptionState by host.voiceLiveCaptions.state.collectAsState()
+                val liveVoiceState by host.session.voice.state.collectAsState()
+                val showLiveCaptionsOverlay = liveCaptionState.supported &&
+                    liveCaptionState.enabled &&
+                    (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
+                val showBottomChatColumn = (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) ||
+                    showLiveCaptionsOverlay
+                if (showBottomChatColumn) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(
@@ -5259,19 +5275,52 @@ fun WorldScreen(
                                 top = 6.dp,
                                 bottom = 6.dp + extraHudPadBottom,
                             )
-                            .widthIn(max = 680.dp)
-                            .then(
-                                if (chatMiniFeedExpanded) {
-                                    Modifier.predictiveBackSheetPreview(
-                                        progress = worldBackPreviewState.progress,
-                                        reducedMotion = worldReducedMotion,
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                            .widthIn(max = 680.dp),
+                    ) {
+                        if (showLiveCaptionsOverlay) {
+                            VoiceLiveCaptionOverlay(
+                                host = host,
+                                modifier = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f),
                             )
-                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                    )
+                        }
+                        if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
+                            WorldChatBar(
+                                host = host,
+                                focusRequester = worldChatFocusRequester,
+                                onOpenFullChat = onFocusChat,
+                                onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                                onDismissed = {
+                                    if (shouldRestoreViewportFocusAfterChatDismissal(
+                                            isActive = isActive,
+                                            anyOverlayOpen = anyOverlayOpen,
+                                            textInputFocused = host.worldInput.textInputFocused,
+                                            isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                            composeHudFocused = composeHudFocused,
+                                        )
+                                    ) {
+                                        requestViewportFocus(clearComposeFocus = true)
+                                    }
+                                },
+                                compactLayout = isCompactChatBar,
+                                feedExpanded = chatMiniFeedExpanded,
+                                onFeedExpandedChange = { expanded ->
+                                    applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
+                                },
+                                modifier = Modifier
+                                    .then(
+                                        if (chatMiniFeedExpanded) {
+                                            Modifier.predictiveBackSheetPreview(
+                                                progress = worldBackPreviewState.progress,
+                                                reducedMotion = worldReducedMotion,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                            )
+                        }
+                    }
                 }
             }
 

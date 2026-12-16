@@ -364,6 +364,7 @@
     <string name="inventory_properties_perm_copy">Copier</string>
     <string name="inventory_properties_perm_modify">Modifier</string>
     <string name="inventory_properties_perm_transfer">Transfert</string>
+    <string name="inventory_properties_readonly_notice">Lecture seule : les éléments de la bibliothèque ne peuvent pas être modifiés.</string>
     <string name="inventory_properties_sale_contents">Table des matières</string>
     <string name="inventory_properties_sale_copy">Copier</string>
     <string name="inventory_properties_sale_none">Pas à vendre</string>
@@ -459,6 +460,57 @@
     <string name="my_environments_subtitle">Appliquez des ressources EEP de ciel, d\'eau et de cycle journalier depuis votre inventaire</string>
     <string name="my_environments_title">Mes environnements</string>
     <string name="my_environments_use_shared">Utiliser l\'environnement partagé</string>
+    <string name="notecard_asset_type_animation">Animation</string>
+    <string name="notecard_asset_type_body_part">Partie du corps</string>
+    <string name="notecard_asset_type_calling_card">Carte de visite</string>
+    <string name="notecard_asset_type_clothing">Vêtement</string>
+    <string name="notecard_asset_type_folder">Dossier</string>
+    <string name="notecard_asset_type_gesture">Geste</string>
+    <string name="notecard_asset_type_item">Élément</string>
+    <string name="notecard_asset_type_landmark">Repère</string>
+    <string name="notecard_asset_type_material">Matériau</string>
+    <string name="notecard_asset_type_mesh">Maillage</string>
+    <string name="notecard_asset_type_notecard">Note</string>
+    <string name="notecard_asset_type_object">Objet</string>
+    <string name="notecard_asset_type_script">Script</string>
+    <string name="notecard_asset_type_settings">Paramètres</string>
+    <string name="notecard_asset_type_sound">Son</string>
+    <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_close_cd">Fermer la note</string>
+    <string name="notecard_copied_item">Copié</string>
+    <string name="notecard_copy_all">Tout copier</string>
+    <string name="notecard_copy_all_copying">Copie…</string>
+    <string name="notecard_copy_all_failed">Impossible de copier les éléments intégrés.</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="one">%1$d sur %2$d élément copié (%3$d échec).</item>
+        <item quantity="many">%1$d sur %2$d éléments copiés (%3$d échecs).</item>
+        <item quantity="other">%1$d sur %2$d éléments copiés (%3$d échecs).</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="one">%1$d élément copié dans l’inventaire.</item>
+        <item quantity="many">Les %1$d éléments ont été copiés dans l’inventaire.</item>
+        <item quantity="other">Les %1$d éléments ont été copiés dans l’inventaire.</item>
+    </plurals>
+    <string name="notecard_copy_item">Copier</string>
+    <string name="notecard_copy_item_failed">Impossible de copier « %1$s » : %2$s</string>
+    <string name="notecard_copy_item_success">« %1$s » copié dans l’inventaire.</string>
+    <string name="notecard_copy_retry">Réessayer</string>
+    <string name="notecard_copy_unknown_error">Erreur inconnue</string>
+    <string name="notecard_copying_item">Copie…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="one">Contient %1$d élément intégré — conservé à l’enregistrement.</item>
+        <item quantity="many">Contient %1$d éléments intégrés — conservés à l’enregistrement.</item>
+        <item quantity="other">Contient %1$d éléments intégrés — conservés à l’enregistrement.</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="one">Contient %1$d élément intégré — conservé à l’enregistrement : %2$s</item>
+        <item quantity="many">Contient %1$d éléments intégrés — conservés à l’enregistrement : %2$s</item>
+        <item quantity="other">Contient %1$d éléments intégrés — conservés à l’enregistrement : %2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">Éléments intégrés (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">Destinations SLurl intégrées</string>
+    <string name="notecard_empty_body">Cette note est vide.</string>
+    <string name="notecard_loading">Chargement de la note…</string>
     <string name="notif_channel_radar_alerts_desc">Arrivées et départs d\'avatars détectés par le radar lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_radar_alerts_name">Présence radar</string>
     <string name="offline_grid_accounts_empty">Aucun compte de résident local créé pour le moment.</string>

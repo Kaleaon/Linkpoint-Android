@@ -1516,6 +1516,19 @@ class AppearanceBakingPipelineTest {
         )
 
         for ((wearableType, ids) in expectedIds) {
+            assertTrue(
+                "$wearableType red tint id=${ids.first} must map to a valid wire index",
+                VisualParams.wireIndexForParamId(ids.first) >= 0,
+            )
+            assertTrue(
+                "$wearableType green tint id=${ids.second} must map to a valid wire index",
+                VisualParams.wireIndexForParamId(ids.second) >= 0,
+            )
+            assertTrue(
+                "$wearableType blue tint id=${ids.third} must map to a valid wire index",
+                VisualParams.wireIndexForParamId(ids.third) >= 0,
+            )
+
             val params = mapOf(
                 ids.first to 0.2f,
                 ids.second to 0.4f,

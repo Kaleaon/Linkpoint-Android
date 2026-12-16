@@ -2560,6 +2560,30 @@ object Messages {
         )
     }
 
+    /**
+     * Copy an embedded item from a notecard into an inventory folder (`CopyInventoryFromNotecard`, Low 265).
+     * For agent inventory notecards, [objectId] is [NULL_UUID]; for in-world object task notecards,
+     * [objectId] is the task/prim UUID.
+     */
+    fun copyInventoryFromNotecard(
+        agentId: UUID,
+        sessionId: UUID,
+        notecardItemId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        objectId: UUID = NULL_UUID,
+    ): Outgoing = Outgoing(
+        Msg.CopyInventoryFromNotecard,
+        agentData(agentId, sessionId)
+            .uuid(notecardItemId)
+            .uuid(objectId)
+            .u8(1)
+            .uuid(itemId)
+            .uuid(folderId)
+            .toByteArray(),
+        true,
+    )
+
     /** Copy an inventory item into [newFolderId] (`CopyInventoryItem`, Low 269). */
     fun copyInventoryItem(
         agentId: UUID,
@@ -2756,18 +2780,27 @@ object Messages {
         isTemporary: Boolean,
         isPhantom: Boolean,
         castShadows: Boolean,
-    ): Outgoing = Outgoing(
-        Msg.ObjectFlagUpdate,
-        agentData(agentId, sessionId)
+        extraPhysics: app.linkpoint.core.scene.ObjectPhysicsData? = null,
+    ): Outgoing {
+        val w = agentData(agentId, sessionId)
             .u32(localId)
             .bool(usePhysics)
             .bool(isTemporary)
             .bool(isPhantom)
             .bool(castShadows)
-            .u8(0) // ExtraPhysics block count
-            .toByteArray(),
-        true,
-    )
+        if (extraPhysics == null) {
+            w.u8(0) // ExtraPhysics block count
+        } else {
+            val clamped = extraPhysics.clamped()
+            w.u8(1)
+                .u8(clamped.physicsShapeType)
+                .f32(clamped.density)
+                .f32(clamped.friction)
+                .f32(clamped.restitution)
+                .f32(clamped.gravityMultiplier)
+        }
+        return Outgoing(Msg.ObjectFlagUpdate, w.toByteArray(), true)
+    }
 
     fun objectImage(
         agentId: UUID,

@@ -2,7 +2,6 @@ package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ScriptPermissionPrompt
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -403,7 +402,7 @@ class FollowCamTest {
     fun sessionStacksFollowCamSourcesFallsBackOnClearAndResetsOnRevokeAndDisconnect() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noHttp, sc)
             session.connect(login(sim))
             assertNull(session.followCam.value)
 

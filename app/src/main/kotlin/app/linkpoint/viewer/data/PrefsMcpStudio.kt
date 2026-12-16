@@ -85,13 +85,13 @@ internal fun Prefs.readOrGenerateMcpBearerToken(): String {
     secrets.get(Prefs.MCP_BEARER_TOKEN).takeIf { it.length >= 16 }?.let { return it }
     val generated = McpLocalServer.generateBearerToken()
     secrets.put(Prefs.MCP_BEARER_TOKEN, generated)
-    return secrets.get(Prefs.MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
+    return generated
 }
 
 internal fun Prefs.rotateMcpBearerTokenInternal(): String {
     val generated = McpLocalServer.generateBearerToken()
     secrets.put(Prefs.MCP_BEARER_TOKEN, generated)
-    return secrets.get(Prefs.MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
+    return generated
 }
 
 internal fun Prefs.readOrGenerateMcpRelayToken(): String {
@@ -99,17 +99,18 @@ internal fun Prefs.readOrGenerateMcpRelayToken(): String {
     secrets.get(Prefs.MCP_RELAY_TOKEN)
         .takeIf { it.length >= 16 && it != existingBearer }
         ?.let { return it }
-    return rotateMcpRelayTokenInternal()
+    return rotateMcpRelayTokenWithBearer(existingBearer)
 }
 
-internal fun Prefs.rotateMcpRelayTokenInternal(): String {
-    val existingBearer = secrets.get(Prefs.MCP_BEARER_TOKEN)
+internal fun Prefs.rotateMcpRelayTokenInternal(): String = rotateMcpRelayTokenWithBearer(secrets.get(Prefs.MCP_BEARER_TOKEN))
+
+private fun Prefs.rotateMcpRelayTokenWithBearer(existingBearer: String): String {
     var generated = McpLocalServer.generateBearerToken()
     while (generated == existingBearer) {
         generated = McpLocalServer.generateBearerToken()
     }
     secrets.put(Prefs.MCP_RELAY_TOKEN, generated)
-    return secrets.get(Prefs.MCP_RELAY_TOKEN).takeIf { it.length >= 16 && it != existingBearer } ?: generated
+    return generated
 }
 
 internal fun Prefs.readMcpToolPermissions(): Map<String, String> {

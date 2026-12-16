@@ -279,6 +279,9 @@ object Msg {
     val MuteListRequest = low(262)
     val UpdateMuteListEntry = low(263)
     val RemoveMuteListEntry = low(264)
+
+    /** CopyInventoryFromNotecard: Low 265, NotTrusted, Zerocoded (message_template.msg). Copies embedded item(s) from a notecard into inventory. */
+    val CopyInventoryFromNotecard = low(265)
     val UpdateInventoryItem = low(266)
     val UpdateCreateInventoryItem = low(267)
     val MoveInventoryItem = low(268)
