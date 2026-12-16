@@ -703,8 +703,9 @@ class EnvironmentRenderer(
             }
             return
         }
-        val cur = gpuTextures.get(s.sky.cloudId)
-        val nxt = if (s.skyNext.cloudId != s.sky.cloudId) gpuTextures.get(s.skyNext.cloudId) else cur
+        val curFetched = gpuTextures.get(s.sky.cloudId)
+        val nxt = if (s.skyNext.cloudId != s.sky.cloudId) gpuTextures.get(s.skyNext.cloudId) else curFetched
+        val cur = if (s.skyNext.cloudId != s.sky.cloudId) gpuTextures.peekResident(s.sky.cloudId) else nxt
         val bind = resolveCloudBind(s.sky.cloudId, s.skyNext.cloudId, cur != null, nxt != null, s.sky.cloudScrollRate, s.skyBlend)
         if (bind.bind) {
             if (!cloudInScene) {
@@ -769,8 +770,9 @@ class EnvironmentRenderer(
             return
         }
         val alpha = starAlpha(s.sky.starBrightness)
-        val cur = gpuTextures.get(s.sky.bloomId)
-        val nxt = if (s.skyNext.bloomId != s.sky.bloomId) gpuTextures.get(s.skyNext.bloomId) else cur
+        val curFetched = gpuTextures.get(s.sky.bloomId)
+        val nxt = if (s.skyNext.bloomId != s.sky.bloomId) gpuTextures.get(s.skyNext.bloomId) else curFetched
+        val cur = if (s.skyNext.bloomId != s.sky.bloomId) gpuTextures.peekResident(s.sky.bloomId) else nxt
         val bind = resolveStarBind(s.sky.bloomId, s.skyNext.bloomId, cur != null, nxt != null, alpha)
         if (bind.bind) {
             if (!starInScene) {
@@ -818,9 +820,11 @@ class EnvironmentRenderer(
      * turns that disc back off until it lands.
      */
     private fun bindSunMoonTextures(s: EnvSample) {
-        val sunCurTex = s.sky.sunId?.let { gpuTextures.get(it) }
-        val sunNxtTex = if (s.skyNext.sunId != null && s.skyNext.sunId != s.sky.sunId) gpuTextures.get(s.skyNext.sunId!!) else sunCurTex
+        val sunCurFetched = s.sky.sunId?.let { gpuTextures.get(it) }
+        val _ = if (s.skyNext.sunId != null && s.skyNext.sunId != s.sky.sunId) gpuTextures.get(s.skyNext.sunId!!) else sunCurFetched
         val moonCurTex = gpuTextures.get(s.sky.moonId)
+        val sunCurTex = s.sky.sunId?.let { gpuTextures.peekResident(it) }
+        val sunNxtTex = s.skyNext.sunId?.let { gpuTextures.peekResident(it) }
         val bind = resolveSunMoonBind(
             s.sky.sunId, s.skyNext.sunId, sunCurTex != null, sunNxtTex != null, s.state.sunUp, s.skyBlend,
             s.sky.moonId, moonCurTex != null, s.state.moonUp,
@@ -899,8 +903,9 @@ class EnvironmentRenderer(
      * deliberate trunk improvement over the viewer's init-only fetch (design §6, W-8).
      */
     private fun bindRainbowHaloTextures(s: EnvSample) {
-        val rainbowTex = gpuTextures.get(s.sky.rainbowId)
+        val _ = gpuTextures.get(s.sky.rainbowId)
         val haloTex = gpuTextures.get(s.sky.haloId)
+        val rainbowTex = gpuTextures.peekResident(s.sky.rainbowId)
         val bind = resolveHaloRainbowBind(
             s.sky.rainbowId, rainbowTex != null, s.sky.moistureLevel, s.sky.dropletRadius,
             s.sky.haloId, haloTex != null, s.sky.iceLevel,
