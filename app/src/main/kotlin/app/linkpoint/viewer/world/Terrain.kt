@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.FaceAppearance
@@ -30,6 +31,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.log2
@@ -302,9 +305,7 @@ class TerrainRenderer(
     private val compositionUploadBuffers = TerrainCompositionUploadBuffers()
     private val defaultNormalArray: Texture
     private val defaultMrArray: Texture
-    private var normalArrayTex: Texture? = null
-    private var mrArrayTex: Texture? = null
-    private var sliceUploadBuffer: ByteBuffer? = null
+    private val pbrArrayUploader: TerrainPbrArrayUploader<Texture>
     private val chunkUpdateScratch = HashMap<Int, MeshFace>(3)
     private val instance: MaterialInstance = materials.terrain.createInstance()
     private val clampSampler = TextureSampler(
@@ -338,6 +339,43 @@ class TerrainRenderer(
     init {
         defaultNormalArray = createSolidLayerArrayTexture(128, 128, 255, 255)
         defaultMrArray = createSolidLayerArrayTexture(255, 255, 255, 255)
+        pbrArrayUploader = TerrainPbrArrayUploader(
+            dim = TERRAIN_PBR_ARRAY_DIMENSION,
+            supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
+            createTexture = { dim, mipPlan ->
+                Texture.Builder()
+                    .width(dim)
+                    .height(dim)
+                    .depth(4)
+                    .levels(mipPlan.levels)
+                    .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
+                    .format(Texture.InternalFormat.RGBA8)
+                    .usage(Texture.Usage.DEFAULT or mipPlan.usage)
+                    .build(engine)
+            },
+            bindTexture = { paramName, tex ->
+                instance.setParameter(paramName, tex, materials.sampler)
+            },
+            uploadSlice = { tex, layer, dim, buf, executor, callback ->
+                tex.uploadImage(
+                    engine,
+                    0,
+                    0,
+                    0,
+                    layer,
+                    dim,
+                    dim,
+                    1,
+                    buf,
+                    Texture.Format.RGBA,
+                    Texture.Type.UBYTE,
+                    executor,
+                    callback,
+                )
+            },
+            generateMipmaps = { tex -> tex.generateMipmaps(engine) },
+            destroyTexture = { tex -> engine.destroyTexture(tex) },
+        )
         instance.setParameter("uComposition", materials.white, clampSampler)
         for (i in 0..3) {
             instance.setParameter("uDetail$i", materials.white, materials.sampler)
@@ -397,115 +435,6 @@ class TerrainRenderer(
         return tex
     }
 
-    private fun ensureArrayTexture(
-        existing: Texture?,
-        r: Int,
-        g: Int,
-        b: Int,
-        a: Int,
-        paramName: String,
-    ): Texture {
-        if (existing != null) return existing
-        val dim = TERRAIN_PBR_ARRAY_DIMENSION
-        val levels = (floor(log2(dim.toDouble())).toInt() + 1).coerceAtLeast(1)
-        val created = Texture.Builder()
-            .width(dim)
-            .height(dim)
-            .depth(4)
-            .levels(levels)
-            .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
-            .format(Texture.InternalFormat.RGBA8)
-            .build(engine)
-        val sliceBytes = dim * dim * 4
-        val buf = ensureSliceUploadBuffer(sliceBytes)
-        buf.clear()
-        val rb = r.toByte()
-        val gb = g.toByte()
-        val bb = b.toByte()
-        val ab = a.toByte()
-        for (p in 0 until dim * dim) {
-            buf.put(rb)
-            buf.put(gb)
-            buf.put(bb)
-            buf.put(ab)
-        }
-        buf.flip()
-        for (layer in 0..3) {
-            created.uploadImage(
-                engine,
-                0,
-                0,
-                0,
-                layer,
-                dim,
-                dim,
-                1,
-                buf.duplicate().order(ByteOrder.nativeOrder()),
-                Texture.Format.RGBA,
-                Texture.Type.UBYTE,
-            )
-        }
-        created.generateMipmaps(engine)
-        instance.setParameter(paramName, created, materials.sampler)
-        return created
-    }
-
-    private fun ensureSliceUploadBuffer(byteCount: Int): ByteBuffer {
-        val existing = sliceUploadBuffer
-        if (existing != null && existing.capacity() >= byteCount) return existing
-        return ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()).also {
-            sliceUploadBuffer = it
-        }
-    }
-
-    private fun uploadNormalArraySlice(slot: Int, rgba: ByteArray) {
-        val tex = ensureArrayTexture(normalArrayTex, 128, 128, 255, 255, "uNormalArray")
-        normalArrayTex = tex
-        val dim = TERRAIN_PBR_ARRAY_DIMENSION
-        val buf = ensureSliceUploadBuffer(rgba.size)
-        buf.clear()
-        buf.put(rgba)
-        buf.flip()
-        tex.uploadImage(
-            engine,
-            0,
-            0,
-            0,
-            slot,
-            dim,
-            dim,
-            1,
-            buf.duplicate().order(ByteOrder.nativeOrder()),
-            Texture.Format.RGBA,
-            Texture.Type.UBYTE,
-        )
-        tex.generateMipmaps(engine)
-    }
-
-    private fun uploadMrArraySlice(slot: Int, rgba: ByteArray) {
-        val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray")
-        mrArrayTex = tex
-        val dim = TERRAIN_PBR_ARRAY_DIMENSION
-        val buf = ensureSliceUploadBuffer(rgba.size)
-        buf.clear()
-        buf.put(rgba)
-        buf.flip()
-        tex.uploadImage(
-            engine,
-            0,
-            0,
-            0,
-            slot,
-            dim,
-            dim,
-            1,
-            buf.duplicate().order(ByteOrder.nativeOrder()),
-            Texture.Format.RGBA,
-            Texture.Type.UBYTE,
-        )
-        tex.generateMipmaps(engine)
-    }
-
     /** Record all texture UUIDs currently bound to terrain detail and PBR material channels. */
     fun collectActiveTextures(out: MutableSet<UUID>) {
         pbrState.collectActiveTextures(out)
@@ -526,8 +455,8 @@ class TerrainRenderer(
             resolveNormalSlice = { id -> sliceCache.requestOrGet(id, textureFetcher) },
             resolveMrSlice = { id -> sliceCache.requestOrGet(id, textureFetcher) },
             bindDetailSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
-            uploadNormalSlice = { slot, rgba -> uploadNormalArraySlice(slot, rgba) },
-            uploadMrSlice = { slot, rgba -> uploadMrArraySlice(slot, rgba) },
+            uploadNormalSlice = { slot, rgba -> pbrArrayUploader.uploadNormalSlice(slot, rgba) },
+            uploadMrSlice = { slot, rgba -> pbrArrayUploader.uploadMrSlice(slot, rgba) },
             updateDetailUse = { applied ->
                 instance.setParameter(
                     "uDetailUse",
@@ -569,6 +498,7 @@ class TerrainRenderer(
             updateMrRotations = { xfs -> instance.setParameter("uMrRot", xfs[0].rotation, xfs[1].rotation, xfs[2].rotation, xfs[3].rotation) },
             onUnbindTexture = { textures.touch(it) },
         )
+        pbrArrayUploader.flushDirtyMipmaps()
     }
 
     /** Rebind all terrain detail and PBR array samplers with the updated [Materials.sampler]. */
@@ -580,11 +510,11 @@ class TerrainRenderer(
             isTextureAlive = { safeTextureNativeObject(it) != 0L },
             bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
         )
-        val activeNormal = normalArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultNormalArray
+        val activeNormal = pbrArrayUploader.normalArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultNormalArray
         if (safeTextureNativeObject(activeNormal) != 0L) {
             instance.setParameter("uNormalArray", activeNormal, materials.sampler)
         }
-        val activeMr = mrArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultMrArray
+        val activeMr = pbrArrayUploader.mrArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultMrArray
         if (safeTextureNativeObject(activeMr) != 0L) {
             instance.setParameter("uMrArray", activeMr, materials.sampler)
         }
@@ -802,13 +732,9 @@ class TerrainRenderer(
         engine.destroyMaterialInstance(instance)
         composition?.let { engine.destroyTexture(it) }
         composition = null
-        normalArrayTex?.let { engine.destroyTexture(it) }
-        normalArrayTex = null
-        mrArrayTex?.let { engine.destroyTexture(it) }
-        mrArrayTex = null
+        pbrArrayUploader.destroy()
         engine.destroyTexture(defaultNormalArray)
         engine.destroyTexture(defaultMrArray)
-        sliceUploadBuffer = null
         sliceCache.clear()
         pbrState.clearAll { textures.touch(it) }
         appliedStep = TerrainLodPolicy.STEP_FULL
@@ -821,6 +747,153 @@ internal val TERRAIN_PBR_DATA_COLOR_SPACE: TextureColorSpace = TextureColorSpace
 internal const val TERRAIN_LEGACY_ROUGHNESS: Float = 0.9f
 internal const val TERRAIN_LEGACY_METALLIC: Float = 0.0f
 internal const val TERRAIN_PBR_ARRAY_DIMENSION: Int = 512
+internal const val TERRAIN_PBR_STAGING_MAX_SLAB_BYTES: Int = 1 * 1024 * 1024
+internal const val TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES: Long = 4L * 1024L * 1024L
+private val TERRAIN_DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+internal fun createTerrainPbrStagingPool(): NativeBufferPool = NativeBufferPool(
+    minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
+    maxRetainedSlabBytes = TERRAIN_PBR_STAGING_MAX_SLAB_BYTES,
+    maxTotalRetainedBytes = TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES,
+)
+
+internal fun resolveTerrainPbrArrayMipPlan(
+    dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+    supportsRgba8Mipmaps: Boolean,
+): GpuTextures.Companion.UncompressedMipPlan {
+    val requestedLevels = (floor(log2(dim.coerceAtLeast(1).toDouble())).toInt() + 1).coerceAtLeast(1)
+    return GpuTextures.resolveUncompressedMipPlan(
+        requestedLevels = requestedLevels,
+        formatMipmappable = supportsRgba8Mipmaps,
+    )
+}
+
+/**
+ * Coordinates lazy creation, callback-released [NativeBufferPool] staging uploads, batched
+ * `generateMipmaps` calls, and teardown for Filament's 2D-array PBR terrain normal and
+ * metallic-roughness textures.
+ */
+internal class TerrainPbrArrayUploader<T : Any>(
+    private val dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+    supportsRgba8Mipmaps: Boolean,
+    internal val stagingPool: NativeBufferPool = createTerrainPbrStagingPool(),
+    private val createTexture: (dim: Int, mipPlan: GpuTextures.Companion.UncompressedMipPlan) -> T,
+    private val bindTexture: (paramName: String, texture: T) -> Unit,
+    private val uploadSlice: (
+        texture: T,
+        layer: Int,
+        dim: Int,
+        buffer: ByteBuffer,
+        callbackExecutor: Executor,
+        callback: Runnable,
+    ) -> Unit,
+    private val generateMipmaps: (texture: T) -> Unit,
+    private val destroyTexture: (texture: T) -> Unit,
+) {
+    val mipPlan: GpuTextures.Companion.UncompressedMipPlan =
+        resolveTerrainPbrArrayMipPlan(dim = dim, supportsRgba8Mipmaps = supportsRgba8Mipmaps)
+
+    var normalArrayTex: T? = null
+        private set
+    var mrArrayTex: T? = null
+        private set
+
+    private var normalArrayDirty = false
+    private var mrArrayDirty = false
+
+    fun uploadNormalSlice(slot: Int, rgba: ByteArray) {
+        val tex = ensureArrayTexture(normalArrayTex, 128, 128, 255, 255, "uNormalArray")
+        normalArrayTex = tex
+        uploadPooledSlice(tex, slot, rgba.size) { buf ->
+            val _ = buf.put(rgba)
+        }
+        normalArrayDirty = true
+    }
+
+    fun uploadMrSlice(slot: Int, rgba: ByteArray) {
+        val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray")
+        mrArrayTex = tex
+        uploadPooledSlice(tex, slot, rgba.size) { buf ->
+            val _ = buf.put(rgba)
+        }
+        mrArrayDirty = true
+    }
+
+    fun flushDirtyMipmaps() {
+        if (mipPlan.generateGpuMipmaps) {
+            if (normalArrayDirty) {
+                normalArrayTex?.let(generateMipmaps)
+            }
+            if (mrArrayDirty) {
+                mrArrayTex?.let(generateMipmaps)
+            }
+        }
+        normalArrayDirty = false
+        mrArrayDirty = false
+    }
+
+    fun destroy() {
+        normalArrayTex?.let(destroyTexture)
+        normalArrayTex = null
+        mrArrayTex?.let(destroyTexture)
+        mrArrayTex = null
+        normalArrayDirty = false
+        mrArrayDirty = false
+        stagingPool.clear()
+    }
+
+    private fun ensureArrayTexture(
+        existing: T?,
+        r: Int,
+        g: Int,
+        b: Int,
+        a: Int,
+        paramName: String,
+    ): T {
+        if (existing != null) return existing
+        val created = createTexture(dim, mipPlan)
+        val sliceBytes = dim * dim * 4
+        val rb = r.toByte()
+        val gb = g.toByte()
+        val bb = b.toByte()
+        val ab = a.toByte()
+        for (layer in 0..3) {
+            uploadPooledSlice(created, layer, sliceBytes) { buf ->
+                for (p in 0 until dim * dim) {
+                    val _ = buf.put(rb)
+                    val _ = buf.put(gb)
+                    val _ = buf.put(bb)
+                    val _ = buf.put(ab)
+                }
+            }
+        }
+        bindTexture(paramName, created)
+        return created
+    }
+
+    private inline fun uploadPooledSlice(
+        tex: T,
+        layer: Int,
+        byteCount: Int,
+        fill: (ByteBuffer) -> Unit,
+    ) {
+        val buf = stagingPool.acquire(byteCount)
+        val released = AtomicBoolean(false)
+        val releaseOnce = Runnable {
+            if (released.compareAndSet(false, true)) {
+                stagingPool.release(buf)
+            }
+        }
+        try {
+            fill(buf)
+            val _ = buf.flip()
+            uploadSlice(tex, layer, dim, buf, TERRAIN_DIRECT_CALLBACK_EXECUTOR, releaseOnce)
+        } catch (err: Throwable) {
+            releaseOnce.run()
+            throw err
+        }
+    }
+}
 private val TERRAIN_IDENTITY_TRANSFORM = TextureTransform()
 private val TERRAIN_LINEAR_FALLBACK_COLORS: Array<FloatArray> = Array(4) {
     linearizeTerrainFallbackColor(TerrainComposition.FALLBACK_COLORS[it])
@@ -849,17 +922,33 @@ internal fun resampleRgba8Slice(
     srcWidth: Int,
     srcHeight: Int,
     dstDim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+    flipVertical: Boolean = false,
 ): ByteArray {
     val dstBytes = dstDim * dstDim * 4
     if (srcWidth == dstDim && srcHeight == dstDim && srcRgba.size >= dstBytes) {
-        return if (srcRgba.size == dstBytes) srcRgba else srcRgba.copyOf(dstBytes)
+        if (!flipVertical) {
+            return if (srcRgba.size == dstBytes) srcRgba else srcRgba.copyOf(dstBytes)
+        }
+        val out = ByteArray(dstBytes)
+        val rowBytes = dstDim * 4
+        for (dy in 0 until dstDim) {
+            val sy = dstDim - 1 - dy
+            val _ = srcRgba.copyInto(
+                destination = out,
+                destinationOffset = dy * rowBytes,
+                startIndex = sy * rowBytes,
+                endIndex = (sy + 1) * rowBytes,
+            )
+        }
+        return out
     }
     val out = ByteArray(dstBytes)
     if (srcWidth <= 0 || srcHeight <= 0 || srcRgba.size < srcWidth * srcHeight * 4) return out
     val scaleX = srcWidth.toFloat() / dstDim.toFloat()
     val scaleY = srcHeight.toFloat() / dstDim.toFloat()
     for (dy in 0 until dstDim) {
-        val sy = (dy * scaleY).toInt().coerceIn(0, srcHeight - 1)
+        val rawSy = (dy * scaleY).toInt().coerceIn(0, srcHeight - 1)
+        val sy = if (flipVertical) srcHeight - 1 - rawSy else rawSy
         val srcRow = sy * srcWidth
         val dstRow = dy * dstDim
         for (dx in 0 until dstDim) {
@@ -878,22 +967,34 @@ internal fun resampleRgba8Slice(
 internal class TerrainPbrSliceCache(
     private val dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
     private val maxEntries: Int = 8,
+    private val resample: (
+        srcRgba: ByteArray,
+        srcWidth: Int,
+        srcHeight: Int,
+        dstDim: Int,
+        flipVertical: Boolean,
+    ) -> ByteArray = ::resampleRgba8Slice,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ready = ConcurrentHashMap<UUID, ByteArray>()
     private val inFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val failed = ConcurrentHashMap.newKeySet<UUID>()
 
-    fun requestOrGet(id: UUID, fetcher: TextureFetcher?): ByteArray? {
+    fun requestOrGet(id: UUID, fetcher: TextureFetcher?): ByteArray? = if (fetcher == null) null else requestOrGet(id) { fetcher.awaitTexture(it) }
+
+    internal fun requestOrGet(
+        id: UUID,
+        awaitTexture: (suspend (UUID) -> TextureData?)?,
+    ): ByteArray? {
         ready[id]?.let { return it }
-        if (fetcher == null || failed.contains(id)) return null
+        if (awaitTexture == null || failed.contains(id)) return null
         if (!inFlight.add(id)) return null
         val _ = scope.launch {
             try {
-                val data = fetcher.awaitTexture(id)
+                val data = awaitTexture(id)
                 val level0 = data?.levels?.firstOrNull()
                 if (data != null && level0 != null && !data.pixelFormat.isCompressed) {
-                    val resampled = resampleRgba8Slice(level0, data.width, data.height, dim)
+                    val resampled = resample(level0, data.width, data.height, dim, !data.isTopDown)
                     if (ready.size >= maxEntries) {
                         val oldest = ready.keys.firstOrNull()
                         if (oldest != null) {
