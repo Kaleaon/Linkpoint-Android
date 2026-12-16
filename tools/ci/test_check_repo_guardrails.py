@@ -1234,6 +1234,87 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_no_r8_guardrail_ignores_comments_in_gradle_scripts(self) -> None:
+        fixture = self._create_repo_fixture()
+        gradle_path = fixture / "app/build.gradle.kts"
+        content = gradle_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n// Policy reminder: never set isMinifyEnabled = true or isShrinkResources = true\n"
+            "/* Do not add proguardFiles(\"proguard-rules.pro\") or testProguardFile(\"test.pro\") "
+            "or minifiedDebug */\n"
+        )
+        gradle_path.write_text(content + comment_probe, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments mentioning R8/ProGuard to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_r8_and_proguard_in_gradle_scripts(self) -> None:
+        cases = (
+            ("isMinifyEnabled = true", "isMinifyEnabled = true"),
+            ("isShrinkResources = true", "isShrinkResources = true"),
+            ('proguardFiles("proguard-rules.pro")', "proguardFiles"),
+            ('testProguardFile("proguard-test-rules.pro")', "testProguardFile"),
+            ('create("minifiedDebug") {}', "minifiedDebug"),
+        )
+        for snippet, expected_fragment in cases:
+            with self.subTest(snippet=snippet):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / "app/build.gradle.kts"
+                content = gradle_path.read_text(encoding="utf-8")
+                target = "            isMinifyEnabled = false\n"
+                self.assertIn(target, content)
+                gradle_path.write_text(
+                    content.replace(target, f"{target}            {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("app/build.gradle.kts:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+    def test_no_r8_guardrail_rejects_pro_files(self) -> None:
+        fixture = self._create_repo_fixture()
+        pro_path = fixture / "app/proguard-rules.pro"
+        pro_path.write_text("-keep class app.linkpoint.** { *; }\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/proguard-rules.pro:", result.stderr)
+        self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+    def test_no_r8_guardrail_rejects_r8_audit_and_minified_debug_in_workflows(self) -> None:
+        cases = (
+            (
+                ".github/workflows/publish.yml",
+                "      - name: Bad R8 audit\n        run: ./tools/ci/audit_r8_outputs.py\n",
+                "audit_r8_outputs.py",
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                "      - name: Bad minifiedDebug\n        run: ./gradlew -Plinkpoint.testBuildType=minifiedDebug\n",
+                "minifiedDebug",
+            ),
+        )
+        for rel_wf, snippet, expected_fragment in cases:
+            with self.subTest(workflow=rel_wf, fragment=expected_fragment):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_wf
+                content = wf_path.read_text(encoding="utf-8")
+                wf_path.write_text(content + "\n" + snippet, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_wf}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
 
 class _SynchronizedTestResult:
     """Thread-safe proxy around a unittest.TestResult."""
