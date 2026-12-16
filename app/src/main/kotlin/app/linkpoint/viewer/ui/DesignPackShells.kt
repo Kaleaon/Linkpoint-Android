@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,9 +24,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -38,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
@@ -150,7 +148,11 @@ internal fun PipBoyConsoleShell(
                                     color = if (active) cs.primary else cs.outlineVariant,
                                     shape = RoundedCornerShape(2.dp),
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = RoundedCornerShape(2.dp),
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
                                 .padding(horizontal = 8.dp, vertical = 8.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -245,7 +247,11 @@ internal fun PipBoyConsoleShell(
                                                 drawLine(borderColor, Offset(size.width - s / 2f, topY), Offset(size.width - s / 2f, size.height), s)
                                             }
                                         }
-                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                        .shellTabSelectable(
+                                            selected = active,
+                                            shape = RectangleShape,
+                                            onClick = { state.onSelectDestination(dest) },
+                                        )
                                         .padding(horizontal = 10.dp, vertical = 10.dp)
                                         .testTag("nav_tab_${dest.testTagKey}"),
                                     contentAlignment = Alignment.Center,
@@ -446,18 +452,18 @@ internal fun StargateCommandShell(
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     val chamferShape = ChamferedCornerShape(6.dp)
-                    Surface(
+                    ShellTabSurface(
+                        selected = active,
                         shape = chamferShape,
                         color = if (active) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainer,
                         border = BorderStroke(
                             width = if (active) 1.5.dp else 1.dp,
                             color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),
                         ),
+                        onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
-                            .clip(chamferShape)
-                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         Column(
@@ -569,7 +575,11 @@ internal fun StargateCommandShell(
                                         color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
                                         shape = tabShape,
                                     )
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = tabShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
                                     .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 contentAlignment = Alignment.Center,
@@ -708,7 +718,11 @@ internal fun LiquidGlassShell(
                                             Modifier.clip(pillShape)
                                         },
                                     )
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = pillShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
                                     .padding(vertical = 6.dp, horizontal = 4.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -815,7 +829,11 @@ internal fun LiquidGlassShell(
                                             Modifier.clip(pillShape)
                                         },
                                     )
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = pillShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
                                     .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -913,7 +931,7 @@ internal fun M3ExpressiveShell(
                             ),
                             interactionSource = interactionSource,
                             modifier = Modifier
-                                .linkpointFocusRingIndicator(interactionSource)
+                                .shellTabFocusRing(interactionSource, RoundedCornerShape(16.dp))
                                 .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
@@ -984,10 +1002,10 @@ internal fun M3ExpressiveShell(
                                 modifier = itemModifier
                                     .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .selectable(
+                                    .shellTabSelectable(
                                         selected = active,
+                                        shape = RoundedCornerShape(16.dp),
                                         onClick = { state.onSelectDestination(dest) },
-                                        role = Role.Tab,
                                     )
                                     .semantics { selected = active }
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -1059,7 +1077,7 @@ internal fun M3ExpressiveShell(
                                 ),
                                 interactionSource = interactionSource,
                                 modifier = Modifier
-                                    .linkpointFocusRingIndicator(interactionSource)
+                                    .shellTabFocusRing(interactionSource, RoundedCornerShape(16.dp))
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             )

@@ -576,8 +576,7 @@ object RenderBackendProbe {
     )
 
     /** Encode a crash-recovery marker for an in-flight Filament attempt. */
-    fun encodeRenderAttemptMarker(apiPreference: FilamentGraphicsApi): String =
-        "${RenderEngineBackend.FILAMENT.key}:${apiPreference.key}"
+    fun encodeRenderAttemptMarker(apiPreference: FilamentGraphicsApi): String = "${RenderEngineBackend.FILAMENT.key}:${apiPreference.key}"
 
     /**
      * Decide whether a leftover render-attempt [marker] from a previous process
@@ -745,6 +744,7 @@ object RenderBackendProbe {
                     context = context,
                     session = session,
                     settings = settings,
+                    deviceTier = deviceTier,
                     input = input,
                 )
             },

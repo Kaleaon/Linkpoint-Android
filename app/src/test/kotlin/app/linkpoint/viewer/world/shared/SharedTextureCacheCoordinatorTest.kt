@@ -2069,4 +2069,161 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `lowered cap evicts stale resident texture and requests compliant decode`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { "https://sim.test/GetTexture" }, maxDimension = 512)
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            val id = UUID.randomUUID()
+            val highRes = sampleTexture(512, isPreviewMip = false, targetMaxDimension = 512)
+            val _ = pool.putTexture(id, highRes)
+
+            coordinator.beginFrameBudget()
+            val handle512 = coordinator.get(id)
+            assertNotNull(handle512)
+            assertEquals(512, handle512!!.targetMaxDimension)
+            assertTrue(coordinator.isResidentFull(id))
+
+            // Lower the active resolution cap to 256 and reconcile CPU pool.
+            fetcher.updateMaxDimension(256)
+            val _ = pool.onMaxTextureDimensionChanged(512, 256)
+
+            coordinator.beginFrameBudget()
+            assertNull("Oversized resident texture must be evicted while compliant decode is pending", coordinator.get(id))
+            assertNull(coordinator.peekResident(id))
+            assertFalse(coordinator.isResidentFull(id))
+            assertEquals(0L, coordinator.textureBytesUsed)
+            assertTrue("Compliant decode must be requested from fetcher", fetcher.hasAny(id))
+            assertEquals(1, backend.destroyEvents.size)
+            assertEquals("evicted", backend.destroyEvents.single().kind)
+            assertSame(handle512, backend.destroyEvents.single().oldHandle)
+
+            // Once a compliant 256px decode arrives in the pool, get() uploads and returns it.
+            val lowRes = sampleTexture(256, isPreviewMip = false, targetMaxDimension = 256)
+            val _ = pool.putTexture(id, lowRes)
+            coordinator.beginFrameBudget()
+            val handle256 = coordinator.get(id)
+            assertNotNull(handle256)
+            assertEquals(256, handle256!!.targetMaxDimension)
+            assertTrue(coordinator.isResidentFull(id))
+            assertEquals(TextureEviction.gpuBytes(lowRes), coordinator.textureBytesUsed)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `raised cap keeps rendering resident texture while requesting upgrade and promotes in place`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { "https://sim.test/GetTexture" }, maxDimension = 256)
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            val id = UUID.randomUUID()
+            val lowRes = sampleTexture(256, isPreviewMip = false, targetMaxDimension = 256)
+            val _ = pool.putTexture(id, lowRes)
+
+            coordinator.beginFrameBudget()
+            val handle256 = coordinator.get(id)
+            assertNotNull(handle256)
+            assertEquals(256, handle256!!.targetMaxDimension)
+            assertTrue(coordinator.isResidentFull(id))
+
+            // Raise cap to 512: existing texture keeps rendering while higher-res decode is requested.
+            fetcher.updateMaxDimension(512)
+            val _ = pool.onMaxTextureDimensionChanged(256, 512)
+
+            coordinator.beginFrameBudget()
+            val stillRendering = coordinator.get(id)
+            assertSame("Existing resident texture must keep rendering until upgrade arrives", handle256, stillRendering)
+            assertTrue("No eviction should occur on cap raise", backend.destroyEvents.isEmpty())
+            assertTrue("Higher-resolution decode must be requested from fetcher", fetcher.hasAny(id))
+
+            // When 512px decode is ready in the pool, get() promotes in place via destroyPromotedPreview.
+            val highRes = sampleTexture(512, isPreviewMip = false, targetMaxDimension = 512)
+            val _ = pool.putTexture(id, highRes)
+            coordinator.beginFrameBudget()
+            val handle512 = coordinator.get(id)
+            assertNotNull(handle512)
+            assertEquals(512, handle512!!.targetMaxDimension)
+            assertFalse(handle512.isPreview)
+            assertTrue(coordinator.isResidentFull(id))
+            assertEquals(1, coordinator.upgradedOnGpuCount)
+            assertEquals(TextureEviction.gpuBytes(highRes), coordinator.textureBytesUsed)
+            assertEquals(1, backend.destroyEvents.size)
+            val event = backend.destroyEvents.single()
+            assertEquals("promoted", event.kind)
+            assertEquals(id, event.id)
+            assertSame(handle256, event.oldHandle)
+            assertSame(handle512, event.replacement)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `no-op cap preserves naturally small resident texture without eviction or re-decode`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { "https://sim.test/GetTexture" }, maxDimension = 512)
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            val id = UUID.randomUUID()
+            // Naturally small 64x64 SL texture decoded under a 512px cap carries targetMaxDimension = 512.
+            val smallTexture = sampleTexture(64, isPreviewMip = false, targetMaxDimension = 512)
+            val _ = pool.putTexture(id, smallTexture)
+
+            coordinator.beginFrameBudget()
+            val handle = coordinator.get(id)
+            assertNotNull(handle)
+            assertEquals(64, handle!!.width)
+            assertEquals(512, handle.targetMaxDimension)
+
+            // No-op cap update must keep the resident texture and avoid re-decode loops.
+            fetcher.updateMaxDimension(512)
+            coordinator.beginFrameBudget()
+            assertSame(handle, coordinator.get(id))
+            assertTrue(backend.destroyEvents.isEmpty())
+            assertFalse("Naturally small texture matching active cap must not re-decode", fetcher.hasAny(id))
+            assertEquals(0, coordinator.upgradedOnGpuCount)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

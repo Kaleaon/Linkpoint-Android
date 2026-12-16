@@ -29,6 +29,7 @@ import app.linkpoint.core.image.EquirectangularStitcher
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -252,22 +253,22 @@ object SnapshotCapture {
             appendLine(">")
             appendLine("""      <xmp:CreatorTool>$EXIF_SOFTWARE_NAME</xmp:CreatorTool>""")
             if (desc != null) {
-                appendLine("""      <dc:description><rdf:Alt><rdf:li xml:lang="x-default">${escapeXml(desc)}</rdf:li></rdf:Alt></dc:description>""")
+                appendLine("""      <dc:description><rdf:Alt><rdf:li xml:lang="x-default">${XmlSupport.escapeXml(desc, escapeQuotes = true)}</rdf:li></rdf:Alt></dc:description>""")
             }
             if (photographer != null) {
-                appendLine("""      <dc:creator><rdf:Seq><rdf:li>${escapeXml(photographer)}</rdf:li></rdf:Seq></dc:creator>""")
+                appendLine("""      <dc:creator><rdf:Seq><rdf:li>${XmlSupport.escapeXml(photographer, escapeQuotes = true)}</rdf:li></rdf:Seq></dc:creator>""")
             }
             if (region != null) {
-                appendLine("""      <sl:Region>${escapeXml(region)}</sl:Region>""")
+                appendLine("""      <sl:Region>${XmlSupport.escapeXml(region, escapeQuotes = true)}</sl:Region>""")
             }
             if (parcel != null) {
-                appendLine("""      <sl:Parcel>${escapeXml(parcel)}</sl:Parcel>""")
+                appendLine("""      <sl:Parcel>${XmlSupport.escapeXml(parcel, escapeQuotes = true)}</sl:Parcel>""")
             }
             if (slurl != null) {
-                appendLine("""      <sl:Slurl>${escapeXml(slurl)}</sl:Slurl>""")
+                appendLine("""      <sl:Slurl>${XmlSupport.escapeXml(slurl, escapeQuotes = true)}</sl:Slurl>""")
             }
             if (coords != null) {
-                appendLine("""      <sl:Coordinates>${escapeXml(coords)}</sl:Coordinates>""")
+                appendLine("""      <sl:Coordinates>${XmlSupport.escapeXml(coords, escapeQuotes = true)}</sl:Coordinates>""")
             }
             if (hasGpano) {
                 appendLine("""      <GPano:ProjectionType>equirectangular</GPano:ProjectionType>""")
@@ -308,19 +309,6 @@ object SnapshotCapture {
         metadata.effectiveSlurl()?.let { parts += "SLURL: $it" }
         metadata.effectivePhotographerName()?.let { parts += "Photographer: $it" }
         return parts.takeIf { it.isNotEmpty() }?.joinToString("; ")
-    }
-
-    private fun escapeXml(raw: String): String = buildString(raw.length) {
-        for (ch in raw) {
-            when (ch) {
-                '&' -> append("&amp;")
-                '<' -> append("&lt;")
-                '>' -> append("&gt;")
-                '"' -> append("&quot;")
-                '\'' -> append("&apos;")
-                else -> append(ch)
-            }
-        }
     }
 
     /**

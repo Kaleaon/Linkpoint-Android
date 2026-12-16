@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,15 +24,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -231,6 +232,9 @@ fun ThemedDialog(
     equalWidthButtons: Boolean = false,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     playTransitionSound: Boolean = true,
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -239,6 +243,8 @@ fun ThemedDialog(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val currentDismissOnBackPress by rememberUpdatedState(properties.dismissOnBackPress)
     val performUiAudio = rememberUiAudioPerformer()
     var openCueEmitted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -253,7 +259,7 @@ fun ThemedDialog(
             closeCueEmitted = true
             performUiAudio(UiInteractionSound.DRAWER_CLOSE)
         }
-        onDismissRequest()
+        currentOnDismiss()
     }
     val tokens = modalChromeTokens(
         pack = pack,
@@ -270,12 +276,26 @@ fun ThemedDialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
+        NonModalPanelFocusEffect(
+            panelFocusRequester = headerFocusRequester,
+            restoreFocusRequester = restoreFocusRequester,
+            focusKey = focusKey,
+        )
+
         val baseModifier = modifier
             .fillMaxWidth(0.92f)
             .widthIn(max = 460.dp)
             .heightIn(max = 680.dp)
             .imePadding()
-            .semantics { paneTitle = title }
+            .accessibleOverlayPane(title)
+            .onPreviewKeyEvent { keyEvent ->
+                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentDismissOnBackPress)) {
+                    handleDismiss()
+                    true
+                } else {
+                    false
+                }
+            }
 
         val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
             pack = pack,
@@ -294,7 +314,7 @@ fun ThemedDialog(
                     title = title,
                     style = style,
                     accentColor = accentColor,
-                    titleModifier = Modifier.semantics { heading() },
+                    titleModifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                     subtitle = subtitle,
                     onClose = if (showCloseButton) handleDismiss else null,
                     closeTestTag = closeTestTag,
@@ -320,23 +340,19 @@ fun ThemedDialog(
                 }
 
                 if (dismissButton != null || confirmButton != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = 4.dp,
-                                    bottom = 16.dp,
-                                ),
+                    val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
+                    ThemedFlowActionRow(
+                        modifier = Modifier.padding(
+                            PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 4.dp,
+                                bottom = 16.dp,
                             ),
-                        horizontalArrangement = if (equalWidthButtons) {
-                            Arrangement.spacedBy(10.dp)
-                        } else {
-                            Arrangement.spacedBy(8.dp, Alignment.End)
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
+                        ),
+                        horizontalSpacing = footerSpacing,
+                        verticalSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
                     ) {
                         dismissButton?.invoke(this)
                         confirmButton?.invoke(this)

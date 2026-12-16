@@ -4,13 +4,11 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.PersistableBundle
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -27,6 +25,7 @@ import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -46,10 +45,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.net.HttpURLConnection
 import java.net.URI
+import java.time.Instant
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -1264,8 +1265,7 @@ class AutoBugReporter(
 
     /**
      * Saves a sanitized Markdown copy of [report] into the device's `Downloads/Linkpoint` folder
-     * (Android 10+ via MediaStore, zero storage permissions) or returns
-     * [BugReportSaveResult.NeedsDocumentPicker] on Android 8–9 for the system Save dialog.
+     * via `MediaStore.Downloads` with zero runtime storage permissions.
      */
     fun saveReportToDownloads(
         ctx: Context?,
@@ -1565,19 +1565,11 @@ class AutoBugReporter(
         try {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
             val clip =
-                ClipData.newPlainText(label, BugReportSanitizer.sanitize(text)).apply {
-                    description.extras =
-                        PersistableBundle().apply {
-                            putBoolean(
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    ClipDescription.EXTRA_IS_SENSITIVE
-                                } else {
-                                    "android.content.extra.IS_SENSITIVE"
-                                },
-                                true,
-                            )
-                        }
-                }
+                SensitiveClipboard.newPlainText(
+                    label = label,
+                    text = BugReportSanitizer.sanitize(text),
+                    isSensitive = true,
+                )
             cm.setPrimaryClip(clip)
         } catch (_: Throwable) {
             // Clipboard access may fail on headless/restricted contexts.
@@ -1634,6 +1626,16 @@ class AutoBugReporter(
         val processName: String,
         val description: String? = null,
         val traceText: String = "",
+        val importance: Int = 0,
+        val pssKb: Long = 0L,
+        val rssKb: Long = 0L,
+        val pid: Int = 0,
+        val traceSource: String = "",
+    )
+
+    internal data class ExtractedExitTrace(
+        val text: String,
+        val source: String,
     )
 
     /**
@@ -1652,20 +1654,24 @@ class AutoBugReporter(
             val reasons = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 5)
             val records =
                 reasons.map { info ->
-                    val traceText =
+                    val extractedTrace =
                         runCatching {
-                            info.traceInputStream
-                                ?.bufferedReader()
-                                ?.use { it.readText().take(6_000) }
-                                .orEmpty()
-                        }.getOrDefault("")
+                            extractBoundedExitTrace(info.traceInputStream)
+                        }.getOrElse {
+                            ExtractedExitTrace(text = "", source = "read_error")
+                        }
                     HistoricalExitRecord(
                         reason = info.reason,
                         status = info.status,
                         timestampMs = info.timestamp,
                         processName = info.processName.ifBlank { ctx.packageName },
                         description = info.description,
-                        traceText = traceText,
+                        traceText = extractedTrace.text,
+                        importance = info.importance,
+                        pssKb = info.pss,
+                        rssKb = info.rss,
+                        pid = info.pid,
+                        traceSource = extractedTrace.source,
                     )
                 }
             ingestHistoricalExitRecords(records)
@@ -1715,8 +1721,8 @@ class AutoBugReporter(
                     severity = severity,
                     title = "$reasonLabel in ${info.processName}",
                     exceptionClass = reasonLabel,
-                    message = info.description ?: "Process terminated by Android ($reasonLabel, status=${info.status})",
-                    stackTrace = info.traceText,
+                    message = formatHistoricalExitMessage(info, reasonLabel),
+                    stackTrace = formatHistoricalExitStackTrace(info),
                     threadName = "native/system",
                     timestampMs = info.timestampMs,
                 )
@@ -1853,6 +1859,20 @@ class AutoBugReporter(
                         .copy(
                             timestampMs = incoming.timestampMs,
                             occurrenceCount = prev.occurrenceCount + 1,
+                            message =
+                            if (incoming.message.length > prev.message.length &&
+                                incoming.threadName == "native/system"
+                            ) {
+                                incoming.message
+                            } else {
+                                prev.message
+                            },
+                            stackTrace =
+                            if (prev.stackTrace.isBlank() && incoming.stackTrace.isNotBlank()) {
+                                incoming.stackTrace
+                            } else {
+                                prev.stackTrace
+                            },
                             breadcrumbs = incoming.breadcrumbs,
                             materialStatuses = incoming.materialStatuses,
                             telemetryLines = incoming.telemetryLines,
@@ -2139,7 +2159,268 @@ class AutoBugReporter(
         private const val REPEAT_UPLOAD_WINDOW_MS = 6L * 60L * 60L * 1000L
         private const val TEST_UPLOAD_BLOCKED_MESSAGE =
             "Remote bug report upload disabled in test environment."
+        internal const val MAX_EXIT_TRACE_READ_BYTES = 64 * 1024
+        internal const val MAX_EXIT_TRACE_LINES = 120
+        internal const val MAX_EXIT_TRACE_CHARS = 6_000
         const val DEFAULT_ENDPOINT = BugReportFormatter.DEFAULT_ENDPOINT
+
+        /**
+         * Reads a bounded, redacted slice of [ApplicationExitInfo.getTraceInputStream].
+         *
+         * Handles both plain-text traces (ANRs, Java crashes, plain-text tombstones) and Android 12+
+         * binary protobuf tombstones (`REASON_CRASH_NATIVE`) without allocating unbounded memory or
+         * emitting raw binary garbage.
+         */
+        internal fun extractBoundedExitTrace(
+            inputStream: InputStream?,
+            maxReadBytes: Int = MAX_EXIT_TRACE_READ_BYTES,
+            maxLines: Int = MAX_EXIT_TRACE_LINES,
+            maxChars: Int = MAX_EXIT_TRACE_CHARS,
+        ): ExtractedExitTrace {
+            if (inputStream == null) {
+                return ExtractedExitTrace(text = "", source = "unavailable")
+            }
+            val safeMaxReadBytes = maxReadBytes.coerceAtLeast(256)
+            val safeMaxLines = maxLines.coerceAtLeast(1)
+            val safeMaxChars = maxChars.coerceAtLeast(128)
+            var truncatedByBytes = false
+            val rawBytes =
+                inputStream.use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(4096)
+                    var remaining = safeMaxReadBytes
+                    while (remaining > 0) {
+                        val read = stream.read(buf, 0, minOf(buf.size, remaining))
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
+                        remaining -= read
+                    }
+                    if (remaining == 0 && stream.read() != -1) {
+                        truncatedByBytes = true
+                    }
+                    out.toByteArray()
+                }
+            if (rawBytes.isEmpty()) {
+                return ExtractedExitTrace(text = "", source = "empty")
+            }
+            if (isLikelyBinaryTrace(rawBytes)) {
+                val extractedStrings = extractPrintableTombstoneStrings(rawBytes, maxLines = safeMaxLines)
+                if (extractedStrings.isEmpty()) {
+                    return ExtractedExitTrace(
+                        text = "[Binary tombstone trace (${rawBytes.size} bytes read; no printable diagnostic strings extracted)]",
+                        source = "binary_tombstone",
+                    )
+                }
+                val combined =
+                    buildString {
+                        appendLine("[Extracted printable strings from binary tombstone trace]")
+                        for (line in extractedStrings) {
+                            appendLine(line)
+                        }
+                        if (truncatedByBytes) {
+                            append("... (trace truncated)")
+                        }
+                    }.trim()
+                val sanitized = BugReportSanitizer.sanitize(combined)
+                val bounded =
+                    if (sanitized.length > safeMaxChars) {
+                        sanitized.take(safeMaxChars - 22).trimEnd() + "\n... (trace truncated)"
+                    } else {
+                        sanitized
+                    }
+                return ExtractedExitTrace(text = bounded, source = "binary_tombstone")
+            }
+            val decoded =
+                rawBytes
+                    .toString(Charsets.UTF_8)
+                    .replace("\r\n", "\n")
+                    .replace('\r', '\n')
+            val allLines =
+                decoded
+                    .lineSequence()
+                    .map { line ->
+                        line.filter { ch -> ch == '\t' || ch.code >= 0x20 }.trimEnd()
+                    }.filter { it.isNotBlank() }
+                    .toList()
+            val truncatedByLines = allLines.size > safeMaxLines
+            val selected = allLines.take(safeMaxLines)
+            val joined =
+                buildString {
+                    for (line in selected) {
+                        appendLine(line)
+                    }
+                    if (truncatedByBytes || truncatedByLines) {
+                        append("... (trace truncated)")
+                    }
+                }.trim()
+            val sanitized = BugReportSanitizer.sanitize(joined)
+            val bounded =
+                if (sanitized.length > safeMaxChars) {
+                    sanitized.take(safeMaxChars - 22).trimEnd() + "\n... (trace truncated)"
+                } else {
+                    sanitized
+                }
+            return ExtractedExitTrace(text = bounded, source = "text")
+        }
+
+        private fun isLikelyBinaryTrace(bytes: ByteArray): Boolean {
+            val sampleLen = minOf(bytes.size, 4096)
+            var controlCount = 0
+            for (i in 0 until sampleLen) {
+                val b = bytes[i].toInt() and 0xFF
+                if (b == 0) return true
+                if ((b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D) || b == 0x7F) {
+                    controlCount++
+                }
+            }
+            return controlCount * 10 > sampleLen
+        }
+
+        private fun extractPrintableTombstoneStrings(
+            bytes: ByteArray,
+            maxLines: Int,
+        ): List<String> {
+            val results = ArrayList<String>(minOf(maxLines, 64))
+            val seen = HashSet<String>()
+            val current = StringBuilder()
+            fun flush() {
+                if (current.length >= 4) {
+                    val token = current.toString().trim()
+                    if (token.length >= 4 && token.any { it.isLetterOrDigit() } && seen.add(token)) {
+                        results.add(token.take(240))
+                    }
+                }
+                current.setLength(0)
+            }
+            for (raw in bytes) {
+                val b = raw.toInt() and 0xFF
+                if (b in 0x20..0x7E) {
+                    current.append(b.toChar())
+                } else {
+                    flush()
+                    if (results.size >= maxLines) break
+                }
+            }
+            if (results.size < maxLines) {
+                flush()
+            }
+            return results
+        }
+
+        @SuppressLint("InlinedApi")
+        internal fun exitReasonName(reason: Int): String = when (reason) {
+            ApplicationExitInfo.REASON_CRASH -> "REASON_CRASH"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "REASON_CRASH_NATIVE"
+            ApplicationExitInfo.REASON_ANR -> "REASON_ANR"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "REASON_LOW_MEMORY"
+            else -> "REASON_$reason"
+        }
+
+        internal fun posixSignalName(status: Int): String? = when (status) {
+            4 -> "SIGILL"
+            5 -> "SIGTRAP"
+            6 -> "SIGABRT"
+            7 -> "SIGBUS"
+            8 -> "SIGFPE"
+            9 -> "SIGKILL"
+            11 -> "SIGSEGV"
+            15 -> "SIGTERM"
+            31 -> "SIGSYS"
+            else -> null
+        }
+
+        internal fun processImportanceName(importance: Int): String = when (importance) {
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "IMPORTANCE_FOREGROUND"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "IMPORTANCE_FOREGROUND_SERVICE"
+            130 -> "IMPORTANCE_PERCEPTIBLE_PRE_26"
+            150 -> "IMPORTANCE_TOP_SLEEPING_PRE_28"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "IMPORTANCE_VISIBLE"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "IMPORTANCE_PERCEPTIBLE"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "IMPORTANCE_SERVICE"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_TOP_SLEEPING -> "IMPORTANCE_TOP_SLEEPING"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_CANT_SAVE_STATE -> "IMPORTANCE_CANT_SAVE_STATE"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "IMPORTANCE_CACHED"
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> "IMPORTANCE_GONE"
+            0 -> "UNKNOWN"
+            else -> "IMPORTANCE_$importance"
+        }
+
+        @SuppressLint("InlinedApi")
+        internal fun formatHistoricalExitMessage(
+            info: HistoricalExitRecord,
+            reasonLabel: String,
+        ): String {
+            val cleanDesc =
+                info.description
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { BugReportSanitizer.sanitize(it) }
+            val statusPart =
+                if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                    val sigName = posixSignalName(info.status)
+                    if (sigName != null) "${info.status} ($sigName)" else "${info.status}"
+                } else {
+                    "${info.status}"
+                }
+            val tracePart =
+                when {
+                    info.traceSource.isNotBlank() -> info.traceSource
+                    info.traceText.isNotBlank() -> "present"
+                    else -> "unavailable"
+                }
+            val metaParts =
+                buildList {
+                    add("reason=${exitReasonName(info.reason)}(${info.reason})")
+                    add("status=$statusPart")
+                    if (info.importance > 0) {
+                        add("importance=${processImportanceName(info.importance)}(${info.importance})")
+                    }
+                    if (info.pid > 0) add("pid=${info.pid}")
+                    if (info.pssKb > 0L) add("pss=${info.pssKb}KB")
+                    if (info.rssKb > 0L) add("rss=${info.rssKb}KB")
+                    if (info.timestampMs > 0L) {
+                        add("exitTime=${Instant.ofEpochMilli(info.timestampMs)}")
+                    }
+                    add("trace=$tracePart")
+                }.joinToString(", ")
+            val lead = cleanDesc ?: "Process terminated by Android ($reasonLabel)"
+            return "$lead | ApplicationExitInfo: $metaParts"
+        }
+
+        @SuppressLint("InlinedApi")
+        internal fun formatHistoricalExitStackTrace(info: HistoricalExitRecord): String {
+            val cleanTrace = BugReportSanitizer.sanitize(info.traceText).trim()
+            if (cleanTrace.isNotEmpty()) {
+                return cleanTrace.take(MAX_EXIT_TRACE_CHARS)
+            }
+            val statusPart =
+                if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                    val sigName = posixSignalName(info.status)
+                    if (sigName != null) "${info.status} ($sigName)" else "${info.status}"
+                } else {
+                    "${info.status}"
+                }
+            val traceState = info.traceSource.ifBlank { "unavailable" }
+            return buildString {
+                appendLine("ApplicationExitInfo (traceInputStream: $traceState):")
+                appendLine("  reason: ${exitReasonName(info.reason)} (${info.reason})")
+                appendLine("  status: $statusPart")
+                if (info.importance > 0) {
+                    appendLine("  importance: ${processImportanceName(info.importance)} (${info.importance})")
+                }
+                appendLine("  process: ${BugReportSanitizer.sanitize(info.processName)}")
+                if (info.pid > 0) appendLine("  pid: ${info.pid}")
+                if (info.pssKb > 0L) appendLine("  pss: ${info.pssKb} KB")
+                if (info.rssKb > 0L) appendLine("  rss: ${info.rssKb} KB")
+                val desc = info.description?.trim()?.takeIf { it.isNotEmpty() }
+                if (desc != null) {
+                    appendLine("  description: ${BugReportSanitizer.sanitize(desc)}")
+                }
+                if (info.timestampMs > 0L) {
+                    appendLine("  exitTime: ${Instant.ofEpochMilli(info.timestampMs)}")
+                }
+            }.trim()
+        }
 
         internal fun isRunningInTestEnvironment(): Boolean {
             if (Build.VERSION.SDK_INT == 0) return true
