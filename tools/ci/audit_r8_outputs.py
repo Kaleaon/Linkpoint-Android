@@ -142,10 +142,16 @@ class AuditReport:
     missing_keep_ids: tuple[str, ...]
     matched_keep_ids: tuple[str, ...]
     errors: tuple[str, ...]
+    r8_enabled: bool = True
+    skipped: bool = False
+    skip_reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
+            "r8_enabled": self.r8_enabled,
+            "skipped": self.skipped,
+            "skip_reason": self.skip_reason,
             "configuration_path": self.configuration_path,
             "mapping_path": self.mapping_path,
             "apk_path": self.apk_path,
@@ -386,6 +392,74 @@ def audit_mapping_text(
     return mapping_lines, app_class_count, errors
 
 
+def _strip_kotlin_comments(text: str) -> str:
+    """Remove // line comments and /* ... */ block comments while preserving string literals."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_string = False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i = min(n, i + 2)
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def detect_release_minify_enabled(build_gradle_path: Path) -> bool | None:
+    """Inspect the release { ... } block in app/build.gradle.kts for isMinifyEnabled."""
+    if not build_gradle_path.is_file():
+        return None
+    try:
+        raw = build_gradle_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+    stripped = _strip_kotlin_comments(raw)
+    for match in re.finditer(r"\brelease\s*\{", stripped):
+        depth = 1
+        idx = match.end()
+        while idx < len(stripped) and depth > 0:
+            if stripped[idx] == "{":
+                depth += 1
+            elif stripped[idx] == "}":
+                depth -= 1
+            idx += 1
+        if depth != 0:
+            continue
+        block = stripped[match.end() : idx - 1]
+        minify_matches = re.findall(r"\bisMinifyEnabled\s*=\s*(true|false)\b", block)
+        if minify_matches:
+            return minify_matches[-1] == "true"
+    return None
+
+
 def resolve_apk_path(apk_arg: str | Path | None) -> Path:
     """Resolve the release APK path, falling back to unsigned APK when unspecified."""
     if apk_arg is not None and str(apk_arg).strip():
@@ -405,6 +479,7 @@ def audit_r8_outputs(
     max_apk_bytes_override: int | None = None,
     min_mapping_lines_override: int | None = None,
     required_keeps: tuple[RequiredKeepSpec, ...] = REQUIRED_KEEP_SPECS,
+    build_gradle_path: Path | None = None,
 ) -> AuditReport:
     """Run all R8 post-build audits and return a structured AuditReport."""
     errors: list[str] = []
@@ -429,6 +504,50 @@ def audit_r8_outputs(
             min_mapping_lines = config.min_mapping_lines
     except Exception as exc:
         errors.append(f"Failed to load R8 audit allowlist ({allowlist_path}): {exc}")
+
+    # Detect whether release R8 minification is intentionally disabled in build.gradle.kts.
+    r8_enabled = True
+    skip_reason = ""
+    if build_gradle_path is not None:
+        detected_minify = detect_release_minify_enabled(build_gradle_path)
+        if detected_minify is False:
+            r8_enabled = False
+            skip_reason = (
+                f"Release R8 minification is disabled (isMinifyEnabled = false in {build_gradle_path}); "
+                "skipping R8 configuration/mapping checks and minified APK size budget."
+            )
+
+    if not r8_enabled:
+        if not apk_path.is_file():
+            errors.append(f"Release APK not found: {apk_path}")
+        else:
+            try:
+                apk_size_bytes = apk_path.stat().st_size
+            except OSError as exc:
+                errors.append(f"Failed to stat release APK ({apk_path}): {exc}")
+            else:
+                if apk_size_bytes <= 0:
+                    errors.append(f"Release APK is empty (0 bytes): {apk_path}")
+        return AuditReport(
+            ok=not errors,
+            configuration_path=str(configuration_path),
+            mapping_path=str(mapping_path),
+            apk_path=str(apk_path),
+            allowlist_path=str(allowlist_path),
+            max_apk_bytes=max_apk_bytes,
+            apk_size_bytes=apk_size_bytes,
+            min_mapping_lines=min_mapping_lines,
+            mapping_line_count=0,
+            app_linkpoint_class_count=0,
+            disallowed_directives=(),
+            allowlisted_directives=(),
+            missing_keep_ids=(),
+            matched_keep_ids=(),
+            errors=tuple(errors),
+            r8_enabled=False,
+            skipped=True,
+            skip_reason=skip_reason,
+        )
 
     # 1. Audit merged configuration.txt
     if not configuration_path.is_file():
@@ -504,7 +623,10 @@ def audit_r8_outputs(
 
 def format_markdown_summary(report: AuditReport) -> str:
     """Render a concise Markdown summary suitable for $GITHUB_STEP_SUMMARY."""
-    status = "PASS" if report.ok else "FAIL"
+    if report.skipped:
+        status = "SKIPPED (release minification disabled)" if report.ok else "FAIL"
+    else:
+        status = "PASS" if report.ok else "FAIL"
     apk_size_display = (
         f"{report.apk_size_bytes:,} bytes ({report.apk_size_bytes / (1024 * 1024):.2f} MiB)"
         if report.apk_size_bytes is not None
@@ -512,16 +634,27 @@ def format_markdown_summary(report: AuditReport) -> str:
     )
     budget_display = f"{report.max_apk_bytes:,} bytes ({report.max_apk_bytes / (1024 * 1024):.2f} MiB)"
 
-    lines = [
-        f"## R8 Post-Build Audit: {status}",
-        "",
-        "| Check | Details |",
-        "| --- | --- |",
-        f"| Merged `configuration.txt` directives | {len(report.disallowed_directives)} disallowed, {len(report.allowlisted_directives)} allowlisted |",
-        f"| Required keep patterns | {len(report.matched_keep_ids)} matched, {len(report.missing_keep_ids)} missing |",
-        f"| `mapping.txt` integrity | {report.mapping_line_count:,} mapping lines (min {report.min_mapping_lines}), {report.app_linkpoint_class_count:,} `app.linkpoint.` classes |",
-        f"| Release APK size | {apk_size_display} / budget {budget_display} |",
-    ]
+    if report.skipped:
+        lines = [
+            f"## R8 Post-Build Audit: {status}",
+            "",
+            report.skip_reason,
+            "",
+            "| Check | Details |",
+            "| --- | --- |",
+            f"| Release APK presence | {apk_size_display} |",
+        ]
+    else:
+        lines = [
+            f"## R8 Post-Build Audit: {status}",
+            "",
+            "| Check | Details |",
+            "| --- | --- |",
+            f"| Merged `configuration.txt` directives | {len(report.disallowed_directives)} disallowed, {len(report.allowlisted_directives)} allowlisted |",
+            f"| Required keep patterns | {len(report.matched_keep_ids)} matched, {len(report.missing_keep_ids)} missing |",
+            f"| `mapping.txt` integrity | {report.mapping_line_count:,} mapping lines (min {report.min_mapping_lines}), {report.app_linkpoint_class_count:,} `app.linkpoint.` classes |",
+            f"| Release APK size | {apk_size_display} / budget {budget_display} |",
+        ]
 
     if report.allowlisted_directives:
         lines.append("")
@@ -602,6 +735,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional path to write the structured JSON audit report.",
     )
     parser.add_argument(
+        "--build-gradle",
+        default="",
+        help=(
+            "Optional path to app/build.gradle.kts; when its release block sets "
+            "isMinifyEnabled = false, R8-only checks and the minified APK budget are skipped."
+        ),
+    )
+    parser.add_argument(
         "--step-summary",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Optional Markdown summary file path (defaults to $GITHUB_STEP_SUMMARY).",
@@ -616,6 +757,7 @@ def main(argv: list[str] | None = None) -> int:
     mapping_path = Path(args.mapping)
     apk_path = resolve_apk_path(args.apk or None)
     allowlist_path = Path(args.allowlist)
+    build_gradle_path = Path(args.build_gradle) if args.build_gradle.strip() else None
     report_json_path = Path(args.report_json) if args.report_json.strip() else None
     step_summary_path = Path(args.step_summary) if args.step_summary.strip() else None
 
@@ -626,6 +768,7 @@ def main(argv: list[str] | None = None) -> int:
         allowlist_path=allowlist_path,
         max_apk_bytes_override=args.max_apk_bytes,
         min_mapping_lines_override=args.min_mapping_lines,
+        build_gradle_path=build_gradle_path,
     )
 
     write_report_outputs(
@@ -636,6 +779,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if report.ok:
         apk_mib = (report.apk_size_bytes or 0) / (1024 * 1024)
+        if report.skipped:
+            print(
+                f"[audit_r8_outputs] SKIPPED: {report.skip_reason} "
+                f"Verified unminified release APK exists ({report.apk_size_bytes:,} bytes, {apk_mib:.2f} MiB)."
+            )
+            return 0
         print(
             f"[audit_r8_outputs] OK: configuration.txt verified "
             f"({len(report.matched_keep_ids)} keeps, {len(report.allowlisted_directives)} allowlisted), "

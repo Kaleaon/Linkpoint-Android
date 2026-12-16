@@ -1479,7 +1479,12 @@ fun InventoryScreen(host: ViewerHost) {
                                         val result = host.session.removeOutfitFolderResult(outfitFolderId)
                                         InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                                             ok.detail?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folderName)
+                                                ?: ctx.resources.getQuantityString(
+                                                    R.plurals.social_info_remove_folder_success_fallback,
+                                                    ok.itemCount,
+                                                    ok.itemCount,
+                                                    folderName,
+                                                )
                                         }
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
@@ -1776,7 +1781,12 @@ fun InventoryScreen(host: ViewerHost) {
                         val result = host.session.removeOutfitFolderResult(folder.id)
                         InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folder.name)
+                                ?: ctx.resources.getQuantityString(
+                                    R.plurals.social_info_remove_folder_success_fallback,
+                                    ok.itemCount,
+                                    ok.itemCount,
+                                    folder.name,
+                                )
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
