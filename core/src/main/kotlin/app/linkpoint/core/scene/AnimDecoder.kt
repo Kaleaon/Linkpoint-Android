@@ -663,6 +663,12 @@ class AnimFetcher(
 
     fun failure(id: UUID): Throwable? = if (BundledAnims.contains(id)) null else cache.failure(id)
 
+    /** Current in-memory animation cache ceiling in bytes. */
+    val maxCachedBytes: Long get() = cache.maxCachedBytes
+
+    /** Update the in-memory animation cache ceiling and immediately evict oldest completed entries. */
+    fun updateCacheLimits(maxCachedBytes: Long) = cache.updateMaxCachedBytes(maxCachedBytes)
+
     fun trimMemory() {
         cache.trimMemory()
     }
