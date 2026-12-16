@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.ContextWrapper
 import app.linkpoint.core.audio.SoundFetcher
+import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
@@ -55,6 +56,10 @@ class MemoryBudgetProfileTest {
                 profile.totalJvmHeapCacheBytes <= maxAllowed,
             )
             assertTrue(
+                "Background write-behind buffer must scale below 12 MiB on $heapMb MiB heap",
+                profile.backgroundWriteBehindBytes in 1L until BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
+            )
+            assertTrue(
                 "Shared geometry pool must lower its 32 MiB floor on sub-256 MiB heaps",
                 if (heapMb < 256L) profile.sharedGeometryPoolBytes < 32L * MIB else true,
             )
@@ -96,6 +101,7 @@ class MemoryBudgetProfileTest {
             assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
             assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
             assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
+            assertEquals(BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES, profile.backgroundWriteBehindBytes)
             assertEquals(SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES, profile.sharedRiggedGeometryPoolBytes)
             assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
             assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
