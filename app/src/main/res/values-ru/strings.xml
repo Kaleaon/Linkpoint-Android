@@ -869,6 +869,7 @@
         <item quantity="many">Восстановлено %1$d настроек</item>
         <item quantity="other">Восстановлено %1$d настройки</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">Файл резервной копии слишком большой (максимум %1$d МБ).</string>
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства и отметки Условий никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>

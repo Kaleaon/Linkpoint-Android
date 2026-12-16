@@ -797,6 +797,7 @@
     <plurals name="settings_backup_restore_success_undo">
         <item quantity="other">설정 %1$d개를 복원했습니다</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">백업 파일이 너무 큽니다(최대 %1$d MB).</string>
     <string name="settings_backup_security_note">저장된 비밀번호, MFA 기기 해시, MCP 토큰, 기기 ID 및 약관 동의 플래그는 절대 내보내거나 덮어쓰거나 초기화되지 않습니다.</string>
     <string name="settings_backup_select_all">모두 선택</string>
     <string name="settings_backup_select_none">선택 해제</string>

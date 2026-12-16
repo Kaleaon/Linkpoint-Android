@@ -845,6 +845,7 @@
         <item quantity="many">Ripristinate %1$d impostazioni</item>
         <item quantity="other">Ripristinate %1$d impostazioni</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">Il file di backup è troppo grande (massimo %1$d MB).</string>
     <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo e flag dei TdS non vengono mai esportati, sovrascritti o reimpostati.</string>
     <string name="settings_backup_select_all">Seleziona tutto</string>
     <string name="settings_backup_select_none">Deseleziona tutto</string>

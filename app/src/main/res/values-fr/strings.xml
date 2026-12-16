@@ -845,6 +845,7 @@
         <item quantity="many">%1$d paramètres restaurés</item>
         <item quantity="other">%1$d paramètres restaurés</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">Le fichier de sauvegarde est trop volumineux (maximum %1$d Mo).</string>
     <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil et indicateurs de CGU ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>
