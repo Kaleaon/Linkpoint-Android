@@ -645,6 +645,25 @@ class CameraRig {
     }
 
     /**
+     * Recenter accumulated handheld gyroscope rotation back behind the avatar while preserving the
+     * active [mode], zoom [distance], and [fovDegrees].
+     *
+     * Ignored while Phototools [gyroViewfinderActive] or a scripted sit camera ([sitEyeOffset] /
+     * [sitAtOffset]) is active so recentering never fights the viewfinder or disturbs sit poses.
+     * Clears [lockedYawOffset] to `0f` so coupled modes stay aligned with [avatarYaw] with zero
+     * unintended avatar turn, resets [pitch] to `0f` in [CameraMode.MOUSELOOK] or [DEFAULT_PITCH]
+     * in other modes, and enforces active RLVa distance bounds via [clampDistance].
+     */
+    fun recenterGyro(avatarYaw: Float) {
+        if (gyroViewfinderActive) return
+        if (sitEyeOffset != null || sitAtOffset != null) return
+        yaw = wrapAngle(avatarYaw)
+        lockedYawOffset = 0f
+        pitch = if (mode == CameraMode.MOUSELOOK) 0f else DEFAULT_PITCH
+        clampDistance()
+    }
+
+    /**
      * Handle a single-finger viewport drag gesture according to the active [mode]:
      * - [CameraMode.FREE_PAN]: pans the camera smoothly without changing yaw or turning the avatar.
      * - [CameraMode.FOCUS]: orbits the camera around the avatar/target without turning the avatar.

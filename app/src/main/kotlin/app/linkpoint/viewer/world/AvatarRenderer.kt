@@ -47,7 +47,7 @@ internal class AvatarRenderer(
 
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
-        animeshSkins: Map<Long, LlMesh.MeshSkin>,
+        animeshSkins: Map<Long, List<LlMesh.MeshSkin>>,
     ) = coordinator.updateJointOverrides(avatarSkins, animeshSkins)
 
     fun resetAvatarSkeleton(ownAvatarId: UUID? = null) = coordinator.requestSelfSkeletonReset(ownAvatarId)
@@ -123,6 +123,8 @@ internal class AvatarRenderer(
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)
+    fun poseFor(avatarLocalId: Long): AvatarPose? = coordinator.poseFor(avatarLocalId)
+    fun animeshPoseFor(objectLocalId: Long): AvatarPose? = coordinator.animeshPoseFor(objectLocalId)
 
     fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float = coordinator.eyeOffsetZ(avatar, scene, isSeated)
     fun animeshPoseRevision(objectLocalId: Long): Long = coordinator.animeshPoseRevision(objectLocalId)
@@ -406,6 +408,7 @@ internal class AvatarRenderer(
         member: SimObject,
         scene: SceneStore,
         isRigged: Boolean,
+        isAnimesh: Boolean = false,
     ): Triple<Vec3, Quat, Vec3>? = coordinator.attachmentWorldTransform(
         avatar = avatar,
         avatarWorldPos = avatarWorldPos,
@@ -414,6 +417,7 @@ internal class AvatarRenderer(
         member = member,
         scene = scene,
         isRigged = isRigged,
+        isAnimesh = isAnimesh,
     )
 
     fun clear() = coordinator.clear()

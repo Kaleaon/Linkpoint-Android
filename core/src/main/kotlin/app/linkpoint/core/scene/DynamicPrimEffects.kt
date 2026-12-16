@@ -44,38 +44,47 @@ data class TextureAnimParams(
      */
     fun applyTo(base: FaceAppearance, faceIndex: Int, timeSeconds: Float): FaceAppearance {
         if (!appliesToFace(faceIndex)) return base
-        val totalFrames = if (length > 0f) length else (maxOf(1, sizeX) * maxOf(1, sizeY)).toFloat()
+        val safeStart = if (start.isFinite()) start else 0f
+        val effectiveLength = if (length.isFinite() && length > 0f) length else 0f
         val rawPhase = timeSeconds * rate
-        val dir = if (isReverse) -1f else 1f
 
         if (isRotate) {
-            val angle = if (isSmooth) {
-                start + dir * rawPhase
-            } else {
-                start + dir * floor(rawPhase)
-            }
+            val span = if (effectiveLength > 0f) effectiveLength else (2.0 * PI).toFloat()
+            val wrapped = wrapPhase(rawPhase, span)
+            val phase = if (isSmooth) wrapped else floor(wrapped)
+            val directed = if (isReverse) span - phase else phase
+            val angle = safeStart + directed
             return base.copy(rotation = base.rotation + angle)
         }
 
         if (isScale) {
-            val span = if (length > 0f) length else 1f
-            val frac = wrapPhase(rawPhase, span)
-            val s = (start + frac).coerceAtLeast(0.01f)
+            val span = if (effectiveLength > 0f) effectiveLength else 1f
+            val wrapped = wrapPhase(rawPhase, span)
+            val phase = if (isSmooth) wrapped else floor(wrapped)
+            val directed = if (isReverse) span - phase else phase
+            val s = (safeStart + directed).coerceAtLeast(0.01f)
             return base.copy(repeatU = base.repeatU * s, repeatV = base.repeatV * s)
         }
 
         // Slide / sprite-sheet frame animation.
         if (isSmooth) {
-            val slide = wrapPhase(rawPhase, if (length > 0f) length else 1f)
-            val delta = if (isReverse) -slide else slide
+            val span = if (effectiveLength > 0f) effectiveLength else 1f
+            val phase = wrapPhase(rawPhase, span)
+            val directed = if (isReverse) span - phase else phase
+            val delta = safeStart + directed
             return base.copy(offsetU = base.offsetU + delta)
         }
 
         val cols = sizeX.coerceAtLeast(1)
         val rows = sizeY.coerceAtLeast(1)
-        val frameCount = totalFrames.coerceAtLeast(1f)
-        val stepped = wrapPhase(rawPhase, frameCount)
-        val idx = (start + if (isReverse) (frameCount - 1f - stepped) else stepped).toInt().coerceAtLeast(0) % (cols * rows)
+        val totalCells = cols * rows
+        val frameCount = (if (effectiveLength > 0f) floor(effectiveLength).toInt() else totalCells).coerceAtLeast(1)
+        val frame = wrapFrameIndex(rawPhase, frameCount)
+        val orderedFrame = if (isReverse) frameCount - 1 - frame else frame
+        val startFrame = floor(safeStart).toLong()
+        val rawIdx = startFrame + orderedFrame.toLong()
+        val totalCellsLong = totalCells.toLong()
+        val idx = (((rawIdx % totalCellsLong) + totalCellsLong) % totalCellsLong).toInt()
         val col = idx % cols
         val row = idx / cols
         val cellU = 1f / cols
@@ -91,14 +100,30 @@ data class TextureAnimParams(
     }
 
     private fun wrapPhase(raw: Float, span: Float): Float {
-        if (span <= 1e-5f) return 0f
+        if (!raw.isFinite() || !span.isFinite() || span <= 1e-5f) return 0f
         if (!isLoop) return raw.coerceIn(0f, span)
         return if (isPingPong) {
             val two = span * 2f
+            if (!two.isFinite()) return raw.coerceIn(0f, span)
             val m = ((raw % two) + two) % two
             if (m <= span) m else two - m
         } else {
             ((raw % span) + span) % span
+        }
+    }
+
+    private fun wrapFrameIndex(raw: Float, frameCount: Int): Int {
+        if (frameCount <= 1 || !raw.isFinite()) return 0
+        val step = floor(raw).toLong()
+        if (!isLoop) return step.coerceIn(0L, (frameCount - 1).toLong()).toInt()
+        return if (isPingPong) {
+            val last = (frameCount - 1).toLong()
+            val period = last * 2L
+            val m = ((step % period) + period) % period
+            (if (m <= last) m else period - m).toInt()
+        } else {
+            val fc = frameCount.toLong()
+            (((step % fc) + fc) % fc).toInt()
         }
     }
 
