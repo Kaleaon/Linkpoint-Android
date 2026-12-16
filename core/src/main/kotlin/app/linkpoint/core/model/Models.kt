@@ -1290,7 +1290,7 @@ data class InventoryState(
     }
 
     /**
-     * Extract all non-Trash landmarks across loaded inventory folders, preferring entries
+     * Extract all non-Trash, non-Library landmarks across loaded inventory folders, preferring entries
      * outside `Favorites` (`typeDefault == 23`) to avoid duplicating pinned copies while
      * still including landmarks that only live inside `Favorites`, without building [itemById].
      */
@@ -1303,8 +1303,10 @@ data class InventoryState(
         val seenAssetIds = HashSet<UUID>()
         val seenNameDesc = HashSet<Pair<String, String>>()
         for ((folderId, candidates) in index.candidatesByFolder) {
-            if (folderId == trashId || folderId == favId) continue
+            if (folderId == trashId || folderId == favId || isFolderInTrash(folderId) || isLibraryFolder(folderId)) continue
+            val checkOrphanLibrary = folderId !in folders
             for (item in candidates) {
+                if (checkOrphanLibrary && isLibraryItem(item)) continue
                 val resolved = index.resolveItem(item)
                 if (effectiveAssetTypeForResolved(resolved) != 3) continue
                 primary += item
@@ -4724,6 +4726,8 @@ data class GroupMembersState(
     val members: List<GroupMember> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+    val truncated: Boolean = false,
+    val totalContribution: Int? = null,
 )
 
 /** Banned resident entry returned by the `GroupBanList` capability. */
