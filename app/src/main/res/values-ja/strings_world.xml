@@ -85,8 +85,11 @@
     <string name="teleport_error_no_home">ホームの場所が設定されていません。</string>
     <string name="teleport_error_no_host">テレポート先が見つかりません。リージョンがオフラインか、存在しない可能性があります。</string>
     <string name="teleport_error_no_response">目的地のリージョンからテレポート要求への応答がありませんでした。</string>
+    <string name="teleport_error_parcel_full">目的地の区画が満員です。</string>
     <string name="teleport_error_payment_info_required">この目的地には支払い情報の登録が必要です。</string>
     <string name="teleport_error_region_full">目的地のリージョンが満員です。</string>
+    <string name="teleport_error_region_restarting">目的地のリージョンが再起動中です。数分後にもう一度お試しください。</string>
+    <string name="teleport_error_sitting">座っている間はテレポートできません。立ち上がってからもう一度お試しください。</string>
     <string name="teleport_error_too_many_requests">テレポート要求が多すぎます。しばらく待ってからもう一度お試しください。</string>
     <string name="teleport_failed_with_reason">テレポートに失敗しました: %1$s</string>
     <string name="teleport_maturity_account_current_only">アカウントのレーティング: %1$s</string>

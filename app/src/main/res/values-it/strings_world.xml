@@ -89,8 +89,11 @@
     <string name="teleport_error_no_home">Non hai impostato una posizione di casa.</string>
     <string name="teleport_error_no_host">Impossibile individuare la destinazione del teletrasporto. La regione potrebbe essere offline o non esistere più.</string>
     <string name="teleport_error_no_response">La regione di destinazione non ha risposto alla richiesta di teletrasporto.</string>
+    <string name="teleport_error_parcel_full">La particella di destinazione è piena.</string>
     <string name="teleport_error_payment_info_required">La destinazione richiede un metodo di pagamento registrato.</string>
     <string name="teleport_error_region_full">La regione di destinazione è piena.</string>
+    <string name="teleport_error_region_restarting">La regione di destinazione si sta riavviando. Riprova tra qualche minuto.</string>
+    <string name="teleport_error_sitting">Non puoi teletrasportarti mentre sei seduto. Alzati e riprova.</string>
     <string name="teleport_error_too_many_requests">Troppe richieste di teletrasporto. Attendi un momento e riprova.</string>
     <string name="teleport_failed_with_reason">Teletrasporto non riuscito: %1$s</string>
     <string name="teleport_maturity_account_current_only">Classificazione account: %1$s</string>

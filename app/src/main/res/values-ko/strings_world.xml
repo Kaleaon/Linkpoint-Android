@@ -85,8 +85,11 @@
     <string name="teleport_error_no_home">홈 위치가 설정되어 있지 않습니다.</string>
     <string name="teleport_error_no_host">텔레포트 목적지를 찾을 수 없습니다. 리전이 오프라인이거나 더 이상 존재하지 않을 수 있습니다.</string>
     <string name="teleport_error_no_response">목적지 리전이 텔레포트 요청에 응답하지 않았습니다.</string>
+    <string name="teleport_error_parcel_full">목적지 구획이 가득 찼습니다.</string>
     <string name="teleport_error_payment_info_required">이 목적지는 결제 정보 등록이 필요합니다.</string>
     <string name="teleport_error_region_full">목적지 리전이 가득 찼습니다.</string>
+    <string name="teleport_error_region_restarting">목적지 리전이 다시 시작되고 있습니다. 몇 분 후 다시 시도해 주세요.</string>
+    <string name="teleport_error_sitting">앉아 있는 동안에는 텔레포트할 수 없습니다. 일어난 후 다시 시도해 주세요.</string>
     <string name="teleport_error_too_many_requests">텔레포트 요청이 너무 많습니다. 잠시 기다린 후 다시 시도해 주세요.</string>
     <string name="teleport_failed_with_reason">텔레포트 실패: %1$s</string>
     <string name="teleport_maturity_account_current_only">계정 등급: %1$s</string>

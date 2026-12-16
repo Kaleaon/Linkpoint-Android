@@ -85,8 +85,11 @@
     <string name="teleport_error_no_home">您尚未设置家位置。</string>
     <string name="teleport_error_no_host">无法定位传送目的地。该区域可能已离线或不再存在。</string>
     <string name="teleport_error_no_response">目标区域未响应传送请求。</string>
+    <string name="teleport_error_parcel_full">目标地块已满。</string>
     <string name="teleport_error_payment_info_required">此目的地需要绑定付款信息。</string>
     <string name="teleport_error_region_full">目标区域已满。</string>
+    <string name="teleport_error_region_restarting">目标区域正在重启。请几分钟后重试。</string>
+    <string name="teleport_error_sitting">坐着时无法传送。请站起来后重试。</string>
     <string name="teleport_error_too_many_requests">传送请求过多。请稍等片刻后重试。</string>
     <string name="teleport_failed_with_reason">传送失败：%1$s</string>
     <string name="teleport_maturity_account_current_only">账号分级：%1$s</string>

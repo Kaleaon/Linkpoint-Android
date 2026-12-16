@@ -87,8 +87,11 @@
     <string name="teleport_error_no_home">Sie haben keinen Heimatort festgelegt.</string>
     <string name="teleport_error_no_host">Teleportziel konnte nicht gefunden werden. Die Region ist möglicherweise offline oder existiert nicht mehr.</string>
     <string name="teleport_error_no_response">Die Zielregion hat nicht auf die Teleportanfrage geantwortet.</string>
+    <string name="teleport_error_parcel_full">Die Zielparzelle ist voll.</string>
     <string name="teleport_error_payment_info_required">Für dieses Ziel müssen Zahlungsinformationen hinterlegt sein.</string>
     <string name="teleport_error_region_full">Die Zielregion ist voll.</string>
+    <string name="teleport_error_region_restarting">Die Zielregion wird neu gestartet. Bitte versuchen Sie es in ein paar Minuten erneut.</string>
+    <string name="teleport_error_sitting">Sie können nicht teleportieren, während Sie sitzen. Stehen Sie auf und versuchen Sie es erneut.</string>
     <string name="teleport_error_too_many_requests">Zu viele Teleportanfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.</string>
     <string name="teleport_failed_with_reason">Teleport fehlgeschlagen: %1$s</string>
     <string name="teleport_maturity_account_current_only">Konto-Einstufung: %1$s</string>

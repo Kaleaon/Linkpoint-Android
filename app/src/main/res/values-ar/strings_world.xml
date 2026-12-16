@@ -95,8 +95,11 @@
     <string name="teleport_error_no_home">لم يتم تعيين موقع منزل لحسابك.</string>
     <string name="teleport_error_no_host">تعذر العثور على وجهة الانتقال الفوري. قد تكون المنطقة غير متصلة أو لم تعد موجودة.</string>
     <string name="teleport_error_no_response">لم تستجب المنطقة الوجهة لطلب الانتقال الفوري.</string>
+    <string name="teleport_error_parcel_full">قطعة الأرض الوجهة ممتلئة.</string>
     <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
     <string name="teleport_error_region_full">المنطقة الوجهة ممتلئة.</string>
+    <string name="teleport_error_region_restarting">جاري إعادة تشغيل المنطقة الوجهة. يرجى المحاولة مرة أخرى بعد بضع دقائق.</string>
+    <string name="teleport_error_sitting">لا يمكنك الانتقال الفوري أثناء الجلوس. قف ثم حاول مرة أخرى.</string>
     <string name="teleport_error_too_many_requests">طلبات انتقال فوري كثيرة جدًا. يرجى الانتظار قليلًا ثم المحاولة مرة أخرى.</string>
     <string name="teleport_failed_with_reason">فشل الانتقال الفوري: %1$s</string>
     <string name="teleport_maturity_account_current_only">تصنيف الحساب: %1$s</string>

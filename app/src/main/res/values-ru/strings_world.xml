@@ -91,8 +91,11 @@
     <string name="teleport_error_no_home">У вас не задано домашнее местоположение.</string>
     <string name="teleport_error_no_host">Не удалось найти точку назначения телепортации. Возможно, регион отключён или больше не существует.</string>
     <string name="teleport_error_no_response">Целевой регион не ответил на запрос телепортации.</string>
+    <string name="teleport_error_parcel_full">Целевой участок переполнен.</string>
     <string name="teleport_error_payment_info_required">Для посещения этого места требуются сохранённые платёжные данные.</string>
     <string name="teleport_error_region_full">Целевой регион переполнен.</string>
+    <string name="teleport_error_region_restarting">Целевой регион перезагружается. Попробуйте снова через несколько минут.</string>
+    <string name="teleport_error_sitting">Невозможно телепортироваться в положении сидя. Встаньте и попробуйте снова.</string>
     <string name="teleport_error_too_many_requests">Слишком много запросов на телепортацию. Подождите немного и попробуйте снова.</string>
     <string name="teleport_failed_with_reason">Телепортация не удалась: %1$s</string>
     <string name="teleport_maturity_account_current_only">Рейтинг аккаунта: %1$s</string>
