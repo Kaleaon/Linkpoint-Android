@@ -3,8 +3,12 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -217,6 +221,217 @@ class OutfitsTabLogicTest {
         assertTrue(src.contains("updateCurrentOutfitInPlace"))
         assertTrue(src.contains("removeAllClothesResult"))
         assertTrue(src.contains("detachAllAttachmentsResult"))
+    }
+
+    @Test
+    fun mergeWornAttachmentsIncludesNonCofWornIdsDeduplicatesCofLinksAndExcludesWearables() {
+        val objectsFolderId = UUID.randomUUID()
+        val cofTargetId = UUID.randomUUID()
+        val cofLinkId = UUID.randomUUID()
+        val liveOnlyItemId = UUID.randomUUID()
+        val liveOnlyLinkId = UUID.randomUUID()
+        val wornShirtId = UUID.randomUUID()
+        val cofSceneFullId = UUID.randomUUID()
+        val liveSceneFullId = UUID.randomUUID()
+
+        val cofTargetItem =
+            testItem(
+                id = cofTargetId,
+                parentId = objectsFolderId,
+                name = "Mesh Hair",
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+            )
+        val cofLink =
+            testItem(
+                id = cofLinkId,
+                parentId = cofId,
+                name = "Mesh Hair",
+                assetType = InventoryActionLogic.ASSET_LINK,
+                invType = 6,
+                assetId = cofTargetId,
+            )
+        val liveOnlyItem =
+            testItem(
+                id = liveOnlyItemId,
+                parentId = objectsFolderId,
+                name = "Temp Sword",
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+            )
+        val liveOnlyLink =
+            testItem(
+                id = liveOnlyLinkId,
+                parentId = objectsFolderId,
+                name = "Temp Sword Link",
+                assetType = InventoryActionLogic.ASSET_LINK,
+                invType = 6,
+                assetId = liveOnlyItemId,
+            )
+        val shirtItem =
+            testItem(
+                id = wornShirtId,
+                parentId = objectsFolderId,
+                name = "Cotton Shirt",
+                assetType = InventoryActionLogic.ASSET_CLOTHING,
+                invType = 18,
+                flags = WearableType.SHIRT.code,
+            )
+
+        val inv =
+            InventoryState(
+                rootId = rootId,
+                folders =
+                mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                    objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1),
+                ),
+                items =
+                mapOf(
+                    cofId to listOf(cofLink),
+                    objectsFolderId to listOf(cofTargetItem, liveOnlyItem, liveOnlyLink, shirtItem),
+                ),
+                loaded = setOf(cofId, objectsFolderId),
+            )
+
+        val cofSceneObj =
+            SimObject(
+                localId = 301L,
+                fullId = cofSceneFullId,
+                parentId = 10L,
+                attachmentPoint = 2, // Skull
+                attachItemId = cofTargetId,
+            )
+        val liveSceneObj =
+            SimObject(
+                localId = 302L,
+                fullId = liveSceneFullId,
+                parentId = 10L,
+                attachmentPoint = 6, // Right Hand
+                attachItemId = liveOnlyItemId,
+            )
+
+        val merged =
+            mergeWornAttachments(
+                cofItems = inv.items[cofId].orEmpty(),
+                inv = inv,
+                wornWearableItemIds = setOf(wornShirtId),
+                wornAttachmentIds = linkedSetOf(cofTargetId, cofLinkId, liveOnlyLinkId, liveOnlyItemId, wornShirtId),
+                sceneObjects = listOf(cofSceneObj, liveSceneObj),
+                objectProperties = emptyMap(),
+                selfLocalId = 10L,
+            )
+
+        assertEquals(2, merged.size)
+        val hairEntry = merged[0]
+        assertEquals("worn_$cofLinkId", hairEntry.key)
+        assertEquals(cofLinkId.toString(), hairEntry.testTagId)
+        assertEquals("Mesh Hair", hairEntry.name)
+        assertEquals(cofTargetId, hairEntry.detachItemId)
+        assertEquals(301L, hairEntry.localId)
+
+        val swordEntry = merged[1]
+        assertEquals("worn_$liveOnlyItemId", swordEntry.key)
+        assertEquals(liveOnlyItemId.toString(), swordEntry.testTagId)
+        assertEquals("Temp Sword", swordEntry.name)
+        assertEquals(liveOnlyItemId, swordEntry.detachItemId)
+        assertEquals(302L, swordEntry.localId)
+    }
+
+    @Test
+    fun mergeWornAttachmentsFallsBackToSceneMetadataForMissingInventoryAndSceneOnlyObjects() {
+        val missingInvAttachId = UUID.randomUUID()
+        val missingInvFullId = UUID.randomUUID()
+        val sceneOnlyFullId = UUID.randomUUID()
+        val unnamedSceneFullId = UUID.randomUUID()
+        val otherAvatarObjFullId = UUID.randomUUID()
+
+        val sceneObjects =
+            listOf(
+                SimObject(
+                    localId = 401L,
+                    fullId = missingInvFullId,
+                    parentId = 10L,
+                    attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                    attachItemId = missingInvAttachId,
+                ),
+                SimObject(
+                    localId = 402L,
+                    fullId = sceneOnlyFullId,
+                    parentId = 10L,
+                    attachmentPoint = 1, // Chest
+                    attachItemId = null,
+                ),
+                SimObject(
+                    localId = 403L,
+                    fullId = unnamedSceneFullId,
+                    parentId = 10L,
+                    attachmentPoint = 5, // Left Hand
+                    attachItemId = null,
+                ),
+                // Child prim and other avatar's attachment must be ignored.
+                SimObject(
+                    localId = 404L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 402L,
+                    attachmentPoint = 0,
+                    attachItemId = null,
+                ),
+                SimObject(
+                    localId = 405L,
+                    fullId = otherAvatarObjFullId,
+                    parentId = 99L,
+                    attachmentPoint = 1,
+                    attachItemId = null,
+                ),
+            )
+        val props =
+            mapOf(
+                missingInvFullId to ObjectPropertiesInfo(objectId = missingInvFullId, name = "Unloaded AO HUD"),
+                sceneOnlyFullId to ObjectPropertiesInfo(objectId = sceneOnlyFullId, name = "Temp Experience Badge"),
+            )
+
+        val merged =
+            mergeWornAttachments(
+                cofItems = emptyList(),
+                inv = InventoryState(),
+                wornWearableItemIds = emptySet(),
+                wornAttachmentIds = setOf(missingInvAttachId),
+                sceneObjects = sceneObjects,
+                objectProperties = props,
+                selfLocalId = 10L,
+                attachmentFallbackLabel = "Attachment",
+            )
+
+        assertEquals(3, merged.size)
+
+        val missingInvEntry = merged[0]
+        assertEquals("Unloaded AO HUD", missingInvEntry.name)
+        assertEquals(missingInvAttachId, missingInvEntry.detachItemId)
+        assertEquals(401L, missingInvEntry.localId)
+        assertEquals(AttachmentPoint.HUD_TOP_RIGHT, missingInvEntry.attachmentPoint)
+
+        val sceneOnlyEntry = merged[1]
+        assertEquals("worn_scene_402", sceneOnlyEntry.key)
+        assertEquals("scene_402", sceneOnlyEntry.testTagId)
+        assertEquals("Temp Experience Badge", sceneOnlyEntry.name)
+        assertNull(sceneOnlyEntry.detachItemId)
+        assertEquals(402L, sceneOnlyEntry.localId)
+
+        val unnamedEntry = merged[2]
+        assertEquals("Left Hand Attachment", unnamedEntry.name)
+        assertNull(unnamedEntry.detachItemId)
+        assertEquals(403L, unnamedEntry.localId)
+
+        val scene = SceneStore()
+        val label = resolveMergedWornAttachmentLabel(sceneOnlyEntry, scene, "Attachment")
+        assertEquals("Chest", label)
+        val filteredBySlot =
+            filterMergedWornAttachments(merged, "chest") { entry ->
+                resolveMergedWornAttachmentLabel(entry, scene, "Attachment")
+            }
+        assertEquals(listOf(sceneOnlyEntry), filteredBySlot)
     }
 
     @Test

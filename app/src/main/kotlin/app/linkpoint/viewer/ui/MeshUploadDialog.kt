@@ -79,6 +79,7 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -521,10 +522,12 @@ fun AssetUploadScreen(
         if (uri == null || glb == null) return@rememberLauncherForActivityResult
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(glb) }
-                        ?: error("Could not open output stream")
-                }
+                SafDocumentWriter.writeBytes(
+                    context = ctx,
+                    uri = uri,
+                    bytes = glb,
+                    openErrorMessage = "Could not open output stream",
+                )
             }
             saved.onSuccess {
                 statusNotice = "Saved converted glTF 2.0 binary (${AssetUploadLogic.formatByteSize(glb.size)})."

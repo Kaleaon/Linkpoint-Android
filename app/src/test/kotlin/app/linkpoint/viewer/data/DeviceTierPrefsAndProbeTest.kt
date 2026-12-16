@@ -72,6 +72,7 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(64f, prefs.drawDistanceMeters, 0.001f)
         assertEquals(500, prefs.maxDrawnObjects)
         assertEquals(128, prefs.vramBudgetMb)
+        assertEquals(256, prefs.maxTextureDimension)
         assertEquals(0.75f, prefs.lodFactor, 0.001f)
         assertEquals(35_000, prefs.maxAvatarComplexity)
         assertEquals(0.5f, prefs.shadowResolutionScale, 0.001f)
@@ -92,9 +93,12 @@ class DeviceTierPrefsAndProbeTest {
         prefs.graphicsAutoTierApplied = true
         val host = ViewerHost(app, prefs)
         assertEquals(0.75f, host.lodFactor.value, 0.001f)
+        assertEquals(256, host.maxTextureDimension.value)
+        assertEquals(256, host.textures.maxDimension)
         assertEquals(35_000, host.maxAvatarComplexity.value)
         assertEquals(0.5f, host.shadowResolutionScale.value, 0.001f)
         assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
+        assertFalse(sp.contains("max_texture_dimension"))
         assertFalse(sp.contains("mesh_lod_factor"))
         assertFalse(sp.contains("max_avatar_complexity"))
         assertFalse(sp.contains("shadow_resolution_scale"))
@@ -115,6 +119,7 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS, prefs.drawDistanceMeters, 0.001f)
             assertEquals(WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS, prefs.maxDrawnObjects)
             assertEquals(256, prefs.vramBudgetMb)
+            assertEquals(512, prefs.maxTextureDimension)
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, prefs.lodFactor, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, prefs.maxAvatarComplexity)
             assertEquals(1.0f, prefs.shadowResolutionScale, 0.001f)
@@ -132,9 +137,12 @@ class DeviceTierPrefsAndProbeTest {
             prefs.graphicsAutoTierApplied = true
             val host = ViewerHost(app, prefs)
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, host.lodFactor.value, 0.001f)
+            assertEquals(512, host.maxTextureDimension.value)
+            assertEquals(512, host.textures.maxDimension)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, host.maxAvatarComplexity.value)
             assertEquals(1.0f, host.shadowResolutionScale.value, 0.001f)
             assertEquals(FrameRateCap.AUTO, host.frameRateCap.value)
+            assertFalse(sp.contains("max_texture_dimension"))
             assertFalse(sp.contains("mesh_lod_factor"))
             assertFalse(sp.contains("max_avatar_complexity"))
             assertFalse(sp.contains("shadow_resolution_scale"))
@@ -354,6 +362,59 @@ class DeviceTierPrefsAndProbeTest {
         highEndHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.HIGH, highEndHost.recommendedGraphicsPreset)
         assertTrue(highEndHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.HIGH.toSnapshot()))
+    }
+
+    @Test
+    fun `constrained ViewerHost clamps 1024px backup restore and runtime updates to 256px while preserving stored preference`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+
+        // Export a 1024px graphics backup from a STANDARD device.
+        val sourceSp = freshSharedPreferences("device_tier_backup_source")
+        val sourcePrefs = Prefs(sourceSp, DeviceTierDefaults.STANDARD)
+        sourcePrefs.maxTextureDimension = 1024
+        val backup = sourcePrefs.exportSettingsBackup(
+            appVersion = "test",
+            categories = setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS),
+        )
+
+        // Restore onto a CONSTRAINED device.
+        val constrainedSp = freshSharedPreferences("device_tier_backup_constrained")
+        val constrainedPrefs = Prefs(constrainedSp, DeviceTierDefaults.CONSTRAINED)
+        constrainedPrefs.graphicsAutoTierApplied = true
+        val constrainedHost = ViewerHost(app, constrainedPrefs)
+        assertEquals(256, constrainedHost.textures.maxDimension)
+        assertEquals(256, constrainedHost.maxTextureDimension.value)
+
+        val importResult = constrainedHost.importSettingsBackup(
+            document = backup,
+            selectedCategories = setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS),
+        )
+        assertTrue(importResult.appliedEntryCount > 0)
+        // Stored preference stays 1024 for lossless re-export, while effective cap stays 256.
+        assertEquals(1024, constrainedPrefs.maxTextureDimension)
+        assertEquals(256, constrainedHost.textures.maxDimension)
+        assertEquals(256, constrainedHost.maxTextureDimension.value)
+
+        // Runtime attempt to raise to 1024 stays capped at 256.
+        constrainedHost.setMaxTextureDimension(1024)
+        assertEquals(1024, constrainedPrefs.maxTextureDimension)
+        assertEquals(256, constrainedHost.textures.maxDimension)
+        assertEquals(256, constrainedHost.maxTextureDimension.value)
+
+        // Runtime lowering to 128 still works on CONSTRAINED devices.
+        constrainedHost.setMaxTextureDimension(128)
+        assertEquals(128, constrainedPrefs.maxTextureDimension)
+        assertEquals(128, constrainedHost.textures.maxDimension)
+        assertEquals(128, constrainedHost.maxTextureDimension.value)
+
+        // STANDARD devices keep the full 1024px ceiling.
+        val standardSp = freshSharedPreferences("device_tier_backup_standard")
+        val standardPrefs = Prefs(standardSp, DeviceTierDefaults.STANDARD)
+        standardPrefs.graphicsAutoTierApplied = true
+        val standardHost = ViewerHost(app, standardPrefs)
+        standardHost.setMaxTextureDimension(1024)
+        assertEquals(1024, standardHost.textures.maxDimension)
+        assertEquals(1024, standardHost.maxTextureDimension.value)
     }
 
     @Test
