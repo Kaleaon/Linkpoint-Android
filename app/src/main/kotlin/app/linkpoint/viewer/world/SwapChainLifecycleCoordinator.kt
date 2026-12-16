@@ -34,6 +34,9 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     var windowSwapChain: T? = null
         private set
 
+    var externalSwapChain: T? = null
+        private set
+
     var headlessSwapChain: T? = null
         private set
 
@@ -77,11 +80,43 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     }
 
     /**
-     * Lazily ensures a 1x1 headless SwapChain for background warmup when no window SwapChain
-     * is attached. Returns `null` if a window SwapChain is active or creation fails.
+     * Handles secondary external `Presentation` `SurfaceHolder.Callback.surfaceCreated`.
+     * Retires any active headless (or stale external) SwapChain with bounded flush waits,
+     * opportunistically drains pending destructions, and creates the new [externalSwapChain].
+     */
+    fun onExternalSurfaceCreated(createExternalSwapChain: () -> T): T {
+        retireHeadlessSwapChain()
+        externalSwapChain?.let { previous ->
+            externalSwapChain = null
+            retireSwapChain(previous, surfaceDestroyFlushTimeoutNanos)
+        }
+        if (pendingDestroy.isNotEmpty()) {
+            drainPending(probeFlushTimeoutNanos)
+        }
+        return createExternalSwapChain().also { externalSwapChain = it }
+    }
+
+    /**
+     * Handles secondary external `Presentation` `SurfaceHolder.Callback.surfaceDestroyed` or
+     * external display hot-unplug teardown.
+     *
+     * Clears [externalSwapChain] immediately so no future frame can target it. Returns `true` if
+     * the SwapChain was destroyed synchronously (or none was active), or `false` if destruction
+     * was deferred because the backend thread did not drain within [surfaceDestroyFlushTimeoutNanos].
+     */
+    fun onExternalSurfaceDestroyed(): Boolean {
+        val current = externalSwapChain ?: return true
+        externalSwapChain = null
+        return retireSwapChain(current, surfaceDestroyFlushTimeoutNanos)
+    }
+
+    /**
+     * Lazily ensures a 1x1 headless SwapChain for background warmup when no window or external
+     * SwapChain is attached. Returns `null` if a window or external SwapChain is active or
+     * creation fails.
      */
     fun ensureHeadlessSwapChain(createHeadlessSwapChain: () -> T?): T? {
-        if (windowSwapChain != null) return null
+        if (windowSwapChain != null || externalSwapChain != null) return null
         headlessSwapChain?.let { return it }
         return createHeadlessSwapChain().also { headlessSwapChain = it }
     }
@@ -129,6 +164,8 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
         drainScheduled = false
         headlessSwapChain?.let { destroySwapChain(it) }
         headlessSwapChain = null
+        externalSwapChain?.let { destroySwapChain(it) }
+        externalSwapChain = null
         windowSwapChain?.let { destroySwapChain(it) }
         windowSwapChain = null
         while (pendingDestroy.isNotEmpty()) {
