@@ -825,6 +825,15 @@
     <string name="settings_parcel_admin_parcel_media_url">رابط وسائط القطعة</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">رابط بث موسيقى القطعة</string>
     <string name="settings_parcel_admin_parcel_name">اسم بارسيل</string>
+    <string name="settings_parcel_admin_pass_apply">تطبيق إعدادات التصاريح</string>
+    <string name="settings_parcel_admin_pass_confirmed">تم تحديث إعدادات تصاريح قطعة الأرض (مؤكد من المحاكي).</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة موجبة بالساعات (مثلاً 1 أو 2.5).</string>
+    <string name="settings_parcel_admin_pass_hours_label">مدة التصريح (بالساعات)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">أدخل عدداً صحيحاً أكبر من 0 L$.</string>
+    <string name="settings_parcel_admin_pass_price_label">سعر التصريح (L$)</string>
+    <string name="settings_parcel_admin_pass_sell_summary">السماح للزوار بدفع رسوم دخول للحصول على وصول مؤقت إلى قطعة الأرض هذه.</string>
+    <string name="settings_parcel_admin_pass_sell_switch">بيع تصاريح الدخول</string>
+    <string name="settings_parcel_admin_pass_title">تصاريح الدخول</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
     <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>

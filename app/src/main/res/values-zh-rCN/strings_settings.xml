@@ -740,6 +740,15 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel 媒体 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 音乐流 URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel 名称</string>
+    <string name="settings_parcel_admin_pass_apply">应用通行证设置</string>
+    <string name="settings_parcel_admin_pass_confirmed">已更新地块通行证设置（模拟器已确认）。</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">请输入大于 0 的小时数（例如 1 或 2.5）。</string>
+    <string name="settings_parcel_admin_pass_hours_label">通行证时长（小时）</string>
+    <string name="settings_parcel_admin_pass_price_invalid">请输入大于 0 L$ 的整数。</string>
+    <string name="settings_parcel_admin_pass_price_label">通行证价格（L$）</string>
+    <string name="settings_parcel_admin_pass_sell_summary">允许访客支付入场费以获得此地块的限时访问权限。</string>
+    <string name="settings_parcel_admin_pass_sell_switch">出售入场通行证</string>
+    <string name="settings_parcel_admin_pass_title">入场通行证</string>
     <string name="settings_parcel_admin_permissions_confirmed">应用包权限(由模拟器确认).</string>
     <string name="settings_parcel_admin_readonly_notice">只读:只有包裹所有者或授权的组官员才能修改包裹设置或返回对象.</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>

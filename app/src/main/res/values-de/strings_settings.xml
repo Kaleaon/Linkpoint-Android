@@ -757,6 +757,15 @@
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
     <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
+    <string name="settings_parcel_admin_pass_apply">Pass-Einstellungen anwenden</string>
+    <string name="settings_parcel_admin_pass_confirmed">Parzellen-Pass-Einstellungen aktualisiert (vom Simulator bestätigt).</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Gib eine positive Dauer in Stunden ein (z. B. 1 oder 2.5).</string>
+    <string name="settings_parcel_admin_pass_hours_label">Pass-Dauer (Stunden)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Gib eine ganze Zahl größer als 0 L$ ein.</string>
+    <string name="settings_parcel_admin_pass_price_label">Pass-Preis (L$)</string>
+    <string name="settings_parcel_admin_pass_sell_summary">Besuchern erlauben, eine Eintrittsgebühr für zeitlich begrenzten Zugang zu dieser Parzelle zu zahlen.</string>
+    <string name="settings_parcel_admin_pass_sell_switch">Eintrittspässe verkaufen</string>
+    <string name="settings_parcel_admin_pass_title">Eintrittspässe</string>
     <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>

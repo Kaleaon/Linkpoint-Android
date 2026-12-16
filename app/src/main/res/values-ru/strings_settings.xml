@@ -791,6 +791,15 @@
     <string name="settings_parcel_admin_parcel_media_url">URL медиа участка</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL музыкального потока участка</string>
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
+    <string name="settings_parcel_admin_pass_apply">Применить настройки пропусков</string>
+    <string name="settings_parcel_admin_pass_confirmed">Настройки пропусков участка обновлены (подтверждено симулятором).</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Введите положительную длительность в часах (например, 1 или 2.5).</string>
+    <string name="settings_parcel_admin_pass_hours_label">Длительность пропуска (часы)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Введите целое число больше 0 L$.</string>
+    <string name="settings_parcel_admin_pass_price_label">Цена пропуска (L$)</string>
+    <string name="settings_parcel_admin_pass_sell_summary">Разрешить посетителям оплачивать входной сбор для временного доступа на этот участок.</string>
+    <string name="settings_parcel_admin_pass_sell_switch">Продавать пропуска</string>
+    <string name="settings_parcel_admin_pass_title">Входные пропуска</string>
     <string name="settings_parcel_admin_permissions_confirmed">Права участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_readonly_notice">Только чтение: изменять настройки участка или возвращать объекты могут только владелец или уполномоченные офицеры группы.</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>
