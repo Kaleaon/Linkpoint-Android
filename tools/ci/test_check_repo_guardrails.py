@@ -471,6 +471,51 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("publish.yml (job release", result.stderr)
         self.assertIn("actions/download-artifact must specify a non-empty name", result.stderr)
 
+    def test_fails_when_publish_release_create_omits_draft_flag(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            '            gh release create "$RELEASE_TAG" \\\n'
+            '              --draft \\\n'
+        )
+        replacement = '            gh release create "$RELEASE_TAG" \\\n'
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release)", result.stderr)
+        self.assertIn("every gh release create invocation must pass --draft", result.stderr)
+
+    def test_fails_when_publish_release_omits_draft_promotion(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = '            gh release edit "$RELEASE_TAG" --draft=false --latest="${IS_LATEST}"\n'
+        replacement = '            gh release edit "$RELEASE_TAG" --latest="${IS_LATEST}"\n'
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release)", result.stderr)
+        self.assertIn("must promote draft release via gh release edit --draft=false", result.stderr)
+
+    def test_fails_when_publish_release_upload_omits_clobber(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = '            if gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber; then\n'
+        replacement = '            if gh release upload "$RELEASE_TAG" "${ASSETS[@]}"; then\n'
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release)", result.stderr)
+        self.assertIn("must upload release assets via gh release upload with --clobber", result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"

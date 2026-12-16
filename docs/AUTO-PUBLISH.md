@@ -136,14 +136,34 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
-     and optional native symbol archive (when present).
+     and optional native symbol archive (when present) before checking remote
+     release state, so `release-guard` knows every expected asset filename and
+     local byte size.
+   - Inspects any existing `v2.0.0.<run number>` release via
+     `gh release view --json isDraft,assets` and computes monotonic `is_latest`
+     across published (`draft == false`) releases:
+     - Skips publishing cleanly (exit 0) **only** when the release is already
+       published (`isDraft == false`) and every expected asset exists remotely
+       with a matching non-zero byte size.
+     - Resumes publishing when the release is still a draft (`isDraft == true`,
+       `release_state=draft`) or repairs missing/mismatched assets on a
+       partially uploaded published release (`release_state=partial_published`).
    - Generates SLSA build provenance attestations for the APK and optional
      native symbol archive with `actions/attest-build-provenance@v4`.
-   - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
-     via `gh release create` with the APK, optional native symbol archive
-     (when present), and their `.sha256` files attached and their SHA-256
-     digests in the release notes. Auto-generated notes list the commits and
-     PRs in the release.
+   - Publishes atomically in three phases so `/releases/latest` never exposes
+     an incomplete release to end users or the in-app updater:
+     1. Creates a draft GitHub Release tagged `v2.0.0.<run number>` via
+        `gh release create --draft` (or updates the title and release notes
+        via `gh release edit` when resuming an existing draft).
+     2. Uploads the APK, optional native symbol archive (when present), and
+        their `.sha256` files via `gh release upload --clobber` inside a
+        bounded 3-attempt retry loop with backoff, then queries
+        `gh release view --json assets` to verify every expected filename is
+        present with a matching byte size.
+     3. Promotes the draft to published only after asset verification passes
+        via `gh release edit --draft=false --latest=<is_latest>` (or updates
+        `--latest` when repairing a `partial_published` release). Auto-generated
+        notes list the commits and PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
