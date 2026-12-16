@@ -209,6 +209,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun setVramBudgetMb(mb: Int)
     fun updateDeviceTier(tier: app.linkpoint.core.DeviceTier) = Unit
+    override fun applyDeviceTier(tier: app.linkpoint.core.DeviceTier) = updateDeviceTier(tier)
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?

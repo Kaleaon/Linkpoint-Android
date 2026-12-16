@@ -1237,6 +1237,7 @@ class GlesWorldRenderer(
         }
         lastBackgroundWarmupNanos = 0L
 
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         applyConstrainedSurfaceScaleIfNeeded(attachedSurface?.holder)
         val decision = currentVSyncDecision
@@ -4590,6 +4591,7 @@ class GlesWorldRenderer(
         if (nextTier == deviceTier) return
         deviceTier = nextTier
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        vsyncDirty = true
         if (tierResult.renderScaleDirty) {
             renderScaleDirty = true
         }

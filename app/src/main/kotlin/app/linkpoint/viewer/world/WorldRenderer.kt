@@ -2072,6 +2072,7 @@ class WorldRenderer(
             framePacing.resetPresentedTimestamp()
             return
         }
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         val decision = currentVSyncDecision
         val capturingCubemap = cubemapPoseOverride != null
@@ -7580,6 +7581,7 @@ class WorldRenderer(
         val tierResult = framePacing.updateDeviceTier(nextTier)
         materials.updateDeviceTier(nextTier)
         reclaimUnusedRetiredMaterials()
+        vsyncDirty = true
         if (tierResult.renderScaleDirty) {
             dynamicResDirty = true
             syncDynamicResolution()
@@ -7593,6 +7595,29 @@ class WorldRenderer(
             syncQualityPostOptions()
         }
         forceSync = true
+        val powerPolicy = currentPowerLoadPolicy()
+        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, nextTier, powerPolicy)) {
+            if (activeLocalProbeTexture != null) {
+                activeLocalProbeTexture = null
+                if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
+                    stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                }
+            }
+            if (localProbeCapturePass.hasAllocatedTargets) {
+                localProbeCapturePass.releaseTargets()
+            }
+        }
+        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail, nextTier, powerPolicy)) {
+            materials.bindPlanarMirrorMap(null, null)
+            planarMirrorWasActive = false
+            planarMirrorLastLocalId = null
+            planarMirrorFramesSinceRedraw = 0
+            if (planarMirrorPass.isReady) {
+                planarMirrorPass.releaseTarget()
+                planarMirrorTargetValid = false
+                planarMirrorLastMatrix = null
+            }
+        }
     }
 
     private fun drainPendingBudget() {
