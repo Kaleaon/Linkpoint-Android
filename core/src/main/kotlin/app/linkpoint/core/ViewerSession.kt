@@ -3906,11 +3906,14 @@ class ViewerSession(
             environmentGeneration++
             regionEnvironment = RegionEnvironment.FALLBACK
             environmentBaseUrl = null
-            appearanceBakeCoordinator.onRegionChanging()
+            if (appearanceBakeCoordinator.isRegionConfigured) {
+                val _ = appearanceBakeCoordinator.onRegionChanging()
+            }
             lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
+            val _ = appearanceBakeCoordinator.configureRegion(null)
             requestOfflineMsgsUdpFallback()
             replayPendingGroupSessions()
             return
@@ -4321,6 +4324,7 @@ class ViewerSession(
                                 "CAPS_FETCH_EXHAUSTED",
                                 "Seed capability fetch failed after $seedTransientFailures attempts: ${e.message}",
                             )
+                            val _ = appearanceBakeCoordinator.configureRegion(null)
                             _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
                             return@launch
                         }
@@ -11448,24 +11452,34 @@ class ViewerSession(
             sendAgentSetAppearance()
             return
         }
-        val nextJob = scope.launch(Dispatchers.Default) {
+        val nextJob = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            val selfJob = coroutineContext[Job]
             legacyBakeMutex.withLock {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
+                var terminalStateEmitted = false
                 try {
                     performLegacyBake(forcedRebakeIndices)
+                    terminalStateEmitted = true
                     _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    terminalStateEmitted = true
                     _appearanceSyncState.value = AppearanceSyncState.Failed(
                         message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
                         retryable = true,
                     )
+                } finally {
+                    val clearedSelf = appearanceBakeJob.compareAndSet(selfJob, null)
+                    if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null)) {
+                        _appearanceSyncState.value = AppearanceSyncState.Idle
+                    }
                 }
             }
         }
         appearanceBakeJob.getAndSet(nextJob)?.cancel()
+        val _ = nextJob.start()
     }
 
     private data class PendingLegacyBakeLayer(
