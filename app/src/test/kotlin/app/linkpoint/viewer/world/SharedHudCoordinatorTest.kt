@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.world
 
 import android.graphics.Rect
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
@@ -10,12 +13,14 @@ import app.linkpoint.core.scene.HudPrimPlacement
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -25,6 +30,10 @@ import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.SharedWornHudTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1894,6 +1903,158 @@ class SharedHudCoordinatorTest {
         assertTrue(mediaPicks.isEmpty())
         assertEquals(1, touches.size)
         assertEquals(531L, touches[0].localId)
+    }
+
+    @Test
+    fun `SharedHudPassCoordinator onTap and activateVirtualPrim return false without throwing when touchObject throws IllegalStateException`() {
+        val scene = SceneStore()
+        val meshId = UUID.randomUUID()
+        val hudRoot = SimObject(
+            localId = 960L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.4f, 0.3f),
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+        )
+        scene.putForTest(hudRoot)
+
+        val transform = HudLayoutTransform()
+        val viewWidth = 1000
+        val viewHeight = 1000
+        val centerX = 500f
+        val centerY = 500f
+
+        var withMeshAttempts = 0
+        val passWithMesh = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ ->
+                withMeshAttempts++
+                throw IllegalStateException("Not connected to Second Life")
+            },
+            requestMesh = {},
+            peekMesh = { id, lod ->
+                if (id == meshId) LlMesh.Decoded(lod = lod, faces = listOf(quadMeshFace(0)), hasSkin = false, skin = null) else null
+            },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { 0 },
+        )
+
+        assertFalse(
+            passWithMesh.onTap(
+                visibleIds = listOf(960L),
+                transformFor = { transform },
+                x = centerX,
+                y = centerY,
+                viewWidth = viewWidth,
+                viewHeight = viewHeight,
+            ),
+        )
+        assertFalse(
+            passWithMesh.activateVirtualPrim(
+                visibleIds = listOf(960L),
+                transformFor = { transform },
+                localId = 960L,
+                centerX = centerX,
+                centerY = centerY,
+                viewWidth = viewWidth,
+                viewHeight = viewHeight,
+            ),
+        )
+        assertEquals(2, withMeshAttempts)
+
+        // Also cover the default-face fallback branch in activateVirtualPrim when geometry is unavailable.
+        var fallbackAttempts = 0
+        val passWithoutMesh = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ ->
+                fallbackAttempts++
+                throw IllegalStateException("Not connected to Second Life")
+            },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { 0 },
+        )
+
+        assertFalse(
+            passWithoutMesh.activateVirtualPrim(
+                visibleIds = listOf(960L),
+                transformFor = { transform },
+                localId = 960L,
+                centerX = centerX,
+                centerY = centerY,
+                viewWidth = viewWidth,
+                viewHeight = viewHeight,
+            ),
+        )
+        assertEquals(1, fallbackAttempts)
+    }
+
+    @Test
+    fun `SharedHudPassCoordinator session constructor guards touchObject while disconnected`() {
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val hudRoot = SimObject(
+                localId = 961L,
+                fullId = UUID.randomUUID(),
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.05f, 0.4f, 0.3f),
+            )
+            session.scene.putForTest(hudRoot)
+
+            val coordinator = SharedHudPassCoordinator(
+                session = session,
+                meshes = MeshFetcher(http, scope, { null }),
+                sculpts = SculptFetcher(http, scope, { null }),
+                lodFactorProvider = { 2.0f },
+                geometrySignature = { 0 },
+            )
+
+            // Must not throw IllegalStateException when tapping or activating while disconnected.
+            val _ = coordinator.onTap(
+                visibleIds = listOf(961L),
+                transformFor = { HudLayoutTransform() },
+                x = 500f,
+                y = 500f,
+                viewWidth = 1000,
+                viewHeight = 1000,
+            )
+            val _ = coordinator.activateVirtualPrim(
+                visibleIds = listOf(961L),
+                transformFor = { HudLayoutTransform() },
+                localId = 961L,
+                centerX = 500f,
+                centerY = 500f,
+                viewWidth = 1000,
+                viewHeight = 1000,
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {

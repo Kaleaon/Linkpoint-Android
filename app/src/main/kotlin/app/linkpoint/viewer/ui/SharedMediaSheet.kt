@@ -1248,6 +1248,7 @@ fun SharedMediaSheet(
                         if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
                     }
                     val touchBlockedByRlva = !isHud && maxTouchDist != null && hit.distance > maxTouchDist
+                    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
                     ThemedChip(
                         selected = null,
@@ -1255,8 +1256,17 @@ fun SharedMediaSheet(
                             if (touchBlockedByRlva) {
                                 isErrorStatus = true
                                 statusMessage = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
-                            } else {
-                                session.touchObject(obj.localId, activeFaceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
+                            } else if (runConnectedSessionAction(
+                                    session = session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = {
+                                        isErrorStatus = true
+                                        statusMessage = it
+                                    },
+                                ) {
+                                    val _ = session.touchObject(obj.localId, activeFaceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
+                                }
+                            ) {
                                 isErrorStatus = false
                                 statusMessage = "Touched face $activeFaceIndex"
                             }

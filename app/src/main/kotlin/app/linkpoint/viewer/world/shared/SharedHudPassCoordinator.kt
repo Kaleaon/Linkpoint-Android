@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.viewer.ui.SharedMediaLogic
+import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.VirtualWorldNode
@@ -71,7 +72,9 @@ class SharedHudPassCoordinator(
         scene = session.scene,
         knownName = session::knownName,
         touchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
-            session.touchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            val _ = runConnectedSessionAction(session) {
+                val _ = session.touchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            }
         },
         requestMesh = meshes::request,
         peekMesh = { id, lod -> meshes.peek(id, lod) },
@@ -225,8 +228,12 @@ class SharedHudPassCoordinator(
         ) {
             return true
         }
-        touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
-        return true
+        return try {
+            touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
+            true
+        } catch (_: IllegalStateException) {
+            false
+        }
     }
 
     /**
@@ -529,8 +536,12 @@ class SharedHudPassCoordinator(
                 ) {
                     return true
                 }
-                touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st, hit.normal, hit.binormal)
-                return true
+                return try {
+                    touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st, hit.normal, hit.binormal)
+                    true
+                } catch (_: IllegalStateException) {
+                    false
+                }
             }
         }
 
@@ -553,8 +564,12 @@ class SharedHudPassCoordinator(
             }
         }
         val defaultUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(0))
-        touchObject(localId, 0, position, defaultUv, defaultSt, Vec3.ZERO, Vec3.ZERO)
-        return true
+        return try {
+            touchObject(localId, 0, position, defaultUv, defaultSt, Vec3.ZERO, Vec3.ZERO)
+            true
+        } catch (_: IllegalStateException) {
+            false
+        }
     }
 
     private fun tryDispatchHudMediaPick(

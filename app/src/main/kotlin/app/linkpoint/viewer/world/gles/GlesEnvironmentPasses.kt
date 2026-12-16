@@ -233,6 +233,7 @@ internal class GlesEnvironmentPasses(
     private val detailIds = arrayOfNulls<UUID>(4)
     private val detailIsPreview = BooleanArray(4)
     private val detailFlipY = BooleanArray(4)
+    private val resolvedDetailIdsScratch = MutableList(4) { FaceAppearance.NULL_ID }
 
     // ---- Water ----
     private var waterVbo = 0
@@ -357,10 +358,16 @@ internal class GlesEnvironmentPasses(
         gridY: Int,
         nowNanos: Long,
         step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+        resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
     ) {
         if (info != null) {
+            resolveGlesTerrainDetailTextureIds(
+                info = info,
+                out = resolvedDetailIdsScratch,
+                resolveMaterialBaseColor = resolveMaterialBaseColor,
+            )
             reconcileGlesTerrainDetailSlots(
-                detailTextureIds = info.detailTextureIds,
+                detailTextureIds = resolvedDetailIdsScratch,
                 detailGlIds = detailGlIds,
                 detailApplied = detailApplied,
                 detailIds = detailIds,
@@ -1988,7 +1995,7 @@ internal class GlesHudPass(
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                     val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
                     val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr) ?: continue
-                    if (!textures.isResidentFull(texId)) {
+                    if (GlesHudDrawPlanner.shouldEnqueuePreload(texId, mediaId) && !textures.isResidentFull(texId)) {
                         textures.enqueuePriority(
                             id = texId,
                             priorityTier = PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
@@ -2005,6 +2012,7 @@ internal class GlesHudPass(
         }
 
         val candidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
+        val syntheticMediaIds = HashSet<UUID>()
         for ((orderIndex, pair) in drawSlots.withIndex()) {
             val (slot, rootObj) = pair
             val ext = slot.extents ?: continue
@@ -2033,6 +2041,9 @@ internal class GlesHudPass(
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    if (mediaId != null) {
+                        val _ = syntheticMediaIds.add(mediaId)
+                    }
                     val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
                     candidates += GlesHudFaceCandidate(
                         orderIndex = orderIndex,
@@ -2053,7 +2064,11 @@ internal class GlesHudPass(
             candidates = candidates,
             whiteTextureId = textures.whiteTextureId,
             resolveTexture = { texId ->
-                textures.get(texId, highPriority = true)
+                if (texId in syntheticMediaIds) {
+                    textures.getResidentMedia(texId)
+                } else {
+                    textures.get(texId, highPriority = true)
+                }
             },
             elapsedSeconds = elapsedSeconds,
         )
@@ -2385,6 +2400,17 @@ internal object GlesHudDrawPlanner {
     }
 
     /**
+     * Returns true when [texId] should be enqueued for asset fetching/preloading.
+     * Synthetic media UUIDs resolved from [mediaTextureId] are populated by the media frame
+     * pipeline rather than the texture asset fetcher and must never enqueue network fetches.
+     */
+    fun shouldEnqueuePreload(texId: UUID?, mediaTextureId: UUID? = null): Boolean {
+        if (texId == null) return false
+        val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
+        return sanitizedMediaId == null || texId != sanitizedMediaId
+    }
+
+    /**
      * Filter invisible/fully-transparent HUD faces, evaluate active `TEXTURE_ANIM` UV parameters
      * at [elapsedSeconds], classify remaining faces via [AlphaResolver.resolve], and partition
      * into opaque and back-to-front blended draw lists.
@@ -2499,6 +2525,22 @@ internal object GlesHudDrawPlanner {
             ops.depthMask(true)
             ops.disableBlend()
         }
+    }
+}
+
+internal fun resolveGlesTerrainDetailTextureIds(
+    info: TerrainInfo,
+    out: MutableList<UUID>,
+    resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
+) {
+    for (i in 0..3) {
+        val matId = info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+        val pbrBaseId = if (matId != null && resolveMaterialBaseColor != null) {
+            resolveMaterialBaseColor(matId)?.takeIf { it != FaceAppearance.NULL_ID }
+        } else {
+            null
+        }
+        out[i] = pbrBaseId ?: info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
     }
 }
 
