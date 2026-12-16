@@ -46,6 +46,10 @@
 #      files, and audit_r8_outputs.py / minifiedDebug references in .github/workflows/*.yml.
 #  15. Rejects bare apt-get invocations in .github/workflows/*.yml so Linux package
 #      installation uses retried noninteractive helper scripts.
+#  16. Validates .github/workflows/ruleset-sync.yml is manual workflow_dispatch-only,
+#      keeps top-level permissions at contents: read, pins every external action by
+#      40-character SHA, defaults dry_run to true, restricts execution to
+#      refs/heads/main, and targets the ruleset-admin environment for live apply.
 
 set -euo pipefail
 
@@ -1487,6 +1491,143 @@ else
     end
     unless invokes_verify
       errors << "ruleset-drift-check.yml: must invoke tools/ci/apply_main_ruleset.sh with --verify"
+    end
+  end
+end
+
+# 11. Validate .github/workflows/ruleset-sync.yml manual gated sync contract.
+sync_wf_path = File.join(repo_root, ".github", "workflows", "ruleset-sync.yml")
+if !File.exist?(sync_wf_path)
+  errors << "ruleset-sync.yml: file not found"
+else
+  sync_wf = YAML.safe_load(File.read(sync_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  if !sync_wf.is_a?(Hash)
+    errors << "ruleset-sync.yml: workflow YAML must parse to a mapping"
+  else
+    sync_triggers = sync_wf.key?("on") ? sync_wf["on"] : sync_wf[true]
+    sync_trigger_names = case sync_triggers
+                         when Hash then sync_triggers.keys.map(&:to_s)
+                         when Array then sync_triggers.map(&:to_s)
+                         when String, Symbol then [sync_triggers.to_s]
+                         else []
+                         end
+    unless sync_trigger_names == ["workflow_dispatch"]
+      errors << "ruleset-sync.yml: must declare only workflow_dispatch trigger (got #{sync_trigger_names.inspect})"
+    end
+
+    sync_perms = sync_wf["permissions"]
+    unless sync_perms == { "contents" => "read" }
+      errors << "ruleset-sync.yml: top-level permissions must be {contents: read} (got #{sync_perms.inspect})"
+    end
+
+    wd_cfg = sync_triggers.is_a?(Hash) ? sync_triggers["workflow_dispatch"] : nil
+    dry_run_input = wd_cfg.is_a?(Hash) && wd_cfg["inputs"].is_a?(Hash) ? wd_cfg["inputs"]["dry_run"] : nil
+    if !dry_run_input.is_a?(Hash)
+      errors << "ruleset-sync.yml: workflow_dispatch.inputs.dry_run must be defined"
+    else
+      unless dry_run_input["type"].to_s == "boolean"
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.dry_run.type must be boolean (got #{dry_run_input["type"].inspect})"
+      end
+      unless dry_run_input["default"] == true
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.dry_run.default must be true (got #{dry_run_input["default"].inspect})"
+      end
+    end
+
+    sync_jobs = sync_wf["jobs"]
+    if !sync_jobs.is_a?(Hash) || sync_jobs.empty?
+      errors << "ruleset-sync.yml: must define jobs"
+    else
+      sync_jobs.each do |job_id, job|
+        next unless job.is_a?(Hash)
+
+        job_if = job["if"].to_s.strip
+        unless job_if.include?("github.ref == '\''refs/heads/main'\''")
+          errors << "ruleset-sync.yml (job #{job_id}): must restrict execution to refs/heads/main via github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+        end
+
+        job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+        job_steps.each_with_index do |step, idx|
+          next unless step.is_a?(Hash)
+
+          uses = step["uses"].to_s.strip
+          next if uses.empty? || uses.start_with?("./")
+
+          unless uses =~ /\A[^[:space:]@]+@[0-9a-f]{40}\z/
+            step_label = step["name"] || "step ##{idx + 1}"
+            errors << "ruleset-sync.yml (job #{job_id}, #{step_label.inspect}): action reference #{uses.inspect} must pin a 40-character lowercase hex commit SHA"
+          end
+        end
+      end
+
+      dry_run_job = sync_jobs["dry-run"]
+      if !dry_run_job.is_a?(Hash)
+        errors << "ruleset-sync.yml: missing dry-run job"
+      else
+        dry_env = dry_run_job["environment"]
+        unless dry_env.nil?
+          errors << "ruleset-sync.yml (job dry-run): must not target an environment (got #{dry_env.inspect})"
+        end
+        dry_scripts = (dry_run_job["steps"].is_a?(Array) ? dry_run_job["steps"] : []).map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+        unless dry_scripts.match?(/tools\/ci\/apply_main_ruleset\.sh[^\n]*--dry-run(?:\s|$)/)
+          errors << "ruleset-sync.yml (job dry-run): must invoke tools/ci/apply_main_ruleset.sh with --dry-run"
+        end
+      end
+
+      apply_job = sync_jobs["apply-rulesets"]
+      if !apply_job.is_a?(Hash)
+        errors << "ruleset-sync.yml: missing apply-rulesets job"
+      else
+        apply_needs = case apply_job["needs"]
+                      when Array then apply_job["needs"].map(&:to_s)
+                      when String then [apply_job["needs"]]
+                      else []
+                      end
+        unless apply_needs.include?("dry-run")
+          errors << "ruleset-sync.yml (job apply-rulesets): must declare needs: [dry-run] (got #{apply_job["needs"].inspect})"
+        end
+
+        apply_if = apply_job["if"].to_s.strip
+        unless apply_if.include?("inputs.dry_run == false")
+          errors << "ruleset-sync.yml (job apply-rulesets): must guard live apply with inputs.dry_run == false (got #{apply_job["if"].inspect})"
+        end
+
+        raw_sync_env = apply_job["environment"]
+        sync_env_name = raw_sync_env.is_a?(Hash) ? raw_sync_env["name"].to_s.strip : raw_sync_env.to_s.strip
+        unless sync_env_name == "ruleset-admin"
+          errors << "ruleset-sync.yml (job apply-rulesets): must target environment: ruleset-admin (got #{raw_sync_env.inspect})"
+        end
+
+        apply_steps = apply_job["steps"].is_a?(Array) ? apply_job["steps"] : []
+        apply_scripts = apply_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+        apply_step_envs = apply_steps.select { |s| s.is_a?(Hash) && s["env"].is_a?(Hash) }.map { |s| s["env"] }
+
+        uses_admin_token = apply_step_envs.any? { |e| e["RULESET_ADMIN_TOKEN"].to_s.strip == "${{ secrets.RULESET_ADMIN_TOKEN }}" }
+        unless uses_admin_token
+          errors << "ruleset-sync.yml (job apply-rulesets): must pass RULESET_ADMIN_TOKEN from secrets.RULESET_ADMIN_TOKEN without falling back to github.token"
+        end
+
+        invokes_apply = apply_scripts.lines.any? do |line|
+          stripped = line.strip
+          next false if stripped.start_with?("#", "echo ")
+
+          stripped.include?("tools/ci/apply_main_ruleset.sh") &&
+            !stripped.include?("--dry-run") &&
+            !stripped.include?("--verify")
+        end
+        unless invokes_apply
+          errors << "ruleset-sync.yml (job apply-rulesets): must invoke tools/ci/apply_main_ruleset.sh to apply live rulesets"
+        end
+
+        invokes_post_verify = apply_scripts.lines.any? do |line|
+          stripped = line.strip
+          next false if stripped.start_with?("#", "echo ")
+
+          stripped.match?(/tools\/ci\/apply_main_ruleset\.sh[^\n]*--verify(?:\s|$)/)
+        end
+        unless invokes_post_verify
+          errors << "ruleset-sync.yml (job apply-rulesets): must invoke tools/ci/apply_main_ruleset.sh with --verify after apply"
+        end
+      end
     end
   end
 end
