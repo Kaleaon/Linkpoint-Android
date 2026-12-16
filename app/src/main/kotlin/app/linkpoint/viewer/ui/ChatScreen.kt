@@ -3054,7 +3054,7 @@ private fun GroupsChat(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
-                                        GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                                        GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)
                                     }
                                 }
                             }

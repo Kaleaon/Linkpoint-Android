@@ -178,6 +178,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -5482,7 +5483,7 @@ fun GroupsScreen(host: ViewerHost) {
                                     ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
                                 }
                                 items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
-                                    GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                                    GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
                                 }
                             }
 
@@ -6063,7 +6064,7 @@ fun GroupsScreen(host: ViewerHost) {
                 }
             } else {
                 items(filteredLiveNotices, key = { "notice_${it.id}" }) { notice ->
-                    GroupNoticeCard(notice = notice, host = host, showGroupName = true)
+                    GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = true)
                 }
             }
         }
@@ -6985,10 +6986,10 @@ private fun InviteGroupMemberDialog(
 internal fun GroupNoticeCard(
     notice: GroupNotice,
     host: ViewerHost,
+    exportScope: CoroutineScope,
     showGroupName: Boolean = true,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
     var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
     var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
@@ -7150,7 +7151,7 @@ internal fun GroupNoticeCard(
                         val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
                         val icsContent = Ics.build(event)
                         val fileName = Ics.fileName(event.summary)
-                        scope.launch {
+                        exportScope.launch {
                             try {
                                 val result = shareCalendarIcs(ctx, fileName, icsContent)
                                 val _ =
@@ -7169,7 +7170,7 @@ internal fun GroupNoticeCard(
                     ThemedButton(
                         onClick = {
                             val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
-                            scope.launch {
+                            exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
                         },
