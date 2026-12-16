@@ -436,6 +436,13 @@
     <string name="settings_maturity_synced">Account maturity synced to %1$s.</string>
     <string name="settings_maturity_syncing">Syncing account maturity with grid…</string>
     <string name="settings_maturity_title">Account maturity</string>
+    <string name="settings_mcp_category_app_control">App Control &amp; Navigation</string>
+    <string name="settings_mcp_category_creative">Weather &amp; Photography</string>
+    <string name="settings_mcp_category_navigation">Navigation &amp; Camera</string>
+    <string name="settings_mcp_category_read_only">Read-Only Inspection</string>
+    <string name="settings_mcp_category_social">Social &amp; Avatar</string>
+    <string name="settings_mcp_category_testing">App Testing &amp; QA</string>
+    <string name="settings_mcp_category_world_build">World Building</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Permanently removes %1$d recorded MCP tool-call audit entry.</item>
         <item quantity="other">Permanently removes all %1$d recorded MCP tool-call audit entries.</item>

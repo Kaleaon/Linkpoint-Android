@@ -443,6 +443,13 @@
     <string name="settings_maturity_synced">Maturité du compte synchronisée sur %1$s.</string>
     <string name="settings_maturity_syncing">Synchronisation de la maturité du compte avec la grille…</string>
     <string name="settings_maturity_title">Maturité du compte</string>
+    <string name="settings_mcp_category_app_control">Contrôle d\'application et navigation</string>
+    <string name="settings_mcp_category_creative">Météo et photographie</string>
+    <string name="settings_mcp_category_navigation">Navigation et caméra</string>
+    <string name="settings_mcp_category_read_only">Inspection en lecture seule</string>
+    <string name="settings_mcp_category_social">Social et avatar</string>
+    <string name="settings_mcp_category_testing">Tests d\'application et QA</string>
+    <string name="settings_mcp_category_world_build">Construction du monde</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Supprime définitivement l\'entrée d\'audit d\'appel d\'outils MCP enregistrée %1$d.</item>
         <item quantity="many">Supprime définitivement toutes les entrées d\'audit d\'appel d\'outils MCP enregistrées par %1$d.</item>

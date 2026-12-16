@@ -423,6 +423,13 @@
     <string name="settings_maturity_synced">アカウントのレーティングを %1$s に同期しました。</string>
     <string name="settings_maturity_syncing">アカウントのレーティングをグリッドと同期中…</string>
     <string name="settings_maturity_title">アカウントのレーティング</string>
+    <string name="settings_mcp_category_app_control">アプリ操作とナビゲーション</string>
+    <string name="settings_mcp_category_creative">天候と写真撮影</string>
+    <string name="settings_mcp_category_navigation">ナビゲーションとカメラ</string>
+    <string name="settings_mcp_category_read_only">読み取り専用検査</string>
+    <string name="settings_mcp_category_social">ソーシャルとアバター</string>
+    <string name="settings_mcp_category_testing">アプリテストとQA</string>
+    <string name="settings_mcp_category_world_build">ワールド構築</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="other">永久に%1$d録画MCPツールコール監査エントリをすべて削除します。</item>
     </plurals>

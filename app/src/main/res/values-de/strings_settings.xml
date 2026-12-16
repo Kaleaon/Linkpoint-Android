@@ -433,6 +433,13 @@
     <string name="settings_maturity_synced">Konto-Altersfreigabe auf %1$s synchronisiert.</string>
     <string name="settings_maturity_syncing">Konto-Altersfreigabe wird mit dem Grid synchronisiert…</string>
     <string name="settings_maturity_title">Konto-Altersfreigabe</string>
+    <string name="settings_mcp_category_app_control">App-Steuerung &amp; Navigation</string>
+    <string name="settings_mcp_category_creative">Wetter &amp; Fotografie</string>
+    <string name="settings_mcp_category_navigation">Navigation &amp; Kamera</string>
+    <string name="settings_mcp_category_read_only">Schreibgeschützte Prüfung</string>
+    <string name="settings_mcp_category_social">Soziales &amp; Avatar</string>
+    <string name="settings_mcp_category_testing">App-Tests &amp; QA</string>
+    <string name="settings_mcp_category_world_build">Weltbau</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Entfernen Sie dauerhaft %1$d aufgezeichnet MCP Tool-Call-Audit-Eintrag.</item>
         <item quantity="other">Entfernt dauerhaft alle %1$d aufgezeichneten MCP Tool-Call-Audit-Einträge.</item>

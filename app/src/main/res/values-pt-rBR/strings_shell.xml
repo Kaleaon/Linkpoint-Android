@@ -231,6 +231,11 @@
     <string name="report_abuse_title">Relate Abuso</string>
     <string name="service_action_mute_audio">Silenciar áudio do mundo</string>
     <string name="service_action_unmute_audio">Reativar áudio do mundo</string>
+    <string name="service_live_update_chip_teleport">Telep…</string>
+    <string name="service_live_update_chip_voice">Voz</string>
+    <string name="service_live_update_chip_voice_connecting">Voz…</string>
+    <string name="service_live_update_chip_voice_listen_only">Ouvir</string>
+    <string name="service_live_update_chip_voice_muted">Mudo</string>
     <string name="service_status_audio_muted">Áudio do mundo silenciado</string>
     <string name="service_status_connected">Conectado</string>
     <string name="service_status_connecting_grid">Conectando à grade…</string>

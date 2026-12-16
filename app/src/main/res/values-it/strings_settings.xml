@@ -443,6 +443,13 @@
     <string name="settings_maturity_synced">Classificazione account sincronizzata su %1$s.</string>
     <string name="settings_maturity_syncing">Sincronizzazione della classificazione account con la grid…</string>
     <string name="settings_maturity_title">Classificazione account</string>
+    <string name="settings_mcp_category_app_control">Controllo app e navigazione</string>
+    <string name="settings_mcp_category_creative">Meteo e fotografia</string>
+    <string name="settings_mcp_category_navigation">Navigazione e fotocamera</string>
+    <string name="settings_mcp_category_read_only">Ispezione in sola lettura</string>
+    <string name="settings_mcp_category_social">Social e avatar</string>
+    <string name="settings_mcp_category_testing">Test app e QA</string>
+    <string name="settings_mcp_category_world_build">Costruzione del mondo</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Rimuove definitivamente %1$d voce registrata del controllo chiamate MCP.</item>
         <item quantity="many">Rimuove definitivamente tutte le %1$d voci registrate del controllo chiamate MCP.</item>

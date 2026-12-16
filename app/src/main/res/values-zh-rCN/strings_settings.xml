@@ -423,6 +423,13 @@
     <string name="settings_maturity_synced">账号分级已同步为 %1$s。</string>
     <string name="settings_maturity_syncing">正在与网格同步账号分级…</string>
     <string name="settings_maturity_title">账号分级</string>
+    <string name="settings_mcp_category_app_control">应用控制与导航</string>
+    <string name="settings_mcp_category_creative">天气与摄影</string>
+    <string name="settings_mcp_category_navigation">导航与相机</string>
+    <string name="settings_mcp_category_read_only">只读检查</string>
+    <string name="settings_mcp_category_social">社交与虚拟形象</string>
+    <string name="settings_mcp_category_testing">应用测试与 QA</string>
+    <string name="settings_mcp_category_world_build">世界建造</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="other">永久去除所有被记录的%1$dMCP工具调用审计条目.</item>
     </plurals>
