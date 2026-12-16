@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,6 +78,8 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -189,7 +190,7 @@ fun FavoritesBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (favorites.isEmpty()) {
-                    Surface(
+                    ThemedClickableSurface(
                         onClick = host::openPlacesDrawer,
                         shape = LocalLinkpointLook.current.chipShape,
                         color = cs.surfaceContainerHigh,
@@ -222,7 +223,7 @@ fun FavoritesBar(
                             val resolvedAssetId = remember(item, inv) {
                                 inv.resolveItem(item).assetId ?: item.assetId
                             }
-                            Surface(
+                            ThemedClickableSurface(
                                 onClick = {
                                     if (resolvedAssetId != null) {
                                         val _ = runConnectedSessionAction(host.session) {
@@ -256,7 +257,7 @@ fun FavoritesBar(
                 }
 
                 // Trailing Places pill button matching Stitch design
-                Surface(
+                ThemedClickableSurface(
                     onClick = host::openPlacesDrawer,
                     shape = LocalLinkpointLook.current.chipShape,
                     color = cs.surfaceContainerHigh,
@@ -285,7 +286,7 @@ fun FavoritesBar(
                     }
                 }
 
-                IconButton(
+                ThemedIconButton(
                     onClick = { host.setShowFavoritesBar(false) },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -412,7 +413,7 @@ fun PlacesDrawer(
                         headerActions = {
                             val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
                             if (regionName != null) {
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         val sx = currentPos?.x?.toInt() ?: 128
                                         val sy = currentPos?.y?.toInt() ?: 128
@@ -713,7 +714,7 @@ fun PlacesDrawer(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        IconButton(
+                                        ThemedIconButton(
                                             onClick = { destinationsReloadNonce++ },
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -833,7 +834,7 @@ private fun PlacesTabChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         shape = MaterialTheme.shapes.small,
         color = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerHigh,
@@ -869,7 +870,7 @@ private fun PlacesLandmarkRow(
     onTogglePin: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedClickableSurface(
         onClick = onTeleport,
         enabled = canTeleport,
         shape = MaterialTheme.shapes.small,
@@ -912,7 +913,7 @@ private fun PlacesLandmarkRow(
                     )
                 }
             }
-            IconButton(
+            ThemedIconButton(
                 onClick = onTogglePin,
                 enabled = canTogglePin,
                 modifier = Modifier
@@ -938,7 +939,7 @@ private fun PlacesHistoryRow(
     onShowQr: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedClickableSurface(
         onClick = onTeleport,
         enabled = canTeleport,
         shape = MaterialTheme.shapes.small,
@@ -977,7 +978,7 @@ private fun PlacesHistoryRow(
                     maxLines = 1,
                 )
             }
-            IconButton(
+            ThemedIconButton(
                 onClick = onShowQr,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -989,7 +990,7 @@ private fun PlacesHistoryRow(
                     tint = cs.primary,
                 )
             }
-            IconButton(
+            ThemedIconButton(
                 onClick = onPreviewOnMap,
                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             ) {

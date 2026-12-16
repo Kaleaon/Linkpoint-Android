@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import java.util.UUID
 
 @Composable
@@ -167,7 +167,7 @@ internal fun WearableSlotStackCard(
                 }
 
                 if (stack.allowsStacking && stack.layers.size > 1) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = onClearSlot,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -226,7 +226,7 @@ internal fun WearableSlotStackCard(
                             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                         )
                         if (stack.allowsStacking && stack.layers.size > 1) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { onMoveLayer(layer.itemId, -1) },
                                 enabled = idx > 0,
                                 modifier = Modifier
@@ -239,7 +239,7 @@ internal fun WearableSlotStackCard(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { onMoveLayer(layer.itemId, 1) },
                                 enabled = idx < stack.layers.lastIndex,
                                 modifier = Modifier
@@ -254,7 +254,7 @@ internal fun WearableSlotStackCard(
                             }
                         }
                         if (!layer.isMandatoryBodyPart) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { onRemoveLayer(layer) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

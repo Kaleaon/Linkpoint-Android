@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -101,9 +100,11 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -516,7 +517,7 @@ private fun OutfitsAndWornTab(
                 title = "Outfits & Currently Worn",
                 subtitle = "Save, rename, wear saved outfits, manage BoM layers & rebake textures",
                 headerActions = {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = {
                             scope.launch {
                                 loading = true
@@ -614,7 +615,7 @@ private fun OutfitsAndWornTab(
                     trailingIcon =
                     if (searchQuery.isNotEmpty()) {
                         {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { searchQuery = "" },
                                 modifier =
                                 Modifier
@@ -1568,7 +1569,7 @@ private fun AppearanceEditorTab(
                             } else {
                                 slot.label
                             }
-                        Surface(
+                        ThemedClickableSurface(
                             onClick = { selectedSlot = slot },
                             shape = LocalLinkpointLook.current.chipShape,
                             color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
@@ -2175,7 +2176,7 @@ private fun AppearanceEditorTab(
                         trailingIcon =
                         if (shapeSearchQuery.isNotEmpty()) {
                             {
-                                IconButton(onClick = { shapeSearchQuery = "" }) {
+                                ThemedIconButton(onClick = { shapeSearchQuery = "" }) {
                                     Icon(
                                         Icons.Filled.Close,
                                         contentDescription =

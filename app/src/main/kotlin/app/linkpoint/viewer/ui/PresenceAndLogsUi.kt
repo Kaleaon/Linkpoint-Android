@@ -43,7 +43,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -99,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -478,7 +478,7 @@ fun ChatLogHistorySheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = {
                         val safeName =
                             host
@@ -495,7 +495,7 @@ fun ChatLogHistorySheet(
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = "Save logs as text file")
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = {
                         scope.launch {
                             val safeName =
@@ -558,7 +558,7 @@ fun ChatLogHistorySheet(
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = "Share chat logs")
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = { confirmClear = true },
                     enabled = window.totalStoredCount > 0,
                     modifier =
@@ -586,7 +586,7 @@ fun ChatLogHistorySheet(
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                        ThemedIconButton(onClick = { searchQuery = "" }) {
                             Icon(Icons.Filled.Clear, contentDescription = "Clear log search")
                         }
                     }
@@ -1116,7 +1116,7 @@ private fun SavedAccountRow(
                     modifier = Modifier.testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
                 )
             }
-            IconButton(
+            ThemedIconButton(
                 onClick = onRemove,
                 modifier =
                 Modifier

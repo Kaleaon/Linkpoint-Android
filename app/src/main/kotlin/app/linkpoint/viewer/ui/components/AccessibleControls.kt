@@ -43,9 +43,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1664,7 +1662,7 @@ fun ThemedOverflowActionMenu(
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        IconButton(
+        ThemedIconButton(
             onClick = {
                 if (playInteractionSound) {
                     performUiAudio(UiInteractionSound.BUTTON_TAP)
@@ -1698,7 +1696,7 @@ fun ThemedOverflowActionMenu(
                     action.destructive -> cs.error
                     else -> cs.onSurfaceVariant
                 }
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = {
                         Text(
                             text = action.label,
@@ -1865,7 +1863,7 @@ fun ThemedEntityIconButton(
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
-    IconButton(
+    ThemedIconButton(
         onClick = {
             if (playInteractionSound) {
                 performUiAudio(UiInteractionSound.BUTTON_TAP)

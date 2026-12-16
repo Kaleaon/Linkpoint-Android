@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -194,7 +194,7 @@ fun WorldAoDrawer(
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
-            IconButton(
+            ThemedIconButton(
                 onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -274,7 +274,7 @@ fun WorldAoDrawer(
                     modifier = Modifier.testTag("ao_import_notecard_button"),
                 )
                 if (profile.sets.size > 1) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { showDeleteSetConfirm = true },
                         modifier =
                         Modifier
@@ -446,7 +446,7 @@ fun WorldAoDrawer(
                                         )
                                     }
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = { host.removeAnimationFromAo(selectedSlot, entry.assetId) },
                                     modifier =
                                     Modifier

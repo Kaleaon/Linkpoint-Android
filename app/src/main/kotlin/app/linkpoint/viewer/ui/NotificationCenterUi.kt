@@ -55,9 +55,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -108,6 +106,8 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -189,7 +189,7 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        FilledTonalIconButton(
+        ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (hasCaution) cs.errorContainer.copy(alpha = 0.9f) else cs.surface.copy(alpha = 0.78f),
@@ -202,7 +202,7 @@ fun NotificationBellButton(
             content = iconContent,
         )
     } else {
-        IconButton(
+        ThemedIconButton(
             onClick = onClick,
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -465,7 +465,7 @@ fun AlertToastHost(
                             )
                         }
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { host.dismissAlertToast(item.id) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -898,7 +898,7 @@ fun NotificationCenterDrawer(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (onOpenNotificationSettings != null) {
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = onOpenNotificationSettings,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -910,7 +910,7 @@ fun NotificationCenterDrawer(
                                     )
                                 }
                             }
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = dismissOverlay,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

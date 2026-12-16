@@ -103,12 +103,9 @@ import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -217,8 +214,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -2522,7 +2523,7 @@ fun WorldScreen(
                             testTagName = "world_zen_notifications_button",
                         )
                     }
-                    FilledTonalIconButton(
+                    ThemedFilledTonalIconButton(
                         onClick = {
                             LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
                             onToggleZen()
@@ -2843,7 +2844,7 @@ fun WorldScreen(
                                                 style = MaterialTheme.typography.labelMedium,
                                             )
                                         }
-                                        IconButton(
+                                        ThemedIconButton(
                                             onClick = { host.dismissRenderFallbackNotice() },
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -2893,7 +2894,7 @@ fun WorldScreen(
                                                 ),
                                             )
                                             if (!captureInProgress) {
-                                                IconButton(
+                                                ThemedIconButton(
                                                     onClick = { captureStatus = null },
                                                     modifier = Modifier
                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -2945,7 +2946,7 @@ fun WorldScreen(
                                 .alpha(padAlpha),
                         ) {
                             if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
-                                FilledTonalIconButton(
+                                ThemedFilledTonalIconButton(
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
                                         movementPadRevealed = true
@@ -2973,7 +2974,7 @@ fun WorldScreen(
                             } else {
                                 val styleToggleButton: @Composable () -> Unit = {
                                     // Non-overlapping 48dp tonal toggle above the movement pad
-                                    FilledTonalIconButton(
+                                    ThemedFilledTonalIconButton(
                                         onClick = {
                                             touchJoystickState = TouchJoystickState.NEUTRAL
                                             val next = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
@@ -3024,7 +3025,7 @@ fun WorldScreen(
                                             R.string.world_joystick_mode_turn
                                         },
                                     )
-                                    FilledTonalIconButton(
+                                    ThemedFilledTonalIconButton(
                                         onClick = {
                                             val nextMode = if (isStrafe) {
                                                 JoystickHorizontalMode.TURN
@@ -3078,7 +3079,7 @@ fun WorldScreen(
                                     }
                                 }
                                 val hideMovementPadButton: @Composable () -> Unit = {
-                                    FilledTonalIconButton(
+                                    ThemedFilledTonalIconButton(
                                         onClick = {
                                             touchJoystickState = TouchJoystickState.NEUTRAL
                                             movementPadRevealed = false
@@ -3249,7 +3250,7 @@ fun WorldScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     modifier = Modifier.testTag("world_hud_pan_cluster"),
                                 ) {
-                                    FilledTonalIconButton(
+                                    ThemedFilledTonalIconButton(
                                         onClick = {
                                             performHaptic(HapticEffect.SLIDER_STEP)
                                             renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
@@ -3271,7 +3272,7 @@ fun WorldScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        FilledTonalIconButton(
+                                        ThemedFilledTonalIconButton(
                                             onClick = {
                                                 performHaptic(HapticEffect.SLIDER_STEP)
                                                 renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
@@ -3289,7 +3290,7 @@ fun WorldScreen(
                                                 contentDescription = stringResource(R.string.world_hud_pan_left_cd),
                                             )
                                         }
-                                        FilledTonalIconButton(
+                                        ThemedFilledTonalIconButton(
                                             onClick = {
                                                 performHaptic(HapticEffect.SLIDER_STEP)
                                                 renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
@@ -3307,7 +3308,7 @@ fun WorldScreen(
                                                 contentDescription = stringResource(R.string.world_hud_pan_down_cd),
                                             )
                                         }
-                                        FilledTonalIconButton(
+                                        ThemedFilledTonalIconButton(
                                             onClick = {
                                                 performHaptic(HapticEffect.SLIDER_STEP)
                                                 renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
@@ -3329,7 +3330,7 @@ fun WorldScreen(
                                 }
                             }
                             val renderHudPanToggle: @Composable () -> Unit = {
-                                FilledTonalIconButton(
+                                ThemedFilledTonalIconButton(
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
                                         hudPanExpanded = !hudPanExpanded
@@ -3349,7 +3350,7 @@ fun WorldScreen(
                                 }
                             }
                             val renderHudScaleDown: @Composable () -> Unit = {
-                                FilledTonalIconButton(
+                                ThemedFilledTonalIconButton(
                                     onClick = {
                                         renderer.adjustHudScale(-HUD_SCALE_STEP)
                                         hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
@@ -3366,7 +3367,7 @@ fun WorldScreen(
                                 }
                             }
                             val renderHudScaleUp: @Composable () -> Unit = {
-                                FilledTonalIconButton(
+                                ThemedFilledTonalIconButton(
                                     onClick = {
                                         renderer.adjustHudScale(HUD_SCALE_STEP)
                                         hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
@@ -3383,7 +3384,7 @@ fun WorldScreen(
                                 }
                             }
                             val renderHudResetLayout: @Composable () -> Unit = {
-                                FilledTonalIconButton(
+                                ThemedFilledTonalIconButton(
                                     onClick = {
                                         renderer.resetHudLayout()
                                         hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
@@ -3600,7 +3601,7 @@ fun WorldScreen(
                                         .testTag("world_hud_button"),
                                 )
                                 DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.world_hud_show_all)) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
@@ -3613,7 +3614,7 @@ fun WorldScreen(
                                             hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                                         },
                                     )
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.world_hud_hide_all)) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
@@ -3627,7 +3628,7 @@ fun WorldScreen(
                                             hudMenuOpen = false
                                         },
                                     )
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
                                         leadingIcon = {
                                             Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -3649,7 +3650,7 @@ fun WorldScreen(
                                         val statusLabel = stringResource(
                                             if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
                                         )
-                                        DropdownMenuItem(
+                                        ThemedDropdownMenuItem(
                                             text = { Text("${option.label} · $statusLabel") },
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
@@ -4046,7 +4047,7 @@ fun WorldScreen(
                                                             Spacer(Modifier.width(4.dp))
                                                             Text(stringResource(R.string.camera_snap_reset_default))
                                                         }
-                                                        IconButton(
+                                                        ThemedIconButton(
                                                             onClick = ::toggleDockedPeek,
                                                             modifier = Modifier
                                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -4263,7 +4264,7 @@ fun WorldScreen(
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                             verticalAlignment = Alignment.CenterVertically,
                                                         ) {
-                                                            FilledTonalIconButton(
+                                                            ThemedFilledTonalIconButton(
                                                                 onClick = { renderer.nudgeCameraPitch(CAMERA_PITCH_STEP_RADIANS) },
                                                                 interactionSource = pitchUpInteraction,
                                                                 modifier = Modifier
@@ -4276,7 +4277,7 @@ fun WorldScreen(
                                                                     contentDescription = stringResource(R.string.world_cam_pitch_up_cd),
                                                                 )
                                                             }
-                                                            FilledTonalIconButton(
+                                                            ThemedFilledTonalIconButton(
                                                                 onClick = { renderer.nudgeCameraPitch(-CAMERA_PITCH_STEP_RADIANS) },
                                                                 interactionSource = pitchDownInteraction,
                                                                 modifier = Modifier
@@ -4289,7 +4290,7 @@ fun WorldScreen(
                                                                     contentDescription = stringResource(R.string.world_cam_pitch_down_cd),
                                                                 )
                                                             }
-                                                            FilledTonalIconButton(
+                                                            ThemedFilledTonalIconButton(
                                                                 onClick = {
                                                                     renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
                                                                     camMode = renderer.cameraRig.mode
@@ -4303,7 +4304,7 @@ fun WorldScreen(
                                                             ) {
                                                                 Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out")
                                                             }
-                                                            FilledTonalIconButton(
+                                                            ThemedFilledTonalIconButton(
                                                                 onClick = {
                                                                     renderer.cameraRig.zoom(-CAMERA_ZOOM_STEP_METERS)
                                                                     camMode = renderer.cameraRig.mode
@@ -4370,7 +4371,7 @@ fun WorldScreen(
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                             verticalAlignment = Alignment.CenterVertically,
                                                         ) {
-                                                            FilledTonalIconButton(
+                                                            ThemedFilledTonalIconButton(
                                                                 onClick = {
                                                                     performHaptic(HapticEffect.SLIDER_STEP)
                                                                     host.setLocalHoverHeight(localHoverHeight - 0.01f, syncImmediately = true)
@@ -4385,7 +4386,7 @@ fun WorldScreen(
                                                                     contentDescription = stringResource(R.string.hover_height_decrease_cd),
                                                                 )
                                                             }
-                                                            FilledTonalIconButton(
+                                                            ThemedFilledTonalIconButton(
                                                                 onClick = {
                                                                     performHaptic(HapticEffect.SLIDER_STEP)
                                                                     host.setLocalHoverHeight(localHoverHeight + 0.01f, syncImmediately = true)
@@ -5202,7 +5203,7 @@ private fun AlwaysRunToggleButton(
         },
     )
     Box(modifier = modifier.size(48.dp)) {
-        FilledTonalIconButton(
+        ThemedFilledTonalIconButton(
             onClick = onToggle,
             enabled = enabled,
             shape = look.buttonShape,
@@ -5279,7 +5280,7 @@ private fun DirectionalPadButton(
             performHaptic(HapticEffect.MOVEMENT_PRESS)
         }
     }
-    FilledTonalIconButton(
+    ThemedFilledTonalIconButton(
         onClick = {
             val started = pressStartedAtMs
             pressStartedAtMs = 0L
@@ -5554,7 +5555,7 @@ private fun WorldToolSafetyPill(
     val containerColor = if (isDestructive) cs.errorContainer else cs.secondaryContainer
     val contentColor = if (isDestructive) cs.onErrorContainer else cs.onSecondaryContainer
     val borderColor = if (isDestructive) cs.error.copy(alpha = 0.5f) else cs.secondary.copy(alpha = 0.4f)
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = containerColor,

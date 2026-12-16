@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -109,7 +109,7 @@ fun PoserDrawer(
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
-            IconButton(
+            ThemedIconButton(
                 onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -197,7 +197,7 @@ fun PoserDrawer(
                                 label = { Text(preset.name) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { pendingDeletePreset = preset },
                                 modifier = Modifier.size(48.dp).testTag("poser_delete_preset_${preset.id}"),
                             ) {

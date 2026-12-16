@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -113,6 +112,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -1344,7 +1344,7 @@ fun WorldChatBar(
 
                     else -> stringResource(R.string.world_chat_history_show_cd)
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         if (showFeed) {
@@ -1578,7 +1578,7 @@ fun WorldChatBar(
                     } else {
                         stringResource(R.string.world_world_chat_bar_dictate_state_idle)
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = {
                             if (isListening) {
                                 performHaptic(HapticEffect.TOGGLE_OFF)
@@ -1614,7 +1614,7 @@ fun WorldChatBar(
                 }
 
                 // Outgoing reply translation toggle
-                IconButton(
+                ThemedIconButton(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         replyTranslateEnabled = !replyTranslateEnabled
@@ -1632,7 +1632,7 @@ fun WorldChatBar(
                 }
 
                 // Send button
-                IconButton(
+                ThemedIconButton(
                     onClick = { sendCurrentMessage() },
                     enabled = canSend,
                     modifier = Modifier

@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -245,7 +244,7 @@ fun LinkpointSnackbarHost(
             dismissAction =
             if (data.visuals.withDismissAction) {
                 {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { data.dismiss() },
                         modifier =
                         Modifier

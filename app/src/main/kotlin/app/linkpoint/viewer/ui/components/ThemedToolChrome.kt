@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -426,7 +425,7 @@ internal fun ToolPanelCloseButton(
         .testTag("tool_panel_close")
         .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
-        PanelCloseStyle.ICON_BUTTON -> IconButton(
+        PanelCloseStyle.ICON_BUTTON -> ThemedIconButton(
             onClick = handleClose,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

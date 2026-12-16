@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -123,6 +122,8 @@ import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -756,7 +757,7 @@ fun SharedMediaSheet(
                             )
                         }
                         if (canNavigate) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = {
                                     if (resolvedPlugin == MediaPlugin.WEB) {
                                         webViewRef?.reload()
@@ -1058,12 +1059,12 @@ fun SharedMediaSheet(
                     }
 
                     // Prominent Play/Pause Pill
-                    Surface(
+                    ThemedClickableSurface(
                         onClick = {
                             if (!canControl) {
                                 isErrorStatus = true
                                 statusMessage = "Playback control denied by prim permissions"
-                                return@Surface
+                                return@ThemedClickableSurface
                             }
                             if (isPlaying) {
                                 if (targetId != null) {
@@ -1227,7 +1228,7 @@ private fun TransportCircleButton(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
@@ -1260,7 +1261,7 @@ private fun ActionStripChip(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         shape = CircleShape,
         color = if (selected) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerLow,

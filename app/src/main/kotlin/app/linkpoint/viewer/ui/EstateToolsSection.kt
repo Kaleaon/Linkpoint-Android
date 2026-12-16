@@ -30,6 +30,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -222,7 +223,7 @@ fun EstateToolsSection(
                 ) { Text(stringResource(R.string.settings_estate_tools_deed_group, chosenName)) }
                 DropdownMenu(expanded = groupMenuOpen, onDismissRequest = { groupMenuOpen = false }) {
                     for (g in groups) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(g.name) },
                             onClick = {
                                 selectedDeedGroup = g.id

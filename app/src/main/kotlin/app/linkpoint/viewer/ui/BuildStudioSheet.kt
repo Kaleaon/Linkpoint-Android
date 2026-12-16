@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -301,7 +301,7 @@ fun BuildStudioSheet(
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
-            IconButton(
+            ThemedIconButton(
                 onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1647,7 +1647,7 @@ fun BuildStudioSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedSectionTitle("Object Contents (${items?.size ?: "…"})")
-                            IconButton(
+                            ThemedIconButton(
                                 enabled = isConnected,
                                 onClick = {
                                     val _ = runConnectedSessionAction(
@@ -1944,12 +1944,12 @@ fun BuildStudioSheet(
                                                     variant = ThemedButtonVariant.OUTLINED,
                                                 ) { Text(stringResource(R.string.world_build_studio_read)) }
                                             }
-                                            IconButton(
+                                            ThemedIconButton(
                                                 enabled = isConnected,
                                                 onClick = {
                                                     if (!session.isConnected()) {
                                                         setStatus(disconnectedMsg, isError = true)
-                                                        return@IconButton
+                                                        return@ThemedIconButton
                                                     }
                                                     scope.launch {
                                                         val copyResult = runCatching {
@@ -1984,7 +1984,7 @@ fun BuildStudioSheet(
                                                     tint = cs.primary,
                                                 )
                                             }
-                                            IconButton(
+                                            ThemedIconButton(
                                                 enabled = isConnected,
                                                 onClick = { pendingDeleteItem = item },
                                                 modifier =
@@ -3468,7 +3468,7 @@ private fun PbrTextureSlotRow(
                 ) {
                     Text(stringResource(R.string.world_build_studio_browse))
                 }
-                IconButton(
+                ThemedIconButton(
                     enabled = enabled,
                     onClick = {
                         pickedName = null

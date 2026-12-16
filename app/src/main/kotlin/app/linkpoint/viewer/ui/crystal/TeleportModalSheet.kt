@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -363,7 +364,7 @@ fun TeleportModalSheetContent(
                             ),
                         )
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { historyExpanded = !historyExpanded },
                         colors = IconButtonDefaults.iconButtonColors(
                             contentColor = if (historyExpanded) {

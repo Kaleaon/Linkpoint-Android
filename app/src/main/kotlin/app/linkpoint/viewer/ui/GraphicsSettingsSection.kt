@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -384,7 +384,7 @@ internal fun GraphicsSettingsPanel(
         subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · $maxDrawnObjects objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
         accentColor = panelAccent,
         headerActions = {
-            IconButton(
+            ThemedIconButton(
                 onClick = {
                     performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.CONFIRM)
                     host.resetGraphicsToRecommended()
@@ -588,7 +588,7 @@ internal fun GraphicsSettingsPanel(
                                 onClick = { host.applyGraphicsSnapshot(preset.snapshot) },
                                 modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
                             )
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { host.deleteSavedGraphicsPreset(preset.name) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

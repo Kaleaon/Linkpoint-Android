@@ -48,6 +48,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -353,7 +354,7 @@ private fun QuickRoutineCard(
         pluralStringResource(R.plurals.quick_routines_step_count, routine.steps.size, routine.steps.size)
     }
 
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
