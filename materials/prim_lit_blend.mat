@@ -8,6 +8,7 @@
 material {
     name : prim_lit_blend,
     shadingModel : lit,
+    reflections : screenspace,
     blending : transparent,
     depthWrite : false,
     transparency : default,

@@ -646,6 +646,7 @@ object MobileMaterialCompiler {
             .optimization(MaterialBuilder.Optimization.SIZE)
             .name(parsed.name)
             .shading(mapShading(parsed.shadingModel))
+            .reflectionMode(mapReflectionMode(parsed.reflections))
             .blending(mapBlending(parsed.blending))
             .transparencyMode(mapTransparencyMode(parsed.transparency))
             .vertexDomain(mapVertexDomain(parsed.vertexDomain))
@@ -727,6 +728,11 @@ object MobileMaterialCompiler {
         "cloth" -> MaterialBuilder.Shading.CLOTH
         "specularglossiness", "specular_glossiness" -> MaterialBuilder.Shading.SPECULAR_GLOSSINESS
         else -> MaterialBuilder.Shading.LIT
+    }
+
+    internal fun mapReflectionMode(raw: String): MaterialBuilder.ReflectionMode = when (raw.trim().lowercase()) {
+        "screenspace", "screen_space" -> MaterialBuilder.ReflectionMode.SCREEN_SPACE
+        else -> MaterialBuilder.ReflectionMode.DEFAULT
     }
 
     internal fun mapVariantFilterMask(variantFilter: List<String>): Int {

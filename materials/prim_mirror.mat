@@ -8,6 +8,7 @@
 material {
     name : prim_mirror,
     shadingModel : lit,
+    reflections : screenspace,
     blending : opaque,
     doubleSided : false,
     postLightingBlending : add,

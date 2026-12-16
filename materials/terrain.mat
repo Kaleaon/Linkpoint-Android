@@ -15,6 +15,7 @@
 material {
     name : terrain,
     shadingModel : lit,
+    reflections : screenspace,
     blending : opaque,
     postLightingBlending : transparent,
     variantFilter : [ skinning, vsm, stereo ],
