@@ -14,6 +14,7 @@ import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatMessage
+import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -1787,23 +1788,6 @@ class ViewerHost(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
-        autoReconnectState = autoReconnectState,
-        willAutoReconnect = {
-            val reconnectAlreadyScheduled =
-                isAutoReconnectActive() &&
-                    userWantsConnected &&
-                    autoReconnect.value &&
-                    !userInitiatedLogout &&
-                    !lastDisconnectWasKick
-            val canStartAutoReconnect =
-                wasConnected &&
-                    userWantsConnected &&
-                    autoReconnect.value &&
-                    !userInitiatedLogout &&
-                    !lastDisconnectWasKick &&
-                    canAutoReconnect()
-            reconnectAlreadyScheduled || canStartAutoReconnect
-        },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -2725,11 +2709,20 @@ class ViewerHost(
                             !lastDisconnectWasKick &&
                             canAutoReconnect()
                     val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
-                    if (!willAutoReconnect) {
-                        outboundChatQueue.clear()
+                    val drainedQueuedIds = if (!willAutoReconnect) {
+                        val drained = if (userInitiatedLogout) {
+                            outboundChatQueue.clear()
+                            emptyList()
+                        } else {
+                            outboundChatQueue.drainAll().map { it.clientId }
+                        }
                         stopViewerService()
-                    } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
-                        stopSessionForegroundService()
+                        drained
+                    } else {
+                        if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
+                            stopSessionForegroundService()
+                        }
+                        emptyList()
                     }
                     val wasUserInitiatedLogout = userInitiatedLogout
                     userInitiatedLogout = false
@@ -2758,7 +2751,7 @@ class ViewerHost(
                         if (wasUserInitiatedLogout) {
                             clearSessionNotifications()
                         } else {
-                            backgroundNotifications.failPendingDirectRepliesAfter {
+                            backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
                                 clearSessionNotifications()
                             }
                         }
@@ -3113,9 +3106,9 @@ class ViewerHost(
                             lastDisconnectWasKick = true
                             userWantsConnected = false
                             autoReconnectController.cancel()
-                            outboundChatQueue.clear()
+                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             stopViewerService()
-                            backgroundNotifications.failPendingDirectRepliesAfter {
+                            backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
@@ -3173,13 +3166,32 @@ class ViewerHost(
 
                     is AutoReconnectState.Exhausted -> {
                         if (session.state.value == ConnectionState.DISCONNECTED) {
-                            outboundChatQueue.clear()
+                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
+                            if (drainedIds.isNotEmpty()) {
+                                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
+                                    clearSessionNotifications()
+                                }
+                            }
                             stopSessionForegroundService()
                         }
                     }
 
                     AutoReconnectState.Idle -> Unit
                 }
+            }
+        }
+        // Prune expired outboundChatQueue entries on a schedule so expired inline replies alert
+        // the user immediately without waiting for reconnect.
+        scope.launch {
+            outboundChatQueue.pendingMessages.collectLatest { pending ->
+                val oldestPending = pending
+                    .filter { it.status == QueuedChatStatus.PENDING }
+                    .minByOrNull { it.enqueuedAtMs }
+                    ?: return@collectLatest
+                val delayMs = (outboundChatQueue.ttlMs - (System.currentTimeMillis() - oldestPending.enqueuedAtMs) + 1L)
+                    .coerceAtLeast(1L)
+                delay(delayMs)
+                val _ = pruneExpiredOutboundChat()
             }
         }
         // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
@@ -4330,17 +4342,17 @@ class ViewerHost(
                         connectionState = { session.state.value },
                         loginUiState = { loginUi.value },
                         onNeedsMfa = {
-                            outboundChatQueue.clear()
+                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             stopViewerService()
-                            backgroundNotifications.failPendingDirectRepliesAfter {
+                            backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
                         },
                         onPermanentFailure = {
-                            outboundChatQueue.clear()
+                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             stopViewerService()
-                            backgroundNotifications.failPendingDirectRepliesAfter {
+                            backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
@@ -4356,10 +4368,11 @@ class ViewerHost(
             },
             onExhausted = { attempts ->
                 bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after $attempts attempts")
+                val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
-                backgroundNotifications.failPendingDirectRepliesAfter {
+                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                     clearSessionNotifications()
                 }
                 session.clearReconnectSnapshot()
@@ -4996,7 +5009,7 @@ class ViewerHost(
      */
     fun canQueueOutboundChat(): Boolean {
         val state = session.state.value
-        if (state == ConnectionState.RECONNECTING) return true
+        if (state == ConnectionState.RECONNECTING || state == ConnectionState.CONNECTING) return true
         return state != ConnectionState.CONNECTED &&
             state != ConnectionState.LOGGING_OUT &&
             isAutoReconnectActive()
@@ -5077,14 +5090,29 @@ class ViewerHost(
     }
 
     /** Cancels a pending or failed queued chat message by [clientId] before delivery. */
-    fun cancelQueuedChatMessage(clientId: String): Boolean = outboundChatQueue.cancel(clientId)
+    fun cancelQueuedChatMessage(clientId: String): Boolean {
+        val removed = outboundChatQueue.cancel(clientId)
+        if (removed) {
+            backgroundNotifications.onQueuedDirectReplyCancelled(clientId)
+        }
+        return removed
+    }
+
+    /** Prunes expired queued messages and alerts the user for any expired inline direct replies. */
+    internal fun pruneExpiredOutboundChat(): List<QueuedChatMessage> {
+        val expired = outboundChatQueue.pruneExpired()
+        if (expired.isNotEmpty()) {
+            backgroundNotifications.onQueuedDirectRepliesExpired(expired.map { it.clientId })
+        }
+        return expired
+    }
 
     /** Flushes queued outbound chat and IM messages once in strict FIFO order on reconnect. */
     internal fun flushOutboundChatQueueOnConnect(): OutboundChatFlushReport {
         val currentRegionName = session.region.value?.name?.takeIf { it.isNotBlank() }
         val currentGridKey = activeChatSessionGridKey()
         val currentAccountId = session.selfId
-        return outboundChatQueue.flush(
+        val report = outboundChatQueue.flush(
             currentRegionName = currentRegionName,
             currentGridKey = currentGridKey,
             currentAccountId = currentAccountId,
@@ -5118,6 +5146,8 @@ class ViewerHost(
                 }
             }
         }
+        backgroundNotifications.onOutboundChatFlushed(report)
+        return report
     }
 
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
