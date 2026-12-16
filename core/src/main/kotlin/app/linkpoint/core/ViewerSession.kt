@@ -1586,6 +1586,7 @@ class ViewerSession(
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
     internal var udpInventoryFallbackPollAttempts: Int = 4
     internal var udpInventoryFallbackPollDelayMs: Long = 450L
+    internal var logoutTimeoutMs: Long = 5_000L
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
 
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
@@ -23537,7 +23538,7 @@ class ViewerSession(
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
-        withTimeoutOrNull(5_000) { done.await() }
+        withTimeoutOrNull(logoutTimeoutMs) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
             circuit?.flushAcksNow()
