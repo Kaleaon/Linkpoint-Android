@@ -391,6 +391,9 @@ class ReconnectContinuityAndClassifierTest {
 
             // Also verify BUSY_ANIM_ID replay on a subsequent transient reconnect without ChatSessionRequest (UDP fallback).
             session.setPresence(PresenceStatus.BUSY)
+            sim.signal.awaitCondition(what = "BUSY_ANIM_ID received before transient disconnect") {
+                sim.animationsReceived.any { it == (PresenceStatus.BUSY_ANIM_ID to true) }
+            }
             session.triggerTransientDisconnectForTesting()
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
             assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)

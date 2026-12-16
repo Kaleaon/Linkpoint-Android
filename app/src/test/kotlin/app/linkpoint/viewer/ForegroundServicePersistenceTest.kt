@@ -101,14 +101,20 @@ class ForegroundServicePersistenceTest {
             api33,
         )
 
-        // Pre-Q (API 26-28) uses 0 / empty capabilities.
-        val api28 = resolveForegroundServiceCapabilities(
-            sdkInt = Build.VERSION_CODES.P,
+        // Android 10 (API 29) uses DATA_SYNC + MEDIA_PLAYBACK without MICROPHONE (API 30+).
+        val api29 = resolveForegroundServiceCapabilities(
+            sdkInt = Build.VERSION_CODES.Q,
             voiceActive = true,
             mediaActive = true,
             hasRecordAudioPermission = true,
         )
-        assertTrue(api28.isEmpty())
+        assertEquals(
+            setOf(
+                ForegroundServiceCapability.DATA_SYNC,
+                ForegroundServiceCapability.MEDIA_PLAYBACK,
+            ),
+            api29,
+        )
     }
 
     @Test

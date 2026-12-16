@@ -126,3 +126,15 @@ internal fun Prefs.writeMcpToolPermissions(perms: Map<String, String>) {
     val encoded = perms.entries.joinToString(";") { "${it.key}=${it.value}" }
     sp.edit { putString("mcp_tool_permissions", encoded) }
 }
+
+internal fun Prefs.readAutomationCustomRoutinesJson(): String = sp.getString(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES, "").orEmpty()
+
+internal fun Prefs.writeAutomationCustomRoutinesJson(encoded: String) {
+    sp.edit { putString(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES, encoded) }
+}
+
+internal fun Prefs.readAutomationRulesJson(): String = sp.getString(Prefs.KEY_AUTOMATION_RULES, "").orEmpty()
+
+internal fun Prefs.writeAutomationRulesJson(encoded: String) {
+    sp.edit { putString(Prefs.KEY_AUTOMATION_RULES, encoded) }
+}

@@ -438,6 +438,18 @@ object McpCatalog {
                 required = listOf("preset"),
             ),
         ),
+        McpToolDefinition(
+            name = "select_ao_set",
+            title = "Select AO Set",
+            description = "Switch the active client-side Animation Overrider (AO) set by setId or setName and optionally enable or disable the AO.",
+            category = McpToolCategory.SOCIAL,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "setId" to prop("string"),
+                "setName" to prop("string"),
+                "enabled" to prop("boolean"),
+            ),
+        ),
 
         // ---- Weather & Photography (Default: ASK) ----
         McpToolDefinition(
@@ -450,6 +462,18 @@ object McpCatalog {
                 "preset" to prop("string"),
                 "intensity" to prop("number"),
                 required = listOf("preset"),
+            ),
+        ),
+        McpToolDefinition(
+            name = "set_eep_environment",
+            title = "Set EEP Environment",
+            description = "Apply a local EEP sky preset ('preset' mode), revert to shared parcel/region environment ('shared' mode), or apply an inventory EEP Settings item ('inventory' mode).",
+            category = McpToolCategory.CREATIVE,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "mode" to prop("string"),
+                "preset" to prop("string"),
+                "itemUuid" to prop("string"),
             ),
         ),
         McpToolDefinition(
