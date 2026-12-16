@@ -11,8 +11,11 @@
 #   5. Validates .github/rulesets/main-protection.json (including pull_request
 #      review thread resolution and stale review dismissal),
 #      .github/rulesets/shared-branches-protection.json (non_fast_forward on shared
-#      branches without deletion or pull_request rules), .coderabbit.yaml
-#      request_changes_workflow, and .githooks/pre-push ancestry checks.
+#      branches without deletion or pull_request rules),
+#      .github/rulesets/sync-branches-protection.json (deletion protection on
+#      import-build and tests-only without pull_request or non_fast_forward rules,
+#      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
+#      .coderabbit.yaml request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
@@ -46,6 +49,8 @@
 #      files, and audit_r8_outputs.py / minifiedDebug references in .github/workflows/*.yml.
 #  15. Rejects bare apt-get invocations in .github/workflows/*.yml so Linux package
 #      installation uses retried noninteractive helper scripts.
+#  16. Enforces the minimal import-build file budget (<= 999 files, warning >= 900)
+#      via tools/ci/check_import_build_budget.py.
 
 set -euo pipefail
 
@@ -65,6 +70,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/check_import_build_budget.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -243,6 +249,7 @@ fi
 
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
+./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 
@@ -604,6 +611,57 @@ else
   end
 end
 
+# 2b2. Validate .github/rulesets/sync-branches-protection.json and prune allowlist parity
+sync_branch_refs = %w[
+  refs/heads/import-build
+  refs/heads/tests-only
+]
+sync_ruleset_path = File.join(repo_root, ".github", "rulesets", "sync-branches-protection.json")
+if !File.exist?(sync_ruleset_path)
+  errors << "sync-branches-protection.json: file not found"
+else
+  sync_ruleset = JSON.parse(File.read(sync_ruleset_path))
+  errors << "sync-branches-protection.json: target must be branch" unless sync_ruleset["target"] == "branch"
+  errors << "sync-branches-protection.json: enforcement must be active" unless sync_ruleset["enforcement"] == "active"
+  errors << "sync-branches-protection.json: bypass_actors must be empty" unless sync_ruleset["bypass_actors"] == []
+
+  sync_includes = sync_ruleset.dig("conditions", "ref_name", "include") || []
+  sync_branch_refs.each do |ref|
+    unless sync_includes.include?(ref)
+      errors << "sync-branches-protection.json: ref_name.include missing #{ref.inspect}"
+    end
+  end
+
+  sync_rules = sync_ruleset["rules"] || []
+  sync_rule_types = sync_rules.map { |r| r["type"] }
+  unless sync_rule_types.include?("deletion")
+    errors << "sync-branches-protection.json: missing required rule \"deletion\""
+  end
+  %w[pull_request non_fast_forward].each do |forbidden_type|
+    if sync_rule_types.include?(forbidden_type)
+      errors << "sync-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
+    end
+  end
+end
+
+prune_py_path = File.join(repo_root, "tools", "ci", "prune_merged_branches.py")
+if !File.exist?(prune_py_path)
+  errors << "tools/ci/prune_merged_branches.py: file not found"
+else
+  prune_py_text = File.read(prune_py_path, encoding: "UTF-8")
+  base_protected_match = prune_py_text.match(/BASE_PROTECTED_BRANCHES[^=]*=\s*frozenset\(\s*\{(.*?)\}\s*\)/m)
+  if !base_protected_match
+    errors << "tools/ci/prune_merged_branches.py: missing BASE_PROTECTED_BRANCHES frozenset definition"
+  else
+    protected_entries = base_protected_match[1].gsub(/#.*$/, "").scan(/["\x27]([^"\x27]*)["\x27]/).flatten
+    %w[import-build tests-only].each do |branch_name|
+      unless protected_entries.include?(branch_name)
+        errors << "tools/ci/prune_merged_branches.py: BASE_PROTECTED_BRANCHES missing #{branch_name.inspect}"
+      end
+    end
+  end
+end
+
 # 2c. Validate .coderabbit.yaml review gating settings
 coderabbit_path = File.join(repo_root, ".coderabbit.yaml")
 if !File.exist?(coderabbit_path)
@@ -720,10 +778,21 @@ else
       if sec_paths.is_a?(Array)
         %w[
           .github/workflows/
+          .github/actions/
           .github/rulesets/
+          .revyl/
           tools/ci/
+          tools/opensim/
+          tools/compile_materials.sh
+          build.gradle.kts
+          settings.gradle.kts
+          gradlew
+          gradlew.bat
+          gradle/wrapper/
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
+          core/build.gradle.kts
+          mockgrid/build.gradle.kts
           .github/CODEOWNERS
           .github/sensitive-paths.json
         ].each do |req_sec_path|
@@ -934,6 +1003,18 @@ else
                  end
     unless needs_list.include?("preflight")
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [preflight] (got #{raw_needs.inspect})"
+    end
+  end
+
+  verify_gate_job = reusable_jobs["verify-gate"]
+  if !verify_gate_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a verify-gate job"
+  else
+    verify_gate_if = verify_gate_job["if"]
+    if !verify_gate_job.key?("if") || !verify_gate_if.is_a?(String) || verify_gate_if.strip.empty?
+      errors << "reusable-verify.yml (job verify-gate): must declare a job-level \"if\" condition using !cancelled() (got #{verify_gate_if.inspect})"
+    elsif verify_gate_if.match?(/\balways\s*\(\s*\)/) || !verify_gate_if.match?(/!\s*cancelled\s*\(\s*\)/)
+      errors << "reusable-verify.yml (job verify-gate): job-level \"if\" condition must use !cancelled() and must not use always() (got #{verify_gate_if.inspect})"
     end
   end
 end
@@ -1656,12 +1737,24 @@ gradle_rules = (
         "enables R8 resource shrinking (isShrinkResources = true)",
     ),
     (
+        re.compile(
+            r"\b(?:isRemoveUnusedCode|removeUnusedCode|isObfuscate|obfuscate"
+            r"|isRemoveUnusedResources|removeUnusedResources|isOptimizeCode|optimizeCode)\s*(?:=|\s)\s*true\b"
+            r"|\bset(?:RemoveUnusedCode|Obfuscate|RemoveUnusedResources|OptimizeCode)\s*\(\s*true\s*\)"
+        ),
+        "enables AGP postprocessing R8 minification/obfuscation",
+    ),
+    (
         re.compile(r"\b(?:proguardFiles?|consumerProguardFiles?)\b"),
         "declares ProGuard configuration (proguardFiles)",
     ),
     (
         re.compile(r"\btestProguardFiles?\b"),
         "declares test ProGuard configuration (testProguardFile)",
+    ),
+    (
+        re.compile(r"\bgetDefaultProguardFile\s*\("),
+        "references default ProGuard rules (getDefaultProguardFile)",
     ),
     (
         re.compile(r"\bminifiedDebug\b"),
@@ -1678,7 +1771,21 @@ workflow_rules = (
         re.compile(r"\bminifiedDebug\b"),
         "references prohibited minifiedDebug build type",
     ),
+    (
+        re.compile(r"\bmapping\.txt\b"),
+        "references prohibited R8 mapping artifact (mapping.txt)",
+    ),
+    (
+        re.compile(r"\bmapping\.zip\b"),
+        "references prohibited R8 mapping archive (mapping.zip)",
+    ),
+    (
+        re.compile(r"\bretrace\b", re.IGNORECASE),
+        "references prohibited R8 retrace tooling (retrace)",
+    ),
 )
+
+gradle_properties_r8_rule = re.compile(r"^android\.enableR8[^\s=:]*")
 
 errors: list[str] = []
 
@@ -1704,7 +1811,28 @@ for gradle_file in sorted(gradle_files, key=lambda p: p.relative_to(repo_root).a
             f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
         )
 
-# 2. Reject any tracked or working-tree *.pro files across the repository.
+# 2. Scan gradle.properties files outside skip_dirs for active android.enableR8* properties.
+gradle_properties_files: list[Path] = []
+for dirpath, dirnames, filenames in os.walk(repo_root):
+    dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+    for name in sorted(filenames):
+        if name == "gradle.properties":
+            gradle_properties_files.append(Path(dirpath) / name)
+
+for prop_file in sorted(gradle_properties_files, key=lambda p: p.relative_to(repo_root).as_posix()):
+    rel = prop_file.relative_to(repo_root).as_posix()
+    for line_no, line in enumerate(prop_file.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped_line = line.lstrip()
+        if not stripped_line or stripped_line.startswith("#") or stripped_line.startswith("!"):
+            continue
+        match = gradle_properties_r8_rule.match(stripped_line)
+        if match:
+            prop_name = match.group(0)
+            errors.append(
+                f"check_repo_guardrails error: {rel}:{line_no}: configures prohibited R8 Gradle property ({prop_name}). {policy_note}"
+            )
+
+# 3. Reject any tracked or working-tree *.pro files across the repository.
 pro_files: set[str] = set()
 for dirpath, dirnames, filenames in os.walk(repo_root):
     dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
@@ -1732,7 +1860,7 @@ for pro_rel in sorted(pro_files):
         f"check_repo_guardrails error: {pro_rel}: ProGuard rule file is not allowed. {policy_note}"
     )
 
-# 3. Reject R8 audit invocations and minifiedDebug references in GitHub workflows.
+# 4. Reject R8 audit, mapping, retrace, and minifiedDebug references in GitHub workflows.
 workflows_dir = repo_root / ".github" / "workflows"
 workflow_files: list[Path] = []
 if workflows_dir.is_dir():
@@ -1758,6 +1886,6 @@ if errors:
 
 print(
     f"[check_repo_guardrails] OK: no-R8 policy verified ({len(gradle_files)} Gradle script(s), "
-    f"0 *.pro files, {len(workflow_files)} workflow(s))."
+    f"{len(gradle_properties_files)} gradle.properties file(s), 0 *.pro files, {len(workflow_files)} workflow(s))."
 )
 ' "$REPO_ROOT"

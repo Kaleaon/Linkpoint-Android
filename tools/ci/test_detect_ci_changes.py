@@ -848,10 +848,25 @@ class SensitivePathClassificationTest(unittest.TestCase):
         paths = [
             "app/src/main/kotlin/app/linkpoint/viewer/security/KeyGuard.kt",
             ".github/workflows/ci.yml",
+            ".github/actions/setup-android-sdk/action.yml",
+            ".github/actions/setup-android-gmd/action.yml",
+            ".github/actions/setup-filament-matc/action.yml",
             ".github/rulesets/main-protection.json",
+            ".revyl/config.yaml",
             "tools/ci/check_repo_guardrails.sh",
+            "tools/opensim/install_libgdiplus.sh",
+            "tools/opensim/live.py",
+            "tools/compile_materials.sh",
+            "build.gradle.kts",
+            "settings.gradle.kts",
+            "gradlew",
+            "gradlew.bat",
+            "gradle/wrapper/gradle-wrapper.properties",
+            "gradle/wrapper/gradle-wrapper.jar",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
+            "core/build.gradle.kts",
+            "mockgrid/build.gradle.kts",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
             "app/src/main/AndroidManifest.xml",
@@ -1389,8 +1404,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", wf_text)
-        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", wf_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", wf_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            wf_text,
+        )
         self.assertIn("name: OpenSim Live Gate", wf_text)
         self.assertNotIn("\n  changes:\n", wf_text)
         self.assertNotIn("\n  opensim-live:\n", wf_text)
@@ -1471,8 +1489,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", ci_text)
-        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", ci_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            ci_text,
+        )
         self.assertNotIn("\n    paths:\n", ci_text)
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
