@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.Matrix
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
@@ -16,6 +17,7 @@ import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPrimPlacement
@@ -590,6 +592,7 @@ internal class GlesEnvironmentPasses(
         renderTerrain: Boolean,
         sunCascadeReduction: Int = 0,
         gpuOverloaded: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) {
         shadowActiveThisFrame = false
         if (!shouldRenderGlesSunShadowMap(
@@ -613,7 +616,18 @@ internal class GlesEnvironmentPasses(
         val dirY = ly / len
         val dirZ = lz / len
 
-        if (!ensureShadowTarget(viewportWidth, viewportHeight, shadowResolutionScale)) return
+        if (!ensureShadowTarget(
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                shadowDetail = shadowDetail,
+                resolutionScale = shadowResolutionScale,
+                gpuOverloaded = gpuOverloaded,
+                batterySaverEnabled = batterySaverEnabled,
+                deviceTier = deviceTier,
+            )
+        ) {
+            return
+        }
 
         val halfExtent = 48f
         val lightDist = 96f
@@ -712,11 +726,22 @@ internal class GlesEnvironmentPasses(
     private fun ensureShadowTarget(
         viewportWidth: Int,
         viewportHeight: Int,
+        shadowDetail: Int,
         resolutionScale: Float,
+        gpuOverloaded: Boolean,
+        batterySaverEnabled: Boolean,
+        deviceTier: DeviceTier,
     ): Boolean {
         if (!isEs3) return false
-        val baseDim = maxOf(viewportWidth, viewportHeight).coerceIn(512, 2048)
-        val targetSize = blurHappySize(baseDim, resolutionScale).coerceIn(256, 2048)
+        val targetSize = resolveGlesSunShadowMapSize(
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            shadowDetail = shadowDetail,
+            shadowResolutionScale = resolutionScale,
+            gpuOverloaded = gpuOverloaded,
+            batterySaverEnabled = batterySaverEnabled,
+            deviceTier = deviceTier,
+        )
         if (shadowFbo != 0 && shadowDepthTex != 0 && shadowSize == targetSize) return true
         destroyShadowResources()
 
@@ -2360,3 +2385,27 @@ internal fun shouldRenderGlesSunShadowMap(
     !batterySaverEnabled &&
     sunCascadeReduction < 2 &&
     !gpuOverloaded
+
+/**
+ * Pure-Kotlin sun shadow-map target resolution for OpenGL ES 3.0, aligned with
+ * [FilamentRenderPolicy.resolveShadowMapMaxSize] so [DeviceTier.CONSTRAINED] devices never
+ * allocate depth targets larger than their tier ceiling.
+ */
+internal fun resolveGlesSunShadowMapSize(
+    viewportWidth: Int,
+    viewportHeight: Int,
+    shadowDetail: Int,
+    shadowResolutionScale: Float,
+    gpuOverloaded: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Int {
+    val maxSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaverEnabled,
+        deviceTier = deviceTier,
+    ).coerceAtLeast(256)
+    val baseDim = maxOf(viewportWidth, viewportHeight).coerceIn(minOf(512, maxSize), maxSize)
+    return blurHappySize(baseDim, shadowResolutionScale).coerceIn(256, maxSize)
+}

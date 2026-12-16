@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.world.gles.GlesVersionPolicy
 import app.linkpoint.viewer.world.gles.SHADER_TIME_WRAP_SECONDS
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.resolveGlesNormalTextureId
+import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import app.linkpoint.viewer.world.gles.wrapGlesShaderTime
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
@@ -813,6 +815,10 @@ class GlesEngineTest {
             glesRenderer.contains("env.renderSunShadowMap("),
         )
         assertTrue(
+            "GlesWorldRenderer must pass deviceTier to env.renderSunShadowMap",
+            Regex("""env\.renderSunShadowMap\([^)]*deviceTier\s*=\s*deviceTier""").find(glesRenderer) != null,
+        )
+        assertTrue(
             "GlesWorldRenderer must toggle face culling for doubleSided materials",
             glesRenderer.contains("!item.doubleSided"),
         )
@@ -1318,5 +1324,29 @@ class GlesEngineTest {
                 ownerAvatarTextures = ownerBakedTextures,
             ),
         )
+    }
+
+    @Test
+    fun glesSunShadowMapSizeRespectsDeviceTierAndDetailCeilings() {
+        // CONSTRAINED is always capped at 1024px even on 1080p with detail 3 and scale 1.5x.
+        for (detail in 1..3) {
+            for (scale in listOf(0.5f, 1.0f, 1.5f)) {
+                val size = resolveGlesSunShadowMapSize(
+                    viewportWidth = 1920,
+                    viewportHeight = 1080,
+                    shadowDetail = detail,
+                    shadowResolutionScale = scale,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                assertTrue("Expected CONSTRAINED shadow size in 256..1024, got $size", size in 256..1024)
+            }
+        }
+        assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.CONSTRAINED))
+
+        // STANDARD and HIGH_END follow Filament's detail-scaled ceilings.
+        assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.HIGH_END))
     }
 }
