@@ -115,9 +115,9 @@ class CloudMaterialTest {
         assertTrue("colour doubled", src.contains("color *= 2.0;"))
         assertTrue("hardware depth culling enabled", src.contains("depthCulling : true"))
         assertTrue(
-            "premultiplied tone-mapped output for Filament transparent blending",
+            "premultiplied exposed tone-mapped output for Filament transparent blending",
             src.contains("vec3 mapped = toneMapSky(color);") &&
-                src.contains("material.baseColor = vec4(mapped * alpha1, alpha1);"),
+                src.contains("material.baseColor = vec4(mapped * getExposure() * alpha1, alpha1);"),
         )
     }
 

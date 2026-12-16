@@ -71,6 +71,12 @@
     <string name="inventory_preview_status_playing_world_sound">Disparado no mundo</string>
     <string name="inventory_preview_status_sound_muted">O som está silenciado nas configurações de áudio</string>
     <string name="inventory_preview_stop">Parar</string>
+    <string name="mic_permission_recovery_cancel">Cancelar</string>
+    <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
+    <string name="mic_permission_recovery_dictation_title">Acesso ao microfone para ditado</string>
+    <string name="mic_permission_recovery_open_settings">Abrir configurações</string>
+    <string name="mic_permission_recovery_voice_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e falar no chat de voz e nas chamadas.</string>
+    <string name="mic_permission_recovery_voice_title">Acesso ao microfone para voz</string>
     <string name="notif_action_reply">Responda.</string>
     <string name="notif_channel_group_chat_desc">Mensagens recebidas de chat em grupo e avisos de grupo enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_group_chat_name">Chat em grupo e avisos</string>
@@ -317,7 +323,11 @@
     <string name="social_info_read_notecard">Leia o cartão de notas.</string>
     <string name="social_info_remove_folder_chip">Remover</string>
     <string name="social_info_remove_folder_failed_fallback">Não foi possível remover itens de \"%1$s\".</string>
-    <string name="social_info_remove_folder_success_fallback">Removidos %1$d itens de \"%2$s\".</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="one">Removido %1$d item de \"%2$s\".</item>
+        <item quantity="many">Removidos %1$d itens de \"%2$s\".</item>
+        <item quantity="other">Removidos %1$d itens de \"%2$s\".</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">Remover do traje atual</string>
     <string name="social_info_remove_from_current_outfit_desc">Retira roupas, anexos e gestos vestidos desta pasta</string>
     <string name="social_info_remove_from_layer">Remova do %1$s.</string>
@@ -492,6 +502,10 @@
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
     <string name="social_voice_captions_drag_cd">Arrastar sobreposição de legendas ao vivo</string>
+    <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
+    <string name="social_voice_captions_error_language_unavailable">Pacote de idioma de fala no dispositivo indisponível.</string>
+    <string name="social_voice_captions_error_recognizer_busy">O reconhecedor de fala no dispositivo está ocupado.</string>
+    <string name="social_voice_captions_error_unavailable">Legendas ao vivo temporariamente indisponíveis.</string>
     <string name="social_voice_captions_hide_cd">Ocultar legendas ao vivo</string>
     <string name="social_voice_captions_listening">Ouvindo voz recebida…</string>
     <string name="social_voice_captions_reset_position">Redefinir posição das legendas</string>

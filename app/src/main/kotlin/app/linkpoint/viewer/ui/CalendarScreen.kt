@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -249,6 +251,8 @@ internal fun validateCalendarForm(
 @Composable
 internal fun CalendarScreen() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
     var title by remember { mutableStateOf("") }
     var where by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
@@ -257,6 +261,8 @@ internal fun CalendarScreen() {
     var titleError by remember { mutableStateOf<String?>(null) }
     var startError by remember { mutableStateOf<String?>(null) }
     var minutesError by remember { mutableStateOf<String?>(null) }
+    var isExporting by remember { mutableStateOf(false) }
+    var exportError by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -318,53 +324,105 @@ internal fun CalendarScreen() {
         ThemedTextField(details, {
             details = it
         }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
-        ThemedButton(onClick = {
-            val validation = validateCalendarForm(title = title, start = start, minutes = minutes)
-            titleError = validation.titleError
-            startError = validation.startError
-            minutesError = validation.minutesError
-            val startAt = validation.startAt
-            val len = validation.durationMinutes
-            if (validation.isValid && startAt != null && len != null) {
-                val ics =
-                    Ics.build(
-                        IcsEvent(
-                            java.util.UUID
-                                .randomUUID()
-                                .toString() + "@linkpoint",
-                            title.trim(),
-                            startAt,
-                            startAt.plusSeconds(len * 60),
-                            details.ifBlank { null },
-                            where.ifBlank { null },
-                            reminders = listOf(15),
-                        ),
-                    )
-                shareCalendarIcs(ctx, Ics.fileName(title), ics)
-            }
-        }) { Text(stringResource(R.string.shell_more_create_and_share_ics)) }
+        ThemedButton(
+            enabled = !isExporting,
+            onClick = {
+                if (isExporting) return@ThemedButton
+                val validation = validateCalendarForm(title = title, start = start, minutes = minutes)
+                titleError = validation.titleError
+                startError = validation.startError
+                minutesError = validation.minutesError
+                exportError = null
+                val startAt = validation.startAt
+                val len = validation.durationMinutes
+                if (validation.isValid && startAt != null && len != null) {
+                    val ics =
+                        Ics.build(
+                            IcsEvent(
+                                java.util.UUID
+                                    .randomUUID()
+                                    .toString() + "@linkpoint",
+                                title.trim(),
+                                startAt,
+                                startAt.plusSeconds(len * 60),
+                                details.ifBlank { null },
+                                where.ifBlank { null },
+                                reminders = listOf(15),
+                            ),
+                        )
+                    val fileName = Ics.fileName(title)
+                    isExporting = true
+                    scope.launch {
+                        try {
+                            val result = shareCalendarIcs(ctx, fileName, ics)
+                            val _ =
+                                result.onFailure {
+                                    val msg = "Unable to share calendar event on this device."
+                                    exportError = msg
+                                    hostSnack?.showSnackbar(msg)
+                                }
+                        } finally {
+                            isExporting = false
+                        }
+                    }
+                }
+            },
+        ) { Text(stringResource(R.string.shell_more_create_and_share_ics)) }
+        exportError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.linkpointAssertiveAlert().testTag("calendar_export_error"),
+            )
+        }
     }
 }
 
-internal fun shareCalendarIcs(
+internal fun buildCalendarShareIntent(
+    ctx: Context,
+    uri: Uri,
+    chooserTitle: CharSequence = "Save event",
+    addNewTaskFlag: Boolean = ctx !is Activity,
+): Intent {
+    val sendIntent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/calendar"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(ctx.contentResolver, chooserTitle, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    return Intent.createChooser(sendIntent, chooserTitle).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (addNewTaskFlag) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+}
+
+internal suspend fun shareCalendarIcs(
     ctx: Context,
     name: String,
     ics: String,
-) {
-    val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
-    val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
-    val file = File(dir, name).apply { writeText(ics) }
-    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-    ctx.startActivity(
-        Intent
-            .createChooser(
-                Intent(
-                    Intent.ACTION_SEND,
-                ).setType(
-                    "text/calendar",
-                ).putExtra(Intent.EXTRA_STREAM, uri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                "Save event",
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
+): Result<Unit> {
+    val uriResult =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(ctx.cacheDir, "shared").apply { val _ = mkdirs() }
+                val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
+                val file = File(dir, name).apply { writeText(ics) }
+                FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+            }
+        }
+    val uri =
+        uriResult.getOrElse { error ->
+            if (error is CancellationException) throw error
+            return Result.failure(error)
+        }
+    val chooser = buildCalendarShareIntent(ctx = ctx, uri = uri)
+    return runCatching {
+        ctx.startActivity(chooser)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+    }
 }

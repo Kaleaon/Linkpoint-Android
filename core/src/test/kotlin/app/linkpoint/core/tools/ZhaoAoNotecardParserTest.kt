@@ -48,8 +48,8 @@ class ZhaoAoNotecardParserTest {
             [ Crouch Walking ] Sneak Forward
             [ Turning Left ] Pivot Left
             [ Turning Right ] Pivot Right
-            [ Swimming ] Float Idle
-            [ Swimming Forward ] Breaststroke
+            [ Floating ] Float Idle
+            [ Swimming ] Breaststroke
             [ Swimming Up ] Swim Surface
             [ Swimming Down ] Dive Deep
             [ Typing ] Keyboard Tap
@@ -170,6 +170,27 @@ class ZhaoAoNotecardParserTest {
         assertEquals(listOf(siblingStand.assetId), result.resolvedSlots[AoSlot.STAND]?.map { it.assetId })
         assertEquals(listOf(fallbackWalk.assetId), result.resolvedSlots[AoSlot.WALK]?.map { it.assetId })
         assertEquals(listOf("Missing Anim", "Never Found"), result.missingAnimations)
+    }
+
+    @Test
+    fun `parse maps floating to swim idle and swimming to swim forward with aliases`() {
+        val notecard =
+            """
+            [ Floating ] Float 1
+            [ Swimming Idle ] Float 2 | float 1
+            [ Swim Idle ] Float 3
+            [ Swimming ] Stroke 1
+            [ Swimming Forward ] Stroke 2 | stroke 1
+            [ Swim Forward ] Stroke 3
+            [ Swim ] Stroke 4
+            """.trimIndent()
+
+        val parsed = ZhaoAoNotecardParser.parse(notecard)
+
+        assertEquals(listOf("Float 1", "Float 2", "Float 3"), parsed.slots[AoSlot.SWIM_IDLE])
+        assertEquals(listOf("Stroke 1", "Stroke 2", "Stroke 3", "Stroke 4"), parsed.slots[AoSlot.SWIM_FORWARD])
+        assertEquals(2, parsed.slots.size)
+        assertTrue(parsed.ignoredHeaders.isEmpty())
     }
 
     @Test

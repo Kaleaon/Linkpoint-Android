@@ -432,4 +432,91 @@ class AnimeshControllerAndPickingTest {
             pool.shutdown()
         }
     }
+
+    @Test
+    fun idleAnimeshCoordinatorProducesBindPoseWithoutHumanoidStandOrGrounding() {
+        val scene = SceneStore()
+        val coordinator = SharedAvatarPoseCoordinator()
+        val meshId = UUID.randomUUID()
+        val rezzedAnimesh = SimObject(
+            localId = 80L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            sculpt = SculptInfo(meshId, type = 5),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(0.5f, 0.5f, 2.75f), // non-default scale.z must not trigger humanoid scaling/grounding
+        )
+        scene.putForTest(rezzedAnimesh)
+
+        // Creation frame.
+        coordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_000_000_000L)
+        val initialPose = coordinator.animeshPoseFor(80L)!!
+        assertEquals(1f, initialPose.heightScale, 1e-6f)
+        assertEquals(0f, initialPose.pelvisZ, 1e-6f)
+        for (joint in AvatarRig.JOINTS) {
+            val rot = initialPose.jointRotation(joint.name)
+            val sign = if (rot.w < 0f) -1f else 1f
+            assertEquals("${joint.name}.rot.x", 0f, rot.x * sign, 1e-5f)
+            assertEquals("${joint.name}.rot.y", 0f, rot.y * sign, 1e-5f)
+            assertEquals("${joint.name}.rot.z", 0f, rot.z * sign, 1e-5f)
+            assertEquals("${joint.name}.rot.w", 1f, rot.w * sign, 1e-5f)
+        }
+
+        // Subsequent idle tick past IDLE_SKIN_INTERVAL_NS must still stay in bind pose (no breathing sway).
+        coordinator.updatePoses(scene = scene, dt = 0.5f, nowNanos = 1_500_000_000L)
+        val tickedPose = coordinator.animeshPoseFor(80L)!!
+        assertEquals(1f, tickedPose.heightScale, 1e-6f)
+        assertEquals(0f, tickedPose.pelvisZ, 1e-6f)
+        for (name in listOf("mTorso", "mChest", "mHead", "mShoulderLeft", "mShoulderRight", "mElbowLeft", "mElbowRight")) {
+            val rot = tickedPose.jointRotation(name)
+            val sign = if (rot.w < 0f) -1f else 1f
+            assertEquals("$name.rot.x after tick", 0f, rot.x * sign, 1e-5f)
+            assertEquals("$name.rot.y after tick", 0f, rot.y * sign, 1e-5f)
+            assertEquals("$name.rot.z after tick", 0f, rot.z * sign, 1e-5f)
+            assertEquals("$name.rot.w after tick", 1f, rot.w * sign, 1e-5f)
+        }
+    }
+
+    @Test
+    fun avatarRendererResolveRiggedPoseReturnsAnimeshBindPoseWhenUncached() {
+        val coordinator = SharedAvatarPoseCoordinator()
+
+        val uncachedAnimesh = AvatarRenderer.resolveRiggedPose(
+            coordinator = coordinator,
+            ownerLocalId = 999L,
+            isAnimesh = true,
+            fallbackScaleZ = 2.5f,
+        )
+        assertEquals(1f, uncachedAnimesh.heightScale, 1e-6f)
+        assertEquals(0f, uncachedAnimesh.pelvisZ, 1e-6f)
+        val shoulder = uncachedAnimesh.jointRotation("mShoulderLeft")
+        val sign = if (shoulder.w < 0f) -1f else 1f
+        assertEquals(0f, shoulder.x * sign, 1e-5f)
+        assertEquals(0f, shoulder.y * sign, 1e-5f)
+        assertEquals(0f, shoulder.z * sign, 1e-5f)
+        assertEquals(1f, shoulder.w * sign, 1e-5f)
+
+        val uncachedNullOwnerAnimesh = AvatarRenderer.resolveRiggedPose(
+            coordinator = coordinator,
+            ownerLocalId = null,
+            isAnimesh = true,
+            fallbackScaleZ = 2.5f,
+        )
+        assertEquals(1f, uncachedNullOwnerAnimesh.heightScale, 1e-6f)
+        assertEquals(0f, uncachedNullOwnerAnimesh.pelvisZ, 1e-6f)
+
+        // Non-Animesh fallback continues to use humanoid AvatarRig.computePose.
+        val uncachedAvatar = AvatarRenderer.resolveRiggedPose(
+            coordinator = coordinator,
+            ownerLocalId = 999L,
+            isAnimesh = false,
+            fallbackScaleZ = 1.9f,
+        )
+        assertNotEquals(
+            "Humanoid fallback must keep STAND shoulder drop",
+            Quat.IDENTITY,
+            uncachedAvatar.jointRotation("mShoulderLeft"),
+        )
+    }
 }
