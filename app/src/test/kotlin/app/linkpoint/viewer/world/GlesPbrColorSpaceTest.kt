@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
@@ -50,6 +52,8 @@ class GlesPbrColorSpaceTest {
         emissiveB: Float = 0f,
         hasEmissiveMap: Boolean = false,
         baseKhr: TextureTransform? = null,
+        legacySpecularMode: Boolean = false,
+        emissiveMask: Boolean = false,
     ): GlesDrawItem<String> = GlesDrawItem(
         localId = 1L,
         mesh = "mesh",
@@ -69,6 +73,8 @@ class GlesPbrColorSpaceTest {
         emissiveB = emissiveB,
         hasEmissiveMap = hasEmissiveMap,
         baseKhr = baseKhr,
+        legacySpecularMode = legacySpecularMode,
+        emissiveMask = emissiveMask,
     )
 
     @Test
@@ -224,5 +230,61 @@ class GlesPbrColorSpaceTest {
         val fullbrightPlainNonPbr = drawItem(isPbr = false, fullbright = true)
         assertEquals(GlesShaderProgramId.PRIM_UNLIT, GlesDrawListPlanner.resolveProgramId(fullbrightPlainNonPbr))
         assertEquals("gles_prim_unlit", GlesDrawListPlanner.resolveShaderPathLabel(fullbrightPlainNonPbr))
+
+        val fullbrightEmissiveMask = drawItem(isPbr = false, fullbright = true, emissiveMask = true)
+        assertEquals(GlesShaderProgramId.PRIM_LIT, GlesDrawListPlanner.resolveProgramId(fullbrightEmissiveMask))
+        assertEquals("gles_prim_lit", GlesDrawListPlanner.resolveShaderPathLabel(fullbrightEmissiveMask))
+    }
+
+    @Test
+    fun legacyMaterialDrawColorUsesLinearSpaceWhileJellyAndPlainStaySrgb() {
+        val app = faceApp(r = 0.6f, g = 0.4f, b = 0.2f, a = 0.85f)
+        val legacy = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.EMISSIVE, specExp = 128)
+        val expectedLinear = LitMaterial.resolveLitColor(app, legacy.toDielectricPbr())
+
+        val actualLegacy =
+            GlesPbrColorSpace.resolveDrawColor(
+                app = app,
+                pbr = null,
+                isJelly = false,
+                legacyMaterial = legacy,
+            )
+        assertEquals(expectedLinear[0], actualLegacy[0], 1e-6f)
+        assertEquals(expectedLinear[1], actualLegacy[1], 1e-6f)
+        assertEquals(expectedLinear[2], actualLegacy[2], 1e-6f)
+        assertEquals(0.85f, actualLegacy[3], 1e-6f)
+
+        val jellyLegacy =
+            GlesPbrColorSpace.resolveDrawColor(
+                app = app,
+                pbr = null,
+                isJelly = true,
+                legacyMaterial = legacy,
+            )
+        assertEquals(0.55f, jellyLegacy[0], 1e-6f)
+        assertEquals(0.62f, jellyLegacy[1], 1e-6f)
+        assertEquals(0.72f, jellyLegacy[2], 1e-6f)
+
+        val legacyItem =
+            drawItem(
+                r = actualLegacy[0],
+                g = actualLegacy[1],
+                b = actualLegacy[2],
+                a = actualLegacy[3],
+                isPbr = false,
+                legacySpecularMode = true,
+            )
+        val outEs3 = FloatArray(4)
+        val outEs2 = FloatArray(4)
+        GlesPbrColorSpace.resolveColorUniform(legacyItem, isEs3Shader = true, outRgba = outEs3)
+        assertEquals(actualLegacy[0], outEs3[0], 1e-6f)
+        assertEquals(actualLegacy[1], outEs3[1], 1e-6f)
+        assertEquals(actualLegacy[2], outEs3[2], 1e-6f)
+
+        GlesPbrColorSpace.resolveColorUniform(legacyItem, isEs3Shader = false, outRgba = outEs2)
+        assertEquals(0.6f, outEs2[0], 1e-4f)
+        assertEquals(0.4f, outEs2[1], 1e-4f)
+        assertEquals(0.2f, outEs2[2], 1e-4f)
+        assertEquals(0.85f, outEs2[3], 1e-6f)
     }
 }
