@@ -65,7 +65,7 @@ class MemoryBudgetProfileTest {
                         "AnimFetcher, LegacyMaterialFetcher, and BackgroundAssetCacheEngine must scale down on $heapMb MiB heap",
                         profile.animCacheBytes < AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES &&
                             profile.legacyMaterialCacheEntries < LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES &&
-                            profile.backgroundPendingWriteBytes < BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
+                            profile.backgroundPendingWriteBytes in 1L until BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
                     )
                     assertTrue(
                         "Mesh decoded entry cap must scale down on $heapMb MiB heap",

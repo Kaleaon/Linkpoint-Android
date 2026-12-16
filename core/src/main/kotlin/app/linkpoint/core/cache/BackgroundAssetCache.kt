@@ -85,7 +85,7 @@ class BackgroundAssetCacheEngine(
     private val onOverviewChanged: ((CacheOverview) -> Unit)? = null,
 ) {
     /** Maximum cumulative in-flight write-behind payload bytes retained in JVM memory. */
-    val maxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(1L)
+    val maxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
     private data class PendingKey(val generation: Long, val bucket: CacheBucket, val key: String)
 
     private data class WriteRequest(
@@ -204,7 +204,9 @@ class BackgroundAssetCacheEngine(
         hooks: AvatarPrefetchHooks,
         pollIntervalMs: Long = DEFAULT_PREFETCH_POLL_MS,
         enabled: StateFlow<Boolean> = ALWAYS_ENABLED,
+        maxAvatars: Int = DEFAULT_PREFETCH_MAX_AVATARS,
     ) {
+        val safeMaxAvatars = maxAvatars.coerceAtLeast(0)
         prefetchJob?.cancel()
         prefetchJob = scope.launch(ioDispatcher) {
             var lastVersion = -1L
@@ -218,7 +220,12 @@ class BackgroundAssetCacheEngine(
                     val v = scene.structuralVersion
                     if (v != lastVersion) {
                         lastVersion = v
-                        val _ = prefetchAvatarAssets(scene, selfIdProvider(), hooks)
+                        val _ = prefetchAvatarAssets(
+                            scene = scene,
+                            selfId = selfIdProvider(),
+                            hooks = hooks,
+                            maxAvatars = safeMaxAvatars,
+                        )
                     }
                 }
                 if (enabled.value) {
@@ -403,6 +410,26 @@ class BackgroundAssetCacheEngine(
         publishTelemetry()
     }
 
+    /**
+     * Release queued write-behind heap copies under Android memory pressure.
+     *
+     * On [aggressive] trims, invalidates pending write-behind entries and drains buffered
+     * [WriteRequest] payloads from [writeQueue] so their `ByteArray` copies can be garbage-collected
+     * immediately without waiting for the writer coroutine to dequeue them.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        if (!aggressive) return
+        resetPendingWrites()
+        while (true) {
+            val req = writeQueue.tryReceive().getOrNull() ?: break
+            val pk = PendingKey(req.generation, req.bucket, req.key)
+            if (pendingWrites.remove(pk, req.data)) {
+                pendingWriteBytes.addAndGet(-req.data.size.toLong())
+            }
+        }
+        publishTelemetry()
+    }
+
     /** Detach hooks and cancel background coroutines cleanly. */
     fun stop() {
         detachCacheHooks()
@@ -421,7 +448,9 @@ class BackgroundAssetCacheEngine(
     private fun attachCacheHooks() {
         for ((bucket, cache) in cacheManager.allDiskCaches()) {
             cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, key)] }
-            cache.backgroundWriter = { key, data, ts -> enqueueWrite(bucket, cache, key, data, ts) }
+            cache.backgroundWriter = { key, data, ts, expectedDirGen ->
+                enqueueWrite(bucket, cache, key, data, ts, expectedDirGen)
+            }
             cache.onBytesWritten = ::recordPersistedBytes
         }
     }
@@ -448,7 +477,10 @@ class BackgroundAssetCacheEngine(
         key: String,
         data: ByteArray,
         timestampMs: Long,
+        expectedDirGeneration: Long? = null,
     ): Boolean {
+        val currentDirGen = cache.dirGeneration()
+        if (expectedDirGeneration != null && expectedDirGeneration != currentDirGen) return true
         if (writerJob?.isActive != true) return false
         val limit = cache.maxBytes()
         val payloadSize = data.size.toLong()
@@ -456,7 +488,7 @@ class BackgroundAssetCacheEngine(
         if (pendingWriteBytes.get() + payloadSize > maxPendingWriteBytes) return false
         val copy = data.copyOf()
         val generation = cacheGeneration.get()
-        val dirGeneration = cache.dirGeneration()
+        val dirGeneration = expectedDirGeneration ?: currentDirGen
         val pk = PendingKey(generation, bucket, key)
         val previous = pendingWrites.put(pk, copy)
         if (previous != null) pendingWriteBytes.addAndGet(-previous.size.toLong())
@@ -514,6 +546,7 @@ class BackgroundAssetCacheEngine(
         const val MAX_PENDING_WRITE_QUEUE: Int = 128
         const val MAX_PENDING_WRITE_BYTES: Long = 12L * 1024L * 1024L
         const val DEFAULT_PREFETCH_MAX_AVATARS: Int = 24
+        const val CONSTRAINED_PREFETCH_MAX_AVATARS: Int = 8
         private val ALWAYS_ENABLED: StateFlow<Boolean> = MutableStateFlow(true)
 
         private val BAKED_SLOTS_TO_PREFETCH = intArrayOf(

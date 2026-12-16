@@ -106,6 +106,14 @@
     <string name="filament_api_opengl_es_subtitle">Força o Filament a usar a infraestrutura OpenGL ES 3.0+.</string>
     <string name="filament_api_section_title">API de gráficos Filament</string>
     <string name="filament_api_vulkan_subtitle">Infraestrutura Vulkan explícita com retrocesso automático OpenGL ES se a inicialização falhar.</string>
+    <string name="outfits_open_docked_switcher">Alternador 3D</string>
+    <string name="outfits_open_docked_switcher_cd">Abrir catálogo de roupas acoplado sobre a cena 3D</string>
+    <string name="outfits_save_thumbnail_preview_cd">Prévia da miniatura da roupa</string>
+    <string name="outfits_save_thumbnail_toggle">Salvar miniatura da cena</string>
+    <string name="outfits_save_thumbnail_unavailable">Nenhuma captura da cena disponível</string>
+    <string name="outfits_view_mode_grid">Grade</string>
+    <string name="outfits_view_mode_list">Lista</string>
+    <string name="outfits_view_mode_toggle_cd">Alternar visualização de roupas em grade ou lista</string>
     <string name="render_engine_filament_subtitle">Materiais PBR baseados fisicamente, céu IBL, sombras de sol em cascata, e florescer</string>
     <string name="render_engine_gles_subtitle">Um motor leve GLES 3.0 (com retrocesso do ES 2.0) com sombreador e lista de desenho modelado em Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonar terreno</string>

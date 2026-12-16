@@ -60,8 +60,10 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
+    "tools/ci/verify_apk_native_alignment.py"
 )
 
 in_git_repo=false
@@ -496,7 +498,7 @@ if mq
   mq_params = mq["parameters"] || {}
   expected_mq = {
     "grouping_strategy" => "ALLGREEN",
-    "merge_method" => "SQUASH",
+    "merge_method" => "MERGE",
     "check_response_timeout_minutes" => 60,
     "max_entries_to_build" => 5,
     "max_entries_to_merge" => 5,
@@ -768,6 +770,71 @@ else
     end
   end
 end
+
+audit_script_path = File.join(repo_root, "tools", "ci", "audit_open_prs.py")
+if !File.exist?(audit_script_path)
+  errors << "audit_open_prs.py: required file tools/ci/audit_open_prs.py is missing"
+elsif policy.is_a?(Hash) && policy["categories"].is_a?(Hash) && !policy["categories"].empty?
+  require "open3"
+  expected_merge_method = mq && mq["parameters"].is_a?(Hash) ? mq["parameters"]["merge_method"].to_s.upcase : "SQUASH"
+  audit_parity_script = <<~PY
+    import json
+    import sys
+    from pathlib import Path
+
+    repo_root = Path(sys.argv[1])
+    expected_merge_method = sys.argv[2]
+    sys.path.insert(0, str(repo_root / "tools" / "ci"))
+
+    import audit_open_prs as audit
+
+    errors = []
+    actual_merge_method = getattr(audit, "DEFAULT_MERGE_METHOD", None)
+    if actual_merge_method != expected_merge_method:
+        errors.append(
+            f"audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json "
+            f"merge_queue.merge_method ({expected_merge_method!r}), got {actual_merge_method!r}"
+        )
+
+    policy = json.loads((repo_root / ".github" / "sensitive-paths.json").read_text(encoding="utf-8"))
+    for category, cfg in (policy.get("categories") or {}).items():
+        for pattern in cfg.get("paths") or []:
+            probes = []
+            if pattern.endswith("/"):
+                probes.append(f"{pattern}guardrail_probe.txt")
+            elif "**/" in pattern:
+                root_probe = pattern.replace("**/", "", 1).replace("*", "Probe")
+                nested_probe = pattern.replace("**/", "nested/dir/", 1).replace("*", "Probe")
+                probes.extend([root_probe, nested_probe])
+            else:
+                probes.append(pattern.replace("*", "Probe"))
+
+            for probe in probes:
+                if not audit.is_protected_path(probe):
+                    errors.append(
+                        f"audit_open_prs.py: does not protect sensitive-paths.json pattern "
+                        f"{pattern!r} (category {category!r}, probe {probe!r})"
+                    )
+                    break
+
+    print(json.dumps(errors))
+  PY
+  stdout, stderr, status = Open3.capture3("python3", "-c", audit_parity_script, repo_root, expected_merge_method)
+  if !status.success?
+    errors << "audit_open_prs.py: parity check failed to execute (#{stderr.strip})"
+  else
+    begin
+      audit_errors = JSON.parse(stdout)
+      if audit_errors.is_a?(Array)
+        audit_errors.each { |err| errors << err }
+      else
+        errors << "audit_open_prs.py: parity check returned unexpected output"
+      end
+    rescue JSON::ParserError => e
+      errors << "audit_open_prs.py: parity check returned invalid JSON (#{e.message})"
+    end
+  end
+end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
 expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-v2"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
@@ -939,6 +1006,7 @@ required_ci_tasks = %w[
   :mockgrid:test
   :mockgrid:runOar
   :app:verifyDesignTokensParity
+  :app:testNativeTexcomp
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)

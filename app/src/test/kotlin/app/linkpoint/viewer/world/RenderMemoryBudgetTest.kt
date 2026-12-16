@@ -147,8 +147,42 @@ class RenderMemoryBudgetTest {
             assertTrue(budget.geometryScratchPoolBytes >= 8L * mib)
             assertTrue(budget.meshRawCacheBytes >= MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
             assertTrue(budget.meshDecodedCacheEntries >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
+            assertTrue(budget.meshDecodedCacheBytes >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
             assertTrue(budget.materialCacheBytes >= MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             assertTrue(budget.sculptCacheBytes >= SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+        }
+    }
+
+    @Test
+    fun `constrained heaps enforce 55 percent cumulative JVM cache ceiling across 2GB 3GB 4GB profiles`() {
+        val cases = listOf(
+            Triple(2L * gib, 128L * mib, 64),
+            Triple(3L * gib, 192L * mib, 76),
+            Triple(4L * gib, 256L * mib, 102),
+        )
+        for ((ramBytes, heapBytes, expectedEffVramMb) in cases) {
+            val deviceProfile = DeviceMemoryProfile(
+                totalPhysicalRamBytes = ramBytes,
+                isLowRamDevice = ramBytes <= 2L * gib,
+                maxJavaHeapBytes = heapBytes,
+            )
+            val maxAllowedJvmBytes = (heapBytes * 55L) / 100L
+            for (requestedMb in listOf(256, 512)) {
+                val effectiveMb = RenderMemoryBudget.effectiveVramBudgetMb(requestedMb, deviceProfile)
+                val profile = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = heapBytes,
+                    totalDeviceRamBytes = ramBytes,
+                    vramBudgetMb = requestedMb,
+                    isLowRamDevice = deviceProfile.isLowRamDevice,
+                )
+
+                assertEquals(expectedEffVramMb, effectiveMb)
+                assertTrue(
+                    "Cumulative 15 JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
+                        "(${maxAllowedJvmBytes / mib} MiB) on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap (requested $requestedMb MiB)",
+                    profile.totalJvmHeapCacheBytes <= maxAllowedJvmBytes,
+                )
+            }
         }
     }
 

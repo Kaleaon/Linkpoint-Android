@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.viewer.MemoryBudgetProfile
+
 /**
  * Runtime physical memory capability snapshot probed via Android's `ActivityManager`
  * (`MemoryInfo.totalMem` and `isLowRamDevice`).
@@ -37,6 +39,9 @@ object RenderMemoryBudget {
     private const val RAM_CLASS_4GB_MAX_MB: Long = 4608L
     private const val RAM_CLASS_6GB_MAX_MB: Long = 6656L
 
+    /** Safe Java-heap-derived VRAM ceiling (40% of [maxJavaHeapBytes], floored at [MIN_VRAM_BUDGET_MB]). */
+    internal fun heapVramCeilingMb(maxJavaHeapBytes: Long): Int = (maxJavaHeapBytes / BYTES_PER_MIB * 2L / 5L).toInt().coerceAtLeast(MIN_VRAM_BUDGET_MB)
+
     /**
      * Safe effective VRAM budget ceiling (in MiB) derived from physical device RAM and
      * Android's low-RAM flag, immune to `android:largeHeap="true"` heap inflation.
@@ -58,23 +63,31 @@ object RenderMemoryBudget {
     }
 
     /**
-     * Resolve the effective VRAM budget in MiB (`64..1024`), clamped to the device's
-     * physical RAM ceiling when [memoryProfile] provides [DeviceMemoryProfile.totalPhysicalRamBytes] > 0,
-     * or falling back to 40% of [DeviceMemoryProfile.maxJavaHeapBytes] when physical RAM is unavailable.
+     * Resolve the effective VRAM budget in MiB (`64..1024`), clamping constrained heaps
+     * (`< 512 MiB`) to the lower of 40% of [DeviceMemoryProfile.maxJavaHeapBytes] and the
+     * physical RAM ceiling, while preserving physical-RAM-governed High/Ultra tiers on
+     * high-end heaps (`>= 512 MiB`) and falling back to 40% of Java heap when physical RAM
+     * is unavailable.
      */
     fun effectiveVramBudgetMb(
         requestedMb: Int,
         memoryProfile: DeviceMemoryProfile? = null,
     ): Int {
         val clamped = requestedMb.coerceIn(MIN_VRAM_BUDGET_MB, MAX_VRAM_BUDGET_MB)
+        val rawHeapBytes = memoryProfile?.maxJavaHeapBytes ?: Runtime.getRuntime().maxMemory()
+        val safeHeapBytes = if (rawHeapBytes > 0L) rawHeapBytes else MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES
+        val heapCapMb = heapVramCeilingMb(safeHeapBytes)
         val ceilingMb = if (memoryProfile != null && memoryProfile.totalPhysicalRamBytes > 0L) {
-            physicalRamCeilingMb(
+            val ramCapMb = physicalRamCeilingMb(
                 totalPhysicalRamBytes = memoryProfile.totalPhysicalRamBytes,
                 isLowRamDevice = memoryProfile.isLowRamDevice,
             )
+            if (safeHeapBytes < MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES) {
+                minOf(heapCapMb, ramCapMb)
+            } else {
+                ramCapMb
+            }
         } else {
-            val maxHeapBytes = memoryProfile?.maxJavaHeapBytes ?: Runtime.getRuntime().maxMemory()
-            val heapCapMb = (maxHeapBytes / BYTES_PER_MIB * 2L / 5L).toInt().coerceAtLeast(MIN_VRAM_BUDGET_MB)
             if (memoryProfile?.isLowRamDevice == true) minOf(heapCapMb, 128) else heapCapMb
         }
         return clamped.coerceAtMost(ceilingMb.coerceAtLeast(MIN_VRAM_BUDGET_MB))

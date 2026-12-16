@@ -25,7 +25,7 @@ internal fun effectiveVramBudgetMb(
     totalMemBytes: Long = 0L,
     isLowRamDevice: Boolean = false,
 ): Int {
-    val heapCapMb = (maxHeapBytes / (1024L * 1024L) * 2L / 5L).toInt().coerceAtLeast(64)
+    val heapCapMb = RenderMemoryBudget.heapVramCeilingMb(maxHeapBytes)
     val physicalRamCapMb = when {
         isLowRamDevice -> 64
 
@@ -298,7 +298,9 @@ class SharedRenderResourcePool(
             newMaxTotalRetainedBytes = profile.geometryScratchPoolBytes,
             newMaxRetainedSlabBytes = profile.geometryScratchSlabBytes,
         )
-        synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
+        val evictedTextures = synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
+        notifyTexturesEvicted(evictedTextures)
+        textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
             evictGeometryToBudgetLocked(nextGeomCap)
             evictRiggedGeometryToBudgetLocked(minOf(nextGeomCap, nextRiggedCap))
@@ -359,14 +361,15 @@ class SharedRenderResourcePool(
      */
     fun putTexture(id: UUID, data: TextureData): SharedTextureEntry {
         val dataBytes = estimateTextureBytes(data)
-        synchronized(textureLock) {
+        var evictedTextures: List<UUID> = emptyList()
+        val stored = synchronized(textureLock) {
             val existing = textureLru[id]
             if (existing != null && existing.data.pixelFormat == data.pixelFormat) {
                 if (!existing.data.isPreviewMip && data.isPreviewMip) {
-                    return existing
+                    return@synchronized existing
                 }
                 if (existing.data.isPreviewMip && data.isPreviewMip && existing.data.targetMaxDimension > data.targetMaxDimension) {
-                    return existing
+                    return@synchronized existing
                 }
             }
             val candidate = SharedTextureEntry(
@@ -377,16 +380,18 @@ class SharedRenderResourcePool(
             val entryBytes = candidate.totalBytes
             if (entryBytes > maxTexturePoolBytes) {
                 // Too large for the configured pool budget; do not wipe the rest of the cache.
-                return candidate
+                return@synchronized candidate
             }
             if (existing != null) {
                 _texturePoolBytes = (_texturePoolBytes - existing.totalBytes).coerceAtLeast(0L)
             }
             textureLru[id] = candidate
             _texturePoolBytes += entryBytes
-            evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id)
-            return candidate
+            evictedTextures = evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id)
+            candidate
         }
+        notifyTexturesEvicted(evictedTextures)
+        return stored
     }
 
     /**
@@ -483,7 +488,6 @@ class SharedRenderResourcePool(
         distanceSq: Float,
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
-        prepareTopDownSlab: Boolean = false,
         enqueueGpuUploadIfPooled: Boolean = false,
     ): SharedTextureEntry? = textureStreamer.requestStreamAsync(
         fetcher = fetcher,
@@ -492,7 +496,6 @@ class SharedRenderResourcePool(
         distanceSq = distanceSq,
         targetMaxDimension = targetMaxDimension,
         highPriority = highPriority,
-        prepareTopDownSlab = prepareTopDownSlab,
         enqueueGpuUploadIfPooled = enqueueGpuUploadIfPooled,
     )
 
@@ -502,14 +505,12 @@ class SharedRenderResourcePool(
         id: UUID,
         targetMaxDimension: Int = TextureFetcher.DEFAULT_PRELOAD_MIP_DIM,
         priorityScore: Float = 0f,
-        prepareTopDownSlab: Boolean = false,
         usageHint: PredictiveTextureUsageHint? = null,
     ): Boolean = textureStreamer.prefetchMipAsync(
         fetcher = fetcher,
         id = id,
         targetMaxDimension = targetMaxDimension,
         priorityScore = priorityScore,
-        prepareTopDownSlab = prepareTopDownSlab,
         usageHint = usageHint,
     )
 
@@ -518,12 +519,10 @@ class SharedRenderResourcePool(
         fetcher: TextureFetcher,
         maxDispatches: Int = SharedTextureStreamer.DEFAULT_MAX_DISPATCHES,
         maxConcurrentPrefetchActive: Int = SharedTextureStreamer.DEFAULT_MAX_CONCURRENT_PREFETCH_ACTIVE,
-        prepareTopDownSlab: Boolean = false,
     ): Int = textureStreamer.pumpAsyncStreams(
         fetcher = fetcher,
         maxDispatches = maxDispatches,
         maxConcurrentPrefetchActive = maxConcurrentPrefetchActive,
-        prepareTopDownSlab = prepareTopDownSlab,
     )
 
     fun enqueueReadyForGpuIfPooled(
@@ -672,9 +671,10 @@ class SharedRenderResourcePool(
                 _geometryPoolBytes = 0L
             }
         } else {
-            synchronized(textureLock) {
+            val evictedTextures = synchronized(textureLock) {
                 evictTexturesToBudgetLocked(maxTexturePoolBytes / 2L)
             }
+            notifyTexturesEvicted(evictedTextures)
             synchronized(geometryLock) {
                 evictGeometryToBudgetLocked(maxGeometryPoolBytes / 2L)
             }
@@ -748,14 +748,23 @@ class SharedRenderResourcePool(
         )
     }
 
-    private fun evictTexturesToBudgetLocked(targetBytes: Long, protectKey: UUID? = null) {
-        if (_texturePoolBytes <= targetBytes) return
+    private fun evictTexturesToBudgetLocked(targetBytes: Long, protectKey: UUID? = null): List<UUID> {
+        if (_texturePoolBytes <= targetBytes) return emptyList()
+        val evicted = ArrayList<UUID>()
         val it = textureLru.entries.iterator()
         while (it.hasNext() && _texturePoolBytes > targetBytes) {
             val next = it.next()
             if (next.key == protectKey) continue
             _texturePoolBytes = (_texturePoolBytes - next.value.totalBytes).coerceAtLeast(0L)
+            evicted += next.key
             it.remove()
+        }
+        return evicted
+    }
+
+    private fun notifyTexturesEvicted(evictedIds: List<UUID>) {
+        for (id in evictedIds) {
+            textureStreamer.onTextureEvictedFromPool(id)
         }
     }
 
