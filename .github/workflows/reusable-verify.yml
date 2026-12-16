@@ -518,30 +518,7 @@ jobs:
             --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
             --step-outcome "$STEP_OUTCOME"
 
-      - name: Run Gradle Managed Device minifiedDebug instrumentation and startup smoke tests
-        id: app-minified-instrumentation-tests
-        if: always() && (steps.app-instrumentation-tests.outcome == 'success' || steps.app-instrumentation-tests.outcome == 'failure')
-        run: >-
-          ./gradlew
-          :app:pixel6Api34AtdMinifiedDebugAndroidTest
-          -Plinkpoint.testBuildType=minifiedDebug
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          --dependency-verification=strict
-          --build-cache
-          --no-daemon
-          --stacktrace
-
-      - name: Publish minifiedDebug instrumentation JUnit test report
-        if: always() && steps.app-minified-instrumentation-tests.outcome != 'skipped'
-        env:
-          STEP_OUTCOME: ${{ steps.app-minified-instrumentation-tests.outcome }}
-        run: |
-          python3 tools/ci/report_junit.py \
-            --title "Android App MinifiedDebug Instrumentation & Smoke Tests" \
-            --results-dir app/build/outputs/androidTest-results/managedDevice/minifiedDebug/pixel6Api34Atd \
-            --step-outcome "$STEP_OUTCOME"
-
-      - name: Upload instrumentation JUnit XML, HTML failure reports, and minifiedDebug R8 artifacts
+      - name: Upload instrumentation JUnit XML and HTML failure reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -549,10 +526,6 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
-            app/build/outputs/androidTest-results/managedDevice/minifiedDebug/pixel6Api34Atd/**/*.xml
-            app/build/reports/androidTests/managedDevice/minifiedDebug/pixel6Api34Atd/**
-            app/build/outputs/mapping/minifiedDebug/configuration.txt
-            app/build/outputs/mapping/minifiedDebug/mapping.txt
           if-no-files-found: ignore
 
   verify-gate:

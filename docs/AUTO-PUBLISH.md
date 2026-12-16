@@ -127,14 +127,14 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
-     and any attached native symbol archive.
-   - Generates SLSA build provenance attestations for the APK and any attached
+     and optional native symbol archive (when present).
+   - Generates SLSA build provenance attestations for the APK and optional
      native symbol archive with `actions/attest-build-provenance@v4`.
    - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
-     via `gh release create` with the APK, any attached native symbol archive,
-     and their `.sha256` files attached and their SHA-256 digests in the
-     release notes. Auto-generated notes list the commits and PRs in the
-     release.
+     via `gh release create` with the APK, optional native symbol archive
+     (when present), and their `.sha256` files attached and their SHA-256
+     digests in the release notes. Auto-generated notes list the commits and
+     PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
@@ -142,7 +142,7 @@ The newest build is always at:
 Every build ever published is at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases>
 
-## Verifying a downloaded APK and symbol archives
+## Verifying a downloaded APK and native symbols
 
 Download the release files and their matching `.sha256` checksum files from the
 release page, then verify the SHA-256 checksums and GitHub Actions SLSA build
@@ -161,7 +161,7 @@ sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
 gh attestation verify Linkpoint-<versionName>-native-symbols.zip --repo Kaleaon/Linkpoint-Android
 ```
 
-## Decoding crash stack traces with release symbols
+## Reading crash stack traces and symbolizing native crashes
 
 Crash reports captured by `AutoBugReporter` (serialized via `BugReport` in
 `core/src/main/kotlin/app/linkpoint/core/diagnostics/BugReportModels.kt`)
