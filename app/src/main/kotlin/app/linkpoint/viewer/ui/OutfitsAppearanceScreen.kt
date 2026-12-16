@@ -1887,7 +1887,12 @@ private fun AppearanceEditorTab(
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
-        if (host.appearanceDraft.state.value.isSlotDirty(selectedSlot, wornItemId)) return@LaunchedEffect
+        val currentDraft = host.appearanceDraft.state.value
+        if (currentDraft.isSlotDirty(selectedSlot, wornItemId) &&
+            currentDraft.activeWearableFor(selectedSlot, wornItemId) != null
+        ) {
+            return@LaunchedEffect
+        }
         host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
         errorMessage = null
         var failureReason: String? = null
@@ -1973,7 +1978,21 @@ private fun AppearanceEditorTab(
                     errorMessage = err
                     host.appearanceDraft.onSyncFinishedWithError()
                 } else if (syncedOk) {
-                    host.appearanceDraft.onWearableSaved(WearableType.SHAPE, activeWearable, wornItemId)
+                    val syncedShapeItemId =
+                        host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId ?: wornItemId
+                    val syncedShape =
+                        (
+                            host.appearanceDraft.state.value.activeWearableFor(WearableType.SHAPE, syncedShapeItemId)
+                                ?: activeWearable
+                            )?.let { shape ->
+                            if (saveAsNew && !newName.isNullOrBlank()) shape.copy(name = newName) else shape
+                        }
+                    host.appearanceDraft.onWearableSaved(
+                        slot = WearableType.SHAPE,
+                        savedWearable = syncedShape,
+                        itemId = wornItemId,
+                        newItemId = syncedShapeItemId,
+                    )
                 } else {
                     host.appearanceDraft.onSyncFinishedWithError()
                 }
