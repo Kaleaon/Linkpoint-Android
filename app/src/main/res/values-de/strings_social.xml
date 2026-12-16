@@ -309,6 +309,50 @@
     <string name="social_confirm_remove_account_action">Konto entfernen</string>
     <string name="social_confirm_remove_account_message">Entfernt \"%1$s\" (%2$s) und jedes Keystore-verschlüsselte Passwort, das auf diesem Gerät gespeichert ist.</string>
     <string name="social_confirm_remove_account_title">Speicherkonto entfernen?</string>
+    <string name="social_contact_sets_alerts_muted">Benachrichtigungen stummgeschaltet</string>
+    <string name="social_contact_sets_alias_label">Spitzname (nur für dich sichtbar)</string>
+    <string name="social_contact_sets_alias_resident_name">Einwohnername: %1$s</string>
+    <string name="social_contact_sets_alias_section">Privater Alias</string>
+    <string name="social_contact_sets_all">Alle</string>
+    <string name="social_contact_sets_clear">Löschen</string>
+    <string name="social_contact_sets_color_label">Set-Farbe</string>
+    <string name="social_contact_sets_conference">Konferenz</string>
+    <string name="social_contact_sets_delete">Set löschen</string>
+    <string name="social_contact_sets_delete_confirm">„%1$s“ löschen? Freunde in diesem Set bleiben auf deiner Freundesliste.</string>
+    <string name="social_contact_sets_edit">Set bearbeiten</string>
+    <string name="social_contact_sets_empty">Noch keine Kontakt-Sets. Erstelle ein Set, um Freunde farblich zu markieren, Präsenzmeldungen zu filtern und Konferenzen mit einem Tipp zu starten.</string>
+    <string name="social_contact_sets_manage">Sets verwalten</string>
+    <plurals name="social_contact_sets_member_count">
+        <item quantity="one">%1$d Mitglied</item>
+        <item quantity="other">%1$d Mitglieder</item>
+    </plurals>
+    <string name="social_contact_sets_members">Mitglieder</string>
+    <string name="social_contact_sets_members_empty">Noch keine Freunde geladen.</string>
+    <string name="social_contact_sets_name_label">Set-Name</string>
+    <string name="social_contact_sets_name_placeholder">z. B. Enge Freunde, Club-Team</string>
+    <string name="social_contact_sets_new">Neues Set</string>
+    <string name="social_contact_sets_no_friends_in_set">Keine Freunde in „%1$s“ entsprechen diesem Filter.</string>
+    <string name="social_contact_sets_notify_presence">Präsenzmeldungen</string>
+    <string name="social_contact_sets_notify_presence_sub">Online-/Offline-Hinweise und Signalton für Mitglieder anzeigen</string>
+    <plurals name="social_contact_sets_online_count">
+        <item quantity="one">%1$d aktiv online</item>
+        <item quantity="other">%1$d aktiv online</item>
+    </plurals>
+    <string name="social_contact_sets_save">Speichern</string>
+    <string name="social_contact_sets_sort_online">Online zuerst sortieren</string>
+    <plurals name="social_contact_sets_teleport_confirm_body">
+        <item quantity="one">Ein Teleport-Angebot an %1$d Online-Mitglied von %2$s senden?</item>
+        <item quantity="other">Teleport-Angebote an %1$d Online-Mitglieder von %2$s senden? Angebote werden gedrosselt, um Grid-Spam zu vermeiden.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_confirm_title">%1$s teleportieren?</string>
+    <string name="social_contact_sets_teleport_message_label">Teleport-Nachricht</string>
+    <string name="social_contact_sets_teleport_send">Angebote senden</string>
+    <plurals name="social_contact_sets_teleport_sent_feedback">
+        <item quantity="one">%1$d Teleport-Angebot gesendet.</item>
+        <item quantity="other">%1$d Teleport-Angebote gesendet.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_set">Set teleportieren</string>
+    <string name="social_contact_sets_title">Kontakt-Sets</string>
     <string name="social_display_name_format_display_and_username">Anzeigename (Benutzername)</string>
     <string name="social_display_name_format_display_only">Nur Anzeigename</string>
     <string name="social_display_name_format_legacy_only">Nur Legacy-Benutzername</string>
