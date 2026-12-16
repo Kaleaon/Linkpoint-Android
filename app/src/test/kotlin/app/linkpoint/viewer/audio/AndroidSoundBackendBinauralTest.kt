@@ -8,6 +8,7 @@ import app.linkpoint.core.audio.SpatialAudio
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.StereoPcmRingBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -100,6 +101,52 @@ class AndroidSoundBackendBinauralTest {
             harness.backend.play(channel = 11, soundId = soundId, loop = false, left = 0.8f, right = 0.8f)
             harness.awaitFinishedChannel(11)
             assertEquals("Cached PCM should avoid second decode", 1, harness.decodeCount.get())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `attachPcmTap captures 256-frame stereo PCM blocks without stalling playback on ring overflow`() {
+        val harness = BinauralHarness()
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.7 * sin(2.0 * PI * 1_000.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+
+            // Intentionally tiny ring buffer (512 frames = 2 blocks) so overflow occurs quickly
+            // while live playback continues uninterrupted.
+            val ring = StereoPcmRingBuffer(capacityFrames = 512, channelCount = 2)
+            val tappedBlocks = AtomicInteger(0)
+            val detach = harness.backend.attachPcmTap { pcm, offset, sampleCount ->
+                assertEquals(BinauralHrtfMixer.BLOCK_FRAMES * 2, sampleCount)
+                val _ = ring.offer(pcm, offset, sampleCount)
+                val _ = tappedBlocks.incrementAndGet()
+            }
+
+            val listener = Listener(Vec3.ZERO, Vec3(1f, 0f, 0f), Vec3(0f, 0f, 1f))
+            harness.backend.setListenerPose(listener)
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 1f, right = 1f)
+
+            harness.awaitBlocks(minBlocks = 8, what = "binaural render loop to emit tapped blocks")
+            assertTrue("Expected tapped PCM blocks >= 4, got ${tappedBlocks.get()}", tappedBlocks.get() >= 4)
+            assertTrue("Expected ring overflow drops without stalling audio thread", ring.droppedSamples > 0L)
+
+            val drained = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+            val count = ring.drain(drained)
+            assertEquals(BinauralHrtfMixer.BLOCK_FRAMES * 2, count)
+            assertTrue("Expected non-zero audio energy in tapped PCM", drained.any { it.toInt() != 0 })
+
+            detach.close()
+            val countAfterDetach = tappedBlocks.get()
+            val beforeMoreBlocks = harness.sink.writtenBlocks.get()
+            harness.awaitBlocks(minBlocks = beforeMoreBlocks + 4)
+            assertTrue(
+                "Detached tap should stop receiving blocks",
+                tappedBlocks.get() <= countAfterDetach + 1,
+            )
         } finally {
             harness.close()
         }

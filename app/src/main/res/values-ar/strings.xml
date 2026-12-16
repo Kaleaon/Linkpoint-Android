@@ -763,7 +763,10 @@
     <string name="phototools_status_saved_2d">قُدِّمت %1$s إلى الصور/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
     <string name="phototools_status_upload_failed">تم تفريغها: %1$s</string>
-    <string name="phototools_video_fps_note">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث</string>
+    <string name="phototools_video_audio_mute">كتم الصوت</string>
+    <string name="phototools_video_audio_world">صوت العالم</string>
+    <string name="phototools_video_fps_note">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث · صوت العالم</string>
+    <string name="phototools_video_fps_note_muted">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث · مكتوم</string>
     <string name="phototools_video_record">تسجيل مقطع</string>
     <string name="phototools_video_share_chooser">مشاركة مقطع الفيديو</string>
     <string name="phototools_video_share_clip">مشاركة المقطع</string>

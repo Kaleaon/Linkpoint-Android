@@ -700,6 +700,7 @@ object RenderBackendProbe {
         detectedGlesMajor: Int? = null,
         detectedGlesMinor: Int? = null,
         detectedVulkanCapability: VulkanCapabilityInfo? = null,
+        audioPcmTapProvider: VideoAudioPcmTapProvider? = null,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = if (detectedGlesMajor != null && detectedGlesMinor != null) {
             detectedGlesMajor to detectedGlesMinor
@@ -751,6 +752,7 @@ object RenderBackendProbe {
                 requestedFilamentApi = preFlight.activeFilamentApi,
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
+                audioPcmTapProvider = audioPcmTapProvider,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
                 Log.w(TAG, "Filament Vulkan fell back to OpenGL ES: $reason")

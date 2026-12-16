@@ -663,7 +663,10 @@
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
     <string name="phototools_status_upload_failed">上传失败: %1$s</string>
-    <string name="phototools_video_fps_note">无 HUD H.264 MP4 · 最高 30 fps</string>
+    <string name="phototools_video_audio_mute">静音</string>
+    <string name="phototools_video_audio_world">世界音频</string>
+    <string name="phototools_video_fps_note">无 HUD H.264 MP4 · 最高 30 fps · 世界音频</string>
+    <string name="phototools_video_fps_note_muted">无 HUD H.264 MP4 · 最高 30 fps · 已静音</string>
     <string name="phototools_video_record">录制片段</string>
     <string name="phototools_video_share_chooser">分享视频片段</string>
     <string name="phototools_video_share_clip">分享片段</string>

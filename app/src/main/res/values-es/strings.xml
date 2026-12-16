@@ -703,7 +703,10 @@
     <string name="phototools_status_saved_2d">Guardado %1$s en Imágenes/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot falló</string>
     <string name="phototools_status_upload_failed">Descarga fallada: %1$s</string>
-    <string name="phototools_video_fps_note">MP4 H.264 sin HUD · 30 fps máx.</string>
+    <string name="phototools_video_audio_mute">Silenciar</string>
+    <string name="phototools_video_audio_world">Audio del mundo</string>
+    <string name="phototools_video_fps_note">MP4 H.264 sin HUD · 30 fps máx. · Audio del mundo</string>
+    <string name="phototools_video_fps_note_muted">MP4 H.264 sin HUD · 30 fps máx. · Silenciado</string>
     <string name="phototools_video_record">Grabar clip</string>
     <string name="phototools_video_share_chooser">Compartir clip de video</string>
     <string name="phototools_video_share_clip">Compartir clip</string>

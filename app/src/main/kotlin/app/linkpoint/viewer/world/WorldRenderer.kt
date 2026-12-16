@@ -472,6 +472,7 @@ class WorldRenderer(
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    private val audioPcmTapProvider: VideoAudioPcmTapProvider? = null,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -547,6 +548,7 @@ class WorldRenderer(
     override fun startVideoRecording(
         resolution: VideoResolution,
         metadata: SnapshotMetadata?,
+        audioMode: VideoAudioMode,
     ): Boolean {
         if (destroyed) return false
         val decision = evaluateVideoRecordingPolicy(
@@ -580,6 +582,7 @@ class WorldRenderer(
             engine = engine,
             deviceTier = deviceTier,
             _state = _videoRecordingState,
+            audioTapProvider = audioPcmTapProvider,
         ).also { videoRecorder = it }
         return recorder.start(
             resolution = effectiveResolution,
@@ -588,6 +591,7 @@ class WorldRenderer(
             maxDurationMs = decision.maxDurationMs,
             minFreeStorageBytes = decision.minFreeStorageBytes,
             lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+            audioMode = audioMode,
         )
     }
 

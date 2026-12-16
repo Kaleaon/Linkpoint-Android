@@ -723,7 +723,10 @@
     <string name="phototools_status_saved_2d">Сохранено %1$s в Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
     <string name="phototools_status_upload_failed">Ошибка загрузки: %1$s</string>
-    <string name="phototools_video_fps_note">H.264 MP4 без HUD · макс. 30 кадров/с</string>
+    <string name="phototools_video_audio_mute">Без звука</string>
+    <string name="phototools_video_audio_world">Звук мира</string>
+    <string name="phototools_video_fps_note">H.264 MP4 без HUD · макс. 30 кадров/с · Звук мира</string>
+    <string name="phototools_video_fps_note_muted">H.264 MP4 без HUD · макс. 30 кадров/с · Без звука</string>
     <string name="phototools_video_record">Записать клип</string>
     <string name="phototools_video_share_chooser">Поделиться видеоклипом</string>
     <string name="phototools_video_share_clip">Поделиться клипом</string>

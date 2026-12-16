@@ -663,7 +663,10 @@
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
     <string name="phototools_status_upload_failed">업로드 실패: %1$s</string>
-    <string name="phototools_video_fps_note">HUD 없는 H.264 MP4 · 최대 30 fps</string>
+    <string name="phototools_video_audio_mute">음소거</string>
+    <string name="phototools_video_audio_world">월드 오디오</string>
+    <string name="phototools_video_fps_note">HUD 없는 H.264 MP4 · 최대 30 fps · 월드 오디오</string>
+    <string name="phototools_video_fps_note_muted">HUD 없는 H.264 MP4 · 최대 30 fps · 음소거됨</string>
     <string name="phototools_video_record">클립 녹화</string>
     <string name="phototools_video_share_chooser">동영상 클립 공유</string>
     <string name="phototools_video_share_clip">클립 공유</string>

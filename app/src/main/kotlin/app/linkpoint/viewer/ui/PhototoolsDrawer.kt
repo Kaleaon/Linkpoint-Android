@@ -96,6 +96,7 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
@@ -212,6 +213,8 @@ fun PhototoolsDrawer(
     videoRecordingState: VideoRecordingSnapshot = VideoRecordingSnapshot(),
     selectedVideoResolution: VideoResolution = VideoResolution.HD_720P,
     onSelectVideoResolution: (VideoResolution) -> Unit = {},
+    selectedVideoAudioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+    onSelectVideoAudioMode: (VideoAudioMode) -> Unit = {},
     onStartVideoRecording: () -> Unit = {},
     onStopVideoRecording: () -> Unit = {},
     onShareVideoClip: (SavedVideoClip) -> Unit = {},
@@ -508,17 +511,43 @@ fun PhototoolsDrawer(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .selectableGroup(),
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            allowedVideoResolutions.forEach { res ->
+                            Row(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                allowedVideoResolutions.forEach { res ->
+                                    ThemedChip(
+                                        selected = effectiveVideoResolution == res,
+                                        enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+                                        onClick = { onSelectVideoResolution(res) },
+                                        label = { Text(res.label) },
+                                        modifier = Modifier.testTag("phototools_video_res_${res.key}"),
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 ThemedChip(
-                                    selected = effectiveVideoResolution == res,
+                                    selected = selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO,
                                     enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
-                                    onClick = { onSelectVideoResolution(res) },
-                                    label = { Text(res.label) },
-                                    modifier = Modifier.testTag("phototools_video_res_${res.key}"),
+                                    onClick = { onSelectVideoAudioMode(VideoAudioMode.WORLD_AUDIO) },
+                                    label = { Text(stringResource(R.string.phototools_video_audio_world)) },
+                                    modifier = Modifier.testTag("phototools_video_audio_world"),
+                                )
+                                ThemedChip(
+                                    selected = selectedVideoAudioMode == VideoAudioMode.MUTE,
+                                    enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+                                    onClick = { onSelectVideoAudioMode(VideoAudioMode.MUTE) },
+                                    label = { Text(stringResource(R.string.phototools_video_audio_mute)) },
+                                    modifier = Modifier.testTag("phototools_video_audio_mute"),
                                 )
                             }
                         }
@@ -531,9 +560,16 @@ fun PhototoolsDrawer(
                             )
                         } else {
                             Text(
-                                text = stringResource(R.string.phototools_video_fps_note),
+                                text = stringResource(
+                                    if (selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO) {
+                                        R.string.phototools_video_fps_note
+                                    } else {
+                                        R.string.phototools_video_fps_note_muted
+                                    },
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("phototools_video_caption"),
                             )
                         }
                         val savedClip = videoRecordingState.lastSavedClip

@@ -203,6 +203,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun startVideoRecording(
         resolution: VideoResolution,
         metadata: SnapshotMetadata? = null,
+        audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
     ): Boolean = false
 
     fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit

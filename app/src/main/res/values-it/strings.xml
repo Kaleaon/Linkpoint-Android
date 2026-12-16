@@ -703,7 +703,10 @@
     <string name="phototools_status_saved_2d">%1$s salvata in Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Istantanea non riuscita</string>
     <string name="phototools_status_upload_failed">Caricamento non riuscito: %1$s</string>
-    <string name="phototools_video_fps_note">MP4 H.264 senza HUD · max 30 fps</string>
+    <string name="phototools_video_audio_mute">Muto</string>
+    <string name="phototools_video_audio_world">Audio mondo</string>
+    <string name="phototools_video_fps_note">MP4 H.264 senza HUD · max 30 fps · Audio mondo</string>
+    <string name="phototools_video_fps_note_muted">MP4 H.264 senza HUD · max 30 fps · Muto</string>
     <string name="phototools_video_record">Registra clip</string>
     <string name="phototools_video_share_chooser">Condividi clip video</string>
     <string name="phototools_video_share_clip">Condividi clip</string>
