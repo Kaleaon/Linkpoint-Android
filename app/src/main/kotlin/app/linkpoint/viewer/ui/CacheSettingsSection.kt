@@ -141,8 +141,9 @@ internal object CacheLimitInputCodec {
     fun parseToMb(
         raw: String,
         inGb: Boolean,
+        locale: Locale = Locale.getDefault(),
     ): Int? {
-        val parsed = LocaleFormatters.parseDecimalDouble(raw) ?: return null
+        val parsed = LocaleFormatters.parseDecimalDouble(raw, locale) ?: return null
         if (parsed <= 0.0) return null
         val mbDouble = if (inGb) parsed * 1024.0 else parsed
         val rounded = mbDouble.roundToInt()
