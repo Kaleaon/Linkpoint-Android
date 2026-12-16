@@ -174,24 +174,40 @@ class GridWebViewStorageRobolectricTest {
         val host = app.host
         val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
         val originalBackend = host.webViewStorage.backend
+        val originalPolicy = host.caches.diskSpacePolicy()
         host.webViewStorage.backend = backend
+        // Robolectric's StorageManager/StatFs stubs report 0 free bytes, which would cause
+        // backgroundCache's automatic LOW_DISK_SPACE sweep to purge inactive grids mid-test.
+        host.caches.setDiskSpacePolicy(originalPolicy.copy(autoPurgeEnabled = false))
 
         try {
             // Populate an inactive grid's cache (aditi) and switch active grid to osgrid.
-            val setupDone = CompletableDeferred<Unit>()
+            val aditiMarkerDeferred = CompletableDeferred<File>()
             val _ = CoroutineScope(Dispatchers.IO).launch {
+                // Acquire purgeLock so any startup sweep that saw autoPurgeEnabled=true has exited.
+                val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
                 host.switchActiveGridCache(Grid.ADITI)
-                val aditiMarker = File(host.caches.rootDirectory(), "fallback-marker.bin")
-                val _ = aditiMarker.parentFile?.mkdirs()
-                aditiMarker.writeBytes(ByteArray(64) { 1 })
+                val marker = File(host.caches.rootDirectory(), "fallback-marker.bin")
+                val _ = marker.parentFile?.mkdirs()
+                marker.writeBytes(ByteArray(64) { 1 })
                 host.switchActiveGridCache(Grid.OSGRID)
-                setupDone.complete(Unit)
+                aditiMarkerDeferred.complete(marker)
             }
-            runBlocking { withTimeout(10_000L) { setupDone.await() } }
+            val aditiMarker = runBlocking { withTimeout(10_000L) { aditiMarkerDeferred.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+            // Await the settled overview so a concurrent startup/switch background sweep
+            // cannot transiently overwrite cacheOverview with a pre-switch snapshot.
+            val preClearOverview = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOverview.first { overview ->
+                        overview.activeGridKey == Grid.OSGRID.key &&
+                            overview.gridEntries.any { it.gridKey == Grid.ADITI.key && !it.isActive }
+                    }
+                }
+            }
             assertTrue(
                 "Expected inactive aditi entry in cacheOverview before clear",
-                host.cacheOverview.value.gridEntries.any { it.gridKey == Grid.ADITI.key && !it.isActive },
+                preClearOverview.gridEntries.any { it.gridKey == Grid.ADITI.key && !it.isActive },
             )
 
             val clearsBeforeInactiveClear = backend.defaultProfileClearCount
@@ -201,10 +217,13 @@ class GridWebViewStorageRobolectricTest {
             val _ = runBlocking {
                 withTimeout(10_000L) {
                     host.cacheOverview.first { overview ->
-                        overview.gridEntries.none { it.gridKey == Grid.ADITI.key }
+                        overview.activeGridKey == Grid.OSGRID.key &&
+                            overview.gridEntries.none { it.gridKey == Grid.ADITI.key } &&
+                            !aditiMarker.exists()
                     }
                 }
             }
+            assertFalse("Expected inactive aditi marker file to be deleted", aditiMarker.exists())
             assertEquals(clearsBeforeInactiveClear, backend.defaultProfileClearCount)
 
             // Clearing the active grid still purges default WebView storage.
@@ -214,6 +233,7 @@ class GridWebViewStorageRobolectricTest {
             }
             assertEquals(clearsBeforeInactiveClear + 1, backend.defaultProfileClearCount)
         } finally {
+            host.caches.setDiskSpacePolicy(originalPolicy)
             host.webViewStorage.backend = originalBackend
         }
     }
