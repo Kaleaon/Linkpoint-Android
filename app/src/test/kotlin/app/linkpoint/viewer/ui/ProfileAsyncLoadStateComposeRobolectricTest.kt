@@ -272,7 +272,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(app.getString(R.string.profile_load_failed)).assertIsDisplayed()
         composeRule.onNodeWithText("Born: —").assertDoesNotExist()
 
-        val _ = composeRule.onNodeWithTag("profile_tab_picks").performClick()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("profile_picks_error").assertIsDisplayed()
