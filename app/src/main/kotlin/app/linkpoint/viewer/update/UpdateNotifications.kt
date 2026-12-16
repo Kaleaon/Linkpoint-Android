@@ -35,6 +35,9 @@ object UpdateNotifications {
     const val NOTIFICATION_ID = 5301
     internal const val REQUEST_CODE_INSTALL = 5301
 
+    @Volatile
+    internal var activeRelease: ReleaseInfo? = null
+
     const val ACTION_INSTALL_READY_UPDATE = "app.linkpoint.viewer.action.INSTALL_READY_UPDATE"
     const val EXTRA_INSTALL_READY_UPDATE = "app.linkpoint.extra.INSTALL_READY_UPDATE"
 
@@ -84,6 +87,52 @@ object UpdateNotifications {
         }
         nm.createNotificationChannel(channel)
     }
+
+    internal fun buildNotification(
+        context: Context,
+        release: ReleaseInfo,
+        onlyAlertOnce: Boolean = false,
+    ): Notification {
+        val localized = LocalizedContextProvider.wrap(context)
+        return NotificationCompat.Builder(localized, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(localized.getString(R.string.shell_update_ready_title))
+            .setContentText(localized.getString(R.string.shell_update_notification_body, release.tag))
+            .setContentIntent(buildInstallPendingIntent(context))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+    }
+
+    fun refreshActiveNotification(context: Context) {
+        val release = activeRelease ?: return
+        if (!canPostNotifications(context)) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val activeNotifications = try {
+            nm.activeNotifications
+        } catch (_: Exception) {
+            // Ignore getActiveNotifications() security or binder failures on restricted OEM ROMs.
+            return
+        }
+        val isActive = activeNotifications?.any { it.id == NOTIFICATION_ID } == true
+        if (!isActive) {
+            activeRelease = null
+            return
+        }
+        ensureChannel(context)
+        val notification = buildNotification(
+            context = context,
+            release = release,
+            onlyAlertOnce = true,
+        )
+        try {
+            nm.notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Permission was revoked between check and notify; fall back silently.
+        }
+    }
 }
 
 /**
@@ -101,26 +150,20 @@ class AndroidUpdateNotificationPoster(
         val notification = buildNotification(release)
         try {
             nm.notify(UpdateNotifications.NOTIFICATION_ID, notification)
+            UpdateNotifications.activeRelease = release
         } catch (_: SecurityException) {
             // Permission was revoked between check and notify; fall back silently to in-app dialog.
         }
     }
 
     override fun cancel() {
+        UpdateNotifications.activeRelease = null
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(UpdateNotifications.NOTIFICATION_ID) }
     }
 
-    internal fun buildNotification(release: ReleaseInfo): Notification {
-        val localized = LocalizedContextProvider.wrap(context)
-        return NotificationCompat.Builder(localized, UpdateNotifications.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(localized.getString(R.string.shell_update_ready_title))
-            .setContentText(localized.getString(R.string.shell_update_notification_body, release.tag))
-            .setContentIntent(UpdateNotifications.buildInstallPendingIntent(context))
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-    }
+    internal fun buildNotification(release: ReleaseInfo): Notification = UpdateNotifications.buildNotification(
+        context = context,
+        release = release,
+    )
 }
