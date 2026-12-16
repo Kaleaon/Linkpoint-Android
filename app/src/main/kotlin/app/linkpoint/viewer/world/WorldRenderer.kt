@@ -518,7 +518,9 @@ class WorldRenderer(
             mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         },
     )
-    private val _videoRecordingState = MutableStateFlow(VideoRecordingSnapshot())
+    private val _videoRecordingState = MutableStateFlow(
+        VideoRecordingSnapshot(resolution = VideoResolution.defaultForTier(deviceTier)),
+    )
 
     @Volatile private var videoRecorder: ViewportVideoRecorder? = null
 
@@ -547,7 +549,9 @@ class WorldRenderer(
         metadata: SnapshotMetadata?,
     ): Boolean {
         if (destroyed) return false
-        val decision = evaluateVideoRecordingPolicy(availableStorageBytes = context.cacheDir.usableSpace)
+        val decision = evaluateVideoRecordingPolicy(
+            availableStorageBytes = ViewportVideoRecorder.defaultAvailableDiskBytes(context, context.cacheDir),
+        )
         if (!decision.allowed) {
             val blockReason = decision.blockReason
             val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
@@ -559,12 +563,22 @@ class WorldRenderer(
             )
             return false
         }
-        val requestedCap = resolution.toPolicyCap()
-        val effectiveResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveBitrateBps = decision.resolveBitrateBps(requestedCap)
+        val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
+        val requestedCap = tierClampedResolution.toPolicyCap()
+        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
+        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
+            tierClampedResolution
+        } else {
+            policyClampedResolution
+        }
+        val effectiveBitrateBps = minOf(
+            decision.resolveBitrateBps(requestedCap),
+            effectiveResolution.bitrateBps,
+        )
         val recorder = videoRecorder ?: ViewportVideoRecorder(
             context = context,
             engine = engine,
+            deviceTier = deviceTier,
             _state = _videoRecordingState,
         ).also { videoRecorder = it }
         return recorder.start(
