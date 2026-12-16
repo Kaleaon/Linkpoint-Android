@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 
 /** The extra tokens a palette carries beyond Material's scheme. */
 @Immutable
@@ -64,6 +65,9 @@ val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
 
 /** Semantic resolved look tokens for the active palette × layout pack, memoized per pair. */
 val LocalLinkpointLook = staticCompositionLocalOf { LookResolver.default() }
+
+/** Resolved motion tokens for the active layout pack, power/hardware policy, and reduced-motion state. */
+val LocalLinkpointMotion = staticCompositionLocalOf { MotionResolver.default() }
 
 /** Whether the optional Pip-Boy CRT scanline & phosphor vignette overlay is active. */
 val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
@@ -442,6 +446,7 @@ fun LinkpointTheme(
     glassEffectsEnabled: Boolean = true,
     decorativeMotionAllowed: Boolean = true,
     largeTypeEnabled: Boolean = false,
+    uiEffectsState: UiEffectsState? = null,
     content: @Composable () -> Unit,
 ) {
     val effectivePalette = remember(palette.key, palette.c, customTheme) {
@@ -455,6 +460,26 @@ fun LinkpointTheme(
     }
     val resolvedLook = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
         LookResolver.resolve(layout, scheme, extra)
+    }
+    val reducedMotion = rememberReducedMotionEnabled()
+    val effectivePowerSuspended = uiEffectsState?.powerOrThermalSuspended ?: false
+    val expressiveAllowed = if (uiEffectsState != null) {
+        uiEffectsState.decorativeAnimationsEnabled && !effectivePowerSuspended && !reducedMotion
+    } else {
+        decorativeMotionAllowed && !reducedMotion
+    }
+    val resolvedMotion = remember(
+        layout.motionProfile,
+        reducedMotion,
+        effectivePowerSuspended,
+        expressiveAllowed,
+    ) {
+        MotionResolver.resolve(
+            motionProfile = layout.motionProfile,
+            reducedMotion = reducedMotion,
+            powerOrThermalSuspended = effectivePowerSuspended,
+            expressiveAllowed = expressiveAllowed,
+        )
     }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
     val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
@@ -478,6 +503,7 @@ fun LinkpointTheme(
         LocalLinkpoint provides extra,
         LocalLinkpointLayout provides layout,
         LocalLinkpointLook provides resolvedLook,
+        LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
         LocalGlassEffectsEnabled provides glassEffectsEnabled,

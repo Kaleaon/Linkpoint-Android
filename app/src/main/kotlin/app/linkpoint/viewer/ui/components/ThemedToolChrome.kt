@@ -2,12 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -97,6 +91,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -849,10 +844,16 @@ fun ThemedToolPanel(
             )
             val maxMeasure = resolvedLook.measure
             if (collapsible && !fillHeight) {
+                val themeMotion = LocalLinkpointMotion.current
+                val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
+                    themeMotion.collapsed()
+                } else {
+                    themeMotion
+                }
                 AnimatedVisibility(
                     visible = effectiveShowBody,
-                    enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
-                    exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(),
+                    enter = effectiveMotion.expandEnterTransition(),
+                    exit = effectiveMotion.shrinkExitTransition(),
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),

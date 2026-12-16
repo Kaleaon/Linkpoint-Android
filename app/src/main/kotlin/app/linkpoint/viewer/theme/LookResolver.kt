@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +72,45 @@ enum class SurfaceTreatment {
     BEVEL,
     GLOSS,
     FROSTED,
+}
+
+/**
+ * Immutable, monotonically ordered control and spacing density tokens derived from
+ * [LayoutPack.densityProfile] (`COMPACT` < `STANDARD` < `COMFORTABLE`), while always
+ * preserving the `48.dp` WCAG 2.2 SC 2.5.8 minimum touch-target floor.
+ */
+@Immutable
+data class ResolvedDensityTokens(
+    val densityProfile: DensityProfile,
+    val controlHorizontalPadding: Dp,
+    val controlVerticalPadding: Dp,
+    val menuItemHorizontalPadding: Dp,
+    val menuItemVerticalPadding: Dp,
+    val rowVerticalPadding: Dp,
+    val listSpacing: Dp,
+    val minTouchTarget: Dp = MIN_TOUCH_TARGET,
+) {
+    val buttonContentPadding: PaddingValues
+        get() = PaddingValues(
+            horizontal = controlHorizontalPadding,
+            vertical = controlVerticalPadding,
+        )
+
+    val menuItemContentPadding: PaddingValues
+        get() = PaddingValues(
+            horizontal = menuItemHorizontalPadding,
+            vertical = menuItemVerticalPadding,
+        )
+
+    val rowContentPadding: PaddingValues
+        get() = PaddingValues(
+            horizontal = controlHorizontalPadding,
+            vertical = rowVerticalPadding,
+        )
+
+    companion object {
+        val MIN_TOUCH_TARGET: Dp = 48.dp
+    }
 }
 
 /**
@@ -164,6 +204,7 @@ data class ResolvedLook(
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
+    val densityTokens: ResolvedDensityTokens,
     val chipsEnabled: Boolean,
     val cornerProfile: CornerProfile,
     val densityProfile: DensityProfile,
@@ -214,6 +255,49 @@ object LookResolver {
 
     /** Resolves semantic list spacing directly from [LayoutLook.gap]. */
     fun listSpacingFor(layout: LayoutPack): Dp = layout.look.gap.coerceAtLeast(0.dp)
+
+    /**
+     * Resolves monotonically scaled control & row density tokens from [DensityProfile]
+     * (`COMPACT` < `STANDARD` < `COMFORTABLE`), keeping [ResolvedDensityTokens.minTouchTarget]
+     * pinned at `>= 48.dp` across every tier.
+     */
+    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = when (profile) {
+        DensityProfile.COMPACT -> ResolvedDensityTokens(
+            densityProfile = DensityProfile.COMPACT,
+            controlHorizontalPadding = 12.dp,
+            controlVerticalPadding = 6.dp,
+            menuItemHorizontalPadding = 10.dp,
+            menuItemVerticalPadding = 6.dp,
+            rowVerticalPadding = 6.dp,
+            listSpacing = 6.dp,
+            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+        )
+
+        DensityProfile.STANDARD -> ResolvedDensityTokens(
+            densityProfile = DensityProfile.STANDARD,
+            controlHorizontalPadding = 18.dp,
+            controlVerticalPadding = 10.dp,
+            menuItemHorizontalPadding = 14.dp,
+            menuItemVerticalPadding = 8.dp,
+            rowVerticalPadding = 10.dp,
+            listSpacing = 10.dp,
+            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+        )
+
+        DensityProfile.COMFORTABLE -> ResolvedDensityTokens(
+            densityProfile = DensityProfile.COMFORTABLE,
+            controlHorizontalPadding = 24.dp,
+            controlVerticalPadding = 12.dp,
+            menuItemHorizontalPadding = 18.dp,
+            menuItemVerticalPadding = 12.dp,
+            rowVerticalPadding = 14.dp,
+            listSpacing = 14.dp,
+            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+        )
+    }
+
+    /** Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile]. */
+    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens = densityTokensFor(layout.densityProfile)
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.navr] (linkpoint-design `s.navr`).
@@ -1003,6 +1087,7 @@ object LookResolver {
             previewCardChrome = previewCardChromeFor(layout),
             spacingUnit = layout.spacingUnit,
             listSpacing = listSpacingFor(layout),
+            densityTokens = densityTokensFor(layout),
             chipsEnabled = look.chips,
             cornerProfile = layout.cornerProfile,
             densityProfile = layout.densityProfile,
