@@ -211,8 +211,11 @@ class SceneStore(
     /** Live particle emitters in the current region ($O(\text{emitters})$). */
     fun particleObjects(): List<SimObject> = collectBucket(particleIds)
 
-    /** Live non-attachment Animesh objects ($O(\text{animesh})$). */
+    /** Live rezzed and non-HUD attached Animesh linkset roots ($O(\text{animesh})$). */
     fun animeshObjects(): List<SimObject> = collectBucket(animeshIds)
+
+    /** True when [localId] is an active rezzed or non-HUD attached Animesh linkset root containing at least one mesh prim. */
+    fun isIndexedAnimeshRoot(localId: Long): Boolean = animeshIds.contains(localId)
 
     /** Live non-avatar objects with visible hover text ($O(\text{hoverText})$). */
     fun hoverTextObjects(): List<SimObject> = collectBucket(hoverTextIds)
@@ -430,6 +433,7 @@ class SceneStore(
         overrides.clear()
         pendingMedia.clear()
         avatarStates.clear()
+        objectAnimations.clear()
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
@@ -598,6 +602,52 @@ class SceneStore(
         if (changed) {
             _appearanceRevision.update { it + 1L }
             bumpStructuralVersion()
+            version++
+        }
+    }
+
+    /** Per-object animation state received via `ObjectAnimation` (High 30), keyed by object full UUID. */
+    data class ObjectAnimationState(
+        val objectId: java.util.UUID,
+        val animations: List<java.util.UUID> = emptyList(),
+        val animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
+        val revision: Long = 0L,
+    )
+
+    private val objectAnimations = ConcurrentHashMap<java.util.UUID, ObjectAnimationState>()
+
+    /** The latest `ObjectAnimation` state for [objectId], or null when none has arrived. */
+    fun objectAnimation(objectId: java.util.UUID?): ObjectAnimationState? = if (objectId == null) null else objectAnimations[objectId]
+
+    /** Apply one `ObjectAnimation` (High 30) update and bump [version] when the active animations or sequences change. */
+    fun applyObjectAnimation(
+        objectId: java.util.UUID,
+        animations: List<java.util.UUID>,
+        animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
+    ) {
+        val resolvedSequences = if (animationSequences.isNotEmpty() || animations.isEmpty()) {
+            animationSequences.toList()
+        } else {
+            animations.mapIndexed { index, id -> id to index }
+        }
+        var changed = false
+        objectAnimations.compute(objectId) { _, prev ->
+            if (prev != null &&
+                prev.animations == animations &&
+                prev.animationSequences == resolvedSequences
+            ) {
+                prev
+            } else {
+                changed = true
+                ObjectAnimationState(
+                    objectId = objectId,
+                    animations = animations.toList(),
+                    animationSequences = resolvedSequences,
+                    revision = (prev?.revision ?: 0L) + 1L,
+                )
+            }
+        }
+        if (changed) {
             version++
         }
     }
@@ -829,21 +879,21 @@ class SceneStore(
                 }
 
                 is ObjectChange.Killed -> {
+                    val rootWorldTransform = objects[c.localId]?.let(::worldTransform)
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
                     activeMovingIds.remove(c.localId)
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
-                        if (removeObjectAndDescendants(removed)) {
+                        if (removeObjectAndDescendants(removed, rootWorldTransform, now)) {
                             appearanceChanged = true
                         }
                     } else {
                         // Clean up any orphaned child entries if the root was already removed.
-                        if (removeOrphanedDescendants(c.localId)) {
-                            structuralChanged = true
-                            appearanceChanged = true
-                        }
+                        val cleanup = removeOrphanedDescendants(c.localId, rootWorldTransform = null, nowNanos = now)
+                        if (cleanup.structuralChanged) structuralChanged = true
+                        if (cleanup.appearanceChanged) appearanceChanged = true
                     }
                 }
 
@@ -1090,6 +1140,28 @@ class SceneStore(
         return null
     }
 
+    /**
+     * If [o] belongs to a rezzed or non-HUD attached Animesh linkset whose root (or an
+     * ancestor prim, or [o] itself) carries [SimObject.isAnimesh], returns the highest
+     * non-avatar Animesh prim in its hierarchy. Returns null for avatars, HUD attachments,
+     * and non-Animesh objects.
+     */
+    fun animeshRoot(o: SimObject): SimObject? {
+        if (o.isAvatar) return null
+        val attachRoot = attachmentRoot(o)
+        if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
+        var cur: SimObject? = o
+        var highestAnimesh: SimObject? = null
+        var hops = 0
+        while (cur != null && hops++ < 8) {
+            if (cur.isAvatar) break
+            if (cur.isAnimesh) highestAnimesh = cur
+            if (cur.parentId == 0L) break
+            cur = objects[cur.parentId]
+        }
+        return highestAnimesh
+    }
+
     private fun collectBucket(ids: Set<Long>): List<SimObject> {
         if (ids.isEmpty()) return emptyList()
         val out = ArrayList<SimObject>(ids.size)
@@ -1167,28 +1239,80 @@ class SceneStore(
         reindexSingleAndDescendants(next)
     }
 
-    private fun removeObjectAndDescendants(removed: SimObject): Boolean {
+    private data class DescendantCleanupResult(
+        val structuralChanged: Boolean,
+        val appearanceChanged: Boolean,
+    )
+
+    private data class DescendantFrontierEntry(
+        val localId: Long,
+        val parentWorldTransform: Pair<Vec3, Quat>?,
+    )
+
+    private fun removeObjectAndDescendants(
+        removed: SimObject,
+        rootWorldTransform: Pair<Vec3, Quat>?,
+        nowNanos: Long,
+    ): Boolean {
         var appearanceChanged = cleanUpRemovedObject(removed)
         if (removed.parentId != 0L) {
             removeChildLink(removed.parentId, removed.localId)
         }
-        if (removeOrphanedDescendants(removed.localId)) {
+        val descendants = removeOrphanedDescendants(removed.localId, rootWorldTransform, nowNanos)
+        if (descendants.appearanceChanged) {
             appearanceChanged = true
         }
         return appearanceChanged
     }
 
-    private fun removeOrphanedDescendants(rootLocalId: Long): Boolean {
+    private fun removeOrphanedDescendants(
+        rootLocalId: Long,
+        rootWorldTransform: Pair<Vec3, Quat>?,
+        nowNanos: Long,
+    ): DescendantCleanupResult {
         val initialChildren = childrenByParent.remove(rootLocalId)?.toList().orEmpty()
-        if (initialChildren.isEmpty()) return false
+        if (initialChildren.isEmpty()) {
+            return DescendantCleanupResult(structuralChanged = false, appearanceChanged = false)
+        }
+        var structuralChanged = false
         var appearanceChanged = false
         val visited = HashSet<Long>()
-        var frontier = initialChildren
+        var frontier = initialChildren.map { DescendantFrontierEntry(it, rootWorldTransform) }
         var depth = 0
         while (frontier.isNotEmpty() && depth++ <= 8) {
-            val next = ArrayList<Long>()
-            for (cid in frontier) {
+            val next = ArrayList<DescendantFrontierEntry>()
+            for (entry in frontier) {
+                val cid = entry.localId
                 if (!visited.add(cid)) continue
+                val existing = objects[cid]
+                if (existing != null && existing.isAvatar) {
+                    val parentWorld = entry.parentWorldTransform
+                    val (bakedPos, bakedRot) = if (parentWorld != null) {
+                        val (pPos, pRot) = parentWorld
+                        (pPos + pRot.rotate(existing.position)) to (pRot * existing.rotation).normalized()
+                    } else {
+                        existing.position to existing.rotation
+                    }
+                    objects[cid] = existing.copy(
+                        parentId = 0L,
+                        position = bakedPos,
+                        rotation = bakedRot,
+                        velocity = Vec3.ZERO,
+                        acceleration = Vec3.ZERO,
+                        angularVelocity = Vec3.ZERO,
+                        motionTimestampNanos = nowNanos,
+                    )
+                    motionStates.remove(cid)
+                    activeMovingIds.remove(cid)
+                    structuralChanged = true
+                    continue
+                }
+                val childWorldTransform = if (entry.parentWorldTransform != null && existing != null) {
+                    val (pPos, pRot) = entry.parentWorldTransform
+                    (pPos + pRot.rotate(existing.position)) to (pRot * existing.rotation).normalized()
+                } else {
+                    null
+                }
                 val childObj = objects.remove(cid)
                 motionStates.remove(cid)
                 activeMovingIds.remove(cid)
@@ -1203,22 +1327,29 @@ class SceneStore(
                 soundIds.remove(cid)
                 hoverTextIds.remove(cid)
                 worldSpatialIndex.remove(cid)
+                structuralChanged = true
                 if (childObj != null) {
                     if (cleanUpRemovedObject(childObj)) {
                         appearanceChanged = true
                     }
                 }
-                childrenByParent.remove(cid)?.let { next.addAll(it) }
+                childrenByParent.remove(cid)?.forEach { grandChildId ->
+                    next.add(DescendantFrontierEntry(grandChildId, childWorldTransform))
+                }
             }
             frontier = next
         }
-        return appearanceChanged
+        return DescendantCleanupResult(
+            structuralChanged = structuralChanged,
+            appearanceChanged = appearanceChanged,
+        )
     }
 
     private fun cleanUpRemovedObject(removed: SimObject): Boolean {
         removed.fullId?.let { fullId ->
             fullIdToLocalId.remove(fullId, removed.localId)
             pendingMedia.remove(fullId)
+            objectAnimations.remove(fullId)
             killedFullIds.add(fullId)
         }
         removed.attachItemId?.let { attachId ->
@@ -1335,6 +1466,22 @@ class SceneStore(
         }
     }
 
+    private fun hasMeshInLinkset(root: SimObject): Boolean {
+        if (root.sculpt?.kind == SculptKind.MESH) return true
+        var frontier = childrenByParent[root.localId]?.toList().orEmpty()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                val child = objects[cid] ?: continue
+                if (child.sculpt?.kind == SculptKind.MESH) return true
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
+        }
+        return false
+    }
+
     private fun updateSingleSpatialAndAnimesh(obj: SimObject) {
         if (obj.isAvatar) {
             worldSpatialIndex.remove(obj.localId)
@@ -1342,15 +1489,22 @@ class SceneStore(
             return
         }
         val attachRoot = attachmentRoot(obj)
-        if (attachRoot != null) {
-            worldSpatialIndex.remove(obj.localId)
-            animeshIds.remove(obj.localId)
-            return
-        }
-        if (obj.isAnimesh && obj.sculpt?.kind == SculptKind.MESH) {
+        val root = animeshRoot(obj)
+        if (root != null && root.localId == obj.localId && hasMeshInLinkset(obj)) {
             animeshIds += obj.localId
         } else {
             animeshIds.remove(obj.localId)
+            if (root != null && root.localId != obj.localId) {
+                if (hasMeshInLinkset(root)) {
+                    animeshIds += root.localId
+                } else {
+                    animeshIds.remove(root.localId)
+                }
+            }
+        }
+        if (attachRoot != null) {
+            worldSpatialIndex.remove(obj.localId)
+            return
         }
         val wt = worldTransform(obj)
         if (wt != null) {

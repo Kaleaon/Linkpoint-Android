@@ -257,7 +257,7 @@ class DeviceTierTest {
         assertEquals(500, constrained.maxDrawnObjects)
         assertEquals(128, constrained.vramBudgetMb)
         assertEquals(0.75f, constrained.lodFactor, 0.001f)
-        assertEquals(50_000, constrained.maxAvatarComplexity)
+        assertEquals(35_000, constrained.maxAvatarComplexity)
         assertEquals(0.5f, constrained.shadowResolutionScale, 0.001f)
         assertEquals("30", constrained.frameRateCapKey)
         assertFalse(constrained.predictiveTexturePreloading)
