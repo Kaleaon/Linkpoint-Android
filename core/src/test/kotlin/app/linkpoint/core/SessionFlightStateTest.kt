@@ -1537,4 +1537,208 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun swimmingStateRecomputesOnPositionWaterHeightTeleportsAndCustomAnimations(): Unit = runBlocking {
+        val regionHandshakePacket: (Float) -> Outgoing = { waterHeight ->
+            val body = WireWriter()
+                .u32(0)
+                .u8(13)
+                .str1("SwimRegion")
+                .uuid(UUID.randomUUID())
+                .bool(false)
+                .f32(waterHeight)
+                .f32(1f)
+                .uuid(UUID.randomUUID())
+                .also { w ->
+                    repeat(4) { w.uuid(UUID(0, 0)) }
+                    repeat(4) { w.uuid(UUID(9, it.toLong())) }
+                    repeat(4) { w.f32(10f + it) }
+                    repeat(4) { w.f32(40f) }
+                }
+                .toByteArray()
+            Outgoing(Msg.RegionHandshake, body, reliable = true)
+        }
+        val agentMovementCompletePacket: (UUID, Float) -> Outgoing = { agentId, z ->
+            val body = WireWriter()
+                .uuid(agentId)
+                .uuid(UUID.randomUUID())
+                .vec3(128f, 128f, z)
+                .vec3(1f, 0f, 0f)
+                .u64((1000L * 256L shl 32) or (1001L * 256L))
+                .u32(0)
+                .u16(0)
+                .toByteArray()
+            Outgoing(Msg.AgentMovementComplete, body, reliable = true)
+        }
+        val teleportLocalPacket: (UUID, Float) -> Outgoing = { agentId, z ->
+            val body = WireWriter()
+                .uuid(agentId)
+                .u32(0)
+                .vec3(140f, 140f, z)
+                .vec3(1f, 0f, 0f)
+                .u32(0)
+                .toByteArray()
+            Outgoing(Msg.TeleportLocal, body, reliable = true)
+        }
+
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val _ = s.region.awaitState(what = "initial region waterHeight") { it?.waterHeight == 20f }
+                assertFalse("initial above-water position must not be swimming", s.locomotion.value.isSwimming)
+
+                // 1. Moving below waterHeight via followOwnAvatar() sets isSwimming without any AvatarAnimation packet.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 15f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.locomotion.awaitState(what = "swimming via followOwnAvatar without animation packet") { it.isSwimming }
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0)
+                assertEquals(AoSlot.SWIM_FORWARD, s.locomotion.value.detectSlot())
+                s.setMovement(forward = 0, strafe = 0, up = 1)
+                assertEquals(AoSlot.SWIM_UP, s.locomotion.value.detectSlot())
+                s.setMovement(forward = 0, strafe = 0, up = -1)
+                assertEquals(AoSlot.SWIM_DOWN, s.locomotion.value.detectSlot())
+                s.haltMovement()
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                // 2. Moving above waterHeight via followOwnAvatar() clears isSwimming without any AvatarAnimation packet.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.locomotion.awaitState(what = "non-swimming via followOwnAvatar without animation packet") { !it.isSwimming }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                // 3. Custom-only AvatarAnimation packets preserve posture flags while still refreshing isSwimming.
+                val crouchUuid = UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c")
+                val typeUuid = UUID.fromString("c541c47f-e0c0-058b-ad1a-d6ae3a4584d9")
+                val customAoUuid = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+                sim.inject(avatarAnimationPacket(sim.agent, crouchUuid, typeUuid))
+                val _ = s.locomotion.awaitState(what = "crouching and typing above water") { it.isCrouching && it.isTyping && !it.isSwimming }
+
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 12f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.locomotion.awaitState(what = "swimming after descending while crouched") { it.isSwimming }
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid))
+                // Re-confirm custom-only animation preserves posture flags and swimming state.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 11f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.agentPosition.awaitState(what = "updated underwater z=11") { it != null && it.z < 11.5f }
+                assertTrue("custom-only AvatarAnimation must preserve isCrouching", s.locomotion.value.isCrouching)
+                assertTrue("custom-only AvatarAnimation must preserve isTyping", s.locomotion.value.isTyping)
+                assertTrue("custom-only AvatarAnimation must keep isSwimming true underwater", s.locomotion.value.isSwimming)
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                // 4. Underwater ground-sit and object-sit keep isSwimming false; standing up underwater resumes swimming without animation packets.
+                assertTrue(s.sitOnGround())
+                assertFalse("sitOnGround underwater must clear isSwimming", s.locomotion.value.isSwimming)
+                assertEquals(AoSlot.GROUND_SIT, s.locomotion.value.detectSlot())
+
+                assertTrue(s.standUp())
+                assertTrue("standUp underwater must resume isSwimming immediately", s.locomotion.value.isSwimming)
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 11f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.isSeated.awaitState(what = "object-seated underwater") { it }
+                assertFalse("object sit underwater must clear isSwimming", s.locomotion.value.isSwimming)
+                assertEquals(AoSlot.SIT, s.locomotion.value.detectSlot())
+
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 11f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.locomotion.awaitState(what = "swimming resumed on unparent underwater without animation packet") {
+                    !it.isSeated && it.isSwimming
+                }
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                // 5. TeleportLocal above water clears isSwimming; TeleportLocal underwater sets isSwimming.
+                sim.inject(teleportLocalPacket(sim.agent, 30f))
+                val _ = s.locomotion.awaitState(what = "not swimming after above-water TeleportLocal") { !it.isSwimming }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                sim.inject(teleportLocalPacket(sim.agent, 10f))
+                val _ = s.locomotion.awaitState(what = "swimming after underwater TeleportLocal") { it.isSwimming }
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                // 6. AgentMovementComplete above water clears isSwimming; underwater sets isSwimming.
+                sim.inject(agentMovementCompletePacket(sim.agent, 28f))
+                val _ = s.locomotion.awaitState(what = "not swimming after above-water AgentMovementComplete") { !it.isSwimming }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                sim.inject(agentMovementCompletePacket(sim.agent, 14f))
+                val _ = s.locomotion.awaitState(what = "swimming after underwater AgentMovementComplete") { it.isSwimming }
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                // 7. RegionHandshake waterHeight updates recompute isSwimming when water drops below or rises above agentZ.
+                sim.inject(regionHandshakePacket(10f))
+                val _ = s.region.awaitState(what = "waterHeight lowered to 10m") { it?.waterHeight == 10f }
+                val _ = s.locomotion.awaitState(what = "not swimming when waterHeight lowered below agentZ") { !it.isSwimming }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                sim.inject(regionHandshakePacket(25f))
+                val _ = s.region.awaitState(what = "waterHeight raised to 25m") { it?.waterHeight == 25f }
+                val _ = s.locomotion.awaitState(what = "swimming when waterHeight raised above agentZ") { it.isSwimming }
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }
