@@ -383,6 +383,9 @@
     <string name="settings_estate_top_objects_teleported">جارٍ الانتقال إلى %1$s.</string>
     <string name="settings_estate_top_objects_title">أهم كائنات العقار</string>
     <string name="settings_estate_top_objects_unnamed_object">كائن بدون اسم</string>
+    <string name="settings_gamepad_rumble_summary_off">معطّل — تبقى اهتزازات أحداث العالم على الهاتف حتى أثناء استخدام وحدة التحكم</string>
+    <string name="settings_gamepad_rumble_summary_on">مفعّل — يوجّه الاهتزاز ثنائي المحرك إلى وحدة تحكم Bluetooth النشطة على Android 12+</string>
+    <string name="settings_gamepad_rumble_title">اهتزاز وحدة التحكم</string>
     <string name="settings_graphics_aa_summary">ينعّم الحواف المتعرجة باستخدام FXAA أو TAA الزمني أو 4x MSAA على Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
@@ -920,6 +923,14 @@
     <string name="settings_sell_land_uuid_invalid">أدخل معرّف UUID صالحاً للمقيم.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">(Linkpoint) مشاهد من أطراف ثالثة منفتحة المصدر، وهي ليست صادرة عن شركة ليندن لاب أو تابعة لها أو مصدقة من قبل شركة Second Life علامة تجارية في مختبر ليندن.</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
+    <string name="settings_world_haptics_intensity_label">شدة اهتزازات العالم</string>
+    <string name="settings_world_haptics_intensity_summary">يضبط قوة موجات اهتزاز الهاتف واهتزاز وحدة تحكم Bluetooth لأحداث العالم</string>
+    <string name="settings_world_haptics_quiet_mode_summary_off">متوقف — تتبع اهتزازات أحداث العالم شريط الشدة وحالة عدم الإزعاج</string>
+    <string name="settings_world_haptics_quiet_mode_summary_on">نشط — يكتم اهتزازات أحداث العالم مع الإبقاء على اهتزاز اللمس الأساسي للواجهة</string>
+    <string name="settings_world_haptics_quiet_mode_title">الوضع الهادئ</string>
+    <string name="settings_world_haptics_summary_off">معطّل — لن تُطلق أحداث العالم اهتزازات الهاتف أو وحدة التحكم</string>
+    <string name="settings_world_haptics_summary_on">مفعّل — اهتزازات ملموسة للاصطدامات والانتقال الفوري ومدفوعات L$ والجلوس والهبوط</string>
+    <string name="settings_world_haptics_title">اهتزازات أحداث العالم</string>
     <string name="sound_metered_audio_paused_notice">تم إيقاف صوت القطعة مؤقتاً بواسطة موفر بيانات الجوال لحماية باقة البيانات.</string>
     <string name="sound_metered_audio_play_anyway">تشغيل على أي حال</string>
     <string name="sound_notif_channel_group_chat_desc">دردشة وإشعارات المجموعات</string>

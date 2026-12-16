@@ -194,12 +194,18 @@
     <string name="group_land_teleport_failed">无法传送到此地块。</string>
     <string name="group_land_tier_panel_title">土地与配额贡献</string>
     <string name="group_land_your_contribution_label">你的贡献 (m²)</string>
+    <string name="group_member_action_send_im">发送私聊</string>
+    <string name="group_member_action_view_profile">查看资料</string>
     <string name="group_member_actions_cd">成员操作</string>
     <plurals name="group_member_count">
         <item quantity="other">%1$d成员</item>
     </plurals>
+    <string name="group_member_friend_request_failed">无法发送好友请求。</string>
+    <string name="group_member_friend_request_sent">已向 %1$s 发送好友请求。</string>
     <string name="group_member_owner_badge">拥有者</string>
     <string name="group_member_status_unknown">离线</string>
+    <string name="group_member_teleport_offer_failed">无法发送传送邀请。</string>
+    <string name="group_member_teleport_offer_sent">已向 %1$s 发送传送邀请。</string>
     <string name="group_members_empty">没有成员符合你的过滤器。</string>
     <string name="group_members_load_more">加载更多成员(%2$d中的%1$d)</string>
     <string name="group_members_loading">正在装入会员名册…</string>

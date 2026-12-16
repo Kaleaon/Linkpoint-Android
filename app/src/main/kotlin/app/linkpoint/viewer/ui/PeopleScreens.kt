@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,15 +27,18 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
@@ -130,21 +134,26 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -158,6 +167,49 @@ import kotlin.math.sqrt
 
 /** True when [friend] is online, not the local resident, and has granted map location permission. */
 internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
+
+internal enum class FriendSortOrder(@param:StringRes val labelRes: Int) {
+    STATUS(R.string.social_people_friends_sort_status),
+    NAME_ASC(R.string.social_people_friends_sort_name_asc),
+    NAME_DESC(R.string.social_people_friends_sort_name_desc),
+}
+
+internal fun filterAndSortFriends(
+    friends: List<Friend>,
+    activePeopleSubView: String,
+    searchQuery: String,
+    sortOrder: FriendSortOrder,
+): List<Friend> {
+    val statusFiltered = when (activePeopleSubView) {
+        "online" -> friends.filter { it.online == true }
+        "offline" -> friends.filter { it.online != true }
+        else -> friends
+    }
+    val normalizedQuery = searchQuery.trim()
+    val queryFiltered = if (normalizedQuery.isEmpty()) {
+        statusFiltered
+    } else {
+        statusFiltered.filter { friend ->
+            (friend.name?.contains(normalizedQuery, ignoreCase = true) == true) ||
+                friend.id.toString().contains(normalizedQuery, ignoreCase = true)
+        }
+    }
+    val comparator = when (sortOrder) {
+        FriendSortOrder.STATUS -> compareByDescending<Friend> { it.online == true }
+            .thenBy { it.name.isNullOrBlank() }
+            .thenBy { it.name?.trim()?.lowercase(Locale.ROOT).orEmpty() }
+            .thenBy { it.id.toString() }
+
+        FriendSortOrder.NAME_ASC -> compareBy<Friend> { it.name.isNullOrBlank() }
+            .thenBy { it.name?.trim()?.lowercase(Locale.ROOT).orEmpty() }
+            .thenBy { it.id.toString() }
+
+        FriendSortOrder.NAME_DESC -> compareBy<Friend> { it.name.isNullOrBlank() }
+            .thenByDescending { it.name?.trim()?.lowercase(Locale.ROOT).orEmpty() }
+            .thenBy { it.id.toString() }
+    }
+    return queryFiltered.sortedWith(comparator)
+}
 
 internal enum class RadarMarkerKind {
     FRIEND,
@@ -719,6 +771,9 @@ fun FriendsScreen(host: ViewerHost) {
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var sortOrder by rememberSaveable { mutableStateOf(FriendSortOrder.STATUS) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
@@ -1094,6 +1149,53 @@ fun FriendsScreen(host: ViewerHost) {
                             },
                             modifier = Modifier.testTag("friends_conference_select_toggle"),
                         )
+                        Box {
+                            val currentSortLabel = stringResource(sortOrder.labelRes)
+                            ThemedHudChip(
+                                label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
+                                icon = Icons.AutoMirrored.Filled.Sort,
+                                active = sortOrder != FriendSortOrder.STATUS,
+                                stateDescription = currentSortLabel,
+                                onClick = { sortMenuExpanded = true },
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDropDown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("friends_sort_button"),
+                            )
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                            ) {
+                                FriendSortOrder.entries.forEach { order ->
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(order.labelRes)) },
+                                        leadingIcon = if (sortOrder == order) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            sortOrder = order
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("friends_sort_option_${order.name.lowercase(Locale.ROOT)}"),
+                                    )
+                                }
+                            }
+                        }
                         ThemedButton(
                             onClick = host::openOwnProfile,
                             modifier = Modifier
@@ -1106,30 +1208,57 @@ fun FriendsScreen(host: ViewerHost) {
                             Text(stringResource(R.string.social_people_my_profile))
                         }
                     }
+                    ThemedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text(stringResource(R.string.social_people_friends_search_label)) },
+                        placeholder = { Text(stringResource(R.string.social_people_friends_search_placeholder)) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                ThemedIconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.testTag("friends_search_clear_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Clear,
+                                        contentDescription = stringResource(R.string.social_people_friends_search_clear),
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("friends_search_input"),
+                    )
                 }
                 HorizontalDivider(color = cs.outlineVariant)
-                val filteredFriends = remember(friends, activePeopleSubView) {
-                    when (activePeopleSubView) {
-                        "online" -> friends.filter { it.online == true }
-                        "offline" -> friends.filter { it.online != true }
-                        else -> friends
-                    }
+                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder) {
+                    filterAndSortFriends(
+                        friends = friends,
+                        activePeopleSubView = activePeopleSubView,
+                        searchQuery = searchQuery,
+                        sortOrder = sortOrder,
+                    )
                 }
-                if (filteredFriends.isEmpty()) {
+                if (visibleFriends.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LinkpointStateBlock(
-                            message = when (activePeopleSubView) {
-                                "online" -> "No friends online right now."
-                                "offline" -> "No offline friends."
-                                else -> "The grid sent no friends list."
+                            message = if (searchQuery.isNotBlank()) {
+                                stringResource(R.string.social_people_friends_search_empty)
+                            } else {
+                                when (activePeopleSubView) {
+                                    "online" -> "No friends online right now."
+                                    "offline" -> "No offline friends."
+                                    else -> "The grid sent no friends list."
+                                }
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
                 } else {
-                    val sorted = filteredFriends.sortedWith(
-                        compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" },
-                    )
                     val look = LocalLinkpointLook.current
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1142,7 +1271,7 @@ fun FriendsScreen(host: ViewerHost) {
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                         ) {
-                            items(sorted, key = { it.id }) { f ->
+                            items(visibleFriends, key = { it.id }) { f ->
                                 val blocked = f.id in mutedIds
                                 val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
                                 val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id

@@ -278,7 +278,7 @@ class ViewerSessionResetTest {
                     fromGroup = false,
                     isStandardAgentIm = true,
                     nowMs = 1_000L,
-                ),
+                )?.message,
             )
             assertNull(
                 autoReplyPolicy.evaluateReply(
@@ -317,7 +317,7 @@ class ViewerSessionResetTest {
                     fromGroup = false,
                     isStandardAgentIm = true,
                     nowMs = 2_500L,
-                ),
+                )?.message,
             )
 
             assertSame(RegionEnvironment.FALLBACK, session.environment.value)
@@ -475,7 +475,7 @@ class ViewerSessionResetTest {
                     fromGroup = false,
                     isStandardAgentIm = true,
                     nowMs = 10_000L,
-                ),
+                )?.message,
             )
 
             assertEquals(1, session.muteList.value.size)
@@ -511,7 +511,7 @@ class ViewerSessionResetTest {
                     fromGroup = false,
                     isStandardAgentIm = true,
                     nowMs = 11_000L,
-                ),
+                )?.message,
             )
 
             assertSame(RegionEnvironment.FALLBACK, session.environment.value)
@@ -600,7 +600,7 @@ class ViewerSessionResetTest {
                     fromGroup = false,
                     isStandardAgentIm = true,
                     nowMs = 5_000L,
-                ),
+                )?.message,
             )
 
             session.connect(loginResult(sim = sim, seedCap = "https://grid-b.example/seed"), grid = Grid.OSGRID)
@@ -626,7 +626,7 @@ class ViewerSessionResetTest {
                     fromGroup = false,
                     isStandardAgentIm = true,
                     nowMs = 6_000L,
-                ),
+                )?.message,
             )
 
             session.logout()

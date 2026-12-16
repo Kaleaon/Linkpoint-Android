@@ -14,6 +14,7 @@ namespace {
 
 constexpr int32_t kMaxComponents = 4;
 constexpr int32_t kMaxPrecision = 16;
+constexpr uint64_t kMaxTiles = 4096;
 
 uint16_t read_be16(const uint8_t* p) {
     return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
@@ -115,6 +116,100 @@ int32_t peek_cod_decomp_levels(const uint8_t* data, size_t size) {
     return -1;
 }
 
+/**
+ * Validate the main-header SIZ marker (0xFF51) BEFORE calling opj_read_header(),
+ * so hostile headers cannot trigger large tile/component allocations inside OpenJPEG.
+ * Mirrors J2kDecoder.kt's parseSiz() limits using overflow-safe 64-bit arithmetic.
+ */
+Status validate_siz_header(const uint8_t* data, size_t size, uint64_t pixel_limit) {
+    if (data == nullptr || size < 4 || read_be16(data) != 0xFF4F) {
+        return Status::kInvalidInput;
+    }
+    size_t pos = 2;
+    while (pos + 2 <= size) {
+        const uint16_t marker = read_be16(data + pos);
+        pos += 2;
+        if (marker == 0xFF90 || marker == 0xFFD9) {
+            // SOT or EOC reached before SIZ.
+            break;
+        }
+        if (marker == 0xFF01 || (marker >= 0xFF30 && marker <= 0xFF3F)) {
+            continue;
+        }
+        if (pos + 2 > size) {
+            return Status::kInvalidInput;
+        }
+        const uint16_t seg_len = read_be16(data + pos);
+        if (seg_len < 2 || seg_len > size - pos) {
+            return Status::kInvalidInput;
+        }
+        if (marker == 0xFF51) {
+            // SIZ segment layout after marker:
+            // [0..1] Lsiz, [2..3] Rsiz, [4..7] Xsiz, [8..11] Ysiz,
+            // [12..15] XOsiz, [16..19] YOsiz, [20..23] XTsiz, [24..27] YTsiz,
+            // [28..31] XTOsiz, [32..35] YTOsiz, [36..37] Csiz, [38..] components (3 bytes each)
+            if (seg_len < 38) {
+                return Status::kInvalidInput;
+            }
+            const uint16_t csiz = read_be16(data + pos + 36);
+            if (csiz == 0 || csiz > static_cast<uint16_t>(kMaxComponents)) {
+                return Status::kUnsupported;
+            }
+            if (seg_len < 38u + static_cast<uint32_t>(csiz) * 3u) {
+                return Status::kInvalidInput;
+            }
+            for (uint16_t i = 0; i < csiz; ++i) {
+                const size_t q = pos + 38u + static_cast<size_t>(i) * 3u;
+                const uint32_t prec = static_cast<uint32_t>(data[q] & 0x7Fu) + 1u;
+                const uint8_t dx = data[q + 1];
+                const uint8_t dy = data[q + 2];
+                if (dx != 1 || dy != 1 || prec == 0 || prec > static_cast<uint32_t>(kMaxPrecision)) {
+                    return Status::kUnsupported;
+                }
+            }
+
+            const uint64_t xsiz = read_be32(data + pos + 4);
+            const uint64_t ysiz = read_be32(data + pos + 8);
+            const uint64_t xosiz = read_be32(data + pos + 12);
+            const uint64_t yosiz = read_be32(data + pos + 16);
+            const uint64_t xtsiz = read_be32(data + pos + 20);
+            const uint64_t ytsiz = read_be32(data + pos + 24);
+            const uint64_t xtosiz = read_be32(data + pos + 28);
+            const uint64_t ytosiz = read_be32(data + pos + 32);
+
+            if (xtsiz == 0 || ytsiz == 0) {
+                return Status::kInvalidInput;
+            }
+            if (xtosiz > xosiz || xosiz >= xsiz || ytosiz > yosiz || yosiz >= ysiz) {
+                return Status::kInvalidInput;
+            }
+            if (xosiz >= xtosiz + xtsiz || yosiz >= ytosiz + ytsiz) {
+                return Status::kInvalidInput;
+            }
+
+            const uint64_t src_w = xsiz - xosiz;
+            const uint64_t src_h = ysiz - yosiz;
+            if (src_w == 0 || src_h == 0) {
+                return Status::kInvalidInput;
+            }
+            if (src_w > pixel_limit || src_h > pixel_limit || src_w > pixel_limit / src_h) {
+                return Status::kImageTooLarge;
+            }
+
+            const uint64_t tile_span_x = xsiz - xtosiz;
+            const uint64_t tile_span_y = ysiz - ytosiz;
+            const uint64_t nx = (tile_span_x - 1ULL) / xtsiz + 1ULL;
+            const uint64_t ny = (tile_span_y - 1ULL) / ytsiz + 1ULL;
+            if (nx == 0 || ny == 0 || nx > kMaxTiles || ny > kMaxTiles || nx > kMaxTiles / ny) {
+                return Status::kUnsupported;
+            }
+            return Status::kOk;
+        }
+        pos += seg_len;
+    }
+    return Status::kInvalidInput;
+}
+
 struct MemoryStream {
     const uint8_t* data = nullptr;
     size_t size = 0;
@@ -198,7 +293,7 @@ inline uint8_t clamp_u8(int32_t v) {
 
 }  // namespace
 
-Status decode_j2k(
+Status decode_j2k_impl(
     const uint8_t* bytes,
     size_t size,
     int32_t discard_levels,
@@ -214,15 +309,20 @@ Status decode_j2k(
         return Status::kInvalidInput;
     }
 
+    const uint64_t pixel_limit = max_source_pixels > 0
+        ? static_cast<uint64_t>(max_source_pixels)
+        : 1ULL;
+
+    const Status siz_status = validate_siz_header(cs_data, cs_size, pixel_limit);
+    if (siz_status != Status::kOk) {
+        return siz_status;
+    }
+
     int32_t effective_reduce = std::max<int32_t>(0, discard_levels);
     const int32_t cod_levels = peek_cod_decomp_levels(cs_data, cs_size);
     if (cod_levels >= 0 && effective_reduce > cod_levels) {
         effective_reduce = cod_levels;
     }
-
-    const uint64_t pixel_limit = max_source_pixels > 0
-        ? static_cast<uint64_t>(max_source_pixels)
-        : 1ULL;
 
     std::unique_ptr<opj_codec_t, CodecDeleter> codec(opj_create_decompress(OPJ_CODEC_J2K));
     if (!codec) {
@@ -397,6 +497,25 @@ Status decode_j2k(
     }
 
     return Status::kOk;
+}
+
+Status decode_j2k(
+    const uint8_t* bytes,
+    size_t size,
+    int32_t discard_levels,
+    int64_t max_source_pixels,
+    DecodedImage* out) {
+    try {
+        return decode_j2k_impl(bytes, size, discard_levels, max_source_pixels, out);
+    } catch (...) {
+        if (out != nullptr) {
+            out->width = 0;
+            out->height = 0;
+            out->components = 0;
+            out->data.clear();
+        }
+        return Status::kDecodeError;
+    }
 }
 
 }  // namespace linkpoint::j2k

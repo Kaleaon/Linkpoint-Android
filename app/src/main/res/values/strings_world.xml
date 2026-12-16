@@ -268,6 +268,7 @@
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_description">Description</string>
     <string name="world_build_studio_edit">Edit</string>
+    <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
@@ -326,6 +327,8 @@
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
     <string name="world_build_studio_link">Link</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Loading object contents from simulator…</string>
+    <string name="world_build_studio_local_offset_section">Local Offset (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">Local Offset %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">Manual UUID</string>
     <string name="world_build_studio_mode_legacy">Legacy</string>
     <string name="world_build_studio_mode_pbr">PBR Material</string>
@@ -335,10 +338,13 @@
     <string name="world_build_studio_multi_select">Multi-select</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">New Script</string>
+    <string name="world_build_studio_next_part">Next part</string>
     <string name="world_build_studio_no_asset_selected">None selected</string>
     <string name="world_build_studio_no_copy_badge">No Copy (moves out of Inventory)</string>
     <string name="world_build_studio_object_contains_no_items">Object contains no items.</string>
     <string name="world_build_studio_open_full_perms">Open Full Perms Tab</string>
+    <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
+    <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">Blend</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Alpha Cutoff</string>
     <string name="world_build_studio_pbr_alpha_mask">Mask</string>
@@ -396,9 +402,12 @@
     <string name="world_build_studio_picker_title_texture">Pick Texture</string>
     <string name="world_build_studio_picker_up">Up</string>
     <string name="world_build_studio_position_section">Position (m)</string>
+    <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_quick_permissions">Quick Permissions</string>
     <string name="world_build_studio_read">Read</string>
+    <string name="world_build_studio_region_pos_section">Region Pos (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">Region Pos %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
@@ -408,6 +417,40 @@
     <string name="world_build_studio_rot_z">Rot Z</string>
     <string name="world_build_studio_rotation">Rotation</string>
     <string name="world_build_studio_rotation_section">Rotation (deg)</string>
+    <string name="world_build_studio_script_reset">Reset script</string>
+    <string name="world_build_studio_script_reset_status">Reset %1$s</string>
+    <string name="world_build_studio_script_run">Run script</string>
+    <string name="world_build_studio_script_started_status">Started %1$s</string>
+    <string name="world_build_studio_script_status_running">Running</string>
+    <string name="world_build_studio_script_status_stopped">Stopped</string>
+    <string name="world_build_studio_script_stop">Stop script</string>
+    <string name="world_build_studio_script_stopped_status">Stopped %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">Reset All</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">Reset %1$d script in %2$s?</item>
+        <item quantity="other">Reset %1$d scripts in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">Reset all scripts?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Reset %1$d script in %2$s</item>
+        <item quantity="other">Reset %1$d scripts in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Run All</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Started %1$d script in %2$s</item>
+        <item quantity="other">Started %1$d scripts in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Scripts (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Stop All</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">Stop %1$d script in %2$s?</item>
+        <item quantity="other">Stop %1$d scripts in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">Stop all scripts?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Stopped %1$d script in %2$s</item>
+        <item quantity="other">Stopped %1$d scripts in %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim selected · #%2$d</item>
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
@@ -776,6 +819,7 @@
     <string name="world_shared_media_chip_label">Media</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
     <string name="world_shared_media_face_chip">Face %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Owner: %1$s · HUD · Face %2$d</string>
     <string name="world_shared_media_live">LIVE</string>
     <string name="world_shared_media_no_url">No media URL configured on Face %1$d</string>
     <string name="world_shared_media_probing">Probing media…</string>

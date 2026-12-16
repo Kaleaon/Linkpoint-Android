@@ -108,6 +108,7 @@ import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
@@ -176,6 +177,7 @@ import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -207,6 +209,8 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.MediaPlayerFactory
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
@@ -224,9 +228,14 @@ import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
+import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.WorldHapticEngine
+import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
+import app.linkpoint.viewer.ui.components.WorldHapticSettings
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
@@ -253,6 +262,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -913,6 +923,15 @@ class ViewerHost(
     )
         private set
 
+    internal val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
+
+    /** Centralized tier-aware Media3 ExoPlayer factory with bounded buffers and trim hooks. */
+    val mediaPlayerFactory: MediaPlayerFactory = MediaPlayerFactory(
+        deviceTierProvider = { deviceTier },
+        memoryBudgetProvider = { memoryBudgetProfile },
+        registry = activeExoPlayerRegistry,
+    )
+
     /** Serializes per-grid cache switches, clears, reconfigurations, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
@@ -1114,6 +1133,8 @@ class ViewerHost(
     }
     val textureMemoryTier: TextureMemoryTier
         get() = TextureMemoryTier.fromDeviceTier(deviceTier)
+    val assetStreamingTier: AssetStreamingTier
+        get() = AssetStreamingTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
@@ -1132,14 +1153,16 @@ class ViewerHost(
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(
+    val sculpts = SculptFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.meshesAssets,
         maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
     )
-    val meshes = MeshFetcher(
+    val meshes = MeshFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
@@ -1150,7 +1173,8 @@ class ViewerHost(
     )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(
+    val materials = MaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1159,7 +1183,8 @@ class ViewerHost(
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
-    val legacyMaterials = LegacyMaterialFetcher(
+    val legacyMaterials = LegacyMaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["RenderMaterials"] },
@@ -1167,7 +1192,8 @@ class ViewerHost(
     )
 
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
-    val animations = AnimFetcher(
+    val animations = AnimFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1176,7 +1202,8 @@ class ViewerHost(
     )
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(
+    val sounds = SoundFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1255,6 +1282,7 @@ class ViewerHost(
         cacheController = streamingCache,
         audioFocusCoordinator = audioFocusCoordinator,
         dataSaverActive = cellularDataSaverActive,
+        mediaPlayerFactory = mediaPlayerFactory,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -1346,6 +1374,7 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
         mcpPendingApprovals = mcpPolicy.pendingApprovals,
         isMcpApprovalsEnabled = { notifyMcpApprovals.value },
+        experiencePermissions = session.experiencePermissions,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1981,7 +2010,10 @@ class ViewerHost(
     fun onActivityStarted() = lifecycleTracker.onActivityStarted()
 
     /** Called from Activity.onStop() to start the ~10s AgentPause debounce once no UI is visible. */
-    fun onActivityStopped() = lifecycleTracker.onActivityStopped()
+    fun onActivityStopped() {
+        worldHaptics.cancelAll()
+        lifecycleTracker.onActivityStopped()
+    }
 
     /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
     fun setPictureInPictureMode(inPip: Boolean) {
@@ -2389,6 +2421,47 @@ class ViewerHost(
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
 
+    /** Textured phone LRA waveforms for Second Life world events (collisions, teleports, payments, sit, landing). */
+    val worldHapticsEnabled = MutableStateFlow(prefs.worldHapticsEnabled)
+
+    /** Dual-motor Bluetooth gamepad rumble routed to the active physical controller on API 31+. */
+    val gamepadRumbleEnabled = MutableStateFlow(prefs.gamepadRumbleEnabled)
+
+    /** Intensity multiplier (`0.0f..1.0f`) for world event phone haptics and gamepad rumble. */
+    val worldHapticsIntensity = MutableStateFlow(prefs.worldHapticsIntensity)
+
+    /** Quiet mode immediately silences world event vibrations without disabling UI touch haptics. */
+    val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
+
+    /** Unified world-event haptic engine (phone LRA composition/waveform + dual-motor gamepad rumble). */
+    val worldHaptics: WorldHapticEngine = WorldHapticEngine(
+        backend = AndroidWorldHapticBackend(app),
+        settingsProvider = {
+            WorldHapticSettings(
+                masterHapticsEnabled = hapticFeedbackEnabled.value,
+                worldHapticsEnabled = worldHapticsEnabled.value,
+                gamepadRumbleEnabled = gamepadRumbleEnabled.value,
+                intensityScale = worldHapticsIntensity.value,
+                quietMode = worldHapticsQuietMode.value,
+            )
+        },
+        doNotDisturbProvider = { session.doNotDisturb.value },
+        activeGamepadIdProvider = { worldInput.activeGamepadDeviceId.value },
+        isAppInForeground = { appInForeground.value },
+    )
+
+    private val worldHapticSessionBridge = WorldHapticSessionBridge(
+        scope = scope,
+        engine = worldHaptics,
+        connectionState = session.state,
+        meanCollisions = session.meanCollisions,
+        teleportSession = session.teleportSession,
+        paymentNotices = session.paymentNotices,
+        isSeated = session.isSeated,
+        isFlying = session.isFlying,
+        doNotDisturb = session.doNotDisturb,
+    )
+
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
 
@@ -2668,6 +2741,7 @@ class ViewerHost(
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
             )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -3153,7 +3227,7 @@ class ViewerHost(
                 }
             }
         }
-        // Restore persisted Away/Busy auto-response messages into ViewerSession.
+        // Restore persisted Away/Busy, auto-away, and granular auto-response settings into ViewerSession.
         session.updatePresenceConfig(
             PresenceConfig(
                 status = PresenceStatus.ONLINE,
@@ -3161,6 +3235,14 @@ class ViewerHost(
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
@@ -3428,6 +3510,41 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.inventory
+                .map { inv ->
+                    val myOutfitsId = session.myOutfitsFolderId() ?: return@map null
+                    if (myOutfitsId !in inv.loaded) return@map null
+                    inv.children(myOutfitsId).map { folder ->
+                        val itemCount = if (folder.id in inv.loaded) {
+                            inv.items[folder.id]
+                                .orEmpty()
+                                .count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+                        } else {
+                            null
+                        }
+                        CachedOutfitMetadata(
+                            folderId = folder.id,
+                            name = folder.name,
+                            itemCount = itemCount,
+                        )
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { entries ->
+                    if (entries == null) return@collect
+                    val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                    val residentName = activeSessionResidentName.trim()
+                        .ifEmpty { session.selfName?.trim().orEmpty() }
+                        .ifEmpty { prefs.rememberedName.trim() }
+                    if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                    val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+                    withContext(Dispatchers.IO) {
+                        outfitLookbookStore.saveOutfitMetadata(accountScope, entries)
+                    }
+                    outfitThumbnailRevision.value += 1L
+                }
+        }
+        scope.launch {
             session.scriptTeleportRequests.collect { request ->
                 handleScriptTeleportRequest(request)
             }
@@ -3549,6 +3666,8 @@ class ViewerHost(
                 val _ = pruneExpiredOutboundChat()
             }
         }
+        // Subscribe WorldHapticEngine to live Second Life world event streams.
+        worldHapticSessionBridge.start()
         // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
         scope.launch {
             session.teleportSession.collect { tp ->
@@ -4322,7 +4441,7 @@ class ViewerHost(
         }
     }
 
-    private fun reloadGridScopedPrefs(targetKey: String) {
+    private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
@@ -4332,7 +4451,7 @@ class ViewerHost(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
-        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(targetKey)
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
     }
@@ -4351,7 +4470,7 @@ class ViewerHost(
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
-        reloadGridScopedPrefs(targetKey)
+        reloadGridScopedPrefs(targetKey, grid.key)
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -6165,6 +6284,11 @@ class ViewerHost(
         )
         materials.updateCacheLimits(profile.materialCacheBytes)
         sculpts.updateCacheLimits(profile.sculptCacheBytes)
+        textures.updateCacheLimits(
+            maxDecodedCacheBytes = profile.textureDecodedCacheBytes,
+            maxMipCacheBytes = profile.textureMipCacheBytes,
+            maxStagedRawBytes = profile.textureStagedRawBytes,
+        )
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -7127,9 +7251,21 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
             applyRenderMemoryBudget(resolvedVramMb)
         }
+        val prevTextureMaxDim = textures.maxDimension
+        textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
-            applyMaxTextureDimension(prefs.maxTextureDimension)
+            textures.updateMaxDimension(prefs.maxTextureDimension)
         }
+        val currentTextureMaxDim = textures.maxDimension
+        maxTextureDimension.value = currentTextureMaxDim
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTextureMaxDim, currentTextureMaxDim)
+        if (currentTextureMaxDim < prevTextureMaxDim) {
+            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+            )
+        }
+        val _ = activeRenderEngineRegistry.dispatchUpdateDeviceTier(newTier)
         if (!prefs.hasPersistedKey("mesh_lod_factor")) {
             lodFactor.value = prefs.lodFactor
         }
@@ -7311,8 +7447,7 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
         if (wasActiveGrid) {
-            reloadGridScopedPrefs(prefs.activeGridCacheKey)
-            recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+            reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
         }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
@@ -7353,6 +7488,32 @@ class ViewerHost(
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         prefs.hapticFeedbackEnabled = enabled
         hapticFeedbackEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+    }
+
+    fun setWorldHapticsEnabled(enabled: Boolean) {
+        prefs.worldHapticsEnabled = enabled
+        worldHapticsEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+    }
+
+    fun setGamepadRumbleEnabled(enabled: Boolean) {
+        prefs.gamepadRumbleEnabled = enabled
+        gamepadRumbleEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+    }
+
+    fun setWorldHapticsIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        prefs.worldHapticsIntensity = clamped
+        worldHapticsIntensity.value = clamped
+        if (clamped <= 0f) worldHaptics.cancelAll()
+    }
+
+    fun setWorldHapticsQuietMode(enabled: Boolean) {
+        prefs.worldHapticsQuietMode = enabled
+        worldHapticsQuietMode.value = enabled
+        if (enabled) worldHaptics.cancelAll()
     }
 
     fun setReduceMotionEnabled(enabled: Boolean) {
@@ -7801,6 +7962,7 @@ class ViewerHost(
         soundController.trimMemory(aggressive)
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
+        activeExoPlayerRegistry.dispatchTrimMemory(tier)
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
@@ -7870,22 +8032,59 @@ class ViewerHost(
         session.setPresence(status)
     }
 
+    fun recordUserActivity() {
+        session.recordUserActivity()
+    }
+
+    fun setAutoResponseEnabled(enabled: Boolean) {
+        prefs.autoResponseEnabled = enabled
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                autoResponseEnabled = prefs.autoResponseEnabled,
+            ),
+        )
+    }
+
     fun updatePresenceSettings(
         awayMessage: String,
         busyMessage: String,
         busyAutoDeclineTp: Boolean,
         busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
+        autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSeconds,
+        autoAwayOnBackground: Boolean = prefs.autoAwayOnBackground,
+        autoResponseEnabled: Boolean = prefs.autoResponseEnabled,
+        autoResponseMessage: String = prefs.autoResponseMessage,
+        autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabled,
+        autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage,
+        autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled,
+        autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
         prefs.busyAutoDeclineTp = busyAutoDeclineTp
         prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
+        prefs.autoAwayTimeoutSeconds = autoAwayTimeoutSeconds
+        prefs.autoAwayOnBackground = autoAwayOnBackground
+        prefs.autoResponseEnabled = autoResponseEnabled
+        prefs.autoResponseMessage = autoResponseMessage
+        prefs.autoResponseNonFriendsEnabled = autoResponseNonFriendsEnabled
+        prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
+        prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
+        prefs.autoResponseMutedMessage = autoResponseMutedMessage
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
     }

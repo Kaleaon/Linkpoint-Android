@@ -279,6 +279,7 @@
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
     <string name="world_build_studio_edit">Изменить</string>
+    <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
     <string name="world_build_studio_f">Г%1$s</string>
     <string name="world_build_studio_face_selected">Грань %1$d</string>
@@ -337,6 +338,8 @@
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_link">Связать</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Загрузка содержимого объекта с симулятора…</string>
+    <string name="world_build_studio_local_offset_section">Локальное смещение (м)</string>
+    <string name="world_build_studio_local_offset_subtitle">Локальное смещение %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">Ввести UUID</string>
     <string name="world_build_studio_mode_legacy">Классика</string>
     <string name="world_build_studio_mode_pbr">PBR-материал</string>
@@ -346,10 +349,13 @@
     <string name="world_build_studio_multi_select">Мультивыбор</string>
     <string name="world_build_studio_name">Имя</string>
     <string name="world_build_studio_new_script">Новый скрипт</string>
+    <string name="world_build_studio_next_part">Следующая часть</string>
     <string name="world_build_studio_no_asset_selected">Не выбрано</string>
     <string name="world_build_studio_no_copy_badge">Без копирования (переместится из инвентаря)</string>
     <string name="world_build_studio_object_contains_no_items">Объект не содержит предметов.</string>
     <string name="world_build_studio_open_full_perms">Открыть полную вкладку прав</string>
+    <string name="world_build_studio_part_child_badge">Дочерняя %1$d из %2$d</string>
+    <string name="world_build_studio_part_root_badge">Корень (1 из %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">Смешивание</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Порог альфы</string>
     <string name="world_build_studio_pbr_alpha_mask">Маска</string>
@@ -407,9 +413,12 @@
     <string name="world_build_studio_picker_title_texture">Выбрать текстуру</string>
     <string name="world_build_studio_picker_up">Вверх</string>
     <string name="world_build_studio_position_section">Позиция (м)</string>
+    <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_quick_permissions">Быстрые права</string>
     <string name="world_build_studio_read">Читать</string>
+    <string name="world_build_studio_region_pos_section">Позиция в регионе (м)</string>
+    <string name="world_build_studio_region_pos_subtitle">Позиция в регионе %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Безвозвратно удалить «%1$s» из содержимого этого объекта?</string>
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
@@ -419,6 +428,50 @@
     <string name="world_build_studio_rot_z">Повор. Z</string>
     <string name="world_build_studio_rotation">Поворот</string>
     <string name="world_build_studio_rotation_section">Поворот (град.)</string>
+    <string name="world_build_studio_script_reset">Сбросить скрипт</string>
+    <string name="world_build_studio_script_reset_status">Сброшен скрипт %1$s</string>
+    <string name="world_build_studio_script_run">Запустить скрипт</string>
+    <string name="world_build_studio_script_started_status">Запущен скрипт %1$s</string>
+    <string name="world_build_studio_script_status_running">Выполняется</string>
+    <string name="world_build_studio_script_status_stopped">Остановлен</string>
+    <string name="world_build_studio_script_stop">Остановить скрипт</string>
+    <string name="world_build_studio_script_stopped_status">Остановлен скрипт %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">Сбросить все</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">Сбросить %1$d скрипт в %2$s?</item>
+        <item quantity="few">Сбросить скрипты (%1$d) в %2$s?</item>
+        <item quantity="many">Сбросить скрипты (%1$d) в %2$s?</item>
+        <item quantity="other">Сбросить скрипты (%1$d) в %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">Сбросить все скрипты?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Сброшен %1$d скрипт в %2$s</item>
+        <item quantity="few">Сброшены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Сброшены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Сброшены скрипты (%1$d) в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Запустить все</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Запущен %1$d скрипт в %2$s</item>
+        <item quantity="few">Запущены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Запущены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Запущены скрипты (%1$d) в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Скрипты (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Остановить все</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">Остановить %1$d скрипт в %2$s?</item>
+        <item quantity="few">Остановить скрипты (%1$d) в %2$s?</item>
+        <item quantity="many">Остановить скрипты (%1$d) в %2$s?</item>
+        <item quantity="other">Остановить скрипты (%1$d) в %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">Остановить все скрипты?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Остановлен %1$d скрипт в %2$s</item>
+        <item quantity="few">Остановлены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">Выбран %1$d прим · #%2$d</item>
         <item quantity="few">Выбраны %1$d прима · Корень #%2$d</item>
@@ -795,6 +848,7 @@
     <string name="world_shared_media_chip_label">Медиа</string>
     <string name="world_shared_media_details_heading">Сведения об объекте и медиа</string>
     <string name="world_shared_media_face_chip">Грань %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Владелец: %1$s · HUD · Грань %2$d</string>
     <string name="world_shared_media_live">ЭФИР</string>
     <string name="world_shared_media_no_url">На грани %1$d не задан URL медиа</string>
     <string name="world_shared_media_probing">Проверка медиа…</string>

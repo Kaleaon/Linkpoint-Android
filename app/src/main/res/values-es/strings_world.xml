@@ -274,6 +274,7 @@
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descripción</string>
     <string name="world_build_studio_edit">Editar</string>
+    <string name="world_build_studio_edit_linked">Editar partes enlazadas</string>
     <string name="world_build_studio_edit_permissions">Editar permisos</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">Cara F%1$d</string>
@@ -332,6 +333,8 @@
     <string name="world_build_studio_invalid_uuid_error">Ingrese un UUID válido de 36 caracteres o elija el Inventario.</string>
     <string name="world_build_studio_link">Enlace</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Cargando contenido de objetos del simulador…</string>
+    <string name="world_build_studio_local_offset_section">Desplazamiento local (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">Desplazamiento local %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">UUID manual</string>
     <string name="world_build_studio_mode_legacy">Clásico</string>
     <string name="world_build_studio_mode_pbr">Material PBR</string>
@@ -341,10 +344,13 @@
     <string name="world_build_studio_multi_select">Selección múltiple</string>
     <string name="world_build_studio_name">Nombre</string>
     <string name="world_build_studio_new_script">Nuevo script</string>
+    <string name="world_build_studio_next_part">Parte siguiente</string>
     <string name="world_build_studio_no_asset_selected">Ninguno seleccionado</string>
     <string name="world_build_studio_no_copy_badge">Sin copia (se mueve fuera del inventario)</string>
     <string name="world_build_studio_object_contains_no_items">El objeto no contiene elementos.</string>
     <string name="world_build_studio_open_full_perms">Abierto completo de perms Tab</string>
+    <string name="world_build_studio_part_child_badge">Parte %1$d de %2$d</string>
+    <string name="world_build_studio_part_root_badge">Raíz (1 de %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">Mezcla</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Corte alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Máscara</string>
@@ -402,9 +408,12 @@
     <string name="world_build_studio_picker_title_texture">Texto de la selección</string>
     <string name="world_build_studio_picker_up">Arriba</string>
     <string name="world_build_studio_position_section">Posición m)</string>
+    <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Precio (L$)</string>
     <string name="world_build_studio_quick_permissions">Permisos rápidos</string>
     <string name="world_build_studio_read">Leer</string>
+    <string name="world_build_studio_region_pos_section">Posición regional (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">Posición regional %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">¿Retirar permanentemente \"%1$s\" del contenido de este objeto?</string>
     <string name="world_build_studio_remove_from_object_title">¿Retirarse del objeto?</string>
     <string name="world_build_studio_repeat_u">Repito U</string>
@@ -414,6 +423,45 @@
     <string name="world_build_studio_rot_z">Rot. Z</string>
     <string name="world_build_studio_rotation">Rotación</string>
     <string name="world_build_studio_rotation_section">Rotación (por ejemplo)</string>
+    <string name="world_build_studio_script_reset">Reiniciar script</string>
+    <string name="world_build_studio_script_reset_status">%1$s reiniciado</string>
+    <string name="world_build_studio_script_run">Ejecutar script</string>
+    <string name="world_build_studio_script_started_status">%1$s iniciado</string>
+    <string name="world_build_studio_script_status_running">En ejecución</string>
+    <string name="world_build_studio_script_status_stopped">Detenido</string>
+    <string name="world_build_studio_script_stop">Detener script</string>
+    <string name="world_build_studio_script_stopped_status">%1$s detenido</string>
+    <string name="world_build_studio_scripts_reset_all">Reiniciar todos</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">¿Reiniciar %1$d script en %2$s?</item>
+        <item quantity="many">¿Reiniciar %1$d scripts en %2$s?</item>
+        <item quantity="other">¿Reiniciar %1$d scripts en %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">¿Reiniciar todos los scripts?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Se reinició %1$d script en %2$s</item>
+        <item quantity="many">Se reiniciaron %1$d scripts en %2$s</item>
+        <item quantity="other">Se reiniciaron %1$d scripts en %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Ejecutar todos</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Se inició %1$d script en %2$s</item>
+        <item quantity="many">Se iniciaron %1$d scripts en %2$s</item>
+        <item quantity="other">Se iniciaron %1$d scripts en %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Scripts del objeto (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Detener todos</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">¿Detener %1$d script en %2$s?</item>
+        <item quantity="many">¿Detener %1$d scripts en %2$s?</item>
+        <item quantity="other">¿Detener %1$d scripts en %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">¿Detener todos los scripts?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Se detuvo %1$d script en %2$s</item>
+        <item quantity="many">Se detuvieron %1$d scripts en %2$s</item>
+        <item quantity="other">Se detuvieron %1$d scripts en %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim seleccionado · #%2$d</item>
         <item quantity="many">%1$d prims seleccionados · Root #%2$d</item>
@@ -785,6 +833,7 @@
     <string name="world_shared_media_chip_label">Medios</string>
     <string name="world_shared_media_details_heading">Detalles de objeto y medios</string>
     <string name="world_shared_media_face_chip">Cara %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Propietario: %1$s · HUD · Cara %2$d</string>
     <string name="world_shared_media_live">VIVE</string>
     <string name="world_shared_media_no_url">No hay URL multimedia configurada en Face %1$d</string>
     <string name="world_shared_media_probing">Comprobando medios…</string>

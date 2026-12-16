@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesDrawShadowState
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
@@ -222,5 +224,86 @@ class GlesAlphaMaskedShadowTest {
             buckets.opaque.map { it.mesh },
         )
         assertEquals(listOf("blended_glass"), buckets.transparent.map { it.mesh })
+    }
+
+    @Test
+    fun sunShadowUniformAndBoneDeduplicationResetsAcrossProgramSwitches() {
+        val state = GlesDrawShadowState()
+        state.beginPass()
+
+        val bonesA = FloatArray(32) { it.toFloat() }
+        val bonesB = FloatArray(32) { (it + 1).toFloat() }
+
+        // First rigged face in SHADOW_RIGGED uploads non-UBO bones; second face sharing the same skeleton skips.
+        assertTrue(state.shouldUploadBones(loc = 9, boneMatrices = bonesA, count = 2))
+        assertFalse(state.shouldUploadBones(loc = 9, boneMatrices = bonesA, count = 2))
+        // Different bone count or different skeleton reference triggers upload.
+        assertTrue(state.shouldUploadBones(loc = 9, boneMatrices = bonesA, count = 1))
+        assertTrue(state.shouldUploadBones(loc = 9, boneMatrices = bonesB, count = 1))
+
+        // Switching to SHADOW_RIGGED_MASKED resets per-program shadow state so the same bones must re-upload.
+        state.reset()
+        assertTrue(state.shouldUploadBones(loc = 9, boneMatrices = bonesB, count = 1))
+        assertFalse(state.shouldUploadBones(loc = 9, boneMatrices = bonesB, count = 1))
+
+        // First alpha-masked item uploads all 7 masked uniforms.
+        val khr = TextureTransform(offsetU = 0.25f, offsetV = 0.5f, scaleU = 2f, scaleV = 2f, rotation = 0.5f)
+        assertTrue(state.shouldUploadUvTransform(loc = 3, repeatU = 1f, repeatV = 1f, offsetU = 0f, offsetV = 0f))
+        assertTrue(state.shouldUploadUvRot(loc = 4, cosRot = 1f, sinRot = 0f))
+        assertTrue(
+            state.shouldUploadKhrXform(
+                GlesDrawShadowState.KHR_SLOT_BASE,
+                loc = 7,
+                offsetU = khr.offsetU,
+                offsetV = khr.offsetV,
+                scaleU = khr.scaleU,
+                scaleV = khr.scaleV,
+            ),
+        )
+        assertTrue(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, loc = 8, rotation = khr.rotation))
+        assertTrue(state.shouldUploadTexFlipY(loc = 5, flipY = true))
+        assertTrue(state.shouldUploadColor(loc = 2, r = 1f, g = 1f, b = 1f, a = 1f))
+        assertTrue(state.shouldUploadAlphaCutoff(loc = 6, alphaCutoff = 0.5f))
+
+        // Consecutive masked item with identical state skips all 7 uploads.
+        assertFalse(state.shouldUploadUvTransform(loc = 3, repeatU = 1f, repeatV = 1f, offsetU = 0f, offsetV = 0f))
+        assertFalse(state.shouldUploadUvRot(loc = 4, cosRot = 1f, sinRot = 0f))
+        assertFalse(
+            state.shouldUploadKhrXform(
+                GlesDrawShadowState.KHR_SLOT_BASE,
+                loc = 7,
+                offsetU = khr.offsetU,
+                offsetV = khr.offsetV,
+                scaleU = khr.scaleU,
+                scaleV = khr.scaleV,
+            ),
+        )
+        assertFalse(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, loc = 8, rotation = khr.rotation))
+        assertFalse(state.shouldUploadTexFlipY(loc = 5, flipY = true))
+        assertFalse(state.shouldUploadColor(loc = 2, r = 1f, g = 1f, b = 1f, a = 1f))
+        assertFalse(state.shouldUploadAlphaCutoff(loc = 6, alphaCutoff = 0.5f))
+
+        // Animated UV update invalidates previous static UV, so a subsequent static item re-uploads.
+        assertTrue(state.shouldUploadUvTransform(loc = 3, repeatU = 1f, repeatV = 1f, offsetU = 0.25f, offsetV = 0f))
+        assertTrue(state.shouldUploadUvTransform(loc = 3, repeatU = 1f, repeatV = 1f, offsetU = 0f, offsetV = 0f))
+
+        // Switching to SHADOW_DEPTH_MASKED resets all masked uniforms so the new program gets fresh uploads.
+        state.reset()
+        assertTrue(state.shouldUploadUvTransform(loc = 3, repeatU = 1f, repeatV = 1f, offsetU = 0f, offsetV = 0f))
+        assertTrue(state.shouldUploadUvRot(loc = 4, cosRot = 1f, sinRot = 0f))
+        assertTrue(
+            state.shouldUploadKhrXform(
+                GlesDrawShadowState.KHR_SLOT_BASE,
+                loc = 7,
+                offsetU = khr.offsetU,
+                offsetV = khr.offsetV,
+                scaleU = khr.scaleU,
+                scaleV = khr.scaleV,
+            ),
+        )
+        assertTrue(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, loc = 8, rotation = khr.rotation))
+        assertTrue(state.shouldUploadTexFlipY(loc = 5, flipY = true))
+        assertTrue(state.shouldUploadColor(loc = 2, r = 1f, g = 1f, b = 1f, a = 1f))
+        assertTrue(state.shouldUploadAlphaCutoff(loc = 6, alphaCutoff = 0.5f))
     }
 }
