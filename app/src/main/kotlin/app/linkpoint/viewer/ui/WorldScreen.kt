@@ -174,6 +174,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -762,10 +763,23 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
+    val deviceTier by host.deviceTierState.collectAsState()
     var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     var phototoolsCaptureMode by rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
-    var selectedVideoResolution by rememberSaveable { mutableStateOf(VideoResolution.HD_720P) }
+    var selectedVideoResolution by rememberSaveable {
+        mutableStateOf(VideoResolution.defaultForTier(deviceTier))
+    }
+    LaunchedEffect(deviceTier) {
+        val clampedSnapshot = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
+        if (clampedSnapshot != selectedSnapshotResolution) {
+            selectedSnapshotResolution = clampedSnapshot
+        }
+        val clampedVideo = VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
+        if (clampedVideo != selectedVideoResolution) {
+            selectedVideoResolution = clampedVideo
+        }
+    }
     val videoRecordingState by renderer.videoRecordingState.collectAsState()
     var lastHandledVideoClipUri by remember { mutableStateOf<String?>(null) }
     var lastObservedVideoState by remember { mutableStateOf(VideoRecordingState.IDLE) }
@@ -2109,13 +2123,22 @@ fun WorldScreen(
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
         val format = selectedSnapshotFormat
-        val resolution = selectedSnapshotResolution
+        val resolution = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
         val metadata = currentSnapshotMetadata()
         scope.launch {
             runPhototools2dSnapshot(
                 format = format,
                 resolution = resolution,
-                saveSnapshot = { fmt, res -> SnapshotCapture.save2dSnapshot(ctx, sv, fmt, res, metadata = metadata) },
+                saveSnapshot = { fmt, res ->
+                    SnapshotCapture.save2dSnapshot(
+                        context = ctx,
+                        surfaceView = sv,
+                        format = fmt,
+                        resolution = res,
+                        metadata = metadata,
+                        deviceTier = deviceTier,
+                    )
+                },
                 onCapturingChanged = { capturingPhoto = it },
                 onHaptic = performHaptic,
                 onStatus = { captureStatus = it },
@@ -2220,20 +2243,28 @@ fun WorldScreen(
             try {
                 // Allow the static scrim to compose before flipping the 6 cubemap camera directions (WCAG 2.3.1).
                 delay(32)
+                val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
+                val faceSize = tierDefaults.panoramaFaceSizePx
+                val outWidth = tierDefaults.panoramaOutputWidth
+                val outHeight = tierDefaults.panoramaOutputHeight
                 val origin = renderer.currentEyePosition()
                 val poses = renderer.cameraRig.cubemapPoses(origin)
                 val captured = ArrayList<Bitmap>(6)
                 for (pose in poses) {
                     renderer.cubemapPoseOverride = pose
                     delay(80) // allow Filament to draw 2+ clean frames at this face pose
-                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = 512, targetHeight = 512)
+                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
                         ?: break
                     captured += bmp
                 }
                 renderer.cubemapPoseOverride = null
                 if (captured.size == 6) {
                     captureStatus = "Stitching 360° equirectangular JPEG…"
-                    val stitched = SnapshotCapture.stitch360PanoramaBitmap(captured.toTypedArray())
+                    val stitched = SnapshotCapture.stitch360PanoramaBitmap(
+                        faces = captured.toTypedArray(),
+                        outWidth = outWidth,
+                        outHeight = outHeight,
+                    )
                     if (stitched != null) {
                         val saved = SnapshotCapture.saveBitmapToDevice(
                             context = ctx,

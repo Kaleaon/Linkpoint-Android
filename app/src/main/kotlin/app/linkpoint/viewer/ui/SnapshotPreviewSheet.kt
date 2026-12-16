@@ -192,6 +192,13 @@ fun SnapshotPreviewSheet(
     val currentRegion by host.session.region.collectAsState()
     val currentParcel by host.session.parcel.collectAsState()
     val agentPos by host.session.agentPosition.collectAsState()
+    val deviceTier by host.deviceTierState.collectAsState()
+    val allowedResolutions = remember(deviceTier) {
+        SnapshotCapture.allowedResolutions(deviceTier)
+    }
+    val effectiveResolution = remember(selectedResolution, deviceTier) {
+        SnapshotCapture.clampResolutionForTier(selectedResolution, deviceTier)
+    }
 
     val isConnected = connState == ConnectionState.CONNECTED
     val hasUploadCap = isConnected && !caps["NewFileAgentInventory"].isNullOrBlank()
@@ -239,7 +246,7 @@ fun SnapshotPreviewSheet(
 
     // Derived framed preview bitmap computed off the main thread whenever rawBitmap, preset, framing, or postcard changes.
     var framedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(rawBitmap, selectedResolution, framingMode, showPostcardBadge, snapshotMetadata, is360Panorama) {
+    LaunchedEffect(rawBitmap, effectiveResolution, framingMode, showPostcardBadge, snapshotMetadata, is360Panorama, deviceTier) {
         val src = rawBitmap
         if (src == null || src.isRecycled) {
             framedPreviewBitmap = null
@@ -252,7 +259,7 @@ fun SnapshotPreviewSheet(
                 val framed = if (is360Panorama) {
                     src
                 } else {
-                    SnapshotCapture.frameBitmap(src, selectedResolution, framingMode)
+                    SnapshotCapture.frameBitmap(src, effectiveResolution, framingMode, deviceTier)
                 }
                 if (showPostcardBadge && !is360Panorama) {
                     val badged = SnapshotCapture.applyPostcardBadge(framed, snapshotMetadata)
@@ -305,11 +312,11 @@ fun SnapshotPreviewSheet(
 
     val srcW = rawBitmap?.takeUnless { it.isRecycled }?.width ?: 1920
     val srcH = rawBitmap?.takeUnless { it.isRecycled }?.height ?: 1080
-    val (j2kW, j2kH) = remember(srcW, srcH, selectedResolution) {
-        SnapshotCapture.computeJ2kUploadDimensions(srcW, srcH, selectedResolution)
+    val (j2kW, j2kH) = remember(srcW, srcH, effectiveResolution, deviceTier) {
+        SnapshotCapture.computeJ2kUploadDimensions(srcW, srcH, effectiveResolution, deviceTier = deviceTier)
     }
-    val (localW, localH) = remember(srcW, srcH, selectedResolution) {
-        SnapshotCapture.computeTargetDimensions(srcW, srcH, selectedResolution)
+    val (localW, localH) = remember(srcW, srcH, effectiveResolution, deviceTier) {
+        SnapshotCapture.computeTargetDimensions(srcW, srcH, effectiveResolution, deviceTier = deviceTier)
     }
 
     val hasValidBitmap = rawBitmap != null && !rawBitmap.isRecycled
@@ -521,17 +528,17 @@ fun SnapshotPreviewSheet(
                         modifier = Modifier.selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        SnapshotResolution.entries.forEach { res ->
+                        allowedResolutions.forEach { res ->
                             ThemedChip(
                                 onClick = {
-                                    if (selectedResolution != res) {
+                                    if (effectiveResolution != res) {
                                         onSelectResolution(res)
                                         invalidateQuote()
                                     }
                                 },
                                 label = { Text(res.label) },
                                 modifier = Modifier.testTag("snapshot_preview_res_${res.name.lowercase()}"),
-                                selected = selectedResolution == res,
+                                selected = effectiveResolution == res,
                                 enabled = !isUploadingOrQuoting,
                             )
                         }
@@ -758,12 +765,13 @@ fun SnapshotPreviewSheet(
                                             context = ctx,
                                             bitmap = bmp,
                                             format = selectedFormat,
-                                            resolution = selectedResolution,
+                                            resolution = effectiveResolution,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
                                             metadata = snapshotMetadata,
                                             includePostcardBadge = showPostcardBadge,
                                             is360Panorama = is360Panorama,
+                                            deviceTier = deviceTier,
                                         )
                                         if (saved != null) {
                                             val msg = ctx.getString(R.string.phototools_status_saved_2d, saved)
@@ -823,12 +831,13 @@ fun SnapshotPreviewSheet(
                                             context = ctx,
                                             bitmap = bmp,
                                             format = selectedFormat,
-                                            resolution = selectedResolution,
+                                            resolution = effectiveResolution,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
                                             metadata = snapshotMetadata,
                                             includePostcardBadge = showPostcardBadge,
                                             is360Panorama = is360Panorama,
+                                            deviceTier = deviceTier,
                                         )
                                         if (prepared != null) {
                                             performHaptic(HapticEffect.CONFIRM)
@@ -957,7 +966,7 @@ fun SnapshotPreviewSheet(
                                             description = snapshotDescription,
                                             encodeJ2k = {
                                                 val uploadSource = if (showPostcardBadge && !is360Panorama) {
-                                                    val framed = SnapshotCapture.frameBitmap(bmp, selectedResolution, framingMode)
+                                                    val framed = SnapshotCapture.frameBitmap(bmp, effectiveResolution, framingMode, deviceTier)
                                                     val badged = SnapshotCapture.applyPostcardBadge(framed, snapshotMetadata)
                                                     if (badged !== framed && framed !== bmp && !framed.isRecycled) {
                                                         framed.recycle()
@@ -969,8 +978,9 @@ fun SnapshotPreviewSheet(
                                                 try {
                                                     SnapshotCapture.encodeBitmapToJ2c(
                                                         bitmap = uploadSource,
-                                                        resolution = if (uploadSource !== bmp) SnapshotResolution.NATIVE else selectedResolution,
+                                                        resolution = if (uploadSource !== bmp) SnapshotResolution.NATIVE else effectiveResolution,
                                                         framingMode = framingMode,
+                                                        deviceTier = deviceTier,
                                                     )
                                                 } finally {
                                                     if (uploadSource !== bmp && !uploadSource.isRecycled) {

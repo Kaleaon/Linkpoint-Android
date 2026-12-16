@@ -25,6 +25,8 @@ import android.view.SurfaceView
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.EquirectangularStitcher
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
@@ -676,10 +678,12 @@ object SnapshotCapture {
         metadata: SnapshotMetadata? = null,
         includePostcardBadge: Boolean = false,
         is360Panorama: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
         return withContext(Dispatchers.Default) {
-            val framed = if (is360Panorama) bitmap else frameBitmap(bitmap, resolution, framingMode)
+            val framed = if (is360Panorama) bitmap else frameBitmap(bitmap, effectiveResolution, framingMode, deviceTier)
             val rendered = if (includePostcardBadge && !is360Panorama) {
                 applyPostcardBadge(framed, metadata)
             } else {
@@ -728,6 +732,7 @@ object SnapshotCapture {
         metadata: SnapshotMetadata? = null,
         includePostcardBadge: Boolean = false,
         is360Panorama: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): PreparedShareSnapshot? {
         val effectiveFormat = if (is360Panorama) SnapshotFormat.JPEG else format
         val bytes = renderSnapshotBytes(
@@ -738,6 +743,7 @@ object SnapshotCapture {
             metadata = metadata,
             includePostcardBadge = includePostcardBadge,
             is360Panorama = is360Panorama,
+            deviceTier = deviceTier,
         ) ?: return null
 
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
@@ -812,18 +818,37 @@ object SnapshotCapture {
     /** Default inventory/file name for a newly captured snapshot (`Linkpoint Snapshot yyyyMMdd_HHmmss`). */
     fun defaultSnapshotName(now: Instant = Instant.now()): String = "Linkpoint Snapshot ${now.atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)}"
 
+    /** Returns the snapshot resolution presets allowed for [deviceTier]. */
+    fun allowedResolutions(deviceTier: DeviceTier): List<SnapshotResolution> = if (DeviceTierDefaults.forTier(deviceTier).allowHiRes2kSnapshot) {
+        SnapshotResolution.entries
+    } else {
+        SnapshotResolution.entries.filter { it != SnapshotResolution.HI_RES_2K }
+    }
+
+    /** Defensively clamps [SnapshotResolution.HI_RES_2K] to [SnapshotResolution.HD_1080P] on constrained devices. */
+    fun clampResolutionForTier(
+        resolution: SnapshotResolution,
+        deviceTier: DeviceTier,
+    ): SnapshotResolution = if (!DeviceTierDefaults.forTier(deviceTier).allowHiRes2kSnapshot && resolution == SnapshotResolution.HI_RES_2K) {
+        SnapshotResolution.HD_1080P
+    } else {
+        resolution
+    }
+
     /** Resolve the pixel dimensions for [resolution] given a source viewport size. */
     fun computeTargetDimensions(
         srcWidth: Int,
         srcHeight: Int,
         resolution: SnapshotResolution,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Pair<Int, Int> {
         val safeW = srcWidth.coerceAtLeast(1)
         val safeH = srcHeight.coerceAtLeast(1)
-        return if (resolution == SnapshotResolution.NATIVE || resolution.width <= 0 || resolution.height <= 0) {
+        val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
+        return if (effectiveResolution == SnapshotResolution.NATIVE || effectiveResolution.width <= 0 || effectiveResolution.height <= 0) {
             safeW to safeH
         } else {
-            resolution.width to resolution.height
+            effectiveResolution.width to effectiveResolution.height
         }
     }
 
@@ -837,8 +862,9 @@ object SnapshotCapture {
         srcHeight: Int,
         resolution: SnapshotResolution,
         maxDimension: Int = J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Pair<Int, Int> {
-        val (targetW, targetH) = computeTargetDimensions(srcWidth, srcHeight, resolution)
+        val (targetW, targetH) = computeTargetDimensions(srcWidth, srcHeight, resolution, deviceTier)
         val clampedMax = maxDimension.coerceIn(4, J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
         val longest = max(targetW, targetH)
         val (scaledW, scaledH) = if (longest > clampedMax) {
@@ -917,8 +943,9 @@ object SnapshotCapture {
         source: Bitmap,
         resolution: SnapshotResolution,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Bitmap {
-        val (targetW, targetH) = computeTargetDimensions(source.width, source.height, resolution)
+        val (targetW, targetH) = computeTargetDimensions(source.width, source.height, resolution, deviceTier)
         return frameBitmapToDimensions(source, targetW, targetH, framingMode)
     }
 
@@ -1027,9 +1054,10 @@ object SnapshotCapture {
         resolution: SnapshotResolution,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         maxDimension: Int = J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): SnapshotJ2kPayload = withContext(Dispatchers.Default) {
         require(!bitmap.isRecycled) { "Snapshot bitmap has already been recycled" }
-        val (targetW, targetH) = computeTargetDimensions(bitmap.width, bitmap.height, resolution)
+        val (targetW, targetH) = computeTargetDimensions(bitmap.width, bitmap.height, resolution, deviceTier)
         val clampedMax = maxDimension.coerceIn(4, J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
         val longest = max(targetW, targetH)
         val (uploadFrameW, uploadFrameH) = if (longest > clampedMax) {
@@ -1093,6 +1121,7 @@ object SnapshotCapture {
         metadata: SnapshotMetadata? = null,
         includePostcardBadge: Boolean = false,
         is360Panorama: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): String? {
         val effectiveFormat = if (is360Panorama) SnapshotFormat.JPEG else format
         val bytes = renderSnapshotBytes(
@@ -1103,6 +1132,7 @@ object SnapshotCapture {
             metadata = metadata,
             includePostcardBadge = includePostcardBadge,
             is360Panorama = is360Panorama,
+            deviceTier = deviceTier,
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
@@ -1170,8 +1200,10 @@ object SnapshotCapture {
         format: SnapshotFormat = SnapshotFormat.JPEG,
         resolution: SnapshotResolution = SnapshotResolution.NATIVE,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): ByteArray? {
-        val bmp = captureSurfaceBitmap(surfaceView, resolution.width, resolution.height, framingMode) ?: return null
+        val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
+        val bmp = captureSurfaceBitmap(surfaceView, effectiveResolution.width, effectiveResolution.height, framingMode) ?: return null
         return withContext(Dispatchers.Default) {
             try {
                 val baos = ByteArrayOutputStream()
@@ -1357,8 +1389,9 @@ object SnapshotCapture {
         format: SnapshotFormat = SnapshotFormat.JPEG,
         resolution: SnapshotResolution = SnapshotResolution.NATIVE,
         metadata: SnapshotMetadata? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): String? {
-        val rawBytes = capture2dBytes(surfaceView, format, resolution) ?: return null
+        val rawBytes = capture2dBytes(surfaceView, format, resolution, deviceTier = deviceTier) ?: return null
         val bytes = if (format == SnapshotFormat.JPEG && metadata != null) {
             withContext(Dispatchers.Default) {
                 injectJpegMetadata(rawBytes, metadata)
@@ -1378,28 +1411,39 @@ object SnapshotCapture {
 
     /**
      * Stitch 6 captured square cubemap bitmaps (`+X, -X, +Y, -Y, +Z, -Z`) into a 2:1
-     * equirectangular [Bitmap] and recycle the input [faces].
+     * equirectangular [Bitmap], recycling each input face bitmap immediately after extracting
+     * its pixels and streaming stitched rows directly into the destination bitmap.
      */
     suspend fun stitch360PanoramaBitmap(
         faces: Array<Bitmap>,
-        outWidth: Int = 2048,
-        outHeight: Int = 1024,
+        outWidth: Int = DeviceTierDefaults.DEFAULT_PANORAMA_OUTPUT_WIDTH,
+        outHeight: Int = DeviceTierDefaults.DEFAULT_PANORAMA_OUTPUT_HEIGHT,
     ): Bitmap? = withContext(Dispatchers.Default) {
-        if (faces.size != 6) return@withContext null
+        if (faces.size != 6 || outWidth <= 0 || outHeight <= 0 || faces.any { it.isRecycled }) {
+            return@withContext null
+        }
+        var outBmp: Bitmap? = null
         try {
-            val faceSize = minOf(faces[0].width, faces[0].height).coerceAtLeast(16)
-            val rgbaFaces = Array(6) { idx -> bitmapCenterSquareToRgba(faces[idx], faceSize) }
-            val stitchedRgba = EquirectangularStitcher.stitch(rgbaFaces.toList(), faceSize, outWidth, outHeight)
-            val pixels = IntArray(outWidth * outHeight)
-            var p = 0
-            for (i in pixels.indices) {
-                val r = stitchedRgba[p++].toInt() and 0xFF
-                val g = stitchedRgba[p++].toInt() and 0xFF
-                val b = stitchedRgba[p++].toInt() and 0xFF
-                val a = stitchedRgba[p++].toInt() and 0xFF
-                pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            val faceSize = faces.minOf { minOf(it.width, it.height) }.coerceAtLeast(16)
+            val scratchPixels = IntArray(faceSize * faceSize)
+            val rgbaFaces = ArrayList<ByteArray>(6)
+            for (idx in 0 until 6) {
+                val face = faces[idx]
+                val rgba = bitmapCenterSquareToRgba(face, faceSize, scratchPixels)
+                if (!face.isRecycled) {
+                    face.recycle()
+                }
+                val _ = rgbaFaces.add(rgba)
             }
-            Bitmap.createBitmap(pixels, outWidth, outHeight, Bitmap.Config.ARGB_8888)
+            val destination = createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+            outBmp = destination
+            EquirectangularStitcher.stitchRowsArgb(rgbaFaces, faceSize, outWidth, outHeight) { y, rowArgb ->
+                destination.setPixels(rowArgb, 0, outWidth, 0, y, outWidth, 1)
+            }
+            destination
+        } catch (t: Throwable) {
+            outBmp?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+            throw t
         } finally {
             for (f in faces) {
                 if (!f.isRecycled) f.recycle()
@@ -1415,8 +1459,8 @@ object SnapshotCapture {
     suspend fun stitchAndSave360Panorama(
         context: Context,
         faces: Array<Bitmap>,
-        outWidth: Int = 2048,
-        outHeight: Int = 1024,
+        outWidth: Int = DeviceTierDefaults.DEFAULT_PANORAMA_OUTPUT_WIDTH,
+        outHeight: Int = DeviceTierDefaults.DEFAULT_PANORAMA_OUTPUT_HEIGHT,
         metadata: SnapshotMetadata? = null,
     ): String? {
         val eqBmp = stitch360PanoramaBitmap(faces, outWidth, outHeight) ?: return null
@@ -1436,14 +1480,18 @@ object SnapshotCapture {
         }
     }
 
-    private fun bitmapCenterSquareToRgba(bmp: Bitmap, size: Int): ByteArray {
+    private fun bitmapCenterSquareToRgba(
+        bmp: Bitmap,
+        size: Int,
+        scratchPixels: IntArray,
+    ): ByteArray {
         val x0 = ((bmp.width - size) / 2).coerceAtLeast(0)
         val y0 = ((bmp.height - size) / 2).coerceAtLeast(0)
-        val pixels = IntArray(size * size)
-        bmp.getPixels(pixels, 0, size, x0, y0, size, size)
+        bmp.getPixels(scratchPixels, 0, size, x0, y0, size, size)
         val out = ByteArray(size * size * 4)
         var dst = 0
-        for (px in pixels) {
+        for (i in 0 until size * size) {
+            val px = scratchPixels[i]
             out[dst++] = ((px ushr 16) and 0xFF).toByte()
             out[dst++] = ((px ushr 8) and 0xFF).toByte()
             out[dst++] = (px and 0xFF).toByte()

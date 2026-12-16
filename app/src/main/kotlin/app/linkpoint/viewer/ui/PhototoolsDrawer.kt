@@ -86,6 +86,7 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedVideoClip
+import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.SsaoQuality
@@ -212,6 +213,19 @@ fun PhototoolsDrawer(
     val ssaoQuality by host.ssaoQuality.collectAsState()
     val ssrEnabled by host.ssrEnabled.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
+    val deviceTier by host.deviceTierState.collectAsState()
+    val allowedSnapshotResolutions = remember(deviceTier) {
+        SnapshotCapture.allowedResolutions(deviceTier)
+    }
+    val effectiveSnapshotResolution = remember(selectedResolution, deviceTier) {
+        SnapshotCapture.clampResolutionForTier(selectedResolution, deviceTier)
+    }
+    val allowedVideoResolutions = remember(deviceTier) {
+        VideoResolution.allowedForTier(deviceTier)
+    }
+    val effectiveVideoResolution = remember(selectedVideoResolution, deviceTier) {
+        VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
+    }
     val backendCap =
         remember(renderBackendStatus) {
             resolveRenderBackendCapabilities(renderBackendStatus)
@@ -397,9 +411,9 @@ fun PhototoolsDrawer(
                         modifier = Modifier.selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        SnapshotResolution.entries.forEach { res ->
+                        allowedSnapshotResolutions.forEach { res ->
                             ThemedChip(
-                                selected = selectedResolution == res,
+                                selected = effectiveSnapshotResolution == res,
                                 onClick = { onSelectResolution(res) },
                                 label = { Text(res.label) },
                                 modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
@@ -471,9 +485,9 @@ fun PhototoolsDrawer(
                         modifier = Modifier.selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        VideoResolution.entries.forEach { res ->
+                        allowedVideoResolutions.forEach { res ->
                             ThemedChip(
-                                selected = selectedVideoResolution == res,
+                                selected = effectiveVideoResolution == res,
                                 enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
                                 onClick = { onSelectVideoResolution(res) },
                                 label = { Text(res.label) },

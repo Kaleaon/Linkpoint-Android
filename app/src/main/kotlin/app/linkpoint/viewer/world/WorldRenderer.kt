@@ -510,7 +510,11 @@ class WorldRenderer(
             mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         },
     )
-    private val videoRecorder: ViewportVideoRecorder = ViewportVideoRecorder(context, engine)
+    private val videoRecorder: ViewportVideoRecorder = ViewportVideoRecorder(
+        context = context,
+        engine = engine,
+        deviceTier = deviceTier,
+    )
 
     override val supportsViewportVideoRecording: Boolean = true
     override val videoRecordingState: StateFlow<VideoRecordingSnapshot>
@@ -524,7 +528,8 @@ class WorldRenderer(
         if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
             return false
         }
-        return videoRecorder.start(resolution = resolution, metadata = metadata)
+        val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
+        return videoRecorder.start(resolution = effectiveResolution, metadata = metadata)
     }
 
     override fun stopVideoRecording(reason: VideoStopReason) {
