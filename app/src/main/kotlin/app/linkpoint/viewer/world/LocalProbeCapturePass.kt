@@ -428,6 +428,14 @@ class LocalProbeCapturePass(
         activeFaceRenderTarget = null
     }
 
+    private fun destroyOrEnqueueTexture(texture: Texture) {
+        if (textureDestroyer != null) {
+            textureDestroyer.enqueue(texture)
+        } else {
+            engine.destroyTexture(texture)
+        }
+    }
+
     private fun destroyStaging() {
         destroyFaceRenderTarget()
         stagingCubemap?.let { retireTexture(it) }

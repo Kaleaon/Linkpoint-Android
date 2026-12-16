@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -96,6 +99,8 @@ import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.EditHistoryStack
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -113,7 +118,9 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -131,6 +138,61 @@ enum class BuildStudioTab(
     TEXTURE("Texture"),
     CONTENTS("Contents"),
     FEATURES("Features"),
+}
+
+internal enum class BuildEditKind {
+    TRANSFORM,
+    SHAPE,
+}
+
+internal data class BuildObjectSnapshot(
+    val position: Vec3,
+    val rotationEulerDeg: Vec3,
+    val scale: Vec3,
+    val params: PrimParams,
+    val kind: BuildEditKind,
+)
+
+private data class BuildTransformErrors(
+    val px: String? = null,
+    val py: String? = null,
+    val pz: String? = null,
+    val sx: String? = null,
+    val sy: String? = null,
+    val sz: String? = null,
+    val rx: String? = null,
+    val ry: String? = null,
+    val rz: String? = null,
+)
+
+internal data class AxisStepOption(
+    val step: Float,
+    val label: String,
+)
+
+private val POSITION_SIZE_STEPS = listOf(
+    AxisStepOption(0.01f, "0.01m"),
+    AxisStepOption(0.05f, "0.05m"),
+    AxisStepOption(0.1f, "0.1m"),
+    AxisStepOption(1f, "1m"),
+)
+
+private val ROTATION_STEPS = listOf(
+    AxisStepOption(1f, "1°"),
+    AxisStepOption(15f, "15°"),
+    AxisStepOption(45f, "45°"),
+)
+
+internal fun nudgeAxisDecimal(
+    raw: String,
+    delta: Float,
+    decimals: Int,
+    range: ClosedFloatingPointRange<Float>? = null,
+): String {
+    val current = LocaleFormatters.parseDecimalFloat(raw) ?: 0f
+    val unclamped = current + delta
+    val next = if (range != null) unclamped.coerceIn(range.start, range.endInclusive) else unclamped
+    return LocaleFormatters.formatDecimal(next, decimals = decimals)
 }
 
 internal fun filterAddToTaskInventoryCandidates(
@@ -184,9 +246,12 @@ fun BuildStudioSheet(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val performHaptic = rememberHapticPerformer()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val undoAppliedMsg = stringResource(R.string.world_build_undo_applied)
+    val redoAppliedMsg = stringResource(R.string.world_build_redo_applied)
     val propsMap by session.objectProperties.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
     val taskInventoryStates by session.taskInventoryStates.collectAsState()
@@ -277,6 +342,148 @@ fun BuildStudioSheet(
         }
     }
 
+    val initialEuler = remember(selectedObject?.localId, selectedObject?.rotation) {
+        selectedObject?.rotation?.toEulerDegrees() ?: Vec3.ZERO
+    }
+    var px by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.x ?: 0f, decimals = 3))
+    }
+    var py by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.y ?: 0f, decimals = 3))
+    }
+    var pz by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.z ?: 0f, decimals = 3))
+    }
+    var sx by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.x ?: 0.5f, decimals = 3))
+    }
+    var sy by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.y ?: 0.5f, decimals = 3))
+    }
+    var sz by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.z ?: 0.5f, decimals = 3))
+    }
+    var rx by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.x, decimals = 1))
+    }
+    var ry by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.y, decimals = 1))
+    }
+    var rz by remember(selectedObject?.localId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.z, decimals = 1))
+    }
+    var transformErrors by remember(selectedObject?.localId) { mutableStateOf(BuildTransformErrors()) }
+    var shapeParams by remember(selectedObject?.localId) {
+        mutableStateOf(selectedObject?.params ?: PrimParams())
+    }
+    var lastAppliedSnapshot by remember(selectedObject?.localId) {
+        mutableStateOf(
+            selectedObject?.let { obj ->
+                BuildObjectSnapshot(
+                    position = obj.position,
+                    rotationEulerDeg = obj.rotation.toEulerDegrees(),
+                    scale = obj.scale,
+                    params = obj.params,
+                    kind = BuildEditKind.TRANSFORM,
+                )
+            },
+        )
+    }
+    val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
+    var historyRevision by remember(selectedObject?.localId) { mutableIntStateOf(0) }
+    val activeHistory = selectedObject?.let { obj ->
+        historyByObject.getOrPut(obj.localId) { EditHistoryStack() }
+    }
+    val canUndoBuild = remember(activeHistory, historyRevision) { activeHistory?.canUndo == true }
+    val canRedoBuild = remember(activeHistory, historyRevision) { activeHistory?.canRedo == true }
+
+    fun applySnapshotToFields(snapshot: BuildObjectSnapshot) {
+        px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
+        py = LocaleFormatters.formatDecimal(snapshot.position.y, decimals = 3)
+        pz = LocaleFormatters.formatDecimal(snapshot.position.z, decimals = 3)
+        sx = LocaleFormatters.formatDecimal(snapshot.scale.x, decimals = 3)
+        sy = LocaleFormatters.formatDecimal(snapshot.scale.y, decimals = 3)
+        sz = LocaleFormatters.formatDecimal(snapshot.scale.z, decimals = 3)
+        rx = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.x, decimals = 1)
+        ry = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.y, decimals = 1)
+        rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
+        transformErrors = BuildTransformErrors()
+        shapeParams = snapshot.params
+        lastAppliedSnapshot = snapshot
+    }
+
+    fun replaySnapshotToSimulator(
+        localId: Long,
+        replayKind: BuildEditKind,
+        target: BuildObjectSnapshot,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMsg,
+        onDisconnected = {
+            performHaptic(HapticEffect.REJECT)
+            setStatus(it, isError = true)
+        },
+    ) {
+        when (replayKind) {
+            BuildEditKind.TRANSFORM -> {
+                val packedRot = Quat.fromEulerDegrees(
+                    xDeg = target.rotationEulerDeg.x,
+                    yDeg = target.rotationEulerDeg.y,
+                    zDeg = target.rotationEulerDeg.z,
+                ).toPackedXyz()
+                session.editObjectTransform(
+                    localId = localId,
+                    position = target.position,
+                    rotationXyz = packedRot,
+                    scale = target.scale,
+                )
+            }
+
+            BuildEditKind.SHAPE -> {
+                session.updateObjectShape(localId, target.params)
+            }
+        }
+    }
+
+    fun handleBuildUndo() {
+        val obj = selectedObject ?: return
+        val history = activeHistory ?: return
+        if (!history.canUndo) return
+        if (!isConnected) {
+            performHaptic(HapticEffect.REJECT)
+            setStatus(disconnectedMsg, isError = true)
+            return
+        }
+        val leaving = history.current ?: return
+        val target = history.undo() ?: return
+        if (replaySnapshotToSimulator(obj.localId, leaving.kind, target)) {
+            applySnapshotToFields(target)
+            historyRevision += 1
+            setStatus(undoAppliedMsg)
+        } else {
+            val _ = history.redo()
+        }
+    }
+
+    fun handleBuildRedo() {
+        val obj = selectedObject ?: return
+        val history = activeHistory ?: return
+        if (!history.canRedo) return
+        if (!isConnected) {
+            performHaptic(HapticEffect.REJECT)
+            setStatus(disconnectedMsg, isError = true)
+            return
+        }
+        val target = history.redo() ?: return
+        if (replaySnapshotToSimulator(obj.localId, target.kind, target)) {
+            applySnapshotToFields(target)
+            historyRevision += 1
+            setStatus(redoAppliedMsg)
+        } else {
+            val _ = history.undo()
+        }
+    }
+
     ThemedToolPanel(
         title =
         if (selectedObject ==
@@ -302,6 +509,14 @@ fun BuildStudioSheet(
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
+            ThemedUndoRedoHeaderActions(
+                canUndo = selectedObject != null && canUndoBuild,
+                canRedo = selectedObject != null && canRedoBuild,
+                onUndo = ::handleBuildUndo,
+                onRedo = ::handleBuildRedo,
+                undoTestTag = "build_studio_undo_button",
+                redoTestTag = "build_studio_redo_button",
+            )
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -588,52 +803,12 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.OBJECT -> {
                     if (selectedObject != null) {
-                        val initialEuler =
-                            remember(selectedObject.localId, selectedObject.rotation) {
-                                selectedObject.rotation.toEulerDegrees()
-                            }
                         var name by remember(selectedObject.localId, inspectInfo?.name) {
                             mutableStateOf(inspectInfo?.name ?: "Object #${selectedObject.localId}")
                         }
                         var desc by remember(selectedObject.localId, inspectInfo?.description) {
                             mutableStateOf(inspectInfo?.description.orEmpty())
                         }
-                        var px by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.x, decimals = 3)) }
-                        var py by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.y, decimals = 3)) }
-                        var pz by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.z, decimals = 3)) }
-                        var sx by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.x, decimals = 3)) }
-                        var sy by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.y, decimals = 3)) }
-                        var sz by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.z, decimals = 3)) }
-                        var rx by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.x, decimals = 1)) }
-                        var ry by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.y, decimals = 1)) }
-                        var rz by remember(
-                            selectedObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.z, decimals = 1)) }
-                        var pxError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var pyError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var pzError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var sxError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var syError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var szError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var rxError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var ryError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
-                        var rzError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
                         val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
                         val fixInvalidNumbersStatus =
                             stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
@@ -699,84 +874,94 @@ fun BuildStudioSheet(
                             firstValue = px,
                             onFirstChange = {
                                 px = it
-                                pxError = null
+                                if (transformErrors.px != null) transformErrors = transformErrors.copy(px = null)
                             },
                             firstLabel = "X",
                             secondValue = py,
                             onSecondChange = {
                                 py = it
-                                pyError = null
+                                if (transformErrors.py != null) transformErrors = transformErrors.copy(py = null)
                             },
                             secondLabel = "Y",
                             thirdValue = pz,
                             onThirdChange = {
                                 pz = it
-                                pzError = null
+                                if (transformErrors.pz != null) transformErrors = transformErrors.copy(pz = null)
                             },
                             thirdLabel = "Z",
                             host = host,
                             firstTag = "build_pos_x",
                             secondTag = "build_pos_y",
                             thirdTag = "build_pos_z",
-                            firstError = pxError,
-                            secondError = pyError,
-                            thirdError = pzError,
+                            firstError = transformErrors.px,
+                            secondError = transformErrors.py,
+                            thirdError = transformErrors.pz,
+                            stepOptions = POSITION_SIZE_STEPS,
+                            decimals = 3,
+                            stepTagPrefix = "build_pos",
                         )
                         ThemedSectionTitle(stringResource(R.string.world_build_studio_size_section))
                         ResponsiveAxisTripleRow(
                             firstValue = sx,
                             onFirstChange = {
                                 sx = it
-                                sxError = null
+                                if (transformErrors.sx != null) transformErrors = transformErrors.copy(sx = null)
                             },
                             firstLabel = stringResource(R.string.world_build_studio_size_x),
                             secondValue = sy,
                             onSecondChange = {
                                 sy = it
-                                syError = null
+                                if (transformErrors.sy != null) transformErrors = transformErrors.copy(sy = null)
                             },
                             secondLabel = stringResource(R.string.world_build_studio_size_y),
                             thirdValue = sz,
                             onThirdChange = {
                                 sz = it
-                                szError = null
+                                if (transformErrors.sz != null) transformErrors = transformErrors.copy(sz = null)
                             },
                             thirdLabel = stringResource(R.string.world_build_studio_size_z),
                             host = host,
                             firstTag = "build_size_x",
                             secondTag = "build_size_y",
                             thirdTag = "build_size_z",
-                            firstError = sxError,
-                            secondError = syError,
-                            thirdError = szError,
+                            firstError = transformErrors.sx,
+                            secondError = transformErrors.sy,
+                            thirdError = transformErrors.sz,
+                            stepOptions = POSITION_SIZE_STEPS,
+                            decimals = 3,
+                            valueRange = 0.01f..64f,
+                            stepTagPrefix = "build_size",
                         )
                         ThemedSectionTitle(stringResource(R.string.world_build_studio_rotation_section))
                         ResponsiveAxisTripleRow(
                             firstValue = rx,
                             onFirstChange = {
                                 rx = it
-                                rxError = null
+                                if (transformErrors.rx != null) transformErrors = transformErrors.copy(rx = null)
                             },
                             firstLabel = stringResource(R.string.world_build_studio_rot_x),
                             secondValue = ry,
                             onSecondChange = {
                                 ry = it
-                                ryError = null
+                                if (transformErrors.ry != null) transformErrors = transformErrors.copy(ry = null)
                             },
                             secondLabel = stringResource(R.string.world_build_studio_rot_y),
                             thirdValue = rz,
                             onThirdChange = {
                                 rz = it
-                                rzError = null
+                                if (transformErrors.rz != null) transformErrors = transformErrors.copy(rz = null)
                             },
                             thirdLabel = stringResource(R.string.world_build_studio_rot_z),
                             host = host,
                             firstTag = "build_rot_x",
                             secondTag = "build_rot_y",
                             thirdTag = "build_rot_z",
-                            firstError = rxError,
-                            secondError = ryError,
-                            thirdError = rzError,
+                            firstError = transformErrors.rx,
+                            secondError = transformErrors.ry,
+                            thirdError = transformErrors.rz,
+                            stepOptions = ROTATION_STEPS,
+                            decimals = 1,
+                            stepTagPrefix = "build_rot",
                         )
                         ThemedButton(
                             enabled = isConnected,
@@ -791,15 +976,17 @@ fun BuildStudioSheet(
                                 val parsedRy = LocaleFormatters.parseDecimalFloat(ry)
                                 val parsedRz = LocaleFormatters.parseDecimalFloat(rz)
 
-                                pxError = if (parsedPx == null) invalidNumberMsg else null
-                                pyError = if (parsedPy == null) invalidNumberMsg else null
-                                pzError = if (parsedPz == null) invalidNumberMsg else null
-                                sxError = if (parsedSx == null) invalidNumberMsg else null
-                                syError = if (parsedSy == null) invalidNumberMsg else null
-                                szError = if (parsedSz == null) invalidNumberMsg else null
-                                rxError = if (parsedRx == null) invalidNumberMsg else null
-                                ryError = if (parsedRy == null) invalidNumberMsg else null
-                                rzError = if (parsedRz == null) invalidNumberMsg else null
+                                transformErrors = BuildTransformErrors(
+                                    px = if (parsedPx == null) invalidNumberMsg else null,
+                                    py = if (parsedPy == null) invalidNumberMsg else null,
+                                    pz = if (parsedPz == null) invalidNumberMsg else null,
+                                    sx = if (parsedSx == null) invalidNumberMsg else null,
+                                    sy = if (parsedSy == null) invalidNumberMsg else null,
+                                    sz = if (parsedSz == null) invalidNumberMsg else null,
+                                    rx = if (parsedRx == null) invalidNumberMsg else null,
+                                    ry = if (parsedRy == null) invalidNumberMsg else null,
+                                    rz = if (parsedRz == null) invalidNumberMsg else null,
+                                )
 
                                 if (parsedPx == null || parsedPy == null || parsedPz == null ||
                                     parsedSx == null || parsedSy == null || parsedSz == null ||
@@ -809,12 +996,19 @@ fun BuildStudioSheet(
                                     return@ThemedButton
                                 }
 
+                                val targetPos = Vec3(parsedPx, parsedPy, parsedPz)
+                                val targetEuler = Vec3(parsedRx, parsedRy, parsedRz)
+                                val targetScale = Vec3(
+                                    parsedSx.coerceIn(0.01f, 64f),
+                                    parsedSy.coerceIn(0.01f, 64f),
+                                    parsedSz.coerceIn(0.01f, 64f),
+                                )
                                 val targetRot =
                                     Quat
                                         .fromEulerDegrees(
-                                            xDeg = parsedRx,
-                                            yDeg = parsedRy,
-                                            zDeg = parsedRz,
+                                            xDeg = targetEuler.x,
+                                            yDeg = targetEuler.y,
+                                            zDeg = targetEuler.z,
                                         ).toPackedXyz()
                                 if (runConnectedSessionAction(
                                         session = session,
@@ -823,17 +1017,29 @@ fun BuildStudioSheet(
                                     ) {
                                         session.editObjectTransform(
                                             selectedObject.localId,
-                                            position = Vec3(parsedPx, parsedPy, parsedPz),
+                                            position = targetPos,
                                             rotationXyz = targetRot,
-                                            scale =
-                                            Vec3(
-                                                parsedSx.coerceIn(0.01f, 64f),
-                                                parsedSy.coerceIn(0.01f, 64f),
-                                                parsedSz.coerceIn(0.01f, 64f),
-                                            ),
+                                            scale = targetScale,
                                         )
                                     }
                                 ) {
+                                    val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
+                                        position = selectedObject.position,
+                                        rotationEulerDeg = initialEuler,
+                                        scale = selectedObject.scale,
+                                        params = shapeParams,
+                                        kind = BuildEditKind.TRANSFORM,
+                                    )
+                                    val preSnapshot = base.copy(kind = BuildEditKind.TRANSFORM)
+                                    val postSnapshot = base.copy(
+                                        position = targetPos,
+                                        rotationEulerDeg = targetEuler,
+                                        scale = targetScale,
+                                        kind = BuildEditKind.TRANSFORM,
+                                    )
+                                    activeHistory?.recordTransition(preSnapshot, postSnapshot)
+                                    lastAppliedSnapshot = postSnapshot
+                                    historyRevision += 1
                                     setStatus("Applied transform & rotation")
                                 }
                             },
@@ -1236,7 +1442,6 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.SHAPE -> {
                     if (selectedObject != null) {
-                        var params by remember(selectedObject.localId) { mutableStateOf(selectedObject.params) }
                         ThemedSectionTitle("Prim Type Preset")
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1245,12 +1450,12 @@ fun BuildStudioSheet(
                             for (preset in PrimPreset.entries) {
                                 ThemedChip(
                                     selected =
-                                    params.pathCurve == preset.pathCurve &&
-                                        (params.profileCurve and 0x0F) == preset.profileCurve,
+                                    shapeParams.pathCurve == preset.pathCurve &&
+                                        (shapeParams.profileCurve and 0x0F) == preset.profileCurve,
                                     enabled = isConnected,
                                     onClick = {
                                         val nextParams =
-                                            params.copy(
+                                            shapeParams.copy(
                                                 pathCurve = preset.pathCurve,
                                                 profileCurve = preset.profileCurve,
                                                 pathScaleX = (200 - preset.pathScaleX) * 0.01f,
@@ -1264,7 +1469,22 @@ fun BuildStudioSheet(
                                                 session.updateObjectShape(selectedObject.localId, nextParams)
                                             }
                                         ) {
-                                            params = nextParams
+                                            val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
+                                                position = selectedObject.position,
+                                                rotationEulerDeg = initialEuler,
+                                                scale = selectedObject.scale,
+                                                params = shapeParams,
+                                                kind = BuildEditKind.SHAPE,
+                                            )
+                                            val preSnapshot = base.copy(kind = BuildEditKind.SHAPE)
+                                            val postSnapshot = base.copy(
+                                                params = nextParams,
+                                                kind = BuildEditKind.SHAPE,
+                                            )
+                                            activeHistory?.recordTransition(preSnapshot, postSnapshot)
+                                            lastAppliedSnapshot = postSnapshot
+                                            historyRevision += 1
+                                            shapeParams = nextParams
                                             setStatus("Changed shape to ${preset.label}")
                                         }
                                     },
@@ -1272,32 +1492,39 @@ fun BuildStudioSheet(
                                 )
                             }
                         }
-                        ShapeSlider("Hollow", params.profileHollow, 0f..0.95f) {
-                            params =
-                                params.copy(profileHollow = it)
+                        ShapeSlider("Hollow", shapeParams.profileHollow, 0f..0.95f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(profileHollow = it)
                         }
-                        ShapeSlider("Path Cut Begin", params.pathBegin, 0f..0.95f) {
-                            params =
-                                params.copy(pathBegin = minOf(it, params.pathEnd - 0.02f))
+                        ShapeSlider("Path Cut Begin", shapeParams.pathBegin, 0f..0.95f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f))
                         }
-                        ShapeSlider("Path Cut End", params.pathEnd, 0.05f..1f) {
-                            params =
-                                params.copy(pathEnd = maxOf(it, params.pathBegin + 0.02f))
+                        ShapeSlider("Path Cut End", shapeParams.pathEnd, 0.05f..1f, defaultValue = 1f, host = host) {
+                            shapeParams = shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f))
                         }
-                        ShapeSlider("Profile Cut Begin", params.profileBegin, 0f..0.95f) {
-                            params =
-                                params.copy(profileBegin = minOf(it, params.profileEnd - 0.02f))
+                        ShapeSlider("Profile Cut Begin", shapeParams.profileBegin, 0f..0.95f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f))
                         }
-                        ShapeSlider("Profile Cut End", params.profileEnd, 0.05f..1f) {
-                            params =
-                                params.copy(profileEnd = maxOf(it, params.profileBegin + 0.02f))
+                        ShapeSlider("Profile Cut End", shapeParams.profileEnd, 0.05f..1f, defaultValue = 1f, host = host) {
+                            shapeParams = shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f))
                         }
-                        ShapeSlider("Twist", params.twist, -1f..1f) { params = params.copy(twist = it) }
-                        ShapeSlider("Twist Begin", params.twistBegin, -1f..1f) { params = params.copy(twistBegin = it) }
-                        ShapeSlider("Taper X", params.taperX, -1f..1f) { params = params.copy(taperX = it) }
-                        ShapeSlider("Taper Y", params.taperY, -1f..1f) { params = params.copy(taperY = it) }
-                        ShapeSlider("Top Shear X", params.shearX, -0.5f..0.5f) { params = params.copy(shearX = it) }
-                        ShapeSlider("Top Shear Y", params.shearY, -0.5f..0.5f) { params = params.copy(shearY = it) }
+                        ShapeSlider("Twist", shapeParams.twist, -1f..1f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(twist = it)
+                        }
+                        ShapeSlider("Twist Begin", shapeParams.twistBegin, -1f..1f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(twistBegin = it)
+                        }
+                        ShapeSlider("Taper X", shapeParams.taperX, -1f..1f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(taperX = it)
+                        }
+                        ShapeSlider("Taper Y", shapeParams.taperY, -1f..1f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(taperY = it)
+                        }
+                        ShapeSlider("Top Shear X", shapeParams.shearX, -0.5f..0.5f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(shearX = it)
+                        }
+                        ShapeSlider("Top Shear Y", shapeParams.shearY, -0.5f..0.5f, defaultValue = 0f, host = host) {
+                            shapeParams = shapeParams.copy(shearY = it)
+                        }
                         ThemedButton(
                             enabled = isConnected,
                             onClick = {
@@ -1306,9 +1533,24 @@ fun BuildStudioSheet(
                                         disconnectedMessage = disconnectedMsg,
                                         onDisconnected = { setStatus(it, isError = true) },
                                     ) {
-                                        session.updateObjectShape(selectedObject.localId, params)
+                                        session.updateObjectShape(selectedObject.localId, shapeParams)
                                     }
                                 ) {
+                                    val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
+                                        position = selectedObject.position,
+                                        rotationEulerDeg = initialEuler,
+                                        scale = selectedObject.scale,
+                                        params = selectedObject.params,
+                                        kind = BuildEditKind.SHAPE,
+                                    )
+                                    val preSnapshot = base.copy(kind = BuildEditKind.SHAPE)
+                                    val postSnapshot = base.copy(
+                                        params = shapeParams,
+                                        kind = BuildEditKind.SHAPE,
+                                    )
+                                    activeHistory?.recordTransition(preSnapshot, postSnapshot)
+                                    lastAppliedSnapshot = postSnapshot
+                                    historyRevision += 1
                                     setStatus("Sent shape update")
                                 }
                             },
@@ -2420,108 +2662,347 @@ private fun ResponsiveAxisTripleRow(
     firstError: String? = null,
     secondError: String? = null,
     thirdError: String? = null,
+    stepOptions: List<AxisStepOption> = POSITION_SIZE_STEPS,
+    decimals: Int = 3,
+    valueRange: ClosedFloatingPointRange<Float>? = null,
+    stepTagPrefix: String? = null,
 ) {
-    val firstTagModifier = if (firstTag != null) Modifier.testTag(firstTag) else Modifier
-    val secondTagModifier = if (secondTag != null) Modifier.testTag(secondTag) else Modifier
-    val thirdTagModifier = if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= 360.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                ThemedTextField(
-                    firstValue,
-                    onFirstChange,
-                    label = {
-                        Text(firstLabel)
+    val performHaptic = rememberHapticPerformer()
+    var selectedStepIndex by remember(stepOptions) { mutableIntStateOf(0) }
+    val activeStep = stepOptions.getOrElse(selectedStepIndex) { stepOptions.first() }
+    val stepGroupLabel = stringResource(R.string.world_build_axis_step_group_cd)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stepGroupLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            stepOptions.forEachIndexed { index, option ->
+                ThemedChip(
+                    selected = selectedStepIndex == index,
+                    onClick = {
+                        selectedStepIndex = index
+                        performHaptic(HapticEffect.SELECTION_TICK)
                     },
-                    isError = firstError != null,
-                    errorMessage = firstError,
-                    singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier),
-                )
-                ThemedTextField(
-                    secondValue,
-                    onSecondChange,
-                    label = {
-                        Text(secondLabel)
-                    },
-                    isError = secondError != null,
-                    errorMessage = secondError,
-                    singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier),
-                )
-                ThemedTextField(
-                    thirdValue,
-                    onThirdChange,
-                    label = {
-                        Text(thirdLabel)
-                    },
-                    isError = thirdError != null,
-                    errorMessage = thirdError,
-                    singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(thirdTagModifier),
+                    label = { Text(option.label) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .then(
+                            if (stepTagPrefix != null) {
+                                Modifier.testTag("${stepTagPrefix}_step_${option.label}")
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    ThemedTextField(
-                        firstValue,
-                        onFirstChange,
-                        label = {
-                            Text(firstLabel)
-                        },
-                        isError = firstError != null,
-                        errorMessage = firstError,
-                        singleLine = true,
-                        keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                        ),
-                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier),
-                    )
-                    ThemedTextField(
-                        secondValue,
-                        onSecondChange,
-                        label = {
-                            Text(secondLabel)
-                        },
-                        isError = secondError != null,
-                        errorMessage = secondError,
-                        singleLine = true,
-                        keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                        ),
-                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier),
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth >= 360.dp) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AxisNudgeRowChrome(
+                        value = firstValue,
+                        onValueChange = onFirstChange,
+                        label = firstLabel,
+                        stepOption = activeStep,
+                        decimals = decimals,
+                        valueRange = valueRange,
+                        nudgeTagPrefix = stepTagPrefix?.let { "${it}_x" },
+                    ) { fieldModifier ->
+                        ThemedTextField(
+                            value = firstValue,
+                            onValueChange = onFirstChange,
+                            label = { Text(firstLabel) },
+                            isError = firstError != null,
+                            errorMessage = firstError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
+                        )
+                    }
+                    AxisNudgeRowChrome(
+                        value = secondValue,
+                        onValueChange = onSecondChange,
+                        label = secondLabel,
+                        stepOption = activeStep,
+                        decimals = decimals,
+                        valueRange = valueRange,
+                        nudgeTagPrefix = stepTagPrefix?.let { "${it}_y" },
+                    ) { fieldModifier ->
+                        ThemedTextField(
+                            value = secondValue,
+                            onValueChange = onSecondChange,
+                            label = { Text(secondLabel) },
+                            isError = secondError != null,
+                            errorMessage = secondError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
+                        )
+                    }
+                    AxisNudgeRowChrome(
+                        value = thirdValue,
+                        onValueChange = onThirdChange,
+                        label = thirdLabel,
+                        stepOption = activeStep,
+                        decimals = decimals,
+                        valueRange = valueRange,
+                        nudgeTagPrefix = stepTagPrefix?.let { "${it}_z" },
+                    ) { fieldModifier ->
+                        ThemedTextField(
+                            value = thirdValue,
+                            onValueChange = onThirdChange,
+                            label = { Text(thirdLabel) },
+                            isError = thirdError != null,
+                            errorMessage = thirdError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AxisNudgeStackedChrome(
+                        value = firstValue,
+                        onValueChange = onFirstChange,
+                        label = firstLabel,
+                        stepOption = activeStep,
+                        decimals = decimals,
+                        valueRange = valueRange,
+                        nudgeTagPrefix = stepTagPrefix?.let { "${it}_x" },
+                    ) {
+                        ThemedTextField(
+                            value = firstValue,
+                            onValueChange = onFirstChange,
+                            label = { Text(firstLabel) },
+                            isError = firstError != null,
+                            errorMessage = firstError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
+                        )
+                    }
+                    AxisNudgeStackedChrome(
+                        value = secondValue,
+                        onValueChange = onSecondChange,
+                        label = secondLabel,
+                        stepOption = activeStep,
+                        decimals = decimals,
+                        valueRange = valueRange,
+                        nudgeTagPrefix = stepTagPrefix?.let { "${it}_y" },
+                    ) {
+                        ThemedTextField(
+                            value = secondValue,
+                            onValueChange = onSecondChange,
+                            label = { Text(secondLabel) },
+                            isError = secondError != null,
+                            errorMessage = secondError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
+                        )
+                    }
+                    AxisNudgeStackedChrome(
+                        value = thirdValue,
+                        onValueChange = onThirdChange,
+                        label = thirdLabel,
+                        stepOption = activeStep,
+                        decimals = decimals,
+                        valueRange = valueRange,
+                        nudgeTagPrefix = stepTagPrefix?.let { "${it}_z" },
+                    ) {
+                        ThemedTextField(
+                            value = thirdValue,
+                            onValueChange = onThirdChange,
+                            label = { Text(thirdLabel) },
+                            isError = thirdError != null,
+                            errorMessage = thirdError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AxisNudgeRowChrome(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    stepOption: AxisStepOption,
+    decimals: Int,
+    valueRange: ClosedFloatingPointRange<Float>?,
+    nudgeTagPrefix: String?,
+    fieldContent: @Composable (Modifier) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+    val decCd = stringResource(R.string.world_build_axis_decrease_cd, label, stepOption.label)
+    val incCd = stringResource(R.string.world_build_axis_increase_cd, label, stepOption.label)
+    val decTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_dec") else Modifier
+    val incTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_inc") else Modifier
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+        ) {
+            ThemedIconButton(
+                onClick = {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                    onValueChange(nudgeAxisDecimal(value, -stepOption.step, decimals, valueRange))
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .then(decTagModifier),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Remove,
+                    contentDescription = decCd,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        fieldContent(Modifier.weight(1f))
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+        ) {
+            ThemedIconButton(
+                onClick = {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                    onValueChange(nudgeAxisDecimal(value, stepOption.step, decimals, valueRange))
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .then(incTagModifier),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = incCd,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AxisNudgeStackedChrome(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    stepOption: AxisStepOption,
+    decimals: Int,
+    valueRange: ClosedFloatingPointRange<Float>?,
+    nudgeTagPrefix: String?,
+    fieldContent: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+    val decCd = stringResource(R.string.world_build_axis_decrease_cd, label, stepOption.label)
+    val incCd = stringResource(R.string.world_build_axis_increase_cd, label, stepOption.label)
+    val decTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_dec") else Modifier
+    val incTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_inc") else Modifier
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        fieldContent()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.weight(1f),
+            ) {
+                ThemedIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.SLIDER_STEP)
+                        onValueChange(nudgeAxisDecimal(value, -stepOption.step, decimals, valueRange))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .then(decTagModifier),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Remove,
+                        contentDescription = decCd,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                ThemedTextField(
-                    thirdValue,
-                    onThirdChange,
-                    label = {
-                        Text(thirdLabel)
+            }
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.weight(1f),
+            ) {
+                ThemedIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.SLIDER_STEP)
+                        onValueChange(nudgeAxisDecimal(value, stepOption.step, decimals, valueRange))
                     },
-                    isError = thirdError != null,
-                    errorMessage = thirdError,
-                    singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).then(thirdTagModifier),
-                )
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .then(incTagModifier),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = incCd,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -2547,6 +3028,8 @@ private fun ShapeSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    defaultValue: Float = 0f,
+    host: ViewerHost? = null,
     onValueChange: (Float) -> Unit,
 ) {
     ThemedLabeledSlider(
@@ -2555,6 +3038,10 @@ private fun ShapeSlider(
         onValueChange = onValueChange,
         valueRange = range,
         valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
+        precisionStep = 0.01f,
+        defaultValue = defaultValue.coerceIn(range.start, range.endInclusive),
+        allowDirectInput = true,
+        worldInput = host?.worldInput,
     )
 }
 

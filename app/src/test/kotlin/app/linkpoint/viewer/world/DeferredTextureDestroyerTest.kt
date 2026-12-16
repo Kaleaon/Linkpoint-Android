@@ -246,6 +246,128 @@ class DeferredTextureDestroyerTest {
     }
 
     @Test
+    fun `retired local probe cubemaps and staging targets wait 3 frames and never double-destroy on flushAll`() {
+        val destroyed = mutableListOf<FakeTexture>()
+        val queue = newQueue(frameDelay = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY, destroyedOrder = destroyed)
+        val scheduler = LocalProbeCaptureScheduler<FakeTexture>(maxCachedStaticProbes = 2)
+
+        fun captureProbe(probeLocalId: Long, structuralVersion: Long, cubemap: FakeTexture) {
+            for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+                val action = scheduler.step(
+                    probeLocalId = probeLocalId,
+                    isDynamic = false,
+                    structuralVersion = structuralVersion,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                assertTrue(action is LocalProbeCaptureScheduler.StepAction.CaptureFace)
+                val promoted = if (face == LocalProbeCaptureScheduler.FACE_COUNT - 1) cubemap else null
+                val _ = scheduler.onFaceRendered(probeLocalId, face, promoted)
+            }
+        }
+
+        val probe1Old = FakeTexture(1001)
+        val probe1New = FakeTexture(1002)
+        val abandonedStaging = FakeTexture(1003)
+        val probeDepth = FakeTexture(1004)
+
+        // Capture probe 1, then supersede it with a structural update so probe1Old is retired.
+        captureProbe(probeLocalId = 1L, structuralVersion = 1L, cubemap = probe1Old)
+        captureProbe(probeLocalId = 1L, structuralVersion = 2L, cubemap = probe1New)
+
+        val retired = scheduler.drainRetired()
+        assertEquals(listOf(probe1Old), retired)
+        for (tex in retired) {
+            assertTrue(queue.enqueue(tex))
+        }
+        // Abandoned staging cubemap enqueued when capture cancels mid-flight.
+        assertTrue(queue.enqueue(abandonedStaging))
+        assertEquals(2, queue.pendingCount)
+
+        // Frames 1 and 2 must keep retired cubemap and staging texture alive for in-flight frames.
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, probe1Old.destroyCount)
+        assertEquals(0, abandonedStaging.destroyCount)
+        assertTrue(probe1Old.nativeHandle != 0L)
+        assertTrue(abandonedStaging.nativeHandle != 0L)
+
+        // Frame 3 destroys both retired textures once.
+        assertEquals(2, queue.onFrameCompleted())
+        assertEquals(1, probe1Old.destroyCount)
+        assertEquals(1, abandonedStaging.destroyCount)
+        assertEquals(listOf(probe1Old, abandonedStaging), destroyed)
+
+        // releaseTargets() enqueues depthTexture and all remaining cached probe cubemaps.
+        assertTrue(queue.enqueue(probeDepth))
+        for (tex in scheduler.clearAll()) {
+            assertTrue(queue.enqueue(tex))
+        }
+        assertEquals(2, queue.pendingCount)
+        assertEquals(0, probeDepth.destroyCount)
+        assertEquals(0, probe1New.destroyCount)
+
+        // Teardown flushAll() drains remaining targets immediately and never double-destroys.
+        assertEquals(2, queue.flushAll())
+        assertEquals(0, queue.flushAll())
+        repeat(3) { assertEquals(0, queue.onFrameCompleted()) }
+        assertEquals(1, probe1Old.destroyCount)
+        assertEquals(1, abandonedStaging.destroyCount)
+        assertEquals(1, probeDepth.destroyCount)
+        assertEquals(1, probe1New.destroyCount)
+        assertEquals(0, queue.pendingCount)
+    }
+
+    @Test
+    fun `resized and released planar mirror color and depth textures wait 3 frames and never double-destroy on flushAll`() {
+        val destroyed = mutableListOf<FakeTexture>()
+        val queue = newQueue(frameDelay = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY, destroyedOrder = destroyed)
+
+        val mirrorColor1 = FakeTexture(2001)
+        val mirrorDepth1 = FakeTexture(2002)
+        val mirrorColor2 = FakeTexture(2003)
+        val mirrorDepth2 = FakeTexture(2004)
+
+        // Frame 0: rotation/resize destroys first mirror color+depth pair via deferred queue.
+        assertTrue(queue.enqueue(mirrorColor1))
+        assertTrue(queue.enqueue(mirrorDepth1))
+        assertEquals(2, queue.pendingCount)
+
+        // Frame 1: rapid second resize retires second mirror pair while first pair is still in-flight.
+        assertEquals(0, queue.onFrameCompleted())
+        assertTrue(queue.enqueue(mirrorColor2))
+        assertTrue(queue.enqueue(mirrorDepth2))
+        assertEquals(4, queue.pendingCount)
+
+        // Frame 2: neither pair has reached 3 completed frames yet.
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, mirrorColor1.destroyCount)
+        assertEquals(0, mirrorDepth1.destroyCount)
+        assertEquals(0, mirrorColor2.destroyCount)
+        assertEquals(0, mirrorDepth2.destroyCount)
+
+        // Frame 3: first pair reaches 3 completed frames; second pair still waits 1 more frame.
+        assertEquals(2, queue.onFrameCompleted())
+        assertEquals(1, mirrorColor1.destroyCount)
+        assertEquals(1, mirrorDepth1.destroyCount)
+        assertEquals(0, mirrorColor2.destroyCount)
+        assertEquals(0, mirrorDepth2.destroyCount)
+        assertEquals(listOf(mirrorColor1, mirrorDepth1), destroyed)
+
+        // Teardown flushAll() destroys the remaining pair immediately and never double-destroys any handle.
+        assertEquals(2, queue.flushAll())
+        assertEquals(0, queue.flushAll())
+        repeat(3) { assertEquals(0, queue.onFrameCompleted()) }
+        assertEquals(1, mirrorColor1.destroyCount)
+        assertEquals(1, mirrorDepth1.destroyCount)
+        assertEquals(1, mirrorColor2.destroyCount)
+        assertEquals(1, mirrorDepth2.destroyCount)
+        assertEquals(listOf(mirrorColor1, mirrorDepth1, mirrorColor2, mirrorDepth2), destroyed)
+        assertEquals(0, queue.pendingCount)
+    }
+
+    @Test
     fun `local probe retirement and GGX source cubemap defer destruction by 3 frames`() {
         val destroyed = mutableListOf<FakeTexture>()
         val queue = newQueue(frameDelay = 3, destroyedOrder = destroyed)

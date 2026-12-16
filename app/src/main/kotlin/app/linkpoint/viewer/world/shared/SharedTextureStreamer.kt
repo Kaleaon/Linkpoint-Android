@@ -315,14 +315,6 @@ class SharedTextureStreamer internal constructor(
                     onFailed = { onStreamFailed(req.id, dispatchEpoch) },
                 )
             } else {
-                if (req.highPriority && pooled == null && !fetcher.hasAny(req.id)) {
-                    val _ = fetcher.observeMipAsync(
-                        id = req.id,
-                        targetMaxDimension = TextureFetcher.AVATAR_PRELOAD_MIP_DIM.coerceAtMost(req.targetMaxDimension),
-                        onReady = { mipDecoded -> onDecodedReady(fetcher, req, mipDecoded, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
-                        onFailed = {},
-                    )
-                }
                 fetcher.observeFullAsync(
                     id = req.id,
                     targetMaxDimension = req.targetMaxDimension,
