@@ -255,6 +255,9 @@
     <string name="service_status_reconnecting_region">جارٍ إعادة الاتصال بـ %1$s…</string>
     <string name="service_status_region">المنطقة: %1$s</string>
     <string name="service_status_voice_active">الصوت نشط</string>
+    <string name="service_teleport_stage_handshaking">جارٍ المصافحة مع المنطقة</string>
+    <string name="service_teleport_stage_loading_region">جارٍ تحميل المنطقة</string>
+    <string name="service_teleport_stage_requesting">جارٍ طلب الانتقال الفوري</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · جارٍ الاتصال</string>
     <string name="service_title_connecting_grid">%1$s · جارٍ الاتصال بـ %2$s</string>

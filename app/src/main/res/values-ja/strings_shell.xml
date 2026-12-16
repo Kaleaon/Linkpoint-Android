@@ -230,6 +230,9 @@
     <string name="service_status_reconnecting_region">%1$s に再接続中…</string>
     <string name="service_status_region">リージョン：%1$s</string>
     <string name="service_status_voice_active">音声通話中</string>
+    <string name="service_teleport_stage_handshaking">リージョンとハンドシェイク中</string>
+    <string name="service_teleport_stage_loading_region">リージョンを読み込み中</string>
+    <string name="service_teleport_stage_requesting">テレポートをリクエスト中</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · 接続中</string>
     <string name="service_title_connecting_grid">%1$s · %2$s に接続中</string>

@@ -230,6 +230,9 @@
     <string name="service_status_reconnecting_region">正在重新连接到 %1$s…</string>
     <string name="service_status_region">区域：%1$s</string>
     <string name="service_status_voice_active">语音已开启</string>
+    <string name="service_teleport_stage_handshaking">正在与区域握手</string>
+    <string name="service_teleport_stage_loading_region">正在加载区域</string>
+    <string name="service_teleport_stage_requesting">正在请求传送</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · 正在连接</string>
     <string name="service_title_connecting_grid">%1$s · 正在连接 %2$s</string>

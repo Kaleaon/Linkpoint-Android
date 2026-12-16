@@ -3088,6 +3088,16 @@ class ViewerHost(
                 }
             }
         }
+        // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
+        scope.launch {
+            session.teleportSession.collect { tp ->
+                if (ViewerService.isRunning) {
+                    withContext(Dispatchers.Main) {
+                        val _ = ViewerService.syncTeleportState(app, tp)
+                    }
+                }
+            }
+        }
         // Keep ViewerService notification, foreground type, active-call controls, and master mute
         // synchronized with live WebRTC voice (state, mute, call label), parcel media, and audio settings.
         scope.launch {
