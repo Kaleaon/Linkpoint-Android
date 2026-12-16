@@ -70,6 +70,8 @@ import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ChatDraftKey
@@ -539,6 +541,7 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val contactSetState by host.contactSetState.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
     val targetLang by host.chatTranslationTargetLanguage.collectAsState()
     val translationStates by host.chatTranslationController.messageStates.collectAsState()
@@ -656,6 +659,7 @@ private fun LocalChat(
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
             resolveAgentName = { host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+            resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
             onOpenFullLog = onOpenFullLog,
             translationStates = translationStates,
             onTranslateMessage = { msgId, body ->
@@ -1563,6 +1567,7 @@ private fun Messages(
                     },
                     onViewLandmarkOnMap = host::openLocationOnMap,
                     onSaveLandmark = host::saveLandmarkDestination,
+                    resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                     onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                     resolveAgentName = { host.session.knownName(it) },
                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
@@ -1864,6 +1869,21 @@ internal fun ConferenceConversationView(
                         val ts = remember(line.timestampMs) {
                             chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
                         }
+                        val confContactSetState by host.contactSetState.collectAsState()
+                        val confMutedIds by host.session.mutedIds.collectAsState()
+                        val lineSenderId = line.fromId
+                        val lineIsMuted = lineSenderId != null && lineSenderId in confMutedIds
+                        val resolvedSenderSet = if (!line.outgoing && lineSenderId != null) {
+                            ContactSets.resolve(confContactSetState, lineSenderId, isBlocked = lineIsMuted)
+                        } else {
+                            null
+                        }
+                        val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+                        val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
+                            Color(resolvedSenderSet.colorArgb!!)
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                         val isKeywordMatch = remember(line.id, line.text, line.outgoing, keywordMatcher) {
                             !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
                         }
@@ -1893,14 +1913,21 @@ internal fun ConferenceConversationView(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = line.fromName,
+                                        text = senderLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = senderTint,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
+                                    val primarySet = resolvedSenderSet?.primarySet
+                                    if (!lineIsMuted && primarySet != null) {
+                                        ContactSetBadge(
+                                            set = primarySet,
+                                            modifier = Modifier.testTag("conference_set_badge_${line.id}"),
+                                        )
+                                    }
                                     if (isKeywordMatch) {
                                         KeywordAlertBadge(
                                             style = keywordAlertStyle,
@@ -2623,6 +2650,7 @@ private fun GroupsChat(
                                 onSaveLandmark = host::saveLandmarkDestination,
                                 onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                                 resolveAgentName = { host.session.knownName(it) },
+                                resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                                 resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
                                 onOpenFullLog = onOpenFullLog,
                                 translationStates = translationStates,
@@ -2920,6 +2948,7 @@ internal fun TranscriptList(
     onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
+    resolveContactSet: ((id: UUID, isBlocked: Boolean) -> ResolvedContactSetInfo)? = null,
     onOpenFullLog: (() -> Unit)? = null,
     translationStates: Map<Long, MessageTranslationState> = emptyMap(),
     onTranslateMessage: ((messageId: Long, bodyText: String) -> Unit)? = null,
@@ -3071,7 +3100,14 @@ internal fun TranscriptList(
                     msg.outgoing -> cs.primary.copy(alpha = 0.35f)
                     else -> cs.outlineVariant.copy(alpha = 0.45f)
                 }
+                val senderSetInfo = if (!msg.outgoing && !msg.isObject && !msg.isSystem && senderId != null) {
+                    resolveContactSet?.invoke(senderId, isMuted)
+                } else {
+                    null
+                }
+                val effectiveSenderHeader = senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
                 val senderColor = when {
+                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> Color(senderSetInfo.colorArgb!!)
                     msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.90f)
                     msg.isHistorical -> cs.onSurfaceVariant
                     msg.outgoing -> cs.primary
@@ -3098,7 +3134,7 @@ internal fun TranscriptList(
                             .semantics(mergeDescendants = true) {},
                     ) {
                         Text(
-                            text = msg.senderHeader,
+                            text = effectiveSenderHeader,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = senderColor,
@@ -3106,6 +3142,14 @@ internal fun TranscriptList(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        val primarySet = senderSetInfo?.primarySet
+                        if (!isMuted && primarySet != null) {
+                            Spacer(Modifier.width(6.dp))
+                            ContactSetBadge(
+                                set = primarySet,
+                                modifier = Modifier.testTag("chat_set_badge_${msg.id}"),
+                            )
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = "· $time",

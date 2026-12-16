@@ -13,6 +13,8 @@ import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
@@ -605,6 +607,7 @@ class Prefs(
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
+        const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -706,6 +709,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "avatar_overrides_v2_$scope" ||
@@ -2076,6 +2080,7 @@ class Prefs(
         val favKey = cachedFavoritesStorageKey(gridKey, residentName)
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
+        val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -2086,6 +2091,9 @@ class Prefs(
             }
             if (pinnedOutfitsKey != null) {
                 remove(pinnedOutfitsKey)
+            }
+            if (contactSetsKey != null) {
+                remove(contactSetsKey)
             }
         }
         return updated
@@ -2133,6 +2141,43 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_OUTFIT_PINNED_PREFIX$safeScope") }
+    }
+
+    private fun contactSetsStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_CONTACT_SETS_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    /** Per-account Contact Sets store (named sets, colors, presence alert flags, and private aliases). */
+    fun loadContactSets(accountScope: String): ContactSetState {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return ContactSetState.EMPTY
+        return ContactSets.decode(sp.getString("$KEY_CONTACT_SETS_V1_PREFIX$safeScope", null))
+    }
+
+    fun saveContactSets(
+        accountScope: String,
+        state: ContactSetState,
+    ) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_CONTACT_SETS_V1_PREFIX$safeScope"
+        sp.edit {
+            if (state.sets.isEmpty() && state.aliases.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, ContactSets.encode(state))
+            }
+        }
+    }
+
+    fun clearContactSets(accountScope: String) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
     }
 
     private fun cachedFavoritesStorageKey(gridKey: String, residentName: String): String? {
