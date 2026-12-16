@@ -315,6 +315,9 @@
     <string name="social_info_dismiss">Entlassung</string>
     <string name="social_info_edit">Bearbeiten</string>
     <string name="social_info_edit_notecard">Bearbeiten Notecard</string>
+    <string name="social_info_empty_lost_and_found">Fundsachen leeren?</string>
+    <string name="social_info_empty_lost_and_found_2">Fundsachen leeren</string>
+    <string name="social_info_empty_lost_and_found_3">Fundsachen leeren…</string>
     <string name="social_info_empty_trash">Leerer Müll?</string>
     <string name="social_info_empty_trash_2">Leerer Papierkorb</string>
     <string name="social_info_empty_trash_3">Leerer Papierkorb…</string>
@@ -348,6 +351,7 @@
     <string name="social_info_no_matching_destination_folders">Keine übereinstimmenden Zielordner.</string>
     <string name="social_info_open_theme_layout_studio">Open Theme und Layout Studio</string>
     <string name="social_info_permanently_delete_all_folders_and">Löschen Sie dauerhaft alle Ordner und Elemente in Ihrem Papierkorbordner?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Alle Ordner und Elemente im Ordner Fundsachen dauerhaft löschen?</string>
     <string name="social_info_permanently_delete_named">Löschen Sie \"%1$s\" dauerhaft? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="social_info_play_gesture">Spielen Gesten</string>
     <string name="social_info_preview_texture">Preview Textur</string>

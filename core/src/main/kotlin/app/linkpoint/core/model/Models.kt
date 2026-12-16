@@ -1043,6 +1043,10 @@ data class InventoryState(
         folders.values.firstOrNull { it.typeDefault == 14 && !isLibraryFolder(it.id) }?.id
     }
 
+    private val lostAndFoundFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 16 && !isLibraryFolder(it.id) }?.id
+    }
+
     private val favoritesFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         folders.values.firstOrNull { it.typeDefault == 23 }?.id
     }
@@ -1258,6 +1262,9 @@ data class InventoryState(
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
+
+    /** Returns the Lost And Found system folder (`FT_LOST_AND_FOUND = 16`), if present in the folder skeleton. */
+    fun lostAndFoundFolderId(): UUID? = lostAndFoundFolderIdCached
 
     /** Returns the Favorites system folder (`FT_FAVORITES = 23`), if present in the folder skeleton. */
     fun favoritesFolderId(): UUID? = favoritesFolderIdCached

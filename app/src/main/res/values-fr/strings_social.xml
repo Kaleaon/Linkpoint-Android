@@ -327,6 +327,9 @@
     <string name="social_info_dismiss">Rejeter</string>
     <string name="social_info_edit">Modifier</string>
     <string name="social_info_edit_notecard">Modifier la fiche de notes</string>
+    <string name="social_info_empty_lost_and_found">Vider Objets trouvés ?</string>
+    <string name="social_info_empty_lost_and_found_2">Vider Objets trouvés</string>
+    <string name="social_info_empty_lost_and_found_3">Vider Objets trouvés…</string>
     <string name="social_info_empty_trash">La corbeille vide ?</string>
     <string name="social_info_empty_trash_2">Corbeille vide</string>
     <string name="social_info_empty_trash_3">La corbeille vide…</string>
@@ -361,6 +364,7 @@
     <string name="social_info_no_matching_destination_folders">Pas de dossiers de destination correspondants.</string>
     <string name="social_info_open_theme_layout_studio">Ouvrir le &amp; Layout Studio</string>
     <string name="social_info_permanently_delete_all_folders_and">Supprimez définitivement tous les dossiers et les éléments de votre dossier Corbeille ?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Supprimer définitivement tous les dossiers et éléments de votre dossier Objets trouvés ?</string>
     <string name="social_info_permanently_delete_named">Supprimer définitivement \"%1$s\"? Cela ne peut pas être annulé.</string>
     <string name="social_info_play_gesture">Jouer Gesture</string>
     <string name="social_info_preview_texture">Aperçu de la texture</string>

@@ -303,6 +303,9 @@
     <string name="social_info_dismiss">닫기</string>
     <string name="social_info_edit">편집</string>
     <string name="social_info_edit_notecard">메모장에</string>
+    <string name="social_info_empty_lost_and_found">분실물 보관함을 비우시겠습니까?</string>
+    <string name="social_info_empty_lost_and_found_2">분실물 보관함 비우기</string>
+    <string name="social_info_empty_lost_and_found_3">분실물 보관함 비우기…</string>
     <string name="social_info_empty_trash">빈 쓰레기?</string>
     <string name="social_info_empty_trash_2">빈 쓰레기</string>
     <string name="social_info_empty_trash_3">빈 쓰레기 …</string>
@@ -335,6 +338,7 @@
     <string name="social_info_no_matching_destination_folders">일치 대상 폴더 없음.</string>
     <string name="social_info_open_theme_layout_studio">열린 테마 및 레이아웃 스튜디오</string>
     <string name="social_info_permanently_delete_all_folders_and">영구적으로 모든 폴더 및 항목을 삭제 Trash 폴더 내부?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">분실물 보관함 폴더 안의 모든 폴더와 항목을 영구적으로 삭제하시겠습니까?</string>
     <string name="social_info_permanently_delete_named">영구적으로 \"%1$s\"를 삭제합니까? 이것은 undone 일 수 없습니다.</string>
     <string name="social_info_play_gesture">놀이 Gesture</string>
     <string name="social_info_preview_texture">미리보기 Texture</string>

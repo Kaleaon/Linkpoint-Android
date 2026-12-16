@@ -303,6 +303,9 @@
     <string name="social_info_dismiss">免責事項</string>
     <string name="social_info_edit">編集する</string>
     <string name="social_info_edit_notecard">メモカードの編集</string>
+    <string name="social_info_empty_lost_and_found">遺失物フォルダを空にしますか？</string>
+    <string name="social_info_empty_lost_and_found_2">遺失物フォルダを空にする</string>
+    <string name="social_info_empty_lost_and_found_3">遺失物フォルダを空にする…</string>
     <string name="social_info_empty_trash">空のゴミ箱?</string>
     <string name="social_info_empty_trash_2">空のゴミ箱</string>
     <string name="social_info_empty_trash_3">空のゴミ箱…</string>
@@ -335,6 +338,7 @@
     <string name="social_info_no_matching_destination_folders">マッチング先のフォルダはありません。</string>
     <string name="social_info_open_theme_layout_studio">オープンテーマ&amp;レイアウトスタジオ</string>
     <string name="social_info_permanently_delete_all_folders_and">ゴミ箱フォルダ内のすべてのフォルダとアイテムを永久に削除しますか?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">遺失物フォルダ内のすべてのフォルダとアイテムを完全に削除しますか？</string>
     <string name="social_info_permanently_delete_named">「%1$s」は永久に削除されますか? これは、元に戻すことはできません。</string>
     <string name="social_info_play_gesture">ゲースチャーを再生する</string>
     <string name="social_info_preview_texture">プレビューテクスチャ</string>

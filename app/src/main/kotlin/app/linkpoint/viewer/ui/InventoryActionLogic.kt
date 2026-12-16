@@ -153,6 +153,7 @@ data class InventoryChipFilterSelection(
 data class InventoryActionCapabilities(
     val isProtectedSystemFolder: Boolean,
     val isTrashRootFolder: Boolean,
+    val isLostAndFoundRootFolder: Boolean = false,
     val canCreateSubfolder: Boolean,
     val canRename: Boolean,
     val canMove: Boolean,
@@ -162,6 +163,7 @@ data class InventoryActionCapabilities(
     val canMoveToTrash: Boolean,
     val canDeletePermanentlyWithConfirm: Boolean,
     val canEmptyTrashWithConfirm: Boolean,
+    val canEmptyLostAndFoundWithConfirm: Boolean = false,
     val canShare: Boolean = false,
     val requiresNoCopyTransferConfirm: Boolean = false,
     val hasUnloadedShareSubtree: Boolean = false,
@@ -211,9 +213,11 @@ data class InventoryTabFolderContext(
     val actionFolderId: UUID?,
     val actionFolder: InventoryFolder?,
     val isTrashRoot: Boolean,
+    val isLostAndFoundRoot: Boolean = false,
     val isInTrashSubtree: Boolean,
     val isInCurrentOutfitSubtree: Boolean,
     val canEmptyTrash: Boolean,
+    val canEmptyLostAndFound: Boolean = false,
     val canCreateInFolder: Boolean,
     val canWearFolderOutfit: Boolean,
     val manualRefreshFolderId: UUID?,
@@ -816,10 +820,15 @@ object InventoryActionLogic {
         val actionFolder = actionFolderId?.let { state.folders[it] }
         val isLibraryContext = tab == InventoryTab.LIBRARY || (actionFolderId != null && state.isLibraryFolder(actionFolderId))
         val trashId = state.trashFolderId()
+        val lostAndFoundId = state.lostAndFoundFolderId()
         val isTrashRoot =
             !isLibraryContext &&
                 actionFolderId != null &&
                 (actionFolder?.typeDefault == 14 || (trashId != null && actionFolderId == trashId))
+        val isLostAndFoundRoot =
+            !isLibraryContext &&
+                actionFolderId != null &&
+                (actionFolder?.typeDefault == FOLDER_TYPE_LOST_AND_FOUND || (lostAndFoundId != null && actionFolderId == lostAndFoundId))
         val isInTrashSubtree =
             !isLibraryContext &&
                 actionFolderId != null &&
@@ -830,6 +839,7 @@ object InventoryActionLogic {
                 state.isCurrentOutfitFolder(actionFolderId)
         val isDirectFolderView = actionFolderId != null && !visible.isGlobalSearch && !visible.isRecentView
         val canEmptyTrash = !isLibraryContext && isDirectFolderView && isTrashRoot
+        val canEmptyLostAndFound = !isLibraryContext && isDirectFolderView && isLostAndFoundRoot
         val canCreateInFolder = !isLibraryContext && isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val firstUnloadedPersonalFolderId = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
@@ -857,9 +867,11 @@ object InventoryActionLogic {
             actionFolderId = actionFolderId,
             actionFolder = actionFolder,
             isTrashRoot = isTrashRoot,
+            isLostAndFoundRoot = isLostAndFoundRoot,
             isInTrashSubtree = isInTrashSubtree,
             isInCurrentOutfitSubtree = isInCurrentOutfitSubtree,
             canEmptyTrash = canEmptyTrash,
+            canEmptyLostAndFound = canEmptyLostAndFound,
             canCreateInFolder = canCreateInFolder,
             canWearFolderOutfit = canWearFolderOutfit,
             manualRefreshFolderId = manualRefreshFolderId,
@@ -1295,6 +1307,7 @@ object InventoryActionLogic {
         target: InventoryTarget,
     ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
+        val lostAndFoundId = state.lostAndFoundFolderId()
         return when (target) {
             is InventoryTarget.Folder -> {
                 val folder = target.folder
@@ -1302,6 +1315,7 @@ object InventoryActionLogic {
                     return InventoryActionCapabilities(
                         isProtectedSystemFolder = true,
                         isTrashRootFolder = false,
+                        isLostAndFoundRootFolder = false,
                         canCreateSubfolder = false,
                         canRename = false,
                         canMove = false,
@@ -1311,6 +1325,7 @@ object InventoryActionLogic {
                         canMoveToTrash = false,
                         canDeletePermanentlyWithConfirm = false,
                         canEmptyTrashWithConfirm = false,
+                        canEmptyLostAndFoundWithConfirm = false,
                         canShare = false,
                         requiresNoCopyTransferConfirm = false,
                         canViewProperties = false,
@@ -1319,6 +1334,8 @@ object InventoryActionLogic {
                 }
                 val protected = state.isProtectedFolder(folder.id)
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
+                val isLostAndFoundRoot =
+                    folder.typeDefault == FOLDER_TYPE_LOST_AND_FOUND || (lostAndFoundId != null && folder.id == lostAndFoundId)
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
                 val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
@@ -1348,6 +1365,7 @@ object InventoryActionLogic {
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
+                    isLostAndFoundRootFolder = isLostAndFoundRoot,
                     canCreateSubfolder = !inTrashSubtree && !inCurrentOutfit,
                     canRename = !protected && !inCurrentOutfit,
                     canMove = !protected && !inCurrentOutfit,
@@ -1357,6 +1375,7 @@ object InventoryActionLogic {
                     canMoveToTrash = !protected && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && !inCurrentOutfit && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
+                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot,
                     canShare = canShareFolder,
                     requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     hasUnloadedShareSubtree = canShareFolder && hasUnloadedDescendant,

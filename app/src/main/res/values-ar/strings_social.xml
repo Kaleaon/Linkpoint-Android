@@ -363,6 +363,9 @@
     <string name="social_info_dismiss">الانصراف</string>
     <string name="social_info_edit">تحرير</string>
     <string name="social_info_edit_notecard">تحرير بطاقة الملاحظات</string>
+    <string name="social_info_empty_lost_and_found">إفراغ المفقودات والموجودات؟</string>
+    <string name="social_info_empty_lost_and_found_2">إفراغ المفقودات والموجودات</string>
+    <string name="social_info_empty_lost_and_found_3">إفراغ المفقودات والموجودات…</string>
     <string name="social_info_empty_trash">(أفرغت تراش)؟</string>
     <string name="social_info_empty_trash_2">إفراغ سلة المهملات</string>
     <string name="social_info_empty_trash_3">(إيفرغي تراش)…</string>
@@ -400,6 +403,7 @@
     <string name="social_info_no_matching_destination_folders">لا يوجد ملف مطابق للوجهة</string>
     <string name="social_info_open_theme_layout_studio">إفتحي هذا</string>
     <string name="social_info_permanently_delete_all_folders_and">دائماً تحذف كل الملفات و المواد داخل ملفك؟</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">هل تريد حذف جميع المجلدات والعناصر داخل مجلد المفقودات والموجودات نهائياً؟</string>
     <string name="social_info_permanently_delete_named">حذف \"%1$s\" نهائياً؟ لا يمكن التراجع عن ذلك.</string>
     <string name="social_info_play_gesture">شغلي الأثاث</string>
     <string name="social_info_preview_texture">النص التمهيدي</string>
