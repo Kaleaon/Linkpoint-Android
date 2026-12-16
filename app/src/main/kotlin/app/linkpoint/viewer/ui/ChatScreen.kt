@@ -22,8 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
@@ -859,9 +861,11 @@ private fun Messages(
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
+    val dismissedImThreads by host.dismissedImThreads.dismissedAtMs.collectAsState()
     var openId by remember { mutableStateOf(target?.first) }
     var openName by remember { mutableStateOf(target?.second.orEmpty()) }
     var openConferenceId by remember { mutableStateOf<UUID?>(null) }
+    var showComposeSheet by remember { mutableStateOf(false) }
     val conferenceInvites = remember(offers) {
         offers.filterIsInstance<PendingOffer.ConferenceInvitation>()
     }
@@ -894,8 +898,11 @@ private fun Messages(
         onActiveImChanged?.invoke(label)
     }
     LaunchedEffect(openId, clearNotificationOnOpen) {
-        if (clearNotificationOnOpen) {
-            openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
+        openId?.let { peerId ->
+            host.dismissedImThreads.reopen(peerId)
+            if (clearNotificationOnOpen) {
+                host.backgroundNotifications.clearPrivateIm(peerId)
+            }
         }
     }
     LaunchedEffect(openId, openConferenceId, onActiveConversationChanged) {
@@ -918,13 +925,50 @@ private fun Messages(
     }
 
     val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
-    val threads = remember(ims, offers, openId, openName, me) {
+    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads) {
         buildImThreadSummaries(
             ims = ims,
             offers = offers,
             openPeerId = openId,
             openPeerName = openName,
             selfId = me,
+            dismissedAtMs = dismissedImThreads,
+        )
+    }
+
+    fun openImThread(peerId: UUID, peerName: String) {
+        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, peerId) } ?: peerId
+        host.dismissedImThreads.reopen(peerId)
+        host.session.markImSessionRead(sessionKey)
+        openConferenceId = null
+        openId = peerId
+        openName = peerName
+    }
+
+    fun closeImThread(peerId: UUID) {
+        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, peerId) } ?: peerId
+        val latestTimestampMs = imsBySession[sessionKey]?.maxOfOrNull { it.timestampMs }
+            ?: threads.firstOrNull { it.peerId == peerId }?.lastTimestampMs?.takeIf { it < Long.MAX_VALUE - 1L }
+            ?: Long.MIN_VALUE
+        host.dismissedImThreads.dismiss(peerId, latestTimestampMs)
+        host.session.markImSessionRead(sessionKey)
+        host.backgroundNotifications.clearPrivateIm(peerId)
+        host.chatDrafts.clear(ChatDraftKey.Im(peerId))
+        if (openId == peerId) {
+            openId = null
+            openName = ""
+        }
+    }
+
+    if (showComposeSheet) {
+        ImComposeResidentSheet(
+            host = host,
+            isConnected = isConnected,
+            onDismiss = { showComposeSheet = false },
+            onSelectResident = { peerId, peerName ->
+                showComposeSheet = false
+                openImThread(peerId, peerName)
+            },
         )
     }
 
@@ -973,9 +1017,26 @@ private fun Messages(
                                 MaterialTheme.colorScheme.primary
                             },
                             onClick = {
-                                openConferenceId = null
-                                openId = thread.peerId
-                                openName = thread.peerName
+                                openImThread(thread.peerId, thread.peerName)
+                            },
+                            trailingContent = {
+                                ThemedIconButton(
+                                    onClick = { closeImThread(thread.peerId) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("im_thread_close_chip_${thread.peerId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.chat_im_close_thread_cd, thread.peerName),
+                                        tint = if (isActive) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             },
                             modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
                         )
@@ -1025,20 +1086,61 @@ private fun Messages(
             if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LinkpointStateBlock(
-                        message = "No messages yet. Open someone from People to start one.",
-                        modifier = Modifier.fillMaxSize(),
+                        message = stringResource(R.string.chat_im_empty_message),
+                        actionLabel = stringResource(R.string.chat_im_new_message),
+                        onAction = { showComposeSheet = true },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("im_empty_state"),
                     )
                 }
                 return
             }
-            Box(
+            Column(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Row(
+                    modifier = Modifier
+                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_im_inbox_heading),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.linkpointHeading(),
+                    )
+                    val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
+                    ThemedButton(
+                        onClick = { showComposeSheet = true },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = newMessageCd }
+                            .testTag("im_inbox_new_message_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.chat_im_new_message),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier
                         .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
-                        .fillMaxSize(),
+                        .weight(1f)
+                        .fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
@@ -1122,11 +1224,11 @@ private fun Messages(
                         val unreadCount = unreadIms[sessionKey] ?: 0
                         val blocked = thread.peerId in mutedIds
                         ThemedCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("im_thread_row_${thread.peerId}"),
                             onClick = {
-                                host.session.markImSessionRead(sessionKey)
-                                openId = thread.peerId
-                                openName = displayName
+                                openImThread(thread.peerId, displayName)
                             },
                         ) {
                             SafeListItem(
@@ -1152,6 +1254,20 @@ private fun Messages(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                },
+                                trailingContent = {
+                                    ThemedIconButton(
+                                        onClick = { closeImThread(thread.peerId) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_thread_close_row_${thread.peerId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, displayName),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 },
                             )
                         }
@@ -1347,6 +1463,17 @@ private fun Messages(
                             .testTag("im_open_profile_button"),
                     ) {
                         Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.chat_open_profile_cd))
+                    }
+                    ThemedIconButton(
+                        onClick = { closeImThread(id) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("im_header_close_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, openName),
+                        )
                     }
                     if (id != me) {
                         ThemedButton(
