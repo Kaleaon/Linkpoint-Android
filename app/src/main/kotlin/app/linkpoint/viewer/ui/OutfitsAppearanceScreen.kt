@@ -82,12 +82,15 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.ShapeSliderSpec
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
@@ -186,6 +189,269 @@ internal fun resolveWornAttachmentLabel(
             ?: (if (item.id != targetId) resolveTrackedPointId?.invoke(item.id)?.takeIf { it > 0 } else null)
             ?: 0
     return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
+}
+
+internal data class MergedWornAttachment(
+    val key: String,
+    val name: String,
+    val inventoryItem: InventoryItem? = null,
+    val detachItemId: UUID? = null,
+    val localId: Long? = null,
+    val attachmentPoint: Int = 0,
+    val testTagId: String,
+)
+
+/**
+ * Merge Current Outfit Folder attachments, live [wornAttachmentIds], and live self-avatar
+ * [sceneObjects] into a deduplicated list for `OutfitsAndWornTab`, excluding wearables already
+ * in [wornWearableItemIds] and falling back to live scene metadata when an attachment is missing
+ * from inventory.
+ */
+internal fun mergeWornAttachments(
+    cofItems: List<InventoryItem>,
+    inv: InventoryState,
+    wornWearableItemIds: Set<UUID>,
+    wornAttachmentIds: Set<UUID>,
+    sceneObjects: List<SimObject>,
+    objectProperties: Map<UUID, ObjectPropertiesInfo>,
+    selfLocalId: Long?,
+    attachmentFallbackLabel: String = "Attachment",
+    isWearableItem: (InventoryItem, InventoryState) -> Boolean = { _, _ -> false },
+    resolveTrackedPointId: ((UUID) -> Int?)? = null,
+): List<MergedWornAttachment> {
+    val sceneRoots =
+        if (selfLocalId != null) {
+            sceneObjects.filter { it.parentId == selfLocalId }
+        } else {
+            emptyList()
+        }
+    val sceneByAttachItemId = HashMap<UUID, MutableList<SimObject>>()
+    val sceneByLowerName = HashMap<String, MutableList<SimObject>>()
+    for (obj in sceneRoots) {
+        val attachId = obj.attachItemId
+        val propName = obj.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
+        if (attachId != null) {
+            val _ = sceneByAttachItemId.getOrPut(attachId) { ArrayList() }.add(obj)
+        } else if (propName != null) {
+            val _ = sceneByLowerName.getOrPut(propName.lowercase()) { ArrayList() }.add(obj)
+        }
+    }
+
+    val out = ArrayList<MergedWornAttachment>(cofItems.size + wornAttachmentIds.size + sceneRoots.size)
+    val seenItemIds = HashSet<UUID>()
+    val seenSceneLocalIds = HashSet<Long>()
+
+    fun matchSceneObject(
+        primaryId: UUID,
+        secondaryId: UUID?,
+        fallbackName: String?,
+    ): SimObject? {
+        val byPrimary = sceneByAttachItemId[primaryId]?.firstOrNull { it.localId !in seenSceneLocalIds }
+        if (byPrimary != null) return byPrimary
+        if (secondaryId != null && secondaryId != primaryId) {
+            val bySecondary = sceneByAttachItemId[secondaryId]?.firstOrNull { it.localId !in seenSceneLocalIds }
+            if (bySecondary != null) return bySecondary
+        }
+        if (!fallbackName.isNullOrBlank()) {
+            return sceneByLowerName[fallbackName.lowercase()]?.firstOrNull { it.localId !in seenSceneLocalIds }
+        }
+        return null
+    }
+
+    // 1. Current Outfit Folder attachments (preserving existing COF item keys, names, and test tags).
+    val cofAttachments =
+        InventoryActionLogic.filterCofWornAttachments(
+            state = inv,
+            cofItems = cofItems,
+            wornWearableItemIds = wornWearableItemIds,
+            isSessionWearable = { item -> isWearableItem(item, inv) },
+        )
+    for (item in cofAttachments) {
+        val targetId = inv.linkTargetId(item)
+        if (item.id in seenItemIds || targetId in seenItemIds) continue
+        val _ = seenItemIds.add(item.id)
+        val _ = seenItemIds.add(targetId)
+        val resolvedName = inv.resolveItem(item).name.ifBlank { item.name }
+        val matchedScene = matchSceneObject(targetId, item.id, resolvedName)
+        if (matchedScene != null) {
+            val _ = seenSceneLocalIds.add(matchedScene.localId)
+        }
+        val _ = out.add(
+            MergedWornAttachment(
+                key = "worn_${item.id}",
+                name = item.name,
+                inventoryItem = item,
+                detachItemId = targetId,
+                localId = matchedScene?.localId,
+                attachmentPoint = matchedScene?.attachmentPoint ?: 0,
+                testTagId = item.id.toString(),
+            ),
+        )
+    }
+
+    // 2. Live attached items from ViewerSession.wornAttachmentIds not already represented in COF.
+    for (attachmentId in wornAttachmentIds) {
+        if (attachmentId in wornWearableItemIds || attachmentId in seenItemIds) continue
+        val raw = inv.findItem(attachmentId)
+        val resolved = raw?.let { inv.resolveItem(it) }
+        if (resolved != null) {
+            val targetId = inv.linkTargetId(resolved)
+            if (resolved.id in wornWearableItemIds ||
+                targetId in wornWearableItemIds ||
+                InventoryActionLogic.isWearable(inv, resolved) ||
+                isWearableItem(resolved, inv)
+            ) {
+                continue
+            }
+            if (resolved.id in seenItemIds || targetId in seenItemIds) continue
+            val _ = seenItemIds.add(attachmentId)
+            val _ = seenItemIds.add(resolved.id)
+            val _ = seenItemIds.add(targetId)
+            if (raw.id != resolved.id) {
+                val _ = seenItemIds.add(raw.id)
+            }
+            val matchedScene = matchSceneObject(targetId, attachmentId, resolved.name)
+            if (matchedScene != null) {
+                val _ = seenSceneLocalIds.add(matchedScene.localId)
+            }
+            val _ = out.add(
+                MergedWornAttachment(
+                    key = "worn_${resolved.id}",
+                    name = resolved.name.ifBlank { attachmentFallbackLabel },
+                    inventoryItem = resolved,
+                    detachItemId = targetId,
+                    localId = matchedScene?.localId,
+                    attachmentPoint = matchedScene?.attachmentPoint ?: 0,
+                    testTagId = resolved.id.toString(),
+                ),
+            )
+        } else {
+            val matchedScene = matchSceneObject(attachmentId, null, null)
+            if (matchedScene != null) {
+                val _ = seenSceneLocalIds.add(matchedScene.localId)
+            }
+            val _ = seenItemIds.add(attachmentId)
+            val pt =
+                matchedScene?.attachmentPoint?.takeIf { it > 0 }
+                    ?: resolveTrackedPointId?.invoke(attachmentId)?.takeIf { it > 0 }
+                    ?: 0
+            val propName =
+                matchedScene?.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
+            val displayName =
+                propName
+                    ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} $attachmentFallbackLabel" else attachmentFallbackLabel
+            val _ = out.add(
+                MergedWornAttachment(
+                    key = "worn_$attachmentId",
+                    name = displayName,
+                    inventoryItem = null,
+                    detachItemId = attachmentId,
+                    localId = matchedScene?.localId,
+                    attachmentPoint = pt,
+                    testTagId = attachmentId.toString(),
+                ),
+            )
+        }
+    }
+
+    // 3. Live self-avatar scene objects not matched by COF or wornAttachmentIds.
+    for (obj in sceneRoots) {
+        if (obj.localId in seenSceneLocalIds) continue
+        val attachId = obj.attachItemId
+        if (attachId != null && (attachId in seenItemIds || attachId in wornWearableItemIds)) {
+            val _ = seenSceneLocalIds.add(obj.localId)
+            continue
+        }
+        val resolved = attachId?.let { inv.findItem(it)?.let { item -> inv.resolveItem(item) } }
+        if (resolved != null) {
+            val targetId = inv.linkTargetId(resolved)
+            if (resolved.id in wornWearableItemIds ||
+                targetId in wornWearableItemIds ||
+                InventoryActionLogic.isWearable(inv, resolved) ||
+                isWearableItem(resolved, inv) ||
+                resolved.id in seenItemIds ||
+                targetId in seenItemIds
+            ) {
+                val _ = seenSceneLocalIds.add(obj.localId)
+                continue
+            }
+            val _ = seenItemIds.add(attachId)
+            val _ = seenItemIds.add(resolved.id)
+            val _ = seenItemIds.add(targetId)
+            val _ = seenSceneLocalIds.add(obj.localId)
+            val _ = out.add(
+                MergedWornAttachment(
+                    key = "worn_${resolved.id}",
+                    name = resolved.name.ifBlank { attachmentFallbackLabel },
+                    inventoryItem = resolved,
+                    detachItemId = targetId,
+                    localId = obj.localId,
+                    attachmentPoint = obj.attachmentPoint,
+                    testTagId = resolved.id.toString(),
+                ),
+            )
+            continue
+        }
+        val _ = seenSceneLocalIds.add(obj.localId)
+        if (attachId != null) {
+            val _ = seenItemIds.add(attachId)
+        }
+        val pt = obj.attachmentPoint
+        val propName = obj.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
+        val displayName =
+            propName
+                ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} $attachmentFallbackLabel" else attachmentFallbackLabel
+        val _ = out.add(
+            MergedWornAttachment(
+                key = "worn_scene_${obj.localId}",
+                name = displayName,
+                inventoryItem = null,
+                detachItemId = attachId,
+                localId = obj.localId,
+                attachmentPoint = pt,
+                testTagId = attachId?.toString() ?: "scene_${obj.localId}",
+            ),
+        )
+    }
+
+    return out
+}
+
+internal fun resolveMergedWornAttachmentLabel(
+    entry: MergedWornAttachment,
+    scene: SceneStore,
+    fallback: String,
+    resolveTrackedPointId: ((UUID) -> Int?)? = null,
+): String {
+    if (entry.inventoryItem != null) {
+        return resolveWornAttachmentLabel(
+            item = entry.inventoryItem,
+            scene = scene,
+            fallback = fallback,
+            resolveTrackedPointId = resolveTrackedPointId,
+        )
+    }
+    val pt =
+        entry.attachmentPoint.takeIf { it > 0 }
+            ?: entry.detachItemId?.let { id ->
+                scene.findByAttachItemId(id)?.attachmentPoint?.takeIf { it > 0 }
+                    ?: resolveTrackedPointId?.invoke(id)?.takeIf { it > 0 }
+            }
+            ?: 0
+    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
+}
+
+internal fun filterMergedWornAttachments(
+    attachments: List<MergedWornAttachment>,
+    query: String,
+    slotLabelFor: (MergedWornAttachment) -> String,
+): List<MergedWornAttachment> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return attachments
+    return attachments.filter { entry ->
+        entry.name.contains(needle, ignoreCase = true) ||
+            slotLabelFor(entry).contains(needle, ignoreCase = true)
+    }
 }
 
 /**
@@ -411,6 +677,7 @@ private fun OutfitsAndWornTab(
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
+    val objectProps by host.session.objectProperties.collectAsState()
     val connState by host.session.state.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
     val pinnedIds by host.pinnedOutfitIds.collectAsState()
@@ -472,13 +739,42 @@ private fun OutfitsAndWornTab(
         remember(wornWearablesList) {
             wornWearablesList.map { it.itemId }.toSet()
         }
+    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
+    val selfId = host.session.selfId
+    val meObj =
+        remember(selfId, structuralRevision) {
+            selfId?.let { host.session.scene.findByFullId(it) }
+        }
+    val selfSceneObjects =
+        remember(meObj, structuralRevision) {
+            meObj?.let {
+                host.session.scene.bodyAttachmentsOf(it.localId) +
+                    host.session.scene.wornHudCandidates(it.localId)
+            }.orEmpty()
+        }
     val wornAttachments =
-        remember(inv, wornItems, wornWearableItemIds) {
-            InventoryActionLogic.filterCofWornAttachments(
-                state = inv,
+        remember(
+            inv,
+            wornItems,
+            wornWearableItemIds,
+            wornAttachmentIds,
+            selfSceneObjects,
+            objectProps,
+            meObj,
+            attachmentFallbackLabel,
+            structuralRevision,
+        ) {
+            mergeWornAttachments(
                 cofItems = wornItems,
+                inv = inv,
                 wornWearableItemIds = wornWearableItemIds,
-                isSessionWearable = { item -> host.session.isWearableItem(item, inv) },
+                wornAttachmentIds = wornAttachmentIds,
+                sceneObjects = selfSceneObjects,
+                objectProperties = objectProps,
+                selfLocalId = meObj?.localId,
+                attachmentFallbackLabel = attachmentFallbackLabel,
+                isWearableItem = host.session::isWearableItem,
+                resolveTrackedPointId = host.session::resolveAttachmentPointId,
             )
         }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -496,12 +792,11 @@ private fun OutfitsAndWornTab(
         remember(wornWearablesList, searchQuery) {
             InventoryActionLogic.filterWornWearables(wornWearablesList, searchQuery)
         }
-    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
     val filteredWornAttachments =
         remember(wornAttachments, searchQuery, attachmentFallbackLabel, structuralRevision) {
-            InventoryActionLogic.filterWornAttachments(wornAttachments, searchQuery) { item ->
-                resolveWornAttachmentLabel(
-                    item = item,
+            filterMergedWornAttachments(wornAttachments, searchQuery) { entry ->
+                resolveMergedWornAttachmentLabel(
+                    entry = entry,
                     scene = host.session.scene,
                     fallback = attachmentFallbackLabel,
                     resolveTrackedPointId = host.session::resolveAttachmentPointId,
@@ -1054,12 +1349,12 @@ private fun OutfitsAndWornTab(
                 }
             }
         }
-        items(filteredWornAttachments, key = { "worn_${it.id}" }) { item ->
+        items(filteredWornAttachments, key = { it.key }) { entry ->
             val fallbackLabel = attachmentFallbackLabel
             val resolvedSlotLabel =
-                remember(item, fallbackLabel, structuralRevision) {
-                    resolveWornAttachmentLabel(
-                        item = item,
+                remember(entry, fallbackLabel, structuralRevision) {
+                    resolveMergedWornAttachmentLabel(
+                        entry = entry,
                         scene = host.session.scene,
                         fallback = fallbackLabel,
                         resolveTrackedPointId = host.session::resolveAttachmentPointId,
@@ -1078,7 +1373,7 @@ private fun OutfitsAndWornTab(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = item.name,
+                            text = entry.name,
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1089,23 +1384,37 @@ private fun OutfitsAndWornTab(
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("cof_attachment_slot_${item.id}"),
+                            modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
                         )
                     }
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", entry.name),
                         onClick = {
-                            val targetId = inv.linkTargetId(item)
-                            val pointName =
-                                resolvedPointName.ifEmpty {
-                                    host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            val detachId = entry.detachItemId
+                            val localId = entry.localId
+                            val res =
+                                when {
+                                    detachId != null -> {
+                                        val pointName =
+                                            resolvedPointName.ifEmpty {
+                                                host.session.resolveAttachmentPointName(detachId).orEmpty()
+                                            }
+                                        host.session.detachInventoryItemResult(detachId, pointName)
+                                    }
+
+                                    localId != null -> {
+                                        host.session.detachWornObjectResult(localId, resolvedPointName)
+                                    }
+
+                                    else -> {
+                                        return@ThemedHudChip
+                                    }
                                 }
-                            val res = host.session.detachInventoryItemResult(targetId, pointName)
-                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}" }
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${entry.name}" }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("cof_detach_${item.id}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("cof_detach_${entry.testTagId}"),
                     )
                 }
             }
