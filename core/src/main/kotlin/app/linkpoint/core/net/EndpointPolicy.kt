@@ -59,6 +59,10 @@ class EndpointPolicy private constructor(
             val literalAddress = parseIpLiteralOrNull(cleanHost)
             if (literalAddress != null) {
                 validateAddress(literalAddress, cleanHost)
+            } else if (':' in cleanHost) {
+                throw EndpointBlockedException(
+                    "Blocked malformed IPv6 literal $cleanHost under public-only policy",
+                )
             }
         }
     }
@@ -512,6 +516,7 @@ class EndpointPolicy private constructor(
                     for (j in 0 until 4) {
                         val p = parts[j]
                         if (p.isEmpty() || !p.all(Char::isDigit)) return null
+                        if (p.length > 1 && p.startsWith('0')) return null
                         val octet = p.toIntOrNull() ?: return null
                         if (octet !in 0..255) return null
                         octets[j] = octet
