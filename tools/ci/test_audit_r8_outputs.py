@@ -362,6 +362,107 @@ class AuditR8OutputsTest(unittest.TestCase):
         self.assertGreaterEqual(len(payload["errors"]), 3)
         self.assertIn("## R8 Post-Build Audit: FAIL", summary_md.read_text(encoding="utf-8"))
 
+    def test_unminified_release_in_build_gradle_skips_r8_checks_and_verifies_apk(self) -> None:
+        tmpdir, config_path, mapping_path, apk_path, allowlist_path = self._create_fixture(
+            configuration=None,
+            mapping="__MISSING__",
+            apk_size=4096,
+            allowlist={
+                "version": 1,
+                "max_apk_bytes": 2048,
+                "min_mapping_lines": 50,
+                "allowed_directives": [],
+            },
+        )
+        build_gradle = tmpdir / "build.gradle.kts"
+        build_gradle.write_text(
+            """
+            android {
+                buildTypes {
+                    create("minifiedDebug") {
+                        isMinifyEnabled = true
+                    }
+                    release {
+                        // isMinifyEnabled = true
+                        isMinifyEnabled = false
+                        isShrinkResources = false
+                    }
+                }
+            }
+            """,
+            encoding="utf-8",
+        )
+        report_json = tmpdir / "r8-audit-report.json"
+        summary_md = tmpdir / "summary.md"
+        rc = r8_audit.main([
+            "--build-gradle", str(build_gradle),
+            "--configuration", str(config_path),
+            "--mapping", str(mapping_path),
+            "--apk", str(apk_path),
+            "--allowlist", str(allowlist_path),
+            "--report-json", str(report_json),
+            "--step-summary", str(summary_md),
+        ])
+        self.assertEqual(rc, 0)
+        payload = json.loads(report_json.read_text(encoding="utf-8"))
+        self.assertTrue(payload["ok"])
+        self.assertFalse(payload["r8_enabled"])
+        self.assertTrue(payload["skipped"])
+        self.assertEqual(payload["apk_size_bytes"], 4096)
+        self.assertEqual(payload["errors"], [])
+        self.assertIn("SKIPPED (release minification disabled)", summary_md.read_text(encoding="utf-8"))
+
+    def test_unminified_release_still_fails_when_apk_missing_or_empty(self) -> None:
+        tmpdir, config_path, mapping_path, apk_path, allowlist_path = self._create_fixture(
+            configuration=None,
+            mapping="__MISSING__",
+            apk_size=-1,
+        )
+        build_gradle = tmpdir / "build.gradle.kts"
+        build_gradle.write_text(
+            "buildTypes { release { isMinifyEnabled = false } }\n",
+            encoding="utf-8",
+        )
+        report = r8_audit.audit_r8_outputs(
+            configuration_path=config_path,
+            mapping_path=mapping_path,
+            apk_path=apk_path,
+            allowlist_path=allowlist_path,
+            build_gradle_path=build_gradle,
+        )
+        self.assertFalse(report.ok)
+        self.assertTrue(report.skipped)
+        self.assertTrue(any("Release APK not found" in err for err in report.errors), report.errors)
+
+    def test_minified_release_in_build_gradle_enforces_full_r8_audit(self) -> None:
+        tmpdir, config_path, mapping_path, apk_path, allowlist_path = self._create_fixture(
+            configuration=None,
+            mapping="__MISSING__",
+            apk_size=4096,
+            allowlist={
+                "version": 1,
+                "max_apk_bytes": 2048,
+                "min_mapping_lines": 50,
+                "allowed_directives": [],
+            },
+        )
+        build_gradle = tmpdir / "build.gradle.kts"
+        build_gradle.write_text(
+            "buildTypes { release { isMinifyEnabled = true } }\n",
+            encoding="utf-8",
+        )
+        report = r8_audit.audit_r8_outputs(
+            configuration_path=config_path,
+            mapping_path=mapping_path,
+            apk_path=apk_path,
+            allowlist_path=allowlist_path,
+            build_gradle_path=build_gradle,
+        )
+        self.assertFalse(report.ok)
+        self.assertTrue(report.r8_enabled)
+        self.assertFalse(report.skipped)
+        self.assertGreaterEqual(len(report.errors), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
