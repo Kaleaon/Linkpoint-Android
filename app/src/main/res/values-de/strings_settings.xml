@@ -117,6 +117,11 @@
     <string name="settings_abandon_land_sent">Anfrage zum Aufgeben von \"%1$s\" gesendet.</string>
     <string name="settings_abandon_land_title">Land aufgeben?</string>
     <string name="settings_advanced_rlva_panel_title">Erweitert &amp; RLVa</string>
+    <plurals name="settings_advanced_subtitle_rlva_active">
+        <item quantity="one">RLVa aktiv (%1$d Einschränkung)</item>
+        <item quantity="other">RLVa aktiv (%1$d Einschränkungen)</item>
+    </plurals>
+    <string name="settings_advanced_subtitle_rlva_disabled">RLVa deaktiviert</string>
     <string name="settings_appearance_colour_presets_title">Farbvorgaben (%1$d)</string>
     <string name="settings_appearance_crt_summary">Dezente Retro-CRT-Textur über der Pip-Boy-Oberfläche</string>
     <string name="settings_appearance_crt_title">CRT-Scanlines &amp; Phosphor-Vignette</string>
@@ -260,6 +265,14 @@
     <string name="settings_developer_settings_tip_while_in_the_3d">Tipp: Während Sie sich in der 3D-Weltansicht befinden, können Sie das Performance Monitor Overlay direkt über den Header schließen oder jederzeit hier wieder aktivieren.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Zeichnung: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">Entwicklereinstellungen, Diagnose &amp; Fehlerberichte</string>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_off">
+        <item quantity="one">%1$d Bericht aufgezeichnet · Auto-Erfassung aus</item>
+        <item quantity="other">%1$d Berichte aufgezeichnet · Auto-Erfassung aus</item>
+    </plurals>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_on">
+        <item quantity="one">%1$d Bericht aufgezeichnet · Auto-Erfassung ein</item>
+        <item quantity="other">%1$d Berichte aufgezeichnet · Auto-Erfassung ein</item>
+    </plurals>
     <string name="settings_estate_tools_abandon_land">Land aufgeben</string>
     <string name="settings_estate_tools_broadcast">Rundfunk</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Mitteilung über die Senderegion</string>
@@ -341,6 +354,13 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Energiesparmodus aktiv — Lichtstrahlen, Polarlicht und Bloom sind pausiert, bis der Energiesparmodus deaktiviert wird.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Eingeschränkte Geräteklasse aktiv — Lichtstrahlen, Polarlicht und Bloom sind zum Schutz der Bildrate deaktiviert.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Eingeschränkte Geräteklasse aktiv — TAA, 4x MSAA, SSAO und SSR sind deaktiviert; Aus und FXAA bleiben mit Filament verfügbar.</string>
+    <string name="settings_graphics_preset_high">Hoch</string>
+    <string name="settings_graphics_preset_high_ultra">Hoch-Extrem</string>
+    <string name="settings_graphics_preset_low">Niedrig</string>
+    <string name="settings_graphics_preset_low_mid">Niedrig-Mittel</string>
+    <string name="settings_graphics_preset_mid">Mittel</string>
+    <string name="settings_graphics_preset_mid_high">Mittel-Hoch</string>
+    <string name="settings_graphics_preset_ultra">Extrem</string>
     <string name="settings_graphics_settings_detected_tier">Erkannte Gerätestufe: %1$s · Empfohlen: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Aktives Ziel: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Voreingestellter Name (z. B. Clubbing, Foto)</string>
@@ -366,6 +386,8 @@
     <string name="settings_graphics_ssr_summary_off">Ausgeschaltet — verwendet nur Sky IBL-Reflexionen (schneller bei mobilen GPUs)</string>
     <string name="settings_graphics_ssr_summary_on">Aktiv – spiegelt nahe gelegene Oberflächen über glänzenden PBR-Böden und Wasser</string>
     <string name="settings_graphics_ssr_title">Screen-Space-Reflexionen (SSR)</string>
+    <string name="settings_graphics_subtitle_custom">Benutzerdefiniert (~%1$s)</string>
+    <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Öko</string>
     <string name="settings_graphics_tier_budget">Einsteiger</string>
     <string name="settings_graphics_tier_high_end">Oberklasse</string>
     <string name="settings_graphics_tier_low_ram">Wenig RAM</string>
@@ -747,6 +769,24 @@
     <string name="settings_search_clear_cd">Suche löschen</string>
     <string name="settings_search_empty_message">Keine Einstellungsbereiche stimmen mit „%1$s“ überein.</string>
     <string name="settings_search_empty_title">Keine passenden Einstellungen</string>
+    <string name="settings_search_keywords_advanced">erweitert einschränkungen besitzer befehle</string>
+    <string name="settings_search_keywords_appearance">darstellung design thema layout palette farbe dunkel hell stil</string>
+    <string name="settings_search_keywords_backup_restore_reset">sicherung wiederherstellen zurücksetzen exportieren importieren standardwerte</string>
+    <string name="settings_search_keywords_brand_header">übersicht version kanal farbpalette layout anwendung info</string>
+    <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
+    <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk</string>
+    <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat</string>
+    <string name="settings_search_keywords_diagnostics">entwickler diagnose fehler bericht protokolle absturz leistung überwachung</string>
+    <string name="settings_search_keywords_display_name">anzeigename benutzername alt avatar format</string>
+    <string name="settings_search_keywords_graphics">grafik qualität bildrate sichtweite schatten detailstufe akkusparmodus speicher kantenglättung</string>
+    <string name="settings_search_keywords_hud_overlay_layout">überlagerung layout skalierung abstand sicherer bereich</string>
+    <string name="settings_search_keywords_keyword_alerts">schlüsselwort hinweise chat hervorhebung erwähnung ton überwachung</string>
+    <string name="settings_search_keywords_language">sprache gebietsschema übersetzung region deutsch</string>
+    <string name="settings_search_keywords_local_region">lokale region sandkasten simulator host netzwerk</string>
+    <string name="settings_search_keywords_lovense">haptik spielzeug bluetooth intensität impuls lokalnetz</string>
+    <string name="settings_search_keywords_maturity">altersfreigabe bewertung allgemein moderat erwachsene konto teleport alter</string>
+    <string name="settings_search_keywords_notifications">benachrichtigungen hinweise nachrichten gruppe sprache blasen ton radar kanäle</string>
+    <string name="settings_search_keywords_security">sicherheit biometrie fingerabdruck zahlung entsperren konto</string>
     <string name="settings_search_placeholder">Einstellungen suchen (z. B. Altersstufe, Benachrichtigungen, RLVa)</string>
     <string name="settings_search_reset_action">Suche zurücksetzen</string>
     <string name="settings_security_biometric_account_summary_off">Aus — gespeicherte Konten werden ohne biometrische Bestätigung ausgefüllt und gewechselt</string>

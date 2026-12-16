@@ -451,6 +451,7 @@
     <string name="inventory_settings_open_eep_desc">この環境アセットのスライダーを読み込み、編集またはコピーを保存します</string>
     <string name="inventory_settings_use_shared">共有環境を使用</string>
     <string name="inventory_settings_use_shared_desc">ローカル上書きを解除し、リージョン／区画の照明に戻します</string>
+    <string name="inventory_share_action_short">共有</string>
     <string name="inventory_share_dialog_title">共有 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">名前またはUUIDでディレクトリを検索…</string>
     <string name="inventory_share_empty_friends">友達はフィルターにマッチしません。</string>
@@ -461,6 +462,16 @@
     <string name="inventory_share_nocopy_body">「%1$s」はコピーされていません。%2$sに送ると、在庫から永久に削除されます。</string>
     <string name="inventory_share_nocopy_confirm">アイテムを贈る</string>
     <string name="inventory_share_nocopy_title">コピーなしの項目を記述しますか。</string>
+    <string name="inventory_share_picker_close_cd">共有ピッカーを閉じる</string>
+    <string name="inventory_share_picker_empty">ここにインベントリアイテムやフォルダはありません。</string>
+    <string name="inventory_share_picker_folder_confirm_action">フォルダを共有</string>
+    <string name="inventory_share_picker_folder_confirm_body">フォルダ「%1$s」とその内容を%2$sに送信しますか？</string>
+    <string name="inventory_share_picker_folder_confirm_title">フォルダを共有しますか？</string>
+    <string name="inventory_share_picker_folder_share_cd">フォルダ %1$s を共有</string>
+    <string name="inventory_share_picker_invalid_recipient">インベントリを送る別の住人を選択してください。</string>
+    <string name="inventory_share_picker_open_cd">%1$s とインベントリを共有</string>
+    <string name="inventory_share_picker_search_hint">インベントリアイテムやフォルダを検索…</string>
+    <string name="inventory_share_picker_title">%1$s と共有</string>
     <string name="inventory_share_search_placeholder">友達や近くの人にフィルターをかけます。</string>
     <string name="inventory_share_subtree_load_failed">すべてのサブフォルダの内容を読み込めませんでした。共有する前に再試行してください。</string>
     <string name="inventory_share_success">%2$s に「%1$s」を提供。</string>
