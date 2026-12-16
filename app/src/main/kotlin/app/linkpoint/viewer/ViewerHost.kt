@@ -872,6 +872,8 @@ class ViewerHost(
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
     val cacheOverview = MutableStateFlow(caches.initialOverview())
+    internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
+    val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
@@ -4055,8 +4057,22 @@ class ViewerHost(
 
     fun setCacheLocationExternal(external: Boolean) {
         val effectiveExternal = external && hasExternalCacheDir
-        prefs.cacheLocationExternal = effectiveExternal
-        scope.launch(Dispatchers.IO) {
+        val runningLabel =
+            if (effectiveExternal) {
+                "Moving cache to external storage..."
+            } else {
+                "Moving cache to internal storage..."
+            }
+        val successMessage =
+            if (effectiveExternal) {
+                "Moved cache to external storage."
+            } else {
+                "Moved cache to internal storage."
+            }
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = runningLabel,
+            failureFallback = "Could not move cache storage location.",
+        ) {
             gridCacheMutex.withLock {
                 withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
                 try {
@@ -4065,6 +4081,7 @@ class ViewerHost(
                     streamingCache.clearStreamingCache()
                     streamingCache.clearDownloadsExtraCache()
                     caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
+                    prefs.cacheLocationExternal = effectiveExternal
                     val activeGridRoot = caches.rootDirectory()
                     soundController.switchCacheDirectory(File(activeGridRoot, "sound_stage"))
                     streamingCache.reconfigure(
@@ -4074,8 +4091,9 @@ class ViewerHost(
                         newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
                         newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                     )
-                    cacheOverview.value = caches.overview()
+                    successMessage
                 } finally {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                     withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
@@ -4112,9 +4130,14 @@ class ViewerHost(
 
     fun clearCacheBucket(bucket: CacheBucket) {
         val targetKey = activeGridCacheKey.value
-        scope.launch(Dispatchers.IO) {
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Clearing ${bucket.label} cache...",
+            failureFallback = "Could not clear ${bucket.label} cache.",
+        ) {
             gridCacheMutex.withLock {
-                if (targetKey != caches.activeGridKey()) return@withLock
+                if (targetKey != caches.activeGridKey()) {
+                    return@withLock "Skipped ${bucket.label} cache clear (active grid changed)."
+                }
                 val needsStreamReset = bucket == CacheBucket.STREAMING
                 if (needsStreamReset) {
                     withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
@@ -4153,8 +4176,9 @@ class ViewerHost(
                         CacheBucket.STREAMING -> Unit
                     }
                     caches.clearBucket(bucket)
-                    cacheOverview.value = caches.overview()
+                    "Cleared ${bucket.label} cache."
                 } finally {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                     if (needsStreamReset) {
                         withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                     }
@@ -4166,10 +4190,15 @@ class ViewerHost(
     /** Clear all cache buckets and ephemeral session caches for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         val targetKey = activeGridCacheKey.value
-        scope.launch(Dispatchers.IO) {
+        val gridLabel = activeGridDisplayLabel.value
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Clearing $gridLabel cache...",
+            failureFallback = "Could not clear $gridLabel cache.",
+        ) {
             gridCacheMutex.withLock {
                 clearGridCacheLocked(targetKey)
             }
+            "Cleared $gridLabel cache."
         }
     }
 
@@ -4189,15 +4218,19 @@ class ViewerHost(
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
             lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
             cachedFavoritesRevision.value += 1L
-            cacheOverview.value = caches.overview()
         } finally {
+            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+            val _ = runCatching { cacheOverview.value = caches.overview() }
             withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
         }
     }
 
     /** Clear cached data and ephemeral session caches across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
     fun clearAllGridCaches() {
-        scope.launch(Dispatchers.IO) {
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Clearing all grid caches...",
+            failureFallback = "Could not clear all grid caches.",
+        ) {
             gridCacheMutex.withLock {
                 withContext(Dispatchers.Main) {
                     parcelAudio.releaseActivePlayersForCacheReset()
@@ -4211,12 +4244,13 @@ class ViewerHost(
                     caches.clearAllGrids()
                     prefs.clearAllGridSessionCaches()
                     val _ = chatTranslationController.clearNonTargetLanguagePacks()
-                    val _ = webViewStorage.refreshStorageSnapshot()
                     recentTeleportLocations.value = emptyList()
                     lastSyncedMaturityRating.value = ""
                     cachedFavoritesRevision.value += 1L
-                    cacheOverview.value = caches.overview()
+                    "Cleared all grid caches."
                 } finally {
+                    val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                     withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
@@ -4233,11 +4267,17 @@ class ViewerHost(
      */
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                clearGridCacheLocked(targetKey)
+        val gridLabel = resolveGridDisplayLabel(targetKey)
+        if (!cacheOperationCoordinator.tryBegin("Clearing $gridLabel cache...")) return
+        val job = scope.launch(Dispatchers.IO) {
+            cacheOperationCoordinator.runAcquired(failureFallback = "Could not clear $gridLabel cache.") {
+                gridCacheMutex.withLock {
+                    clearGridCacheLocked(targetKey)
+                }
+                "Cleared $gridLabel cache."
             }
         }
+        cacheOperationCoordinator.bindCompletion(job)
     }
 
     private suspend fun clearGridCacheLocked(targetKey: String) {
@@ -4245,13 +4285,16 @@ class ViewerHost(
             clearActiveGridCachesLocked()
             return
         }
-        withContext(Dispatchers.Main) {
-            webViewStorage.clearGridStorage(targetKey)
+        try {
+            withContext(Dispatchers.Main) {
+                webViewStorage.clearGridStorage(targetKey)
+            }
+            caches.clearGrid(targetKey)
+            prefs.clearGridSessionCaches(targetKey)
+        } finally {
+            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+            val _ = runCatching { cacheOverview.value = caches.overview() }
         }
-        caches.clearGrid(targetKey)
-        prefs.clearGridSessionCaches(targetKey)
-        val _ = webViewStorage.refreshStorageSnapshot()
-        cacheOverview.value = caches.overview()
     }
 
     /**
@@ -4290,8 +4333,20 @@ class ViewerHost(
     }
 
     fun runBackgroundCacheMaintenanceNow() {
-        scope.launch(Dispatchers.IO) {
-            backgroundCache.runMaintenanceNow(forceSweep = true)
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Purging older cached assets...",
+            failureFallback = "Could not purge older cached assets.",
+        ) {
+            try {
+                val summary = backgroundCache.runMaintenanceNow(forceSweep = true)
+                if (summary.filesRemoved > 0) {
+                    "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
+                } else {
+                    "Cache maintenance complete."
+                }
+            } finally {
+                val _ = runCatching { cacheOverview.value = caches.overview() }
+            }
         }
     }
 
@@ -6692,7 +6747,7 @@ class ViewerHost(
                 withContext(Dispatchers.Main) {
                     webViewStorage.deleteGridStorage(removedCacheKey)
                 }
-                caches.clearGrid(removedCacheKey)
+                val _ = runCatching { caches.clearGrid(removedCacheKey) }
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
