@@ -2049,8 +2049,7 @@ fun WorldScreen(
                 WorldAction.TOGGLE_VOICE_MUTE -> {
                     val voice = host.session.voice
                     if (voice.listenOnly.value) {
-                        val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
-                            ctx,
+                        val hasMic = ctx.checkSelfPermission(
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
