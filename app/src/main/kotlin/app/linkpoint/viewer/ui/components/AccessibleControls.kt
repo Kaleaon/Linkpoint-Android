@@ -140,6 +140,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import java.util.UUID
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
@@ -266,26 +268,66 @@ object AccessibleControlsDefaults {
     }
 
     /** Format a normalized `0f..1f` value as an editable inline numeric string for [mode]. */
-    fun formatSliderNumericInput(normalizedValue: Float, mode: SliderNumericInputMode): String = when (mode) {
+    fun formatSliderNumericInput(
+        normalizedValue: Float,
+        mode: SliderNumericInputMode,
+        locale: Locale = Locale.getDefault(),
+    ): String = when (mode) {
         SliderNumericInputMode.INTEGER_0_TO_100 -> "${(normalizedValue.coerceIn(0f, 1f) * 100f).roundToInt()}"
 
         SliderNumericInputMode.SIGNED_METERS_2M -> {
             val meters = (-2.0f + normalizedValue.coerceIn(0f, 1f) * 4.0f).let {
                 if (kotlin.math.abs(it) < 0.016f) 0f else it
             }
-            String.format(java.util.Locale.ROOT, "%.2f", meters)
+            LocaleFormatters.formatDecimal(meters, decimals = 2, locale = locale)
         }
+    }
+
+    /**
+     * Filter inline numeric text entry for [mode] while preserving localized digits, signs, and
+     * decimal separators. Directional marks are stripped before enforcing the length cap so pasted
+     * RTL numbers do not truncate early.
+     */
+    fun filterSliderNumericInput(
+        raw: String,
+        mode: SliderNumericInputMode,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val maxLen = if (mode == SliderNumericInputMode.SIGNED_METERS_2M) 7 else 5
+        val symbols = DecimalFormatSymbols.getInstance(locale)
+        val localeMinusSign = symbols.minusSign
+        val localeDecimalSeparator = symbols.decimalSeparator
+        return raw
+            .filterNot(LocaleFormatters::isDirectionalMark)
+            .filter { ch ->
+                ch.isDigit() ||
+                    ch == '-' ||
+                    ch == '\u2212' ||
+                    ch == localeMinusSign ||
+                    (
+                        mode == SliderNumericInputMode.SIGNED_METERS_2M &&
+                            (
+                                ch == '+' ||
+                                    ch == '.' ||
+                                    ch == ',' ||
+                                    ch == '\u066B' ||
+                                    ch == localeDecimalSeparator
+                                )
+                        )
+            }
+            .take(maxLen)
     }
 
     /**
      * Parse and clamp a user-entered string for [mode] into a normalized `0f..1f` float.
      * Returns `null` when [raw] is blank or cannot be parsed as a finite number.
      */
-    fun parseSliderNumericInput(raw: String, mode: SliderNumericInputMode): Float? {
-        val trimmed = raw.trim().replace(',', '.')
-        if (trimmed.isEmpty()) return null
-        val parsed = trimmed.toFloatOrNull() ?: return null
-        if (!parsed.isFinite()) return null
+    fun parseSliderNumericInput(
+        raw: String,
+        mode: SliderNumericInputMode,
+        locale: Locale = Locale.getDefault(),
+    ): Float? {
+        val parsed = LocaleFormatters.parseDecimalFloat(raw, locale) ?: return null
         return when (mode) {
             SliderNumericInputMode.INTEGER_0_TO_100 -> parsed.roundToInt().coerceIn(0, 100) / 100f
             SliderNumericInputMode.SIGNED_METERS_2M -> ((parsed.coerceIn(-2.0f, 2.0f) + 2.0f) / 4.0f).coerceIn(0f, 1f)
@@ -2559,12 +2601,7 @@ fun ThemedLabeledSlider(
                 ThemedTextField(
                     value = draftText,
                     onValueChange = { next ->
-                        val maxLen = if (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M) 7 else 5
-                        val filtered = next.filter { ch ->
-                            ch.isDigit() || ch == '-' ||
-                                (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M && (ch == '+' || ch == '.' || ch == ','))
-                        }.take(maxLen)
-                        draftText = filtered
+                        draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
                     },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.labelMedium.copy(

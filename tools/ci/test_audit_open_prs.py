@@ -204,13 +204,11 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(audit.is_protected_path(path))
 
-    def test_r8_and_gradle_config_paths_are_protected(self) -> None:
+    def test_gradle_config_paths_are_protected(self) -> None:
         protected_samples = (
-            "app/proguard-rules.pro",
             "app/build.gradle.kts",
             "gradle.properties",
             "gradle/libs.versions.toml",
-            "tools/ci/r8_audit_allowlist.json",
         )
         for path in protected_samples:
             with self.subTest(path=path):

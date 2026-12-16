@@ -157,7 +157,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1479,7 +1479,12 @@ fun InventoryScreen(host: ViewerHost) {
                                         val result = host.session.removeOutfitFolderResult(outfitFolderId)
                                         InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                                             ok.detail?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folderName)
+                                                ?: ctx.resources.getQuantityString(
+                                                    R.plurals.social_info_remove_folder_success_fallback,
+                                                    ok.itemCount,
+                                                    ok.itemCount,
+                                                    folderName,
+                                                )
                                         }
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
@@ -1776,7 +1781,12 @@ fun InventoryScreen(host: ViewerHost) {
                         val result = host.session.removeOutfitFolderResult(folder.id)
                         InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folder.name)
+                                ?: ctx.resources.getQuantityString(
+                                    R.plurals.social_info_remove_folder_success_fallback,
+                                    ok.itemCount,
+                                    ok.itemCount,
+                                    folder.name,
+                                )
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -5699,29 +5709,13 @@ private fun GroupPreferenceToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(text = description, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        }
-        ThemedSwitch(
-            checked = checked,
-            onCheckedChange = null,
-        )
-    }
+    ThemedSwitchRow(
+        title = label,
+        summary = description,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+    )
 }
 
 @Composable

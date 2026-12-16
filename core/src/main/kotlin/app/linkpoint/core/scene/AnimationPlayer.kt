@@ -20,6 +20,10 @@ data class BlendedPose(
      * [AvatarRig.computePose]. Empty when no live animation carries one.
      */
     val constraints: List<AnimConstraints.ConstraintApplication> = emptyList(),
+    /** Highest contributing `.anim` joint priority for each touched joint. */
+    val jointPriorities: Map<String, Int> = emptyMap(),
+    /** Total claimed weight at the highest contributing priority for each touched joint. */
+    val jointWeights: Map<String, Float> = emptyMap(),
 )
 
 /**
@@ -398,12 +402,21 @@ class AnimationPlayer {
             var accW = 1f
             var remaining = 1f
             var totalApplied = 0f
+            var topPri = Int.MIN_VALUE
+            var topWeight = 0f
             var cur = rotHead[jIdx]
             rotHead[jIdx] = -1
             while (cur != -1) {
                 if (remaining <= 1e-4f) break
                 val take = (rotWeight[cur] * remaining).coerceIn(0f, remaining)
                 if (take > 1e-6f) {
+                    val curPri = rotPri[cur]
+                    if (topWeight <= 0f) {
+                        topPri = curPri
+                        topWeight = take
+                    } else if (curPri == topPri) {
+                        topWeight += take
+                    }
                     val c4 = cur * 4
                     if (totalApplied <= 1e-4f) {
                         accX = rotQuat[c4]
@@ -468,6 +481,9 @@ class AnimationPlayer {
                     localRot[j4 + 2] = 0f
                     localRot[j4 + 3] = 1f
                 }
+                if (topWeight > 1e-4f) {
+                    workspace.recordAnimJointOwnership(jIdx, topPri, topWeight)
+                }
                 anyApplied = true
             }
         }
@@ -482,17 +498,28 @@ class AnimationPlayer {
             var rz = 0f
             var remaining = 1f
             var totalApplied = 0f
+            var topPri = Int.MIN_VALUE
+            var topWeight = 0f
             var cur = posHead[jIdx]
             posHead[jIdx] = -1
             while (cur != -1) {
                 if (remaining <= 1e-4f) break
                 val take = (posWeight[cur] * remaining).coerceIn(0f, remaining)
-                val c3 = cur * 3
-                rx += posVec[c3] * take
-                ry += posVec[c3 + 1] * take
-                rz += posVec[c3 + 2] * take
-                totalApplied += take
-                remaining -= take
+                if (take > 1e-6f) {
+                    val curPri = posPri[cur]
+                    if (topWeight <= 0f) {
+                        topPri = curPri
+                        topWeight = take
+                    } else if (curPri == topPri) {
+                        topWeight += take
+                    }
+                    val c3 = cur * 3
+                    rx += posVec[c3] * take
+                    ry += posVec[c3 + 1] * take
+                    rz += posVec[c3 + 2] * take
+                    totalApplied += take
+                    remaining -= take
+                }
                 cur = posNext[cur]
             }
             if (totalApplied > 1e-4f) {
@@ -502,6 +529,9 @@ class AnimationPlayer {
                 animPos[k3 + 1] = ry
                 animPos[k3 + 2] = rz
                 animPosCount++
+                if (topWeight > 1e-4f) {
+                    workspace.recordAnimJointOwnership(jIdx, topPri, topWeight)
+                }
                 anyApplied = true
             }
         }
@@ -512,12 +542,16 @@ class AnimationPlayer {
             val constraints = anim.constraints
             if (constraints.isNotEmpty()) {
                 val sampleTime = liveSampleTimes[s]
+                val priority = anim.basePriority
+                val seqId = liveSequenceIds[s]
+                val weight = liveWeights[s]
                 for (ci in constraints.indices) {
-                    workspace.appendAnimConstraint(constraints[ci], sampleTime)
+                    workspace.appendAnimConstraint(constraints[ci], sampleTime, priority, seqId, weight)
                 }
             }
             liveAnims[s] = null
         }
+        workspace.sortAnimConstraints()
 
         return anyApplied
     }
@@ -603,15 +637,39 @@ class AnimationPlayer {
         }
 
         val finalRots = HashMap<String, Quat>(rotContribs.size)
+        val jointPriorities = HashMap<String, Int>(rotContribs.size + posContribs.size)
+        val jointWeights = HashMap<String, Float>(rotContribs.size + posContribs.size)
+
+        fun recordOwnership(joint: String, priority: Int, weight: Float) {
+            val clamped = weight.coerceIn(0f, 1f)
+            if (clamped <= 1e-4f) return
+            val curPri = jointPriorities[joint]
+            val curW = jointWeights[joint] ?: 0f
+            if (curPri == null || curW <= 0f || priority > curPri) {
+                jointPriorities[joint] = priority
+                jointWeights[joint] = clamped
+            } else if (priority == curPri && clamped > curW) {
+                jointWeights[joint] = clamped
+            }
+        }
+
         for ((joint, list) in rotContribs) {
             list.sortWith(compareByDescending<JointRotContrib> { it.priority }.thenByDescending { it.sequenceId })
             var acc = Quat.IDENTITY
             var remaining = 1f
             var totalApplied = 0f
+            var topPri = Int.MIN_VALUE
+            var topWeight = 0f
             for (c in list) {
                 if (remaining <= 1e-4f) break
                 val take = (c.weight * remaining).coerceIn(0f, remaining)
                 if (take <= 1e-6f) continue
+                if (topWeight <= 0f) {
+                    topPri = c.priority
+                    topWeight = take
+                } else if (c.priority == topPri) {
+                    topWeight += take
+                }
                 if (totalApplied <= 1e-4f) {
                     acc = c.rot
                 } else {
@@ -627,6 +685,7 @@ class AnimationPlayer {
                     acc = KeyframeAnim.slerpQuat(base, acc, totalApplied.coerceIn(0f, 1f))
                 }
                 finalRots[joint] = acc
+                recordOwnership(joint, topPri, topWeight)
             }
         }
 
@@ -638,9 +697,18 @@ class AnimationPlayer {
             var rz = 0f
             var remaining = 1f
             var totalApplied = 0f
+            var topPri = Int.MIN_VALUE
+            var topWeight = 0f
             for (c in list) {
                 if (remaining <= 1e-4f) break
                 val take = (c.weight * remaining).coerceIn(0f, remaining)
+                if (take <= 1e-6f) continue
+                if (topWeight <= 0f) {
+                    topPri = c.priority
+                    topWeight = take
+                } else if (c.priority == topPri) {
+                    topWeight += take
+                }
                 rx += c.pos.x * take
                 ry += c.pos.y * take
                 rz += c.pos.z * take
@@ -649,16 +717,34 @@ class AnimationPlayer {
             }
             if (totalApplied > 1e-4f) {
                 finalPos[joint] = Vec3(rx, ry, rz)
+                recordOwnership(joint, topPri, topWeight)
             }
         }
+
+        val sortedConstraints = live
+            .flatMap { s ->
+                s.anim.constraints.map {
+                    AnimConstraints.ConstraintApplication(
+                        constraint = it,
+                        sampleTimeSec = s.sampleTime,
+                        priority = s.anim.basePriority,
+                        sequenceId = s.sequenceId,
+                        trackWeight = s.weight,
+                    )
+                }
+            }
+            .sortedWith(
+                compareByDescending<AnimConstraints.ConstraintApplication> { it.priority }
+                    .thenByDescending { it.sequenceId },
+            )
 
         return BlendedPose(
             rotations = finalRots,
             positions = finalPos,
             hasActiveKeyframeTracks = finalRots.isNotEmpty() || finalPos.isNotEmpty(),
-            constraints = live.flatMap { s ->
-                s.anim.constraints.map { AnimConstraints.ConstraintApplication(it, s.sampleTime) }
-            },
+            constraints = sortedConstraints,
+            jointPriorities = jointPriorities,
+            jointWeights = jointWeights,
         )
     }
 

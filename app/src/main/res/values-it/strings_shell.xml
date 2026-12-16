@@ -231,6 +231,11 @@
     <string name="report_abuse_title">Segnala abuso</string>
     <string name="service_action_mute_audio">Silenzia audio del mondo</string>
     <string name="service_action_unmute_audio">Riattiva audio del mondo</string>
+    <string name="service_live_update_chip_teleport">Telep…</string>
+    <string name="service_live_update_chip_voice">Voce</string>
+    <string name="service_live_update_chip_voice_connecting">Voce…</string>
+    <string name="service_live_update_chip_voice_listen_only">Ascolta</string>
+    <string name="service_live_update_chip_voice_muted">Muto</string>
     <string name="service_status_audio_muted">Audio del mondo silenziato</string>
     <string name="service_status_connected">Connesso</string>
     <string name="service_status_connecting_grid">Connessione alla grid…</string>
@@ -639,6 +644,12 @@
     <string name="shell_update_retry">Riprova</string>
     <string name="shell_update_skip_version">Salta questa versione</string>
     <string name="shell_update_up_to_date">Hai l\'ultima versione — v%1$s</string>
+    <string name="system_dialog_experience_allow">Consenti</string>
+    <string name="system_dialog_experience_block">Blocca</string>
+    <string name="system_dialog_experience_id_label">ID esperienza: %1$s</string>
+    <string name="system_dialog_experience_ignore">Ignora</string>
+    <string name="system_dialog_experience_object_label">Oggetto: %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">Consentire questa esperienza permette ai suoi script di animare il tuo avatar, allegare oggetti temporanei, controllare la fotocamera e teletrasportarti senza chiedere di nuovo.</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_friends">Amici</string>
     <string name="tab_inventory">Inventario</string>

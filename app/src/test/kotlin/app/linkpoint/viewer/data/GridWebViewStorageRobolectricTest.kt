@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.CacheOperationState
@@ -319,6 +320,135 @@ class GridWebViewStorageRobolectricTest {
             host.webViewStorage.backend = originalBackend
         }
     }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun viewerHostDeleteCustomGridInFallbackModePreservesActiveDefaultStorageAndRefreshesSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
+        val originalBackend = host.webViewStorage.backend
+        val originalPolicy = host.caches.diskSpacePolicy()
+        host.webViewStorage.backend = backend
+        // Robolectric's StorageManager/StatFs stubs report 0 free bytes, which would cause
+        // backgroundCache's automatic LOW_DISK_SPACE sweep to purge inactive grids mid-test.
+        host.caches.setDiskSpacePolicy(originalPolicy.copy(autoPurgeEnabled = false))
+
+        val webViewDir = File(app.dataDir, "app_webview")
+        val webViewSampleFile = File(webViewDir, "fallback-delete-snapshot-test.bin")
+        val inactiveCustomGrid = Grid(
+            key = "custom-fallback-inactive",
+            label = "Custom Fallback Inactive",
+            loginUrl = "https://fallback-inactive.example.org:8002/",
+        )
+        val activeCustomGrid = Grid(
+            key = "custom-fallback-active",
+            label = "Custom Fallback Active",
+            loginUrl = "https://fallback-active.example.org:8002/",
+        )
+
+        try {
+            val inactiveKey = GridCacheKey.fromGrid(inactiveCustomGrid)
+            val activeKey = GridCacheKey.fromGrid(activeCustomGrid)
+            val _ = host.prefs.addCustomGrid(inactiveCustomGrid)
+            val _ = host.prefs.addCustomGrid(activeCustomGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+
+            // Populate inactive custom grid cache and switch active grid to osgrid.
+            val inactiveMarkerDeferred = CompletableDeferred<File>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
+                host.switchActiveGridCache(inactiveCustomGrid)
+                val marker = File(host.caches.rootDirectory(), "custom-inactive-marker.bin")
+                val _ = marker.parentFile?.mkdirs()
+                marker.writeBytes(ByteArray(96) { 2 })
+                host.switchActiveGridCache(Grid.OSGRID)
+                inactiveMarkerDeferred.complete(marker)
+            }
+            val inactiveMarker = runBlocking { withTimeout(10_000L) { inactiveMarkerDeferred.await() } }
+            assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+
+            // Seed real on-disk WebView bytes and a distinct stale cached snapshot value so we can
+            // verify deleteCustomGrid calls refreshStorageSnapshot() before rebuilding cacheOverview.
+            val _ = webViewDir.mkdirs()
+            webViewSampleFile.writeBytes(ByteArray(321) { 5 })
+            val expectedWebViewBytes = computeDirectorySize(webViewDir)
+            val staleBytes = expectedWebViewBytes + 4096L
+            host.webViewStorage.setCachedStorageBytesForTest(staleBytes)
+
+            val clearsBeforeInactiveDelete = backend.defaultProfileClearCount
+            host.deleteCustomGrid(inactiveCustomGrid.key)
+
+            val overviewAfterInactiveDelete = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOverview.first { overview ->
+                        overview.activeGridKey == Grid.OSGRID.key &&
+                            overview.gridEntries.none { it.gridKey == inactiveKey } &&
+                            !inactiveMarker.exists() &&
+                            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES] == expectedWebViewBytes
+                    }
+                }
+            }
+            assertFalse("Expected inactive custom grid cache marker to be deleted", inactiveMarker.exists())
+            assertEquals(
+                "Deleting an inactive custom grid in fallback mode must not wipe active default WebView storage",
+                clearsBeforeInactiveDelete,
+                backend.defaultProfileClearCount,
+            )
+            assertEquals(
+                expectedWebViewBytes,
+                overviewAfterInactiveDelete.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES],
+            )
+            assertEquals(expectedWebViewBytes, host.webViewStorage.cachedStorageBytes())
+
+            // Now switch to activeCustomGrid, update WebView bytes on disk + stale snapshot,
+            // and delete the active custom grid: switching back to AGNI purges default storage once
+            // without a duplicate wipe from deleteGridStorage, and cacheOverview refreshes WebView bytes.
+            val activeSwitchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(activeCustomGrid)
+                activeSwitchDone.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { activeSwitchDone.await() } }
+            assertEquals(activeKey, host.caches.activeGridKey())
+
+            val _ = webViewSampleFile.delete()
+            val expectedBytesAfterDelete = if (webViewDir.exists()) computeDirectorySize(webViewDir) else 0L
+            host.webViewStorage.setCachedStorageBytesForTest(expectedBytesAfterDelete + 8192L)
+
+            val clearsBeforeActiveDelete = backend.defaultProfileClearCount
+            host.deleteCustomGrid(activeCustomGrid.key)
+
+            val overviewAfterActiveDelete = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOverview.first { overview ->
+                        overview.activeGridKey == Grid.AGNI.key &&
+                            overview.gridEntries.none { it.gridKey == activeKey } &&
+                            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES] == expectedBytesAfterDelete
+                    }
+                }
+            }
+            assertEquals(
+                "Deleting the active custom grid in fallback mode must purge default storage once via switch to AGNI",
+                clearsBeforeActiveDelete + 1,
+                backend.defaultProfileClearCount,
+            )
+            assertEquals(
+                expectedBytesAfterDelete,
+                overviewAfterActiveDelete.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES],
+            )
+            assertEquals(expectedBytesAfterDelete, host.webViewStorage.cachedStorageBytes())
+        } finally {
+            val _ = webViewSampleFile.delete()
+            val _ = host.prefs.removeCustomGrid(inactiveCustomGrid.key)
+            val _ = host.prefs.removeCustomGrid(activeCustomGrid.key)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+            host.caches.setDiskSpacePolicy(originalPolicy)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    private fun computeDirectorySize(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     @Test
     fun webViewCallSitesBindPerGridProfileBeforeLoadUrl() {

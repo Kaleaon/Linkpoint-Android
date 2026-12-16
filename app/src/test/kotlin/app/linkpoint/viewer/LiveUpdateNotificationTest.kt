@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Notification
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -257,6 +260,54 @@ class LiveUpdateNotificationTest {
     }
 
     @Test
+    fun `resolveSpec clamps long translated chip strings through formatShortCriticalText`() {
+        val activeTeleport = TeleportLiveUpdateState(
+            destination = "Ahern",
+            stage = TeleportLiveUpdateStage.HANDSHAKING,
+            progressPercent = 50,
+        )
+
+        val longTeleportSpec = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = false,
+            voiceConnecting = false,
+            voiceMuted = false,
+            hasRecordAudioPermission = true,
+            teleportState = activeTeleport,
+            teleportShortText = "Teletransporte",
+        )
+        assertEquals("Teletr…", longTeleportSpec.shortCriticalText)
+        assertTrue(longTeleportSpec.shortCriticalText!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
+
+        val longMutedSpec = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = true,
+            voiceConnecting = false,
+            voiceMuted = true,
+            hasRecordAudioPermission = true,
+            teleportState = null,
+            voiceMutedShortText = "Silenciado",
+        )
+        assertEquals("Silenc…", longMutedSpec.shortCriticalText)
+        assertTrue(longMutedSpec.shortCriticalText!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
+
+        val longListenOnlySpec = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = true,
+            voiceConnecting = false,
+            voiceMuted = false,
+            hasRecordAudioPermission = false,
+            teleportState = null,
+            voiceListenOnlyShortText = "Solo escucha",
+        )
+        assertEquals("Solo e…", longListenOnlySpec.shortCriticalText)
+        assertTrue(longListenOnlySpec.shortCriticalText!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
+    }
+
+    @Test
     fun `buildTeleportProgressStyle constructs three discrete segments totaling 100 and milestone points`() {
         val state = TeleportLiveUpdateState(
             destination = "Ahern",
@@ -472,5 +523,88 @@ class LiveUpdateNotificationRobolectricTest {
         assertNull(NotificationCompat.getShortCriticalText(service.postedNotifications[2]))
         assertEquals(NotificationCompat.CATEGORY_SERVICE, service.postedNotifications[2].category)
         assertNull(service.lastTeleportState)
+    }
+
+    @Test
+    fun `createSessionNotification uses localized chip strings for non-English locales`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val esContext = contextForLocale(app, "es")
+        val jaContext = contextForLocale(app, "ja")
+
+        val esVoiceMuted = ViewerService.createSessionNotification(
+            context = esContext,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = true,
+            mediaActive = false,
+            nowPlaying = null,
+            voiceMuted = true,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+        )
+        val esVoiceMutedChip = NotificationCompat.getShortCriticalText(esVoiceMuted)
+        assertEquals("Silenc.", esVoiceMutedChip)
+        assertNotEquals(LiveUpdateNotificationSupport.SHORT_TEXT_VOICE_MUTED, esVoiceMutedChip)
+        assertTrue(esVoiceMutedChip!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
+
+        val esVoiceConnecting = ViewerService.createSessionNotification(
+            context = esContext,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = true,
+            mediaActive = false,
+            nowPlaying = null,
+            voiceConnecting = true,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+        )
+        assertEquals("Voz…", NotificationCompat.getShortCriticalText(esVoiceConnecting))
+
+        val esVoiceListenOnly = ViewerService.createSessionNotification(
+            context = esContext,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = true,
+            mediaActive = false,
+            nowPlaying = null,
+            hasRecordAudioPermission = false,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+        )
+        assertEquals("Escucha", NotificationCompat.getShortCriticalText(esVoiceListenOnly))
+
+        val esVoiceActive = ViewerService.createSessionNotification(
+            context = esContext,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = true,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+        )
+        assertEquals("Voz", NotificationCompat.getShortCriticalText(esVoiceActive))
+
+        val teleport = TeleportLiveUpdateState(
+            destination = "Ahern",
+            stage = TeleportLiveUpdateStage.HANDSHAKING,
+            progressPercent = 50,
+        )
+        val jaTeleport = ViewerService.createSessionNotification(
+            context = jaContext,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            teleportState = teleport,
+            canPostPromoted = true,
+        )
+        val jaTeleportChip = NotificationCompat.getShortCriticalText(jaTeleport)
+        assertEquals("テレポート…", jaTeleportChip)
+        assertNotEquals(LiveUpdateNotificationSupport.SHORT_TEXT_TELEPORT, jaTeleportChip)
+        assertTrue(jaTeleportChip!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
+    }
+
+    private fun contextForLocale(base: Context, languageTag: String): Context {
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(Locale.forLanguageTag(languageTag))
+        return base.createConfigurationContext(config)
     }
 }

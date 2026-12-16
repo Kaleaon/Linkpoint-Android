@@ -236,6 +236,11 @@
     <string name="report_abuse_title">Пожаловаться на нарушение</string>
     <string name="service_action_mute_audio">Отключить звук мира</string>
     <string name="service_action_unmute_audio">Включить звук мира</string>
+    <string name="service_live_update_chip_teleport">ТП…</string>
+    <string name="service_live_update_chip_voice">Голос</string>
+    <string name="service_live_update_chip_voice_connecting">Голос…</string>
+    <string name="service_live_update_chip_voice_listen_only">Слушать</string>
+    <string name="service_live_update_chip_voice_muted">Заглуш.</string>
     <string name="service_status_audio_muted">Звук мира отключён</string>
     <string name="service_status_connected">Подключено</string>
     <string name="service_status_connecting_grid">Подключение к гриду…</string>
@@ -649,6 +654,12 @@
     <string name="shell_update_retry">Повторить</string>
     <string name="shell_update_skip_version">Пропустить эту версию</string>
     <string name="shell_update_up_to_date">У вас последняя версия — v%1$s</string>
+    <string name="system_dialog_experience_allow">Разрешить</string>
+    <string name="system_dialog_experience_block">Заблокировать</string>
+    <string name="system_dialog_experience_id_label">ID опыта: %1$s</string>
+    <string name="system_dialog_experience_ignore">Пропустить</string>
+    <string name="system_dialog_experience_object_label">Объект: %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">Разрешение этого опыта позволяет его скриптам анимировать ваш аватар, прикреплять временные объекты, управлять камерой и телепортировать вас без повторного запроса.</string>
     <string name="tab_chat">Чат</string>
     <string name="tab_friends">Друзья</string>
     <string name="tab_inventory">Инвентарь</string>

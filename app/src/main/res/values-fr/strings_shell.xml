@@ -231,6 +231,11 @@
     <string name="report_abuse_title">Signaler des abus</string>
     <string name="service_action_mute_audio">Couper l\'audio du monde</string>
     <string name="service_action_unmute_audio">Rétablir l\'audio du monde</string>
+    <string name="service_live_update_chip_teleport">Télép…</string>
+    <string name="service_live_update_chip_voice">Voix</string>
+    <string name="service_live_update_chip_voice_connecting">Voix…</string>
+    <string name="service_live_update_chip_voice_listen_only">Écoute</string>
+    <string name="service_live_update_chip_voice_muted">Muet</string>
     <string name="service_status_audio_muted">Audio du monde coupé</string>
     <string name="service_status_connected">Connecté</string>
     <string name="service_status_connecting_grid">Connexion à la grille…</string>
@@ -639,6 +644,12 @@
     <string name="shell_update_retry">Réessayer</string>
     <string name="shell_update_skip_version">Sauter cette version</string>
     <string name="shell_update_up_to_date">Vous êtes sur la dernière version — v%1$s</string>
+    <string name="system_dialog_experience_allow">Autoriser</string>
+    <string name="system_dialog_experience_block">Bloquer</string>
+    <string name="system_dialog_experience_id_label">ID d\'expérience : %1$s</string>
+    <string name="system_dialog_experience_ignore">Ignorer</string>
+    <string name="system_dialog_experience_object_label">Objet : %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">Autoriser cette expérience permet à ses scripts d\'animer votre avatar, d\'attacher des objets temporaires, de contrôler votre caméra et de vous téléporter sans redemander.</string>
     <string name="tab_chat">Discussion</string>
     <string name="tab_friends">Amis</string>
     <string name="tab_inventory">Inventaire</string>
