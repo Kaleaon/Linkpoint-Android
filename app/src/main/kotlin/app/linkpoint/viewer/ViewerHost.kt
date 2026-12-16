@@ -946,6 +946,7 @@ class ViewerHost(
     var memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
         context = app,
         vramBudgetMb = prefs.vramBudgetMb,
+        deviceTier = deviceTier,
     )
         private set
 
@@ -6519,6 +6520,7 @@ class ViewerHost(
         val profile = MemoryBudgetProfile.forAndroidContext(
             context = app,
             vramBudgetMb = requestedVramMb,
+            deviceTier = deviceTier,
         )
         memoryBudgetProfile = profile
         sharedRenderPool.applyBudgetProfile(profile)
@@ -6570,6 +6572,7 @@ class ViewerHost(
     internal fun applyMaxTextureDimension(dimension: Int) {
         val ceiling = minOf(
             TextureFetcher.MAX_SUPPORTED_DIMENSION,
+            textureMemoryTier.maxAllowedDimension,
             textures.tierMaxDimension,
             textures.hardwareMaxDimension,
         )
@@ -7689,11 +7692,18 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("max_drawn_objects")) {
             maxDrawnObjects.value = prefs.maxDrawnObjects
         }
+        val resolvedVramMb = prefs.vramBudgetMb
         if (!prefs.hasPersistedKey("vram_budget_mb")) {
-            val resolvedVramMb = prefs.vramBudgetMb
             vramBudgetMb.value = resolvedVramMb
-            applyRenderMemoryBudget(resolvedVramMb)
         }
+        applyRenderMemoryBudget(resolvedVramMb)
+        val streamingTier = AssetStreamingTier.fromDeviceTier(newTier)
+        sculpts.updateTierLimits(streamingTier)
+        meshes.updateTierLimits(streamingTier)
+        materials.updateTierLimits(streamingTier)
+        legacyMaterials.updateTierLimits(streamingTier)
+        animations.updateTierLimits(streamingTier)
+        sounds.updateTierLimits(streamingTier)
         val prevTextureMaxDim = textures.maxDimension
         textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
