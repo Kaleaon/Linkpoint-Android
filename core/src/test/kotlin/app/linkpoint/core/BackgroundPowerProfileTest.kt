@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -703,6 +704,141 @@ class BackgroundPowerProfileTest {
             for (i in 4 until avatarTextures.size) {
                 assertFalse("Farther avatar #$i texture must not be prefetched beyond cap", requestedTextures.contains(avatarTextures[i]))
             }
+
+            engine.stop()
+        } finally {
+            sc.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startAvatarPrefetcherZeroCapSkipsWorkAndNonZeroWarmsBodyLinksetsOnly(): Unit = runBlocking {
+        val tempDir = Files.createTempDirectory("prefetch-zero-cap-test").toFile()
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val manager = AssetCacheManager(
+                initialRootDir = tempDir,
+                initialTotalLimitBytes = 16L * 1024L * 1024L,
+                freeSpaceProvider = { 2L * 1024L * 1024L * 1024L },
+            )
+            val engine = BackgroundAssetCacheEngine(
+                cacheManager = manager,
+                scope = sc,
+                ioDispatcher = Dispatchers.Default,
+                sweepIntervalMs = 60_000L,
+            )
+
+            val scene = SceneStore()
+            val selfId = UUID.randomUUID()
+            val selfRootMesh = UUID.randomUUID()
+            val selfChildMesh = UUID.randomUUID()
+            val hudMesh = UUID.randomUUID()
+            val nearMesh = UUID.randomUUID()
+            val farMesh = UUID.randomUUID()
+
+            scene.putForTest(
+                SimObject(
+                    localId = 1L,
+                    fullId = selfId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 128f, 25f),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 2L,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.AVATAR,
+                    position = Vec3(132f, 128f, 25f),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 3L,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.AVATAR,
+                    position = Vec3(160f, 128f, 25f),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 1,
+                    sculpt = SculptInfo(selfRootMesh, 5),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 11L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 10L,
+                    sculpt = SculptInfo(selfChildMesh, 5),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 12L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 35,
+                    sculpt = SculptInfo(hudMesh, 5),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 20L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 2L,
+                    attachmentPoint = 2,
+                    sculpt = SculptInfo(nearMesh, 5),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 30L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 3L,
+                    attachmentPoint = 2,
+                    sculpt = SculptInfo(farMesh, 5),
+                ),
+            )
+
+            // Direct zero-cap call must return 0 without touching hooks or telemetry.
+            val zeroMeshes = ConcurrentHashMap.newKeySet<UUID>()
+            assertEquals(
+                0,
+                engine.prefetchAvatarAssets(
+                    scene = scene,
+                    selfId = selfId,
+                    hooks = AvatarPrefetchHooks(requestMesh = { val _ = zeroMeshes.add(it) }),
+                    maxAvatars = 0,
+                ),
+            )
+            assertTrue(zeroMeshes.isEmpty())
+            assertEquals(0L, engine.telemetry.value.avatarAssetsPrefetched)
+
+            val requestedMeshes = ConcurrentHashMap.newKeySet<UUID>()
+            engine.startAvatarPrefetcher(
+                sceneProvider = { scene },
+                selfIdProvider = { selfId },
+                hooks = AvatarPrefetchHooks(
+                    requestMesh = { val _ = requestedMeshes.add(it) },
+                ),
+                pollIntervalMs = 60_000L,
+                enabled = MutableStateFlow(true),
+                maxAvatars = 2,
+            )
+
+            val _ = withTimeout(5_000L) {
+                engine.telemetry.first { it.avatarAssetsPrefetched >= 3L }
+            }
+
+            assertEquals(setOf(selfRootMesh, selfChildMesh, nearMesh), requestedMeshes)
+            assertFalse("HUD attachment must not be prefetched", requestedMeshes.contains(hudMesh))
+            assertFalse("Far avatar beyond maxAvatars=2 must not be prefetched", requestedMeshes.contains(farMesh))
 
             engine.stop()
         } finally {
