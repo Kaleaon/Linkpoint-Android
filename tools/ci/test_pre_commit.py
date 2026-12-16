@@ -455,6 +455,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             ":mockgrid:test",
             ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
+            ":app:testNativeJ2k",
             ":app:testDebugUnitTest",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",

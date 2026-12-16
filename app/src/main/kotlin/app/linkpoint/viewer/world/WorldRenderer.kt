@@ -471,10 +471,13 @@ class WorldRenderer(
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
+
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
@@ -733,6 +736,7 @@ class WorldRenderer(
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -2711,6 +2715,7 @@ class WorldRenderer(
                 far = effectiveDrawDist + 32f,
             )
         }
+        drainPendingDeviceTier()
         syncDynamicResolution()
 
         gpuTextures.beginFrame(currentBudget)
@@ -7323,6 +7328,12 @@ class WorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun updateDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        if (tier == deviceTier && !pendingDeviceTier.isPending) return
+        pendingDeviceTier.request(tier)
+    }
+
     override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
         if (destroyed) return
         pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
@@ -7351,6 +7362,28 @@ class WorldRenderer(
             engine.flushAndWait()
             textureDestroyer.flushAll()
         }
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        val tierResult = framePacing.updateDeviceTier(nextTier)
+        materials.updateDeviceTier(nextTier)
+        reclaimUnusedRetiredMaterials()
+        if (tierResult.renderScaleDirty) {
+            dynamicResDirty = true
+            syncDynamicResolution()
+        }
+        if (tierResult.shadowsDirty) {
+            sunShadowsDirty = true
+        }
+        if (tierResult.postProcessingDirty) {
+            qualityPostDirty = true
+            syncGlow()
+            syncQualityPostOptions()
+        }
+        forceSync = true
     }
 
     private fun drainPendingBudget() {
