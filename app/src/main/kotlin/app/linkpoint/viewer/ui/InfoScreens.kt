@@ -4385,6 +4385,22 @@ fun GroupsScreen(host: ViewerHost) {
         var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
         var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
         var visibleMemberLimit by remember(current.id) { mutableIntStateOf(20) }
+        val filteredMembers = remember(membersState.members, knownNames, memberSearch, selectedRoleFilter) {
+            val query = memberSearch.trim().lowercase()
+            membersState.members.filter { member ->
+                val resolvedName = knownNames[member.agentId].orEmpty()
+                val roleLabel = member.title.ifBlank {
+                    if (member.isOwner) "Owner" else ""
+                }
+                val matchesQuery = query.isEmpty() ||
+                    resolvedName.lowercase().contains(query) ||
+                    roleLabel.lowercase().contains(query) ||
+                    member.agentId.toString().lowercase().contains(query)
+                val matchesRole = selectedRoleFilter == null ||
+                    roleLabel.equals(selectedRoleFilter, ignoreCase = true)
+                matchesQuery && matchesRole
+            }
+        }
 
         LaunchedEffect(current.id) {
             host.session.markGroupNoticesRead(current.id)
@@ -4820,20 +4836,6 @@ fun GroupsScreen(host: ViewerHost) {
                                 }
                             }
 
-                            val query = memberSearch.trim().lowercase()
-                            val filteredMembers = membersState.members.filter { member ->
-                                val resolvedName = knownNames[member.agentId].orEmpty()
-                                val roleLabel = member.title.ifBlank {
-                                    if (member.isOwner) "Owner" else ""
-                                }
-                                val matchesQuery = query.isEmpty() ||
-                                    resolvedName.lowercase().contains(query) ||
-                                    roleLabel.lowercase().contains(query) ||
-                                    member.agentId.toString().lowercase().contains(query)
-                                val matchesRole = selectedRoleFilter == null ||
-                                    roleLabel.equals(selectedRoleFilter, ignoreCase = true)
-                                matchesQuery && matchesRole
-                            }
                             val displayedMembers = filteredMembers.take(visibleMemberLimit)
 
                             if (membersState.loading && membersState.members.isEmpty()) {
