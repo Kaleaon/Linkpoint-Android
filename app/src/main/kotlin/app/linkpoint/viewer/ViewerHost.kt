@@ -1873,6 +1873,25 @@ class ViewerHost(
 
     @Volatile private var lastDisconnectWasKick = false
 
+    /**
+     * Non-null when a previous process died mid-Filament-attempt (leftover
+     * render-attempt marker): the persisted backend is reverted to Lumiya GLES
+     * below so a native Filament crash cannot crash-loop every launch. The user
+     * can re-select Filament manually; a successful start clears the marker.
+     */
+    private val interruptedRenderAttemptDetail: String? =
+        RenderBackendProbe.interruptedRenderAttemptDetail(
+            marker = prefs.renderAttemptMarker,
+            persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
+        ).also { detail ->
+            if (detail != null) {
+                prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
+            }
+            if (prefs.renderAttemptMarker.isNotEmpty()) {
+                prefs.renderAttemptMarker = ""
+            }
+        }
+
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
@@ -1886,13 +1905,26 @@ class ViewerHost(
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
     val renderBackendStatus = MutableStateFlow(
         RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
-            RenderBackendProbe.evaluatePreFlight(
-                requested = renderEngineBackend.value,
-                glesMajor = major,
-                glesMinor = minor,
-                filamentApiPreference = filamentGraphicsApi.value,
-                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false),
-            )
+            val capability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false)
+            val detail = interruptedRenderAttemptDetail
+            if (detail != null) {
+                RenderBackendProbe.buildInitFailureFallback(
+                    requested = RenderEngineBackend.FILAMENT,
+                    glesMajor = major,
+                    glesMinor = minor,
+                    error = IllegalStateException(detail),
+                    filamentApiPreference = filamentGraphicsApi.value,
+                    vulkanCapability = capability,
+                )
+            } else {
+                RenderBackendProbe.evaluatePreFlight(
+                    requested = renderEngineBackend.value,
+                    glesMajor = major,
+                    glesMinor = minor,
+                    filamentApiPreference = filamentGraphicsApi.value,
+                    vulkanCapability = capability,
+                )
+            }
         },
     )
 
@@ -5660,7 +5692,29 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Record that a Filament engine attempt is starting, synchronously, so a
+     * native crash during engine creation is detected at next launch and the
+     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptDetail]).
+     */
+    fun beginRenderAttempt() {
+        if (renderEngineBackend.value == RenderEngineBackend.FILAMENT) {
+            prefs.renderAttemptMarker =
+                RenderBackendProbe.encodeRenderAttemptMarker(filamentGraphicsApi.value)
+        }
+    }
+
+    /** Clear the render-attempt marker once any engine is ready (success or fallback). */
+    fun completeRenderAttempt() {
+        if (prefs.renderAttemptMarker.isNotEmpty()) {
+            prefs.renderAttemptMarker = ""
+        }
+    }
+
     fun setRenderEngineBackend(backend: RenderEngineBackend) {
+        if (backend != RenderEngineBackend.FILAMENT) {
+            completeRenderAttempt()
+        }
         prefs.renderEngineBackendKey = backend.key
         renderEngineBackend.value = backend
         val cur = renderBackendStatus.value
