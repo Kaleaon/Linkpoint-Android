@@ -19,6 +19,7 @@ import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.GeneratedPlanetMeshes
+import app.linkpoint.viewer.world.PendingDeviceTierSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.PlanetMeshLoader
 import app.linkpoint.viewer.world.PlanetRenderProfile
@@ -193,7 +194,7 @@ class GlesPlanetRenderer internal constructor(
     context: Context,
     private val session: WorldSession,
     settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
     private val glContext: GlesPlanetContext,
@@ -218,8 +219,12 @@ class GlesPlanetRenderer internal constructor(
         autoLoadMeshes = true,
     )
 
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
@@ -471,9 +476,24 @@ class GlesPlanetRenderer internal constructor(
         trimDispatcher.onStopped()
     }
 
+    override fun applyDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        pendingDeviceTier.request(tier)
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        surfaceScaleDirty = true
+        vsyncController.resetLoadState()
+        vsyncDirty = true
+    }
+
     override fun doFrame(frameTimeNs: Long) {
         if (destroyed) return
         Choreographer.getInstance().postFrameCallback(this)
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         if (!AdaptiveVSyncController.shouldRenderFrame(
                 frameTimeNanos = frameTimeNs,
