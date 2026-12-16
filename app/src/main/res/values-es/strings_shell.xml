@@ -98,6 +98,9 @@
     <string name="event_reminder_countdown_in_progress">En curso</string>
     <string name="event_reminder_countdown_minutes">En %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Comienza pronto</string>
+    <string name="event_reminder_cross_grid_body">Este recordatorio se programó para la red %1$s, pero actualmente estás en %2$s. ¿Continuar con el teletransporte de todos modos?</string>
+    <string name="event_reminder_cross_grid_confirm">Continuar de todos modos</string>
+    <string name="event_reminder_cross_grid_title">Recordatorio de otra red</string>
     <string name="event_reminder_existing_lead_time">Recordatorio actual: %1$d min antes</string>
     <string name="event_reminder_lead_15_min">15 min antes</string>
     <string name="event_reminder_lead_1_hour">1 hora antes</string>

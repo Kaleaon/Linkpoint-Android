@@ -6804,10 +6804,16 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
-            var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
-            var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
-            val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
+            val activeGridScope by host.activeGridCacheKey.collectAsState()
+            val reminders by remember(ctx, activeGridScope) {
+                EventReminderStore.observe(ctx, gridScope = activeGridScope)
+            }.collectAsState()
+            var noticeReminderDraft by remember(notice.id, activeGridScope) { mutableStateOf<CalendarEventDraft?>(null) }
+            var noticeReminderFeedback by remember(notice.id, activeGridScope) { mutableStateOf<String?>(null) }
+            val expectedNoticeReminderId = EventCalendarIntents.groupNoticeReminderId(notice.id, activeGridScope)
+            val existingNoticeReminder = reminders.firstOrNull {
+                it.id == expectedNoticeReminderId || it.id == "notice_${notice.id}"
+            }
             val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
             val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
             val reminderPermDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
@@ -6853,7 +6859,11 @@ internal fun GroupNoticeCard(
                 if (isEventLike) {
                     ThemedButton(
                         onClick = {
-                            val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                            val draft = EventCalendarIntents.fromGroupNotice(
+                                notice = notice,
+                                defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
+                            )
                             scope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
@@ -6872,6 +6882,7 @@ internal fun GroupNoticeCard(
                             noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
                                 notice = notice,
                                 defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
                             )
                         },
                         modifier = Modifier

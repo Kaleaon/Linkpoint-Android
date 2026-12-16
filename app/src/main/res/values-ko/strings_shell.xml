@@ -90,6 +90,9 @@
     <string name="event_reminder_countdown_in_progress">진행 중</string>
     <string name="event_reminder_countdown_minutes">%1$d분 후</string>
     <string name="event_reminder_countdown_starting_soon">곧 시작</string>
+    <string name="event_reminder_cross_grid_body">이 알림은 %1$s 그리드용으로 예약되었지만 현재 %2$s에 있습니다. 그래도 텔레포트를 계속할까요?</string>
+    <string name="event_reminder_cross_grid_confirm">계속 진행</string>
+    <string name="event_reminder_cross_grid_title">다른 그리드 알림</string>
     <string name="event_reminder_existing_lead_time">현재 알림: 시작 %1$d분 전</string>
     <string name="event_reminder_lead_15_min">15분 전</string>
     <string name="event_reminder_lead_1_hour">1시간 전</string>

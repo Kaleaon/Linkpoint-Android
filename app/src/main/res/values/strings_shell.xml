@@ -93,6 +93,9 @@
     <string name="event_reminder_countdown_in_progress">In progress</string>
     <string name="event_reminder_countdown_minutes">In %1$dm</string>
     <string name="event_reminder_countdown_starting_soon">Starting soon</string>
+    <string name="event_reminder_cross_grid_body">This reminder was scheduled for grid %1$s, but you are currently on %2$s. Continue teleporting anyway?</string>
+    <string name="event_reminder_cross_grid_confirm">Continue Anyway</string>
+    <string name="event_reminder_cross_grid_title">Different Grid Reminder</string>
     <string name="event_reminder_existing_lead_time">Current reminder: %1$d min before start</string>
     <string name="event_reminder_lead_15_min">15 min before</string>
     <string name="event_reminder_lead_1_hour">1 hour before</string>

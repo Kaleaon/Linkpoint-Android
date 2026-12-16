@@ -90,6 +90,9 @@
     <string name="event_reminder_countdown_in_progress">開催中</string>
     <string name="event_reminder_countdown_minutes">あと%1$d分</string>
     <string name="event_reminder_countdown_starting_soon">まもなく開始</string>
+    <string name="event_reminder_cross_grid_body">このリマインダーはグリッド %1$s 用に設定されていますが、現在は %2$s にいます。このままテレポートを続行しますか？</string>
+    <string name="event_reminder_cross_grid_confirm">このまま続行</string>
+    <string name="event_reminder_cross_grid_title">別のグリッドのリマインダー</string>
     <string name="event_reminder_existing_lead_time">現在の設定: 開始%1$d分前</string>
     <string name="event_reminder_lead_15_min">15分前</string>
     <string name="event_reminder_lead_1_hour">1時間前</string>

@@ -190,6 +190,7 @@ internal class ViewerHostSettingsBackupController(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
+        host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         val accountKey = host.activeAccountKey()
         val legacyAccount = host.legacyActiveAccountKey()
         host.aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)

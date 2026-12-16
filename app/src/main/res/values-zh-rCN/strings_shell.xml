@@ -90,6 +90,9 @@
     <string name="event_reminder_countdown_in_progress">进行中</string>
     <string name="event_reminder_countdown_minutes">%1$d分钟后</string>
     <string name="event_reminder_countdown_starting_soon">即将开始</string>
+    <string name="event_reminder_cross_grid_body">此提醒是为网格 %1$s 设置的，但您当前位于 %2$s。仍要继续传送吗？</string>
+    <string name="event_reminder_cross_grid_confirm">仍要继续</string>
+    <string name="event_reminder_cross_grid_title">其他网格的提醒</string>
     <string name="event_reminder_existing_lead_time">当前提醒：提前 %1$d 分钟</string>
     <string name="event_reminder_lead_15_min">提前 15 分钟</string>
     <string name="event_reminder_lead_1_hour">提前 1 小时</string>

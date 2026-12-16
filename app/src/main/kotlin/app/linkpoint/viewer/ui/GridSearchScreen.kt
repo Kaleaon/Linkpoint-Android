@@ -118,7 +118,10 @@ fun GridSearchScreen(host: ViewerHost) {
     var regionDraft by rememberSaveable { mutableStateOf(searchState.regionFilter) }
     var profileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     val ctx = LocalContext.current
-    val savedReminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
+    val activeGridScope by host.activeGridCacheKey.collectAsState()
+    val savedReminders by remember(ctx, activeGridScope) {
+        EventReminderStore.observe(ctx, gridScope = activeGridScope)
+    }.collectAsState()
     var eventReminderDraft by remember { mutableStateOf<CalendarEventDraft?>(null) }
     var selectedPlace by remember { mutableStateOf<ParcelDirectoryInfo?>(null) }
     var selectedEvent by remember { mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null) }
@@ -1391,8 +1394,12 @@ fun GridSearchScreen(host: ViewerHost) {
 
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
-        val eventDraft = remember(info) { EventCalendarIntents.fromEventDirectoryInfo(info) }
-        val existingReminder = savedReminders.firstOrNull { it.id == eventDraft.id }
+        val eventDraft = remember(info, activeGridScope) {
+            EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope)
+        }
+        val existingReminder = savedReminders.firstOrNull {
+            it.id == eventDraft.id || it.id == "event_${info.eventId}"
+        }
         ThemedDialog(
             title = info.name.ifBlank { "Event #${info.eventId}" },
             subtitle = buildList {

@@ -52,6 +52,7 @@ class EventReminderReceiver : BroadcastReceiver() {
             endTimeUtcMs = startMs + 60L * 60_000L,
             leadTimeMinutes = ReminderLeadTime.MINUTES_15.minutes,
             triggerAtUtcMs = System.currentTimeMillis(),
+            gridScope = intent.getStringExtra(EXTRA_GRID_SCOPE)?.trim().orEmpty(),
         )
     }
 
@@ -64,5 +65,6 @@ class EventReminderReceiver : BroadcastReceiver() {
         const val EXTRA_REGION_NAME = "event_reminder_region"
         const val EXTRA_SLURL = "event_reminder_slurl"
         const val EXTRA_START_TIME_UTC_MS = "event_reminder_start_utc_ms"
+        const val EXTRA_GRID_SCOPE = "event_reminder_grid_scope"
     }
 }

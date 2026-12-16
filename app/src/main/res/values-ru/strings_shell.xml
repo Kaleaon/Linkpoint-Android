@@ -102,6 +102,9 @@
     <string name="event_reminder_countdown_in_progress">Идёт сейчас</string>
     <string name="event_reminder_countdown_minutes">Через %1$d мин</string>
     <string name="event_reminder_countdown_starting_soon">Скоро начнётся</string>
+    <string name="event_reminder_cross_grid_body">Это напоминание запланировано для сетки %1$s, но сейчас вы находитесь в %2$s. Всё равно продолжить телепортацию?</string>
+    <string name="event_reminder_cross_grid_confirm">Всё равно продолжить</string>
+    <string name="event_reminder_cross_grid_title">Напоминание для другой сетки</string>
     <string name="event_reminder_existing_lead_time">Текущее напоминание: за %1$d мин</string>
     <string name="event_reminder_lead_15_min">За 15 мин</string>
     <string name="event_reminder_lead_1_hour">За 1 час</string>

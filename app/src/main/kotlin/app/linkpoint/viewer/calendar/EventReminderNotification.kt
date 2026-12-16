@@ -29,6 +29,9 @@ object EventReminderNotification {
     private const val TELEPORT_REQUEST_CODE_BASE = 650_000
     private const val SNOOZE_REQUEST_CODE_BASE = 700_000
 
+    /** Intent extra carrying the reminder's canonical grid scope so cross-grid teleports require confirmation. */
+    const val EXTRA_REMINDER_GRID_SCOPE = "event_reminder_grid_scope"
+
     fun notificationIdFor(reminderId: String): Int = NOTIFICATION_ID_BASE + (reminderId.hashCode() and NOTIFICATION_ID_MASK)
 
     /**
@@ -73,6 +76,9 @@ object EventReminderNotification {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP,
             )
+            if (reminder.gridScope.isNotBlank()) {
+                putExtra(EXTRA_REMINDER_GRID_SCOPE, reminder.gridScope)
+            }
         }
         val requestCode = TELEPORT_REQUEST_CODE_BASE + (reminder.id.hashCode() and NOTIFICATION_ID_MASK)
         return PendingIntent.getActivity(
