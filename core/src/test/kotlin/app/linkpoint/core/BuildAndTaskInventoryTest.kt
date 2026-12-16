@@ -1085,7 +1085,117 @@ class BuildAndTaskInventoryTest {
     }
 
     @Test
-    fun copyInventoryToTaskRemovesNoCopyItemFromLocalInventoryAndDefersRefresh() = runBlocking {
+    fun objectPermissionsLogicCanModifyObjectEvaluatesOwnerGroupEveryoneAndUnloadedCases() {
+        val agent = UUID.randomUUID()
+        val other = UUID.randomUUID()
+        val group = UUID.randomUUID()
+        val otherGroup = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+
+        // Unloaded / absent properties stay permissive so newly selected prims remain usable.
+        assertTrue(ObjectPermissionsLogic.canModifyObject(null, agent, group))
+        assertTrue(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(objectId = objId, ownerId = other),
+                agent,
+                group,
+            ),
+        )
+
+        // Owner with PERM_MODIFY -> allowed; owner without PERM_MODIFY -> denied.
+        assertTrue(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(
+                    objectId = objId,
+                    ownerId = agent,
+                    ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+                ),
+                agent,
+                group,
+            ),
+        )
+        assertFalse(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(
+                    objectId = objId,
+                    ownerId = agent,
+                    ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                ),
+                agent,
+                group,
+            ),
+        )
+
+        // Active group matching groupId with group PERM_MODIFY -> allowed; missing bit or wrong group -> denied.
+        assertTrue(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(
+                    objectId = objId,
+                    ownerId = other,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    groupId = group,
+                    groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+                ),
+                agent,
+                group,
+            ),
+        )
+        assertFalse(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(
+                    objectId = objId,
+                    ownerId = other,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    groupId = group,
+                    groupMask = ObjectPermissionsLogic.PERM_COPY,
+                ),
+                agent,
+                group,
+            ),
+        )
+        assertFalse(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(
+                    objectId = objId,
+                    ownerId = other,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    groupId = group,
+                    groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+                ),
+                agent,
+                otherGroup,
+            ),
+        )
+
+        // Everyone PERM_MODIFY -> allowed even for non-owner with no active group.
+        assertTrue(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(
+                    objectId = objId,
+                    ownerId = other,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+                ),
+                agent,
+                null,
+            ),
+        )
+        assertFalse(
+            ObjectPermissionsLogic.canModifyObject(
+                app.linkpoint.core.model.ObjectInspectInfo(
+                    objectId = objId,
+                    ownerId = other,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    everyoneMask = ObjectPermissionsLogic.PERM_COPY,
+                ),
+                agent,
+                null,
+            ),
+        )
+    }
+
+    @Test
+    fun copyInventoryToTaskPreservesNoCopyItemUntilSimulatorFolderRefresh() = runBlocking {
         val sim = FakeSim()
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
@@ -1112,6 +1222,33 @@ class BuildAndTaskInventoryTest {
         assertFalse(noCopyItem.canOwnerCopy)
         assertTrue(copyableItem.canOwnerCopy)
 
+        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val refreshedFolders = java.util.concurrent.CopyOnWriteArrayList<UUID>()
+        val serverItems = java.util.concurrent.atomic.AtomicReference<List<InventoryItem>>(
+            listOf(noCopyItem, copyableItem),
+        )
+        val fetchGate = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch?>(null)
+        val fetchDone = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch?>(null)
+
+        fun llsdItem(it: InventoryItem): Map<String, Any> = mapOf(
+            "item_id" to it.id,
+            "parent_id" to it.parentId,
+            "name" to it.name,
+            "desc" to it.description,
+            "type" to it.assetType,
+            "inv_type" to it.invType,
+            "asset_id" to (it.assetId ?: Messages.NULL_UUID),
+            "permissions" to mapOf(
+                "owner_id" to sim.agent,
+                "creator_id" to sim.agent,
+                "base_mask" to it.baseMask.toInt(),
+                "owner_mask" to it.ownerMask.toInt(),
+                "group_mask" to it.groupMask.toInt(),
+                "everyone_mask" to it.everyoneMask.toInt(),
+                "next_owner_mask" to it.nextOwnerMask.toInt(),
+            ),
+        )
+
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -1127,7 +1264,41 @@ class BuildAndTaskInventoryTest {
                 headers: Map<String, String>,
                 timeoutMs: Int,
                 maxResponseBytes: Int,
-            ) = HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            ): HttpResponse {
+                if (url == "http://fake.local/seed") {
+                    return HttpResponse(
+                        200,
+                        app.linkpoint.core.llsd.Llsd.toXml(
+                            mapOf("FetchInventoryDescendents2" to fetchCapUrl),
+                        ).toByteArray(),
+                    )
+                }
+                if (url == fetchCapUrl) {
+                    val req = app.linkpoint.core.llsd.Llsd.parseXml(body) as? Map<*, *>
+                    val folders = (req?.get("folders") as? List<*>).orEmpty()
+                    val reqFolderId = folders.firstOrNull()?.let { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                    if (reqFolderId != null) {
+                        refreshedFolders += reqFolderId
+                    }
+                    fetchGate.get()?.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    val currentItems = serverItems.get().map(::llsdItem)
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to (reqFolderId ?: objectsId),
+                                "owner_id" to sim.agent,
+                                "version" to 2,
+                                "descendents" to currentItems.size,
+                                "categories" to emptyList<Any>(),
+                                "items" to currentItems,
+                            ),
+                        ),
+                    )
+                    fetchDone.get()?.countDown()
+                    return HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(resp).toByteArray())
+                }
+                return HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
@@ -1156,7 +1327,9 @@ class BuildAndTaskInventoryTest {
             )
             session.connect(login)
             val _ = session.region.awaitState(what = "region") { it != null }
-            assertNotNull(session.region.value)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
+                it["FetchInventoryDescendents2"] == fetchCapUrl
+            }
 
             // Seed local inventory via BulkUpdateInventory
             val seedBody = WireWriter()
@@ -1197,12 +1370,19 @@ class BuildAndTaskInventoryTest {
             }
             assertEquals(2, session.inventory.value.items[objectsId].orEmpty().size)
 
+            // 1. Rejected move: simulator still reports the no-copy item in source folder.
             sim.packets.clear()
+            refreshedFolders.clear()
+            val firstGate = java.util.concurrent.CountDownLatch(1)
+            val firstDone = java.util.concurrent.CountDownLatch(1)
+            fetchGate.set(firstGate)
+            fetchDone.set(firstDone)
+
             session.copyInventoryToTask(localId = 777L, item = noCopyItem)
 
-            // No-copy item must be removed from local inventory immediately
-            assertFalse(
-                "Moved no-copy item must be removed from local inventory",
+            // Local no-copy item must NOT be optimistically deleted before simulator confirmation.
+            assertTrue(
+                "No-copy item must remain in local inventory until simulator confirms move",
                 session.inventory.value.items[objectsId].orEmpty().any { it.id == noCopyItem.id },
             )
             assertTrue(
@@ -1210,18 +1390,204 @@ class BuildAndTaskInventoryTest {
                 session.inventory.value.items[objectsId].orEmpty().any { it.id == copyableItem.id },
             )
 
-            // UpdateTaskInventory is sent first, followed by deferred RequestTaskInventory
+            // Release folder refresh; simulator still has noCopyItem (simulating rejection).
+            firstGate.countDown()
+            assertTrue("Source folder refresh must complete", firstDone.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val _ = session.inventory.awaitState(what = "reconciled folder loaded") { objectsId in it.loaded }
+            assertTrue(
+                "Rejected no-copy move must leave local item intact after simulator reconciliation",
+                session.inventory.value.items[objectsId].orEmpty().any { it.id == noCopyItem.id },
+            )
+
+            // UpdateTaskInventory is sent first, followed by deferred RequestTaskInventory + folder refresh.
             val _ = sim.awaitPacket(Msg.RequestTaskInventory)
             val updateIdx = sim.packets.indexOfFirst { it.first == Msg.UpdateTaskInventory }
             val refreshIdx = sim.packets.indexOfFirst { it.first == Msg.RequestTaskInventory }
             assertTrue("UpdateTaskInventory must be sent", updateIdx >= 0)
             assertTrue("Deferred RequestTaskInventory must be sent after UpdateTaskInventory", refreshIdx > updateIdx)
+            assertTrue("Source folder must be force-refreshed", objectsId in refreshedFolders)
 
-            // Copyable item remains in local inventory
+            // 2. Confirmed move: simulator omits noCopyItem on folder refresh.
+            serverItems.set(listOf(copyableItem))
+            val secondDone = java.util.concurrent.CountDownLatch(1)
+            fetchGate.set(null)
+            fetchDone.set(secondDone)
+            session.copyInventoryToTask(localId = 777L, item = noCopyItem)
+            assertTrue("Confirmed folder refresh must complete", secondDone.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val _ = session.inventory.awaitState(what = "confirmed no-copy removal") {
+                it.items[objectsId].orEmpty().none { item -> item.id == noCopyItem.id }
+            }
+            assertFalse(
+                "No-copy item must be removed once simulator confirms the move",
+                session.inventory.value.items[objectsId].orEmpty().any { it.id == noCopyItem.id },
+            )
+            assertTrue(
+                "Copyable sibling must remain intact",
+                session.inventory.value.items[objectsId].orEmpty().any { it.id == copyableItem.id },
+            )
+
+            // 3. Copyable item remains in local inventory without triggering deletion.
             session.copyInventoryToTask(localId = 777L, item = copyableItem)
             assertTrue(
                 "Copyable item must stay in local inventory",
                 session.inventory.value.items[objectsId].orEmpty().any { it.id == copyableItem.id },
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun taskInventoryMutationsRejectLibraryItemsAndKnownNoModifyPrims() = runBlocking {
+        val sim = FakeSim()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val libOwnerId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val personalItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsId,
+            name = "Personal Box",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val libraryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = libRootId,
+            name = "Library Default Shirt",
+            assetType = 5,
+            invType = 5,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerId = libOwnerId,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val noModLocalId = 888L
+        val noModObjectId = UUID.randomUUID()
+        val otherOwnerId = UUID.randomUUID()
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 92,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://fake.local/seed",
+                firstName = "Guard",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = listOf(
+                    app.linkpoint.core.model.InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    app.linkpoint.core.model.InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                ),
+                libraryRootId = libRootId.toString(),
+                libraryOwnerId = libOwnerId.toString(),
+                librarySkeleton = listOf(
+                    app.linkpoint.core.model.InventoryFolder(libRootId, UUID(0, 0), "Library", 8, 1),
+                ),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val _ = session.region.awaitState(what = "region") { it != null }
+
+            // Register a known no-modify prim in scene and objectProperties.
+            session.scene.putForTest(
+                app.linkpoint.core.scene.SimObject(localId = noModLocalId, fullId = noModObjectId),
+            )
+            val propsBody = WireWriter()
+                .u8(1)
+                .uuid(noModObjectId)
+                .uuid(otherOwnerId) // creator
+                .uuid(otherOwnerId) // owner
+                .uuid(Messages.NULL_UUID) // group
+                .u64(0L) // creation date
+                .u32(ObjectPermissionsLogic.PERM_COPY) // baseMask
+                .u32(ObjectPermissionsLogic.PERM_COPY) // ownerMask
+                .u32(0L) // groupMask
+                .u32(0L) // everyoneMask
+                .u32(0L) // nextOwnerMask
+                .s32(0) // ownershipCost
+                .u8(0) // saleType
+                .s32(0) // salePrice
+                .u8(0)
+                .u8(0)
+                .u8(0)
+                .u32(0L) // category
+                .s16(0) // inventorySerial
+                .uuid(Messages.NULL_UUID)
+                .uuid(Messages.NULL_UUID)
+                .uuid(Messages.NULL_UUID)
+                .uuid(Messages.NULL_UUID) // lastOwnerId
+                .str1("Locked Prim")
+                .str1("")
+                .str1("")
+                .str1("")
+                .bin1(ByteArray(0))
+                .toByteArray()
+            sim.inject(Outgoing(Msg.ObjectProperties, propsBody, true))
+            val _ = session.objectProperties.awaitState(what = "no-modify object properties") {
+                it[noModObjectId]?.ownerMask == ObjectPermissionsLogic.PERM_COPY
+            }
+
+            sim.packets.clear()
+
+            // 1. Library item must fail fast even on an unknown/modifiable prim.
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.copyInventoryToTask(localId = 123L, item = libraryItem)
+            }
+            assertTrue(
+                "Library item rejection must not send UpdateTaskInventory",
+                sim.packets.none { it.first == Msg.UpdateTaskInventory },
+            )
+
+            // 2. Known no-modify prim must reject copyInventoryToTask, createTaskScript, and removeTaskInventoryItem.
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.copyInventoryToTask(localId = noModLocalId, item = personalItem)
+            }
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.createTaskScript(localId = noModLocalId)
+            }
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.removeTaskInventoryItem(localId = noModLocalId, objectId = noModObjectId, itemId = UUID.randomUUID())
+            }
+            assertTrue(
+                "No-modify prim rejections must not send mutation packets",
+                sim.packets.none {
+                    it.first == Msg.UpdateTaskInventory ||
+                        it.first == Msg.RezScript ||
+                        it.first == Msg.RemoveTaskInventory
+                },
             )
         } finally {
             session.logout()
@@ -1465,6 +1831,133 @@ class BuildAndTaskInventoryTest {
                 assertTrue(
                     "Missing asset error should explain failure: ${missingErr.message}",
                     missingErr.message.orEmpty().contains("not found", ignoreCase = true),
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveTaskScriptUpdatesBothTaskInventoriesAndTaskInventoryStatesWithNewAssetId() = runBlocking {
+        val taskId = UUID.fromString("77777777-aaaa-4bbb-8ccc-777777777777")
+        val scriptItemId = UUID.fromString("88888888-aaaa-4bbb-8ccc-888888888888")
+        val oldAssetId = UUID.fromString("11111111-aaaa-4bbb-8ccc-111111111111")
+        val newAssetId = UUID.fromString("99999999-aaaa-4bbb-8ccc-999999999999")
+        val updateCap = "http://fake.local/cap/update-script-task"
+        val uploaderUrl = "http://fake.local/upload/script-1"
+        val taskInvPayload = """
+            inv_object	0
+            {
+            	obj_id	$taskId
+            }
+            inv_item	0
+            {
+            	item_id	$scriptItemId
+            	parent_id	$taskId
+            	permissions 0
+            	{
+            		base_mask	0008e000
+            		owner_mask	0008e000
+            		group_mask	00000000
+            		everyone_mask	00000000
+            		next_owner_mask	00008000
+            	}
+            	asset_id	$oldAssetId
+            	type	lsltext
+            	inv_type	lsl
+            	name	DoorScript|
+            	desc	|
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val scriptHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://127.0.0.1/seed" -> HttpResponse(
+                    200,
+                    app.linkpoint.core.llsd.Llsd.toXml(mapOf("UpdateScriptTask" to updateCap)).toByteArray(),
+                )
+
+                updateCap -> HttpResponse(
+                    200,
+                    app.linkpoint.core.llsd.Llsd.toXml(mapOf("uploader" to uploaderUrl, "state" to "upload")).toByteArray(),
+                )
+
+                uploaderUrl -> HttpResponse(
+                    200,
+                    app.linkpoint.core.llsd.Llsd.toXml(
+                        mapOf(
+                            "state" to "complete",
+                            "compiled" to true,
+                            "errors" to emptyList<String>(),
+                            "new_asset" to newAssetId,
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TaskInvSim(
+            taskId = taskId,
+            onXferRequest = { sim, xferId ->
+                sim.send(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 0,
+                        payload = taskInvPayload,
+                        isLast = true,
+                        totalSizePrefix = taskInvPayload.size,
+                    ),
+                )
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(scriptHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(sim.login().copy(seedCapability = "http://127.0.0.1/seed"))
+                val _ = session.capabilities.awaitState(what = "UpdateScriptTask cap") {
+                    it["UpdateScriptTask"] == updateCap
+                }
+                session.requestTaskInventory(localId = 101L)
+                val _ = session.taskInventoryStates.awaitState(what = "initial task inventory loaded") {
+                    val st = it[taskId]
+                    st is TaskInventoryLoadState.Loaded && st.items.any { item -> item.itemId == scriptItemId }
+                }
+
+                val result = session.saveTaskScript(
+                    taskId = taskId,
+                    itemId = scriptItemId,
+                    source = "default { state_entry() { llSay(0, \"Updated\"); } }",
+                )
+                assertTrue(result.compiled)
+                assertEquals(newAssetId, result.newAssetId)
+
+                val updatedMapItems = session.taskInventories.value[taskId]
+                assertNotNull(updatedMapItems)
+                assertEquals(newAssetId, updatedMapItems!!.single { it.itemId == scriptItemId }.assetId)
+
+                val updatedLoadState = session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Loaded
+                assertNotNull("taskInventoryStates must be Loaded after saveTaskScript", updatedLoadState)
+                assertEquals(
+                    newAssetId,
+                    updatedLoadState!!.items.single { it.itemId == scriptItemId }.assetId,
                 )
             } finally {
                 session.logout()

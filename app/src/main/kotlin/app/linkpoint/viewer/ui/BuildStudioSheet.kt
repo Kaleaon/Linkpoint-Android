@@ -209,7 +209,11 @@ internal fun filterAddToTaskInventoryCandidates(
     val all =
         inventoryState.items.values
             .flatten()
-            .filterNot { it.isLink || inventoryState.isItemInTrash(it) }
+            .filterNot {
+                it.isLink ||
+                    inventoryState.isItemInTrash(it) ||
+                    inventoryState.isLibraryItem(it)
+            }
     val q = query.trim()
     val filtered =
         if (q.isEmpty()) {
@@ -222,6 +226,13 @@ internal fun filterAddToTaskInventoryCandidates(
         }
     return filtered.sortedBy { it.name.lowercase() }.take(80)
 }
+
+internal fun canMutateTaskContents(
+    isConnected: Boolean,
+    inspectInfo: ObjectInspectInfo?,
+    agentId: UUID?,
+    activeGroupId: UUID?,
+): Boolean = isConnected && ObjectPermissionsLogic.canModifyObject(inspectInfo, agentId, activeGroupId)
 
 /**
  * Full Second Life / OpenSim Build Studio panel:
@@ -286,6 +297,13 @@ fun BuildStudioSheet(
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
+    val activeGroupId by session.activeGroupId.collectAsState()
+    val canModifyObject =
+        remember(inspectInfo, session.selfId, activeGroupId) {
+            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        }
+    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
 
     val availableTabs =
@@ -2197,17 +2215,25 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = isConnected,
+                    enabled = canMutateContents,
                     onClick = {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { setStatus(it, isError = true) },
-                            ) {
-                                session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                        if (!canModifyObject) {
+                            setStatus(readOnlyObjectMsg, isError = true)
+                        } else {
+                            try {
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                                    }
+                                ) {
+                                    setStatus("Removed ${deleteTarget.name}")
+                                }
+                            } catch (e: IllegalArgumentException) {
+                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                             }
-                        ) {
-                            setStatus("Removed ${deleteTarget.name}")
                         }
                         pendingDeleteItem = null
                     },
@@ -2307,20 +2333,27 @@ fun BuildStudioSheet(
                                 Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(enabled = isConnected, role = Role.Button) {
-                                        if (!invItem.canOwnerCopy) {
+                                    .clickable(enabled = canMutateContents, role = Role.Button) {
+                                        if (!canModifyObject) {
+                                            setStatus(readOnlyObjectMsg, isError = true)
+                                            showAddItemDialog = false
+                                        } else if (!invItem.canOwnerCopy) {
                                             pendingNoCopyAddItem = invItem
                                             showAddItemDialog = false
                                         } else {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { setStatus(it, isError = true) },
+                                            try {
+                                                if (runConnectedSessionAction(
+                                                        session = session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = { setStatus(it, isError = true) },
+                                                    ) {
+                                                        session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    }
                                                 ) {
-                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    setStatus("Added ${invItem.name}")
                                                 }
-                                            ) {
-                                                setStatus("Added ${invItem.name}")
+                                            } catch (e: IllegalArgumentException) {
+                                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                                             }
                                             showAddItemDialog = false
                                         }
@@ -2363,17 +2396,25 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = isConnected,
+                    enabled = canMutateContents,
                     onClick = {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { setStatus(it, isError = true) },
-                            ) {
-                                session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
+                        if (!canModifyObject) {
+                            setStatus(readOnlyObjectMsg, isError = true)
+                        } else {
+                            try {
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
+                                    }
+                                ) {
+                                    setStatus("Moved ${noCopyTarget.name}")
+                                }
+                            } catch (e: IllegalArgumentException) {
+                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                             }
-                        ) {
-                            setStatus("Moved ${noCopyTarget.name}")
                         }
                         pendingNoCopyAddItem = null
                     },
@@ -2903,6 +2944,13 @@ internal fun BuildStudioContentsTab(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
+    val activeGroupId by session.activeGroupId.collectAsState()
+    val canModify =
+        remember(inspectInfo, session.selfId, activeGroupId) {
+            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        }
+    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: "Object #${selectedObject.localId}"
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
     var pendingBulkScriptAction by remember(selectedObject.localId) {
@@ -2941,23 +2989,38 @@ internal fun BuildStudioContentsTab(
             Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
         }
     }
+    if (!canModify) {
+        LinkpointInlineStatusBanner(
+            feedback = AsyncActionFeedback.Error(readOnlyMsg),
+            onDismiss = null,
+            testTag = "contents_read_only_banner",
+        )
+    }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ThemedButton(
-            enabled = isConnected,
+            enabled = canMutateContents,
             onClick = {
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        session.createTaskScript(selectedObject.localId)
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                session.createTaskScript(selectedObject.localId)
+                            }
+                        ) {
+                            onStatus("Created New Script in prim", false)
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
                     }
-                ) {
-                    onStatus("Created New Script in prim", false)
                 }
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
@@ -2971,7 +3034,7 @@ internal fun BuildStudioContentsTab(
             Text(stringResource(R.string.world_build_studio_new_script))
         }
         ThemedButton(
-            enabled = isConnected,
+            enabled = canMutateContents,
             onClick = onShowAddItemDialog,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
             variant = ThemedButtonVariant.OUTLINED,
@@ -3447,7 +3510,7 @@ internal fun BuildStudioContentsTab(
                                 )
                             }
                             ThemedIconButton(
-                                enabled = isConnected,
+                                enabled = canMutateContents,
                                 onClick = { onRequestDeleteItem(item) },
                                 modifier =
                                 Modifier
