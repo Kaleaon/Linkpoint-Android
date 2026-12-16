@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import android.content.SharedPreferences
-import android.os.Build
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.platform.AccessibilityManager
 import app.linkpoint.core.mcp.McpPolicyController
@@ -54,9 +53,7 @@ class UndoSnackbarTimeoutTest {
         val effective =
             resolveUndoSnackbarTimeoutMs(
                 baseTimeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
-                sdkInt = Build.VERSION_CODES.Q,
                 composeAccessibilityManager = fakeA11y,
-                isTouchExplorationEnabled = false,
             )
 
         assertEquals(30_000L, effective)
@@ -73,33 +70,10 @@ class UndoSnackbarTimeoutTest {
         val effective =
             resolveUndoSnackbarTimeoutMs(
                 baseTimeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
-                sdkInt = Build.VERSION_CODES.Q,
                 composeAccessibilityManager = fakeA11y,
             )
 
         assertEquals(UNDO_SNACKBAR_TIMEOUT_MS, effective)
-    }
-
-    @Test
-    fun api26To28Applies15SecondFallbackWhenTouchExplorationIsActive() {
-        val withTalkBack =
-            resolveUndoSnackbarTimeoutMs(
-                baseTimeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
-                sdkInt = Build.VERSION_CODES.P,
-                composeAccessibilityManager = null,
-                isTouchExplorationEnabled = true,
-            )
-        assertEquals(UNDO_SNACKBAR_TOUCH_EXPLORATION_FALLBACK_MS, withTalkBack)
-        assertTrue(withTalkBack >= 15_000L)
-
-        val withoutTalkBack =
-            resolveUndoSnackbarTimeoutMs(
-                baseTimeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
-                sdkInt = Build.VERSION_CODES.O,
-                composeAccessibilityManager = null,
-                isTouchExplorationEnabled = false,
-            )
-        assertEquals(UNDO_SNACKBAR_TIMEOUT_MS, withoutTalkBack)
     }
 
     @Test
@@ -116,7 +90,6 @@ class UndoSnackbarTimeoutTest {
                     undoLabel = "Undo",
                     timeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
                     accessibilityManager = extendedA11y,
-                    sdkInt = Build.VERSION_CODES.Q,
                 ) {
                     undoCalled = true
                 }
@@ -149,7 +122,6 @@ class UndoSnackbarTimeoutTest {
                     undoLabel = "Undo",
                     timeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
                     accessibilityManager = defaultA11y,
-                    sdkInt = Build.VERSION_CODES.Q,
                 ) {}
             }
         current = hostState.currentSnackbarData
@@ -205,7 +177,6 @@ class UndoSnackbarTimeoutTest {
     fun linkpointSnackbarHostWiresAccessibilityManagerAnd48DpDismissButton() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/UndoSnackbar.kt")
         assertTrue(src.contains("LocalAccessibilityManager.current"))
-        assertTrue(src.contains("isTouchExplorationEnabled"))
         assertTrue(src.contains("testTag(\"undo_snackbar_dismiss\")"))
         assertTrue(
             Regex("""defaultMinSize\s*\(\s*minWidth\s*=\s*48\.dp\s*,\s*minHeight\s*=\s*48\.dp\s*\)""")

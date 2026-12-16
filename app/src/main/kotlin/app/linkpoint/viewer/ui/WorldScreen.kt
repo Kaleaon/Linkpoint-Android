@@ -661,6 +661,8 @@ fun WorldScreen(
     val inputConfig by host.worldInput.config.collectAsState()
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
+    var selectedPickPresentation by remember { mutableStateOf(WorldPickPresentation.ACTION_SHEET) }
+    var radialProfileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var sharedMediaTarget by remember { mutableStateOf<Pair<PickHit, Int>?>(null) }
     var quickBuyTarget by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
@@ -903,7 +905,9 @@ fun WorldScreen(
         applyOverlayState(currentOverlayState().toggleTool(tool), nextPick = null)
     }
 
-    fun openPick(hit: PickHit) {
+    fun openPick(hit: PickHit, preferRadial: Boolean = host.radialPieMenuEnabled.value) {
+        radialProfileTarget = null
+        selectedPickPresentation = resolveWorldPickPresentation(preferRadial)
         applyOverlayState(currentOverlayState().openPick(), nextPick = hit)
     }
 
@@ -935,6 +939,7 @@ fun WorldScreen(
             activeTool = ActiveWorldTool.NONE
             hudMenuOpen = false
             selectedPick = null
+            radialProfileTarget = null
             sharedMediaTarget = null
             quickBuyTarget = null
             hudEditLayoutMode = false
@@ -959,6 +964,7 @@ fun WorldScreen(
                 )
             if (regionChanged) {
                 selectedPick = null
+                radialProfileTarget = null
                 sharedMediaTarget = null
                 quickBuyTarget = null
                 buildStudioTarget = null
@@ -975,6 +981,7 @@ fun WorldScreen(
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
             applyOverlayState(WorldHudOverlayState(), nextPick = null)
+            radialProfileTarget = null
             buildStudioTarget = null
             buildMultiSelectMode = false
             buildMultiSelectedIds = emptyList()
@@ -1033,6 +1040,7 @@ fun WorldScreen(
     var wasImeVisible by remember { mutableStateOf(false) }
 
     val anyOverlayOpen = selectedPick != null ||
+        radialProfileTarget != null ||
         sharedMediaTarget != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
@@ -1333,8 +1341,8 @@ fun WorldScreen(
 
     val worldBackPreviewState = rememberPredictiveBackPreviewState()
     val worldReducedMotion = rememberReducedMotionEnabled()
-    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) { progressFlow ->
+    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -1358,6 +1366,8 @@ fun WorldScreen(
                 camControlsExpanded -> camControlsExpanded = false
 
                 sharedMediaTarget != null -> sharedMediaTarget = null
+
+                radialProfileTarget != null -> radialProfileTarget = null
 
                 quickBuyTarget != null -> quickBuyTarget = null
 
@@ -3977,7 +3987,7 @@ fun WorldScreen(
                             }
                         }
 
-                        if (pick != null) {
+                        if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
                             val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
                             WorldActionSheet(
                                 host = host,
@@ -5320,6 +5330,20 @@ fun WorldScreen(
                 }
             }
 
+            val radialPick = selectedPick
+            if (radialPick != null && !isInPip && selectedPickPresentation == WorldPickPresentation.RADIAL_PIE) {
+                WorldRadialPieMenu(
+                    host = host,
+                    hit = radialPick,
+                    onOpenMoreActions = { selectedPickPresentation = WorldPickPresentation.ACTION_SHEET },
+                    onOpenProfile = { profileId, profileName ->
+                        radialProfileTarget = profileId to profileName
+                    },
+                    onDismiss = { selectedPick = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
             // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
             if (capturing360) {
                 Surface(
@@ -5377,6 +5401,14 @@ fun WorldScreen(
                 },
                 is360Panorama = snapshotPreviewIs360,
                 onStatusMessage = { captureStatus = it },
+            )
+        }
+        radialProfileTarget?.let { (profileId, profileName) ->
+            ProfileDialog(
+                host = host,
+                id = profileId,
+                name = profileName,
+                onDismiss = { radialProfileTarget = null },
             )
         }
     }
