@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -58,6 +59,11 @@ class PlanarMirrorPass(
     init {
         view.scene = scene
         view.camera = camera
+        camera.setExposure(
+            FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP,
+            FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
+            FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
+        )
         // Render default world geometry, water, and non-shadow-casting effects/sky,
         // but exclude MIRROR_LAYER so planar mirrors never reflect themselves.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
@@ -68,6 +74,14 @@ class PlanarMirrorPass(
         view.isScreenSpaceRefractionEnabled = false
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
+    }
+
+    /**
+     * Synchronize the mirror camera's Filament exposure with the main camera so reflections
+     * composited through `prim_mirror.mat`'s `postLightingColor` match active adaptive exposure.
+     */
+    fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float) {
+        camera.setExposure(aperture, shutterSpeed, sensitivity)
     }
 
     private fun selectColorFormat(): Texture.InternalFormat {
