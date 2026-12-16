@@ -1562,10 +1562,16 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 f"JUnit report step {job_id!r} / {step_name!r} must not use always()",
             )
 
-        self.assertEqual(
-            jobs.get("verify-gate", {}).get("if"),
+        verify_gate_if = str(jobs.get("verify-gate", {}).get("if") or "")
+        self.assertIn(
+            "!cancelled()",
+            verify_gate_if,
+            "verify-gate job must guard on !cancelled() for required status reporting",
+        )
+        self.assertNotIn(
             "always()",
-            "verify-gate job must retain job-level if: always() for required status reporting",
+            verify_gate_if,
+            "verify-gate job must not use always()",
         )
 
 
