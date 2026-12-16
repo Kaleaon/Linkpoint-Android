@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -111,35 +112,37 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("parcel_access_pass_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_pass_card").assertIsDisplayed()
         val _ = composeRule
             .onNodeWithTag("parcel_access_group_switch")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertIsOff()
             .assertIsNotEnabled()
         val _ = composeRule
-            .onNodeWithText("Assign a group to this parcel before enabling group access.")
+            .onNodeWithText(app.getString(R.string.settings_parcel_admin_allow_group_access_no_group))
+            .performScrollTo()
             .assertIsDisplayed()
 
         // Enable Sell Passes with 0 price and 0 hours, then click Apply -> inline validation errors appear.
         val _ = composeRule
-            .onNodeWithTag("parcel_access_pass_switch")
+            .onNodeWithTag("parcel_pass_sell_switch")
             .performScrollTo()
             .assertIsEnabled()
             .performClick()
             .assertIsOn()
         val _ = composeRule
-            .onNodeWithTag("parcel_access_pass_apply")
+            .onNodeWithTag("parcel_pass_apply")
             .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule
-            .onNodeWithText("Enter a whole-number pass price greater than 0 L$.")
+            .onNodeWithText(app.getString(R.string.settings_parcel_admin_pass_price_invalid))
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText("Enter a pass duration greater than 0 hours.")
+            .onNodeWithText(app.getString(R.string.settings_parcel_admin_pass_hours_invalid))
             .assertIsDisplayed()
 
         // Entering valid values clears errors on input change.
@@ -154,10 +157,10 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule
-            .onNodeWithText("Enter a whole-number pass price greater than 0 L$.")
+            .onNodeWithText(app.getString(R.string.settings_parcel_admin_pass_price_invalid))
             .assertDoesNotExist()
         composeRule
-            .onNodeWithText("Enter a pass duration greater than 0 hours.")
+            .onNodeWithText(app.getString(R.string.settings_parcel_admin_pass_hours_invalid))
             .assertDoesNotExist()
     }
 
@@ -193,11 +196,13 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
 
         val _ = composeRule
             .onNodeWithTag("parcel_access_group_switch")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertIsOn()
         val _ = composeRule
-            .onNodeWithTag("parcel_access_pass_switch")
+            .onNodeWithTag("parcel_pass_sell_switch")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertIsOn()

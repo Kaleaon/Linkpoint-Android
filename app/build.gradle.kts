@@ -12,6 +12,29 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val isImportBuild =
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
+val hasAppTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasAppBenchmarkTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory
+val hasNativeTexcompTestSource =
+    !isImportBuild &&
+        layout.projectDirectory
+            .file("src/test/cpp/linkpoint_texcomp_test.cpp")
+            .asFile
+            .isFile
+val hasNativeJ2kTestSource =
+    !isImportBuild &&
+        layout.projectDirectory
+            .file("src/test/cpp/linkpoint_j2k_test.cpp")
+            .asFile
+            .isFile &&
+        rootProject.layout.projectDirectory
+            .dir("core/src/test/resources/j2k")
+            .asFile
+            .isDirectory
+
 val robolectricSdk =
     configurations.create("robolectricSdk") {
         isCanBeConsumed = false
@@ -217,7 +240,20 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources {
+            excludes +=
+                setOf(
+                    "/META-INF/{AL2.0,LGPL2.1}",
+                    "META-INF/LICENSE*",
+                    "META-INF/NOTICE*",
+                    "META-INF/DEPENDENCIES",
+                    "META-INF/*.txt",
+                    "META-INF/com.android.tools/**",
+                    "DebugProbesKt.bin",
+                )
+        }
+    }
     bundle {
         language {
             // Keep all language resources packaged so the in-app language picker works
@@ -226,8 +262,10 @@ android {
         }
     }
     sourceSets {
-        getByName("test") {
-            kotlin.directories.add("src/benchmarkTest/kotlin")
+        if (hasAppBenchmarkTestSources) {
+            getByName("test") {
+                kotlin.directories.add("src/benchmarkTest/kotlin")
+            }
         }
     }
 
@@ -235,6 +273,7 @@ android {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = "2g"
             test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
@@ -542,6 +581,7 @@ internal object DesignTokenCodegen {
             val cornerProfile = layout["cornerProfile"] as String
             val densityProfile = layout["densityProfile"] as String
             val motionProfile = layout["motionProfile"] as String
+            val shadowPolicy = layout["shadowPolicy"] as String
             val look = layout["look"] as Map<String, Any?>
             val lookHead = look["head"] as String
             val lookCard = look["card"] as String
@@ -569,6 +609,7 @@ internal object DesignTokenCodegen {
             appendLine("        cornerProfile = CornerProfile.$cornerProfile,")
             appendLine("        densityProfile = DensityProfile.$densityProfile,")
             appendLine("        motionProfile = MotionProfile.$motionProfile,")
+            appendLine("        shadowPolicy = ShadowPolicy.$shadowPolicy,")
             appendLine("        look = LayoutLook(")
             appendLine("            head = HeadStyle.$lookHead,")
             appendLine("            card = CardStyle.$lookCard,")
@@ -1089,6 +1130,7 @@ val verifyDesignTokensParity =
 
 val testNativeTexcomp =
     tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
+        enabled = hasNativeTexcompTestSource
         group = "verification"
         description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
         headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
@@ -1105,6 +1147,7 @@ val testNativeTexcomp =
 
 val testNativeJ2k =
     tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
+        enabled = hasNativeJ2kTestSource
         group = "verification"
         description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
         headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
@@ -1128,36 +1171,44 @@ val testNativeJ2k =
     }
 
 tasks.named("check") {
-    dependsOn(verifyDesignTokensParity, testNativeTexcomp, testNativeJ2k)
-}
-
-tasks.register<Test>("benchmarkTest") {
-    group = "verification"
-    description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
-    useJUnit()
-    include("**/*BenchmarkTest.class")
-    maxHeapSize = "2g"
-    maxParallelForks = 1
-    timeout.set(Duration.ofMinutes(10))
-    dependsOn(prepareRobolectricDependencies)
-    jvmArgumentProviders.add(
-        RobolectricOfflineArgProvider(
-            prepareRobolectricDependencies.map { it.destinationDir },
-        ),
-    )
-    testLogging {
-        events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
-        exceptionFormat = TestExceptionFormat.FULL
-        showExceptions = true
-        showCauses = true
-        showStackTraces = true
+    dependsOn(verifyDesignTokensParity)
+    if (hasNativeTexcompTestSource) {
+        dependsOn(testNativeTexcomp)
+    }
+    if (hasNativeJ2kTestSource) {
+        dependsOn(testNativeJ2k)
     }
 }
 
-afterEvaluate {
-    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
-    tasks.named<Test>("benchmarkTest").configure {
-        testClassesDirs = debugUnitTestTask.testClassesDirs
-        classpath = debugUnitTestTask.classpath
+if (hasAppBenchmarkTestSources) {
+    tasks.register<Test>("benchmarkTest") {
+        group = "verification"
+        description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
+        useJUnit()
+        include("**/*BenchmarkTest.class")
+        maxHeapSize = "2g"
+        maxParallelForks = 1
+        timeout.set(Duration.ofMinutes(10))
+        dependsOn(prepareRobolectricDependencies)
+        jvmArgumentProviders.add(
+            RobolectricOfflineArgProvider(
+                prepareRobolectricDependencies.map { it.destinationDir },
+            ),
+        )
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+            showExceptions = true
+            showCauses = true
+            showStackTraces = true
+        }
+    }
+
+    afterEvaluate {
+        val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
+        tasks.named<Test>("benchmarkTest").configure {
+            testClassesDirs = debugUnitTestTask.testClassesDirs
+            classpath = debugUnitTestTask.classpath
+        }
     }
 }
