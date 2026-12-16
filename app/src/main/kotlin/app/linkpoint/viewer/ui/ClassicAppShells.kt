@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -769,6 +771,7 @@ internal fun PspXmbShell(
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
+                        val tabLabel = localizedTabLabel(dest, useRailLabel = true)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -779,6 +782,11 @@ internal fun PspXmbShell(
                                     shape = RoundedCornerShape(12.dp),
                                     onClick = { state.onSelectDestination(dest) },
                                 )
+                                .semantics {
+                                    if (!active) {
+                                        contentDescription = tabLabel
+                                    }
+                                }
                                 .padding(vertical = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -793,7 +801,7 @@ internal fun PspXmbShell(
                             )
                             if (active) {
                                 Text(
-                                    text = localizedTabLabel(dest, useRailLabel = true),
+                                    text = tabLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
                                     color = cs.onBackground,

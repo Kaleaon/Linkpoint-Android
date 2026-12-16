@@ -4,13 +4,11 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.PersistableBundle
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -27,6 +25,7 @@ import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1266,8 +1265,7 @@ class AutoBugReporter(
 
     /**
      * Saves a sanitized Markdown copy of [report] into the device's `Downloads/Linkpoint` folder
-     * (Android 10+ via MediaStore, zero storage permissions) or returns
-     * [BugReportSaveResult.NeedsDocumentPicker] on Android 8–9 for the system Save dialog.
+     * via `MediaStore.Downloads` with zero runtime storage permissions.
      */
     fun saveReportToDownloads(
         ctx: Context?,
@@ -1567,19 +1565,11 @@ class AutoBugReporter(
         try {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
             val clip =
-                ClipData.newPlainText(label, BugReportSanitizer.sanitize(text)).apply {
-                    description.extras =
-                        PersistableBundle().apply {
-                            putBoolean(
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    ClipDescription.EXTRA_IS_SENSITIVE
-                                } else {
-                                    "android.content.extra.IS_SENSITIVE"
-                                },
-                                true,
-                            )
-                        }
-                }
+                SensitiveClipboard.newPlainText(
+                    label = label,
+                    text = BugReportSanitizer.sanitize(text),
+                    isSensitive = true,
+                )
             cm.setPrimaryClip(clip)
         } catch (_: Throwable) {
             // Clipboard access may fail on headless/restricted contexts.
