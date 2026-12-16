@@ -159,6 +159,8 @@ internal class ViewerHostSettingsBackupController(
         // Social & AO
         host.contacts.value = prefs.loadContacts(activeGridScope)
         host.chatLogsEnabled.value = prefs.chatLogsEnabled
+        host.serverDmHistorySyncEnabled.value = prefs.serverDmHistorySyncEnabled
+        host.session.setServerDmSyncEnabled(prefs.serverDmHistorySyncEnabled)
         host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
         host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
         host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)

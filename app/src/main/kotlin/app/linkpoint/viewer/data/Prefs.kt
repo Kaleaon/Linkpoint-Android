@@ -595,6 +595,7 @@ class Prefs(
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
+        internal const val KEY_SERVER_DM_HISTORY_SYNC_ENABLED = "server_dm_history_sync_enabled"
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
@@ -1876,6 +1877,11 @@ class Prefs(
     var chatLogsEnabled: Boolean
         get() = sp.getBoolean("chat_logs_enabled", true)
         set(v) = sp.edit { putBoolean("chat_logs_enabled", v) }
+
+    /** Merge recent Second Life server-side 1-to-1 direct messages into session memory (independent of [chatLogsEnabled]). */
+    var serverDmHistorySyncEnabled: Boolean
+        get() = sp.getBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, v) }
 
     /** Target BCP-47 language code for on-device chat translation (defaults to device locale or "en"). */
     var chatTranslationTargetLanguage: String

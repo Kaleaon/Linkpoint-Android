@@ -473,6 +473,7 @@ fun ChatLogHistorySheet(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val logsEnabled by host.chatLogsEnabled.collectAsState()
+    val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val friends by host.session.friends.collectAsState()
     val groups by host.session.groups.collectAsState()
@@ -708,6 +709,14 @@ fun ChatLogHistorySheet(
                 checked = logsEnabled,
                 onCheckedChange = { host.setChatLogsEnabled(it) },
                 modifier = Modifier.testTag("chat_logs_enable_switch"),
+            )
+
+            ThemedSwitchRow(
+                title = "Sync Server Direct Message History",
+                summary = "Merge recent Second Life 1-to-1 IMs in session memory without writing to local logs",
+                checked = serverDmSyncEnabled,
+                onCheckedChange = { host.setServerDmHistorySyncEnabled(it) },
+                modifier = Modifier.testTag("server_dm_history_sync_switch"),
             )
 
             ThemedTextField(

@@ -1536,6 +1536,9 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
+    val serverDmHistorySyncEnabled = MutableStateFlow(prefs.serverDmHistorySyncEnabled).also {
+        session.setServerDmSyncEnabled(it.value)
+    }
     val chatTranslationTargetLanguage = MutableStateFlow(prefs.chatTranslationTargetLanguage)
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
@@ -1580,6 +1583,7 @@ class ViewerHost(
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
+    private var serverDmHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -3096,28 +3100,51 @@ class ViewerHost(
                     flushPendingInboundActionsOnConnect()
                     val _ = flushOutboundChatQueueOnConnect()
                     chatHydrationJob?.cancel()
-                    if (chatLogsEnabled.value && selfId != null) {
+                    serverDmHydrationJob?.cancel()
+                    session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
+                    if ((chatLogsEnabled.value || serverDmHistorySyncEnabled.value) && selfId != null) {
                         chatHydrationJob = scope.launch(Dispatchers.IO) {
-                            chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
-                            val recent = chatLogStore.loadRecentByChannel(accountKey)
-                            if (recent.isEmpty()) return@launch
-                            val hydrated = ChatHistoryHydrator.hydrate(
-                                recordsByChannel = recent,
-                                selfId = selfId,
-                                knownNames = session.knownNames.value,
-                                friends = session.friends.value,
-                            )
-                            if (session.state.value != ConnectionState.CONNECTED ||
-                                session.selfId != selfId ||
-                                activeAccountKey() != accountKey
-                            ) {
-                                return@launch
+                            val recent = if (chatLogsEnabled.value) {
+                                chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
+                                chatLogStore.loadRecentByChannel(accountKey)
+                            } else {
+                                emptyMap()
                             }
-                            if (hydrated.chatEntries.isNotEmpty()) {
-                                session.hydrateChatHistory(hydrated.chatEntries)
+                            fun applyMergedHistory(serverDms: Map<UUID, List<app.linkpoint.core.net.ServerDmMessage>>) {
+                                if (session.state.value != ConnectionState.CONNECTED ||
+                                    session.selfId != selfId ||
+                                    activeAccountKey() != accountKey
+                                ) {
+                                    return
+                                }
+                                val activeServerDms = if (serverDmHistorySyncEnabled.value) serverDms else emptyMap()
+                                if (recent.isEmpty() && activeServerDms.isEmpty()) return
+                                val liveSnapshot = session.chat.value.filterNot { it.isHistorical }
+                                val hydrated = ChatHistoryHydrator.hydrate(
+                                    recordsByChannel = recent,
+                                    selfId = selfId,
+                                    knownNames = session.knownNames.value,
+                                    friends = session.friends.value,
+                                    serverDmByPeer = activeServerDms,
+                                    liveEntries = liveSnapshot,
+                                )
+                                if (hydrated.chatEntries.isNotEmpty()) {
+                                    session.hydrateChatHistory(hydrated.chatEntries)
+                                }
+                                if (hydrated.groupEntries.isNotEmpty()) {
+                                    session.hydrateGroupChatHistory(hydrated.groupEntries)
+                                }
                             }
-                            if (hydrated.groupEntries.isNotEmpty()) {
-                                session.hydrateGroupChatHistory(hydrated.groupEntries)
+                            applyMergedHistory(session.serverDmHistory.value)
+                            if (serverDmHistorySyncEnabled.value) {
+                                serverDmHydrationJob?.cancel()
+                                serverDmHydrationJob = scope.launch(Dispatchers.IO) {
+                                    session.serverDmHistory.collect { serverDms ->
+                                        if (serverDms.isNotEmpty()) {
+                                            applyMergedHistory(serverDms)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -3129,6 +3156,8 @@ class ViewerHost(
                     }
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
+                    serverDmHydrationJob?.cancel()
+                    serverDmHydrationJob = null
                     session.clearHistoricalChat()
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
@@ -8241,6 +8270,16 @@ class ViewerHost(
         chatLogsEnabled.value = enabled
     }
 
+    fun setServerDmHistorySyncEnabled(enabled: Boolean) {
+        prefs.serverDmHistorySyncEnabled = enabled
+        serverDmHistorySyncEnabled.value = enabled
+        session.setServerDmSyncEnabled(enabled)
+        if (!enabled) {
+            serverDmHydrationJob?.cancel()
+            serverDmHydrationJob = null
+        }
+    }
+
     // ---- On-Device ML Kit Chat Translation -----------------------------------------------------
 
     fun setChatTranslationTargetLanguage(languageCode: String) {
@@ -8413,6 +8452,8 @@ class ViewerHost(
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
         chatHydrationJob?.cancel()
         chatHydrationJob = null
+        serverDmHydrationJob?.cancel()
+        serverDmHydrationJob = null
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
     }

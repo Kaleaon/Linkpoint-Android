@@ -156,7 +156,7 @@ internal fun buildImThreadSummaries(
     val byPeer = LinkedHashMap<UUID, ImThreadSummary>()
     val grouped = ims.groupBy { it.sessionId }.values
         .mapNotNull { thread ->
-            val last = thread.lastOrNull() ?: return@mapNotNull null
+            val last = thread.maxByOrNull { it.timestampMs } ?: return@mapNotNull null
             val peerEntry = thread.lastOrNull { !it.outgoing && it.fromId != null && it.fromId != selfId }
                 ?: thread.lastOrNull { it.fromId != null && it.fromId != selfId }
                 ?: last

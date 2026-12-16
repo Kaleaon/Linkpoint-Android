@@ -6,6 +6,7 @@ import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -461,6 +462,26 @@ class ViewerSession(
 
     /** Dedupe keys for offline IMs seen via HTTP and/or UDP RetrieveInstantMessages. */
     private val seenOfflineImKeys = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Server-side 1-to-1 DM history (SL 26.5) is fetched once per login when enabled. */
+    private val serverDmFetched = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val _serverDmSyncEnabled = MutableStateFlow(true)
+    val serverDmSyncEnabled: StateFlow<Boolean> = _serverDmSyncEnabled.asStateFlow()
+
+    private val _serverDmHistory = MutableStateFlow<Map<UUID, List<ServerDmMessage>>>(emptyMap())
+    val serverDmHistory: StateFlow<Map<UUID, List<ServerDmMessage>>> = _serverDmHistory.asStateFlow()
+
+    private val serverDmCursors = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+    private val serverDmTerminalPeers = java.util.Collections.synchronizedSet(HashSet<UUID>())
+    private val _serverDmHasMore = MutableStateFlow<Map<UUID, Boolean>>(emptyMap())
+    val serverDmHasMore: StateFlow<Map<UUID, Boolean>> = _serverDmHasMore.asStateFlow()
+
+    private val _serverDmLoadingPeers = MutableStateFlow<Set<UUID>>(emptySet())
+    val serverDmLoadingPeers: StateFlow<Set<UUID>> = _serverDmLoadingPeers.asStateFlow()
+
+    private val serverDmJobLock = Any()
+    private var serverDmHistoryJob: Job? = null
+    private val serverDmPageJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
 
     /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
     private enum class TeleportProtocolStage {
@@ -2980,6 +3001,8 @@ class ViewerSession(
         mediaFrameQueue.clear()
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
+        serverDmFetched.set(false)
+        cancelAndClearServerDmHistory()
         inventoryCallbackSeq.set(1L)
         pendingCreations.forEach { it.deferred?.cancel() }
         pendingCreations.clear()
@@ -4572,6 +4595,9 @@ class ViewerSession(
                             )
                         }
                         launch { fetchOfflineMsgs(caps) }
+                        if (_serverDmSyncEnabled.value) {
+                            launchServerDmHistoryHydration(caps)
+                        }
                         launch(Dispatchers.IO) {
                             try {
                                 favoritesFolderId()?.let { ensureInventoryFolderLoaded(it) }
@@ -6740,6 +6766,227 @@ class ViewerSession(
     private fun requestOfflineMsgsUdpFallback() {
         if (!offlineMsgsFetched.compareAndSet(false, true)) return
         circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+    }
+
+    /**
+     * Enables or disables Second Life 26.5 server-side one-to-one direct message history sync
+     * independently of local `ChatLogStore` logging.
+     */
+    fun setServerDmSyncEnabled(enabled: Boolean) {
+        val previous = _serverDmSyncEnabled.value
+        _serverDmSyncEnabled.value = enabled
+        if (!enabled) {
+            serverDmFetched.set(false)
+            cancelAndClearServerDmHistory()
+            _chat.update { current ->
+                current.filterNot { it.isHistorical && it.serverMessageId != null }
+            }
+        } else if (!previous && _state.value == ConnectionState.CONNECTED) {
+            val caps = gridCapabilityProfile.value.capabilities
+            if (caps.isNotEmpty()) {
+                launchServerDmHistoryHydration(caps)
+            }
+        }
+    }
+
+    private fun launchServerDmHistoryHydration(caps: Map<String, String>) {
+        if (!_serverDmSyncEnabled.value) return
+        val conversationsUrl = caps[Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS]?.takeIf { it.isNotBlank() } ?: return
+        val historyUrl = caps[Caps.CAP_PERSISTENT_CHAT_HISTORY]?.takeIf { it.isNotBlank() } ?: return
+        if (!serverDmFetched.compareAndSet(false, true)) return
+        val me = agentId
+        if (me == Messages.NULL_UUID) return
+
+        val job = scope.launch(Dispatchers.IO) {
+            fetchInitialServerDmHistory(
+                conversationsUrl = conversationsUrl,
+                historyUrl = historyUrl,
+                me = me,
+            )
+        }
+        synchronized(serverDmJobLock) {
+            serverDmHistoryJob?.cancel()
+            serverDmHistoryJob = job
+        }
+    }
+
+    private suspend fun fetchInitialServerDmHistory(
+        conversationsUrl: String,
+        historyUrl: String,
+        me: UUID,
+    ) {
+        val summaries = ServerDmHistoryClient.fetchConversationSummaries(
+            http = http,
+            conversationsUrl = conversationsUrl,
+            agentId = me,
+            endpointPolicy = endpointPolicy,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        ) ?: return
+        if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
+
+        val ordered = summaries
+            .sortedByDescending { it.lastMsgKey }
+            .take(MAX_INITIAL_SERVER_DM_THREADS)
+
+        for (summary in ordered) {
+            if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
+            if (isMuted(summary.residentId, "", MuteFlags.TEXT_CHAT)) continue
+            val page = ServerDmHistoryClient.fetchHistoryPage(
+                http = http,
+                historyUrl = historyUrl,
+                agentId = me,
+                residentId = summary.residentId,
+                beforeMsgId = null,
+                limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+                endpointPolicy = endpointPolicy,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            ) ?: continue
+            if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
+            applyServerDmHistoryPage(me, page)
+        }
+    }
+
+    /**
+     * Ensures at least the initial server DM history page has been fetched for [residentId] when
+     * the resident opens a direct message thread.
+     */
+    fun ensureServerDmThreadLoaded(residentId: UUID) {
+        if (!_serverDmSyncEnabled.value) return
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (_serverDmHistory.value.containsKey(residentId) || residentId in serverDmTerminalPeers) return
+        requestServerDmPage(residentId = residentId, beforeMsgId = null)
+    }
+
+    /**
+     * Fetches the next older page of server DM history for [residentId] using the stored cursor.
+     * No-ops cleanly if server sync is disabled, capability is unavailable, or history is exhausted.
+     */
+    fun requestOlderServerDmPage(residentId: UUID) {
+        if (!_serverDmSyncEnabled.value) return
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (residentId in serverDmTerminalPeers) return
+        val cursor = serverDmCursors[residentId]
+        requestServerDmPage(residentId = residentId, beforeMsgId = cursor)
+    }
+
+    private fun requestServerDmPage(residentId: UUID, beforeMsgId: String?) {
+        val me = agentId
+        if (me == Messages.NULL_UUID || residentId == Messages.NULL_UUID || residentId == me) return
+        if (isMuted(residentId, "", MuteFlags.TEXT_CHAT)) return
+        val historyUrl = gridCapabilityProfile.value.capability(Caps.CAP_PERSISTENT_CHAT_HISTORY) ?: return
+        if (serverDmPageJobs[residentId]?.isActive == true) return
+
+        _serverDmLoadingPeers.update { it + residentId }
+        val job = scope.launch(Dispatchers.IO) {
+            try {
+                val page = ServerDmHistoryClient.fetchHistoryPage(
+                    http = http,
+                    historyUrl = historyUrl,
+                    agentId = me,
+                    residentId = residentId,
+                    beforeMsgId = beforeMsgId,
+                    limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+                    endpointPolicy = endpointPolicy,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+                if (page != null && _serverDmSyncEnabled.value && _state.value == ConnectionState.CONNECTED && agentId == me) {
+                    applyServerDmHistoryPage(me, page)
+                }
+            } finally {
+                _serverDmLoadingPeers.update { it - residentId }
+                val _ = serverDmPageJobs.remove(residentId)
+            }
+        }
+        serverDmPageJobs[residentId] = job
+    }
+
+    private fun applyServerDmHistoryPage(me: UUID, page: ServerDmHistoryPage) {
+        val peerId = page.residentId
+        if (page.terminal || page.nextCursor == null) {
+            val _ = serverDmCursors.remove(peerId)
+            val _ = serverDmTerminalPeers.add(peerId)
+            _serverDmHasMore.update { it + (peerId to false) }
+        } else {
+            serverDmCursors[peerId] = page.nextCursor
+            _serverDmHasMore.update { it + (peerId to true) }
+        }
+
+        val filteredRows = page.messages.filter { row ->
+            row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)
+        }
+        var peerMerged: List<ServerDmMessage> = emptyList()
+        _serverDmHistory.update { current ->
+            val existing = current[peerId].orEmpty()
+            val byMsgId = LinkedHashMap<String, ServerDmMessage>(existing.size + filteredRows.size)
+            for (m in existing) byMsgId[m.msgId] = m
+            for (m in filteredRows) byMsgId[m.msgId] = m
+            peerMerged = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
+            current + (peerId to peerMerged)
+        }
+
+        // Also update in-memory historical chat directly so pure :core sessions (and sessions with
+        // local chat logs disabled) immediately see merged server DM history without duplicates.
+        if (peerMerged.isNotEmpty()) {
+            val imSession = Messages.imSessionId(me, peerId)
+            val peerName = names[peerId]?.takeIf { it.isNotBlank() }
+                ?: _friends.value.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
+                ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
+            val incomingEntries = peerMerged.map { msg ->
+                val outgoing = msg.fromId == me
+                ChatEntry(
+                    id = serverDmDeterministicId(msg.msgId),
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = msg.fromName.ifBlank { peerName ?: "Resident" },
+                    text = msg.message,
+                    chatType = 1,
+                    sessionId = imSession,
+                    outgoing = outgoing,
+                    timestampMs = msg.timestampMs,
+                    peerName = peerName,
+                    isHistorical = true,
+                    serverMessageId = msg.msgId,
+                )
+            }
+            _chat.update { current ->
+                val existingHistorical = current.filter { it.isHistorical }
+                val live = current.filterNot { it.isHistorical }
+                val mergedHistorical = ChatHistoryDeduplicator.mergeImSources(
+                    primary = incomingEntries,
+                    secondary = existingHistorical,
+                )
+                val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+                    historical = mergedHistorical,
+                    live = live,
+                )
+                (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
+            }
+        }
+    }
+
+    private fun serverDmDeterministicId(msgId: String): Long {
+        var hash = -3750763034362895579L
+        val key = "server_dm|$msgId"
+        for (ch in key) {
+            hash = hash xor ch.code.toLong()
+            hash *= 1099511628211L
+        }
+        val positive = (hash and Long.MAX_VALUE).let { if (it == 0L) 1L else it }
+        return -positive
+    }
+
+    private fun cancelAndClearServerDmHistory() {
+        synchronized(serverDmJobLock) {
+            serverDmHistoryJob?.cancel()
+            serverDmHistoryJob = null
+        }
+        serverDmPageJobs.values.forEach { it.cancel() }
+        serverDmPageJobs.clear()
+        serverDmCursors.clear()
+        serverDmTerminalPeers.clear()
+        _serverDmHistory.value = emptyMap()
+        _serverDmHasMore.value = emptyMap()
+        _serverDmLoadingPeers.value = emptySet()
     }
 
     private fun onInstantMessage(m: Incoming.InstantMessage) {
@@ -27728,6 +27975,8 @@ class ViewerSession(
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
+        serverDmFetched.set(false)
+        cancelAndClearServerDmHistory()
         landmarkAssetCache.clear()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
@@ -28528,6 +28777,9 @@ class ViewerSession(
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6
 
+        /** Maximum recent one-to-one DM threads hydrated automatically on connect from SL 26.5 server history. */
+        internal const val MAX_INITIAL_SERVER_DM_THREADS = 20
+
         /** Maximum concurrent `ViewerAsset` gesture HTTP fetches during batch activation / login refresh. */
         internal const val GESTURE_FETCH_CONCURRENCY = 6
 
@@ -29061,13 +29313,18 @@ class ViewerSession(
     /**
      * Prepends hydrated historical local/IM entries before any live session entries without
      * advancing live IDs, incrementing unread counts, or emitting live notifications.
-     * Repeated calls replace previously hydrated entries idempotently.
+     * Repeated calls replace previously hydrated entries idempotently and deduplicate historical
+     * IMs against any live or `ReadOfflineMsgs` entries already present.
      */
     fun hydrateChatHistory(entries: List<ChatEntry>) {
         val historical = entries.filter { it.isHistorical && it.id < 0L }
         _chat.update { current ->
             val live = current.filterNot { it.isHistorical }
-            (historical + live).takeLast(effectiveMaxChatEntries)
+            val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+                historical = historical,
+                live = live,
+            )
+            (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
         }
     }
 
@@ -29102,8 +29359,9 @@ class ViewerSession(
         enforceGlobalGroupAndConferenceChatBudget()
     }
 
-    /** Removes all hydrated historical chat and group chat entries while preserving live messages. */
+    /** Removes all hydrated historical chat, server DM history, and group chat entries while preserving live messages. */
     fun clearHistoricalChat() {
+        cancelAndClearServerDmHistory()
         _chat.update { current -> current.filterNot { it.isHistorical } }
         _groupChat.update { current ->
             val next = LinkedHashMap<UUID, List<GroupChatEntry>>()
@@ -29225,7 +29483,21 @@ class ViewerSession(
                 val _ = nonUnreadLocalIds.add(e.id)
             }
         }
-        _chat.update { (it + e).takeLast(effectiveMaxChatEntries) }
+        _chat.update { current ->
+            val base = if (!e.isHistorical && e.kind == ChatKind.IM) {
+                val dupIdx = current.indexOfFirst { existing ->
+                    existing.isHistorical && ChatHistoryDeduplicator.isDuplicateIm(existing, e)
+                }
+                if (dupIdx >= 0) {
+                    current.toMutableList().apply { val _ = removeAt(dupIdx) }
+                } else {
+                    current
+                }
+            } else {
+                current
+            }
+            (base + e).takeLast(effectiveMaxChatEntries)
+        }
         recomputeChatUnreadState()
     }
 }
