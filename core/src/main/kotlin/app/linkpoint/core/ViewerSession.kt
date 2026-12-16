@@ -2296,7 +2296,7 @@ class ViewerSession(
         synchronized(presenceInactivityLock) {
             presenceInactivityJob?.cancel()
             presenceInactivityJob = null
-            presenceInactivityTracker.reset(monotonicClock())
+            presenceInactivityTracker.reset(monotonicClock(), inForeground = _inForeground.value)
             _autoAwayActive.value = false
         }
         _presenceConfig.update { it.copy(status = PresenceStatus.ONLINE) }
@@ -3414,6 +3414,8 @@ class ViewerSession(
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
             replayPresenceAnimationsIfNeeded()
+            evaluateBackgroundAutoAwayIfConnected()
+            syncPresenceInactivityMonitor()
             // Start capabilities after CONNECTED and session jobs are registered so an immediate
             // permanent seed error cannot tear down the session before connect() finishes.
             startCaps(result.seedCapability)
@@ -19331,7 +19333,30 @@ class ViewerSession(
             if (anims.isNotEmpty()) sendAnimations(anims)
             sendAgentUpdate()
         }
+        if (prevStatus == config.status) {
+            evaluateBackgroundAutoAwayIfConnected()
+        }
         syncPresenceInactivityMonitor()
+    }
+
+    private fun evaluateBackgroundAutoAwayIfConnected() {
+        if (_state.value != ConnectionState.CONNECTED || _inForeground.value) return
+        val bgAway = synchronized(presenceInactivityLock) {
+            presenceInactivityTracker.setForeground(false)
+            val triggered = presenceInactivityTracker.evaluateBackgroundAutoAway(
+                config = _presenceConfig.value,
+                currentStatus = _presenceConfig.value.status,
+                nowMs = monotonicClock(),
+            )
+            _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+            triggered
+        }
+        if (bgAway != null) {
+            applyPresenceStatusTransition(
+                status = bgAway,
+                reason = "Presence automatically set to Away while backgrounded",
+            )
+        }
     }
 
     /**
@@ -29500,14 +29525,33 @@ class ViewerSession(
             sendAgentUpdate()
         }
         if (inForeground) {
-            recordUserActivity()
-        } else if (_state.value == ConnectionState.CONNECTED) {
-            val bgAway = synchronized(presenceInactivityLock) {
-                val triggered = presenceInactivityTracker.onBackgrounded(
-                    config = _presenceConfig.value,
-                    currentStatus = _presenceConfig.value.status,
+            val restoredStatus = synchronized(presenceInactivityLock) {
+                val status = presenceInactivityTracker.onForegrounded(
                     nowMs = monotonicClock(),
+                    currentStatus = _presenceConfig.value.status,
                 )
+                _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+                status
+            }
+            if (restoredStatus != null) {
+                applyPresenceStatusTransition(
+                    status = restoredStatus,
+                    reason = "Presence automatically restored to Online",
+                )
+                syncPresenceInactivityMonitor()
+            }
+        } else {
+            val bgAway = synchronized(presenceInactivityLock) {
+                val triggered = if (_state.value == ConnectionState.CONNECTED) {
+                    presenceInactivityTracker.onBackgrounded(
+                        config = _presenceConfig.value,
+                        currentStatus = _presenceConfig.value.status,
+                        nowMs = monotonicClock(),
+                    )
+                } else {
+                    presenceInactivityTracker.setForeground(false)
+                    null
+                }
                 _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
                 triggered
             }
@@ -29517,7 +29561,9 @@ class ViewerSession(
                     reason = "Presence automatically set to Away while backgrounded",
                 )
             }
-            syncPresenceInactivityMonitor()
+            if (_state.value == ConnectionState.CONNECTED) {
+                syncPresenceInactivityMonitor()
+            }
         }
     }
 
@@ -29589,6 +29635,7 @@ class ViewerSession(
             sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
+        evaluateBackgroundAutoAwayIfConnected()
         syncPresenceInactivityMonitor(resetActivityClock = true)
     }
 
