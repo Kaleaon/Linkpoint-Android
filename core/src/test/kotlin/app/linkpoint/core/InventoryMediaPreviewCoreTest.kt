@@ -18,7 +18,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,9 +160,8 @@ class InventoryMediaPreviewCoreTest {
                 assertTrue("connected session should send SoundTrigger", sent)
                 assertFalse("null UUID must still be rejected when connected", session.playSoundInWorld(Messages.NULL_UUID))
 
-                val deadline = System.currentTimeMillis() + 3_000L
-                while (Msg.SoundTrigger !in grid.packetsReceived && System.currentTimeMillis() < deadline) {
-                    delay(20L)
+                grid.awaitCondition(timeoutMs = 3_000L, what = "Msg.SoundTrigger packet") {
+                    Msg.SoundTrigger in it.packetsReceived
                 }
                 assertTrue("MockGrid should receive Msg.SoundTrigger", Msg.SoundTrigger in grid.packetsReceived)
 

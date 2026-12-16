@@ -98,6 +98,7 @@ class InventoryMediaPreviewSheetRobolectricTest {
         var retries = 0
         var loadState by mutableStateOf<SoundAssetLoadState>(SoundAssetLoadState.Loading)
 
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MaterialTheme {
                 InventoryMediaPreviewSheetContent(
@@ -117,6 +118,7 @@ class InventoryMediaPreviewSheetRobolectricTest {
                 )
             }
         }
+        composeRule.mainClock.advanceTimeByFrame()
 
         val _ = composeRule.onNodeWithTag("inventory_preview_loading").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("inventory_preview_play_local").assertIsNotEnabled()
@@ -124,6 +126,7 @@ class InventoryMediaPreviewSheetRobolectricTest {
         composeRule.runOnUiThread {
             loadState = SoundAssetLoadState.Failed("HTTP 503")
         }
+        composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("inventory_preview_error").assertIsDisplayed()

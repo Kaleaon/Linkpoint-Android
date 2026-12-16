@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Animation
@@ -24,17 +23,13 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,7 +54,11 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -368,7 +367,7 @@ internal fun InventoryMediaPreviewSheetContent(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 modifier = Modifier.size(40.dp),
@@ -426,33 +425,25 @@ internal fun InventoryMediaPreviewSheetContent(
                 when {
                     kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Loading -> {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                             modifier = Modifier.testTag("inventory_preview_loading"),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = stringResource(R.string.inventory_preview_status_loading_sound),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            LinkpointLoadingState(
+                                layout = LinkpointLoadingLayout.Inline,
+                                size = 14.dp,
+                                label = stringResource(R.string.inventory_preview_status_loading_sound),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                labelStyle = MaterialTheme.typography.labelMedium,
+                            )
                         }
                     }
 
                     kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                             modifier = Modifier
@@ -469,8 +460,9 @@ internal fun InventoryMediaPreviewSheetContent(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(
+                        ThemedButton(
                             onClick = onRetryLoad,
+                            variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("inventory_preview_retry"),
@@ -530,7 +522,7 @@ internal fun InventoryMediaPreviewSheetContent(
                             PreviewPlaybackNotice.NONE -> ""
                         }
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = pillContainer,
                             border = BorderStroke(1.dp, pillBorder),
                             modifier = Modifier.testTag("inventory_preview_status_pill"),
@@ -567,8 +559,9 @@ internal fun InventoryMediaPreviewSheetContent(
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Button(
+            ThemedButton(
                 onClick = onPlayLocally,
+                variant = ThemedButtonVariant.PRIMARY,
                 enabled = canPlayLocally,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
@@ -595,8 +588,9 @@ internal fun InventoryMediaPreviewSheetContent(
                 )
             }
 
-            OutlinedButton(
+            ThemedButton(
                 onClick = onPlayInWorld,
+                variant = ThemedButtonVariant.OUTLINED,
                 enabled = canPlayInWorld,
                 shape = CircleShape,
                 colors = ButtonDefaults.outlinedButtonColors(
@@ -626,10 +620,11 @@ internal fun InventoryMediaPreviewSheetContent(
         }
 
         // 5. Full-width 48dp Subtle Error-Tinted Tonal "Stop" Button
-        Button(
+        ThemedButton(
             onClick = onStop,
+            variant = ThemedButtonVariant.TONAL,
             shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
+            colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
                 contentColor = MaterialTheme.colorScheme.error,
             ),
