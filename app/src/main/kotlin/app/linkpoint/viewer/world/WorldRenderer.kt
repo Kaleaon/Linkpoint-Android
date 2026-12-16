@@ -836,11 +836,17 @@ class WorldRenderer(
      */
     private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     private val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
+    private val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
+        engine = engine,
+        materialProvider = { materials.probeGgxPrefilter },
+        textureDestroyer = textureDestroyer,
+    )
     private val localProbeCapturePass = LocalProbeCapturePass(
         engine = engine,
         scene = scene,
         textureDestroyer = textureDestroyer,
         prefilterMaterialProvider = { materials.probeGgxPrefilter },
+        sharedPrefilterPass = cubemapGgxPrefilterPass,
     )
     private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
     private var enclosingLocalProbeObj: SimObject? = null
@@ -977,6 +983,7 @@ class WorldRenderer(
         Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
         stagingPool = sharedPool.textureStagingPool,
         textureDestroyer = textureDestroyer,
+        gpuPrefilterPass = cubemapGgxPrefilterPass,
     )
 
     /**
@@ -2218,6 +2225,9 @@ class WorldRenderer(
             lastFrame = frameTimeNanos
             try {
                 update(dt, frameTimeNanos)
+                // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
+                // active beginFrame / endFrame window before offscreen passes and main rendering.
+                applyReadyReflections(renderer)
                 val boundProjector = activeBoundProjector
                 if (projectorShadowEnabledThisFrame && boundProjector != null) {
                     val structuralVer = session.scene.structuralVersion
@@ -6861,11 +6871,16 @@ class WorldRenderer(
     }
 
     private fun applyReadyReflections() {
+        applyReadyReflections(renderer = null)
+    }
+
+    private fun applyReadyReflections(renderer: Renderer?) {
         if (!dynamicSkyIbl || !currentPowerLoadPolicy().allowDynamicIblRebuilds) return
         val installed = reflections.pollAndInstall(
             engine,
             scene,
             attachToScene = !appliedStudioBackdrop.overridesWorldSky,
+            renderer = renderer,
         ) ?: return
         bindWaterEnvironmentMap(reflections.reflections)
         val bounceSh = DynamicSH.injectBounceTint(
@@ -8384,6 +8399,7 @@ class WorldRenderer(
         activeLocalProbeTexture = null
         localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
+        cubemapGgxPrefilterPass.destroy()
         scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)

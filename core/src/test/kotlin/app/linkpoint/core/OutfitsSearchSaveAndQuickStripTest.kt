@@ -1,5 +1,9 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.AisClient
+import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
@@ -669,6 +673,119 @@ class OutfitsSearchSaveAndQuickStripTest {
                 )
                 assertTrue(
                     "Must NOT delete existing links via UDP when creating missing links fails",
+                    sim.packets.none { it.first == Msg.RemoveInventoryItem },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlacePreservesPartialVersionsAndReportsCountsOnPartialBatchFailure(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val oldShirtTarget = UUID.randomUUID()
+                val newTargets = List(4) { UUID.randomUUID() }
+
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofNewLinks = newTargets.mapIndexed { idx, target ->
+                    testItem(parentId = cofId, name = "New Item $idx", assetType = 24, assetId = target)
+                }
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                val baseHttp = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to (cofNewLinks + cofFolderLink),
+                        activeOutfitId to listOf(existingOldShirtLink),
+                    ),
+                )
+                var aisLinkPostCount = 0
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$activeOutfitId")) {
+                            calls += RecordedCall(method, url, body?.toString(Charsets.UTF_8))
+                            return if (aisLinkPostCount++ == 0) {
+                                val embeddedLinks = LinkedHashMap<String, Any>()
+                                for (targetId in newTargets.take(2)) {
+                                    val newLinkId = UUID.randomUUID()
+                                    embeddedLinks[newLinkId.toString()] = mapOf(
+                                        "item_id" to newLinkId,
+                                        "linked_id" to targetId,
+                                    )
+                                }
+                                val respXml = Llsd.toXml(
+                                    mapOf(
+                                        "category_id" to activeOutfitId,
+                                        "_categories_versions" to mapOf(activeOutfitId.toString() to 9),
+                                        "_embedded" to mapOf("links" to embeddedLinks),
+                                    ),
+                                )
+                                HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                            } else {
+                                HttpResponse(403, "Forbidden".toByteArray(Charsets.UTF_8))
+                            }
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                // Use maxLinksPerBatch = 2 and onFolderVersionsUpdated = null so chunk 1 succeeds with
+                // updatedCategoryVersions and chunk 2 fails with 403, causing InventoryRepository to throw
+                // PartialBatchCreateLinksException and verifying ViewerSession applies partial versions.
+                session.setInventoryRepositoryForTest(
+                    InventoryRepository(
+                        aisClient = AisClient(
+                            transport = HttpAisTransport(http),
+                            capabilityUrl = "http://sim.test/ais",
+                            maxLinksPerBatch = 2,
+                            onFolderVersionsUpdated = null,
+                        ),
+                        udpDataSource = UdpInventoryDataSource(),
+                    ),
+                )
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Failed on partial batch 403, got $res", res is OutfitActionResult.Failed)
+                val failed = res as OutfitActionResult.Failed
+                assertTrue(
+                    "Failure reason must report accurate partial counts (2 linked, 2 failed), got: ${failed.reason}",
+                    failed.reason.contains("2 linked, 2 failed"),
+                )
+                assertEquals(
+                    "Partial folder version from PartialBatchCreateLinksException must be applied",
+                    9,
+                    session.inventory.value.folders[activeOutfitId]?.version,
+                )
+                assertTrue(
+                    "Must NOT patch descriptions when link creation partially fails",
+                    calls.none { it.method == "PATCH" },
+                )
+                assertTrue(
+                    "Must NOT delete existing links via AIS when creating missing links partially fails",
+                    calls.none { it.method == "DELETE" },
+                )
+                assertTrue(
+                    "Must NOT delete existing links via UDP when creating missing links partially fails",
                     sim.packets.none { it.first == Msg.RemoveInventoryItem },
                 )
             } finally {

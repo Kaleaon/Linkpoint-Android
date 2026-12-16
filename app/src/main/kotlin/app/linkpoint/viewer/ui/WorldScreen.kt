@@ -186,6 +186,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
@@ -396,6 +397,7 @@ fun WorldScreen(
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
     onOpenMoreDestination: (String) -> Unit = {},
+    onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
 ) {
@@ -5511,6 +5513,8 @@ fun WorldScreen(
                         canvasSizeOverride = minimapBudget.canvasSizeDp,
                         collapsedToPill = minimapBudget.collapsedToPill,
                         minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
+                        onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
+                        onOpenWorldMap = onOpenWorldMap,
                     )
                 }
 
@@ -6389,6 +6393,8 @@ internal fun BoxScope.WorldMinimapHud(
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
     minimapRestoreFocusRequester: FocusRequester? = null,
+    onOpenAboutLand: () -> Unit = {},
+    onOpenWorldMap: () -> Unit = {},
 ) {
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val privacyShield by host.privacyShieldState.collectAsState()
@@ -6410,7 +6416,40 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val capabilityProfile by host.session.gridCapabilityProfile.collectAsState()
+    val parcelOverlay by host.session.parcelOverlay.collectAsState()
+    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
+    val chatRanges = remember(capabilityProfile.serverLimits) {
+        MiniMapNavigation.resolveChatRanges(capabilityProfile.serverLimits)
+    }
+    val sceneObjects = remember(sceneStructuralRevision, miniMapState.showObjects) {
+        if (miniMapState.showObjects) {
+            MiniMapNavigation.extractSceneObjectDots(host.session.scene.snapshot())
+        } else {
+            emptyList()
+        }
+    }
+    LaunchedEffect(region?.handle) {
+        host.recenterMiniMap()
+    }
+    val trackedAvatarId = miniMapState.trackedAvatarId
+    val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
+        trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
+    }
+    LaunchedEffect(trackedAvatarId, trackedAvatar?.x, trackedAvatar?.y, trackedAvatar?.z, rlvaCanShowNames) {
+        val av = trackedAvatar ?: return@LaunchedEffect
+        val label = if (!rlvaCanShowNames) {
+            MinimapAccessibility.MASKED_RESIDENT_NAME
+        } else {
+            av.name?.takeIf { it.isNotBlank() } ?: "Resident"
+        }
+        host.syncTrackedMiniMapAvatarBeacon(
+            avatarId = av.id,
+            displayLabel = label,
+            position = Vec3(av.x.toFloat(), av.y.toFloat(), av.z.toFloat()),
+        )
+    }
     WorldMinimapOverlay(
         state = miniMapState,
         selfPos = selfPosVec,
@@ -6425,6 +6464,9 @@ internal fun BoxScope.WorldMinimapHud(
         terrainTileBitmapFlow = host.terrainTileBitmap,
         friendIds = friendIds,
         mutedIds = mutedIds,
+        chatRanges = chatRanges,
+        parcelOverlay = parcelOverlay,
+        sceneObjects = sceneObjects,
         onTapWalk = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
                 host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
@@ -6456,6 +6498,34 @@ internal fun BoxScope.WorldMinimapHud(
         },
         onStartIm = { pip ->
             host.imTarget.value = pip.id to pip.name.ifBlank { "—" }
+        },
+        onPan = host::panMiniMap,
+        onRecenter = host::recenterMiniMap,
+        onToggleAutoCenter = host::setMiniMapAutoCenter,
+        onToggleChatRings = host::setMiniMapShowChatRings,
+        onToggleWhisperRing = host::setMiniMapShowWhisperRing,
+        onToggleChatRing = host::setMiniMapShowChatRing,
+        onToggleShoutRing = host::setMiniMapShowShoutRing,
+        onToggleShowObjects = host::setMiniMapShowObjects,
+        onToggleShowPropertyLines = host::setMiniMapShowPropertyLines,
+        onToggleShowParcelsForSale = host::setMiniMapShowParcelsForSale,
+        onStartTracking = { pip ->
+            val label = MinimapAccessibility.displayNameForPip(pip, rlvaCanShowNames)
+            host.startTrackingMiniMapAvatar(
+                avatarId = pip.id,
+                displayLabel = label,
+                position = Vec3(pip.x, pip.y, pip.z),
+            )
+        },
+        onStopTracking = host::stopTrackingMiniMapAvatar,
+        onOpenAboutLand = onOpenAboutLand,
+        onOpenWorldMap = {
+            val regionName = region?.name?.trim().orEmpty()
+            if (regionName.isNotEmpty()) {
+                host.previewRegionOnMap(regionName)
+            } else {
+                onOpenWorldMap()
+            }
         },
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,

@@ -2718,7 +2718,21 @@ class ViewerHost(
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
 
     /** Floating 3D Mini-Map HUD & active waypoint state. */
-    val miniMapState = MutableStateFlow(MiniMapState(visible = prefs.miniMapVisible))
+    val miniMapState = MutableStateFlow(
+        MiniMapState(
+            visible = prefs.miniMapVisible,
+            autoCenter = prefs.miniMapAutoCenter,
+            showChatRings = prefs.miniMapShowChatRings,
+            showWhisperRing = prefs.miniMapShowWhisperRing,
+            showChatRing = prefs.miniMapShowChatRing,
+            showShoutRing = prefs.miniMapShowShoutRing,
+            showObjects = prefs.miniMapShowObjects,
+            showPropertyLines = prefs.miniMapShowPropertyLines,
+            showParcelsForSale = prefs.miniMapShowParcelsForSale,
+        ),
+    )
+
+    private var miniMapTrackingBeaconOwned: Boolean = false
 
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
@@ -3294,6 +3308,13 @@ class ViewerHost(
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
+                    if (seenNonDisconnectedState) {
+                        mcpPolicy.resetSessionState(
+                            reason = if (willAutoReconnect) "disconnect_reconnecting" else "disconnect",
+                            clearAuditLog = !willAutoReconnect,
+                        )
+                        mcpApprovalNotifications.cancelForSessionReset()
+                    }
                     if (!willAutoReconnect) {
                         chatTranslationController.resetSessionState()
                         if (wasUserInitiatedLogout) {
@@ -3310,7 +3331,18 @@ class ViewerHost(
                     VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
                     boxUnpackCoordinator.reset()
-                    miniMapState.update { it.copy(activeWaypoint = null) }
+                    miniMapState.update {
+                        it.copy(
+                            activeWaypoint = null,
+                            panOffsetX = 0f,
+                            panOffsetY = 0f,
+                            trackedAvatarId = null,
+                        )
+                    }
+                    if (miniMapTrackingBeaconOwned) {
+                        miniMapTrackingBeaconOwned = false
+                        activeBeacon.value = null
+                    }
                     clearAccountScopedState()
                     if (seenNonDisconnectedState) {
                         sharedRenderPool.clear()
@@ -4619,6 +4651,8 @@ class ViewerHost(
             clearAccountScopedState()
         }
         chatTranslationController.resetSessionState()
+        mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
+        mcpApprovalNotifications.cancelForSessionReset()
         withContext(Dispatchers.Main) {
             parcelAudio.release()
             webViewStorage.onGridSwitched(targetKey)
@@ -5286,6 +5320,11 @@ class ViewerHost(
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
+        mcpPolicy.resetSessionState(
+            reason = if (userInitiated) "session_logout_or_switch" else "session_reset",
+            clearAuditLog = true,
+        )
+        mcpApprovalNotifications.cancelForSessionReset()
         outboundChatQueue.clear()
         activeBeacon.value = null
         focusCameraTarget.value = null
@@ -7143,6 +7182,103 @@ class ViewerHost(
 
     fun toggleMiniMapRotation() {
         miniMapState.update { it.copy(rotateWithCamera = !it.rotateWithCamera) }
+    }
+
+    fun panMiniMap(panOffsetX: Float, panOffsetY: Float) {
+        if (!panOffsetX.isFinite() || !panOffsetY.isFinite()) return
+        miniMapState.update { it.copy(panOffsetX = panOffsetX, panOffsetY = panOffsetY) }
+    }
+
+    fun recenterMiniMap() {
+        miniMapState.update { it.copy(panOffsetX = 0f, panOffsetY = 0f) }
+    }
+
+    fun setMiniMapAutoCenter(enabled: Boolean) {
+        prefs.miniMapAutoCenter = enabled
+        miniMapState.update {
+            if (enabled) {
+                it.copy(autoCenter = true, panOffsetX = 0f, panOffsetY = 0f)
+            } else {
+                it.copy(autoCenter = false)
+            }
+        }
+    }
+
+    fun setMiniMapShowChatRings(enabled: Boolean) {
+        prefs.miniMapShowChatRings = enabled
+        miniMapState.update { it.copy(showChatRings = enabled) }
+    }
+
+    fun setMiniMapShowWhisperRing(enabled: Boolean) {
+        prefs.miniMapShowWhisperRing = enabled
+        miniMapState.update { it.copy(showWhisperRing = enabled) }
+    }
+
+    fun setMiniMapShowChatRing(enabled: Boolean) {
+        prefs.miniMapShowChatRing = enabled
+        miniMapState.update { it.copy(showChatRing = enabled) }
+    }
+
+    fun setMiniMapShowShoutRing(enabled: Boolean) {
+        prefs.miniMapShowShoutRing = enabled
+        miniMapState.update { it.copy(showShoutRing = enabled) }
+    }
+
+    fun setMiniMapShowObjects(enabled: Boolean) {
+        prefs.miniMapShowObjects = enabled
+        miniMapState.update { it.copy(showObjects = enabled) }
+    }
+
+    fun setMiniMapShowPropertyLines(enabled: Boolean) {
+        prefs.miniMapShowPropertyLines = enabled
+        miniMapState.update { it.copy(showPropertyLines = enabled) }
+    }
+
+    fun setMiniMapShowParcelsForSale(enabled: Boolean) {
+        prefs.miniMapShowParcelsForSale = enabled
+        miniMapState.update { it.copy(showParcelsForSale = enabled) }
+    }
+
+    fun startTrackingMiniMapAvatar(
+        avatarId: UUID,
+        displayLabel: String,
+        position: Vec3,
+    ) {
+        miniMapState.update { it.copy(trackedAvatarId = avatarId) }
+        val sceneObj = session.scene.findByFullId(avatarId)
+        miniMapTrackingBeaconOwned = true
+        setActiveBeacon(
+            WorldBeacon(
+                label = displayLabel.ifBlank { "Resident" },
+                position = position,
+                localId = sceneObj?.localId,
+            ),
+        )
+    }
+
+    fun syncTrackedMiniMapAvatarBeacon(
+        avatarId: UUID,
+        displayLabel: String,
+        position: Vec3,
+    ) {
+        if (miniMapState.value.trackedAvatarId != avatarId) return
+        val sceneObj = session.scene.findByFullId(avatarId)
+        miniMapTrackingBeaconOwned = true
+        setActiveBeacon(
+            WorldBeacon(
+                label = displayLabel.ifBlank { "Resident" },
+                position = position,
+                localId = sceneObj?.localId,
+            ),
+        )
+    }
+
+    fun stopTrackingMiniMapAvatar() {
+        miniMapState.update { it.copy(trackedAvatarId = null) }
+        if (miniMapTrackingBeaconOwned) {
+            miniMapTrackingBeaconOwned = false
+            setActiveBeacon(null)
+        }
     }
 
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {

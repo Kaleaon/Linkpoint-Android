@@ -20,7 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -925,108 +924,6 @@ internal fun AppearanceStudioLauncherCard(
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.social_info_open_theme_layout_studio))
         }
-    }
-}
-
-/**
- * Shared LazyColumn sections for Layout Packs and Colour Packs (grouped by preset group).
- * Used by [AppearanceBottomSheet].
- */
-fun LazyListScope.appearanceSettingsItems(
-    currentLayoutKey: String,
-    currentPaletteKey: String,
-    selectedFamily: PaletteFamily,
-    onSelectFamily: (PaletteFamily) -> Unit,
-    onSelectLayout: (String) -> Unit,
-    onSelectPalette: (String) -> Unit,
-    crtEffectsEnabled: Boolean = true,
-    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
-    glassEffectsEnabled: Boolean = true,
-    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
-    crtPausedByPowerPolicy: Boolean = false,
-    glassPausedByPowerPolicy: Boolean = false,
-    largeTypeEnabled: Boolean = false,
-    onToggleLargeType: ((Boolean) -> Unit)? = null,
-) {
-    item(key = "live_design_preview") {
-        val activeLayout = LayoutPacks.byKey(currentLayoutKey)
-        val activePalette = Palettes.byKey(currentPaletteKey)
-        val performHaptic = rememberHapticPerformer()
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            LiveDesignPreviewCard(
-                activeLayout = activeLayout,
-                activePalette = activePalette,
-                crtEffectsEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy,
-                glassEffectsEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy,
-                crtPausedByPowerPolicy = crtPausedByPowerPolicy,
-                glassPausedByPowerPolicy = glassPausedByPowerPolicy,
-                largeTypeEnabled = largeTypeEnabled,
-            )
-            if (onToggleLargeType != null) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.settings_large_type_title),
-                        summary = stringResource(
-                            if (largeTypeEnabled) {
-                                R.string.settings_large_type_summary_on
-                            } else {
-                                R.string.settings_large_type_summary_off
-                            },
-                        ),
-                        checked = largeTypeEnabled,
-                        onCheckedChange = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onToggleLargeType(it)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag("appearance_large_type_switch"),
-                    )
-                }
-            }
-            FeaturedDesignCombosStrip(
-                currentLayoutKey = currentLayoutKey,
-                currentPaletteKey = currentPaletteKey,
-                onSelectCombo = { combo ->
-                    onSelectLayout(combo.layoutKey)
-                    onSelectPalette(combo.paletteKey)
-                },
-            )
-        }
-    }
-
-    item(key = "section_layout_packs") {
-        AppearanceLayoutPackSection(
-            currentLayoutKey = currentLayoutKey,
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
-            crtPausedByPowerPolicy = crtPausedByPowerPolicy,
-            glassPausedByPowerPolicy = glassPausedByPowerPolicy,
-            onSelectLayout = onSelectLayout,
-            onToggleCrtEffects = onToggleCrtEffects,
-            onToggleGlassEffects = onToggleGlassEffects,
-        )
-    }
-
-    item(key = "divider_layout_palette") {
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
-    }
-
-    item(key = "section_colour_packs") {
-        AppearanceColourPackSection(
-            currentPaletteKey = currentPaletteKey,
-            selectedFamily = selectedFamily,
-            onSelectFamily = onSelectFamily,
-            onSelectPalette = onSelectPalette,
-        )
     }
 }
 

@@ -402,6 +402,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+            "app/src/debug/res/xml/network_security_config.xml",
             "app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/BoundedRenderCaches.kt",
@@ -420,6 +422,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
+                self.assertFalse(flags["filament_matc"], flags)
+
+    def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
+        for path in ("core/build.gradle.kts", "core/build.gradle"):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["core"], flags)
+                self.assertTrue(flags["mockgrid"], flags)
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
     def test_wall_clock_polling_baseline_triggers_core_mockgrid_and_app_only(self) -> None:
@@ -1373,6 +1386,118 @@ class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
         self.assertEqual(fallback_flags, detector.ALL_TRUE_FLAGS)
         self.assertIn("Could not determine PR merge-commit diff", fallback_reason)
 
+    def _create_single_commit_repo(self) -> Path:
+        repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        subprocess.check_call(
+            ["git", "init", "-b", "main"],
+            cwd=repo,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        subprocess.check_call(["git", "config", "user.email", "ci@example.com"], cwd=repo)
+        subprocess.check_call(["git", "config", "user.name", "CI"], cwd=repo)
+        (repo / "README.md").write_text("shallow\n", encoding="utf-8")
+        subprocess.check_call(["git", "add", "."], cwd=repo)
+        subprocess.check_call(
+            ["git", "commit", "-m", "single commit"],
+            cwd=repo,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return repo
+
+    def test_main_use_pr_files_api_shares_files_with_sensitive_classification_on_shallow_checkout(self) -> None:
+        cases = (
+            (
+                "201",
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                {"app_build": "true", "app_instrumentation": "true"},
+                "false",
+                "",
+                "true",
+            ),
+            (
+                "202",
+                "app/src/debug/res/xml/network_security_config.xml",
+                {"app_build": "true", "app_instrumentation": "true"},
+                "true",
+                "security",
+                "false",
+            ),
+        )
+        for pr_number, filename, expected_flags, expected_sensitive, expected_categories, expected_automerge in cases:
+            with self.subTest(pr_number=pr_number, filename=filename):
+                repo = self._create_single_commit_repo()
+                out_file = repo / "github_output.txt"
+                api_url, recorded = self._start_pr_files_server({
+                    f"/repos/Kaleaon/Linkpoint-Android/pulls/{pr_number}/files?per_page=100": (
+                        200,
+                        [{"filename": filename}],
+                        None,
+                    )
+                })
+
+                rc = detector.main([
+                    "--event",
+                    "pull_request",
+                    "--repo-root",
+                    str(repo),
+                    "--use-pr-files-api",
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--pr-number",
+                    pr_number,
+                    "--api-url",
+                    api_url,
+                    "--github-output",
+                    str(out_file),
+                ])
+                self.assertEqual(rc, 0)
+                self.assertEqual(len(recorded), 1, f"Expected a single PR files API request, got {recorded}")
+                outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+                for key, value in expected_flags.items():
+                    self.assertEqual(outputs[key], value, outputs)
+                self.assertEqual(outputs["sensitive"], expected_sensitive, outputs)
+                self.assertEqual(outputs["sensitive_categories"], expected_categories, outputs)
+                self.assertEqual(outputs["automerge_eligible"], expected_automerge, outputs)
+
+    def test_main_use_pr_files_api_fails_open_for_flags_and_closed_for_sensitive_when_api_and_git_unavailable(
+        self,
+    ) -> None:
+        repo = self._create_single_commit_repo()
+        out_file = repo / "github_output.txt"
+        api_url, recorded = self._start_pr_files_server({
+            "/repos/Kaleaon/Linkpoint-Android/pulls/203/files?per_page=100": (
+                500,
+                {"message": "Internal Server Error"},
+                None,
+            )
+        })
+
+        rc = detector.main([
+            "--event",
+            "pull_request",
+            "--repo-root",
+            str(repo),
+            "--use-pr-files-api",
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--pr-number",
+            "203",
+            "--api-url",
+            api_url,
+            "--github-output",
+            str(out_file),
+        ])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(recorded), 1, f"Expected a single PR files API request, got {recorded}")
+        outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+        for key in detector.ALL_TRUE_FLAGS:
+            self.assertEqual(outputs[key], "true", outputs)
+        self.assertEqual(outputs["sensitive"], "true", outputs)
+        self.assertEqual(outputs["sensitive_categories"], "diff_unavailable", outputs)
+        self.assertEqual(outputs["automerge_eligible"], "false", outputs)
+
 
 class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1404,8 +1529,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", wf_text)
-        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", wf_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", wf_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            wf_text,
+        )
         self.assertIn("name: OpenSim Live Gate", wf_text)
         self.assertNotIn("\n  changes:\n", wf_text)
         self.assertNotIn("\n  opensim-live:\n", wf_text)
@@ -1486,8 +1614,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", ci_text)
-        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", ci_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            ci_text,
+        )
         self.assertNotIn("\n    paths:\n", ci_text)
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
