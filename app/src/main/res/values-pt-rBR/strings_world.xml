@@ -274,6 +274,7 @@
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descrição</string>
     <string name="world_build_studio_edit">Editar</string>
+    <string name="world_build_studio_edit_linked">Editar partes vinculadas</string>
     <string name="world_build_studio_edit_permissions">Editar Permissões</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">Rosto F%1$d</string>
@@ -332,6 +333,8 @@
     <string name="world_build_studio_invalid_uuid_error">Introduza um válido 36 caracteres UUID ou escolha no Inventário.</string>
     <string name="world_build_studio_link">Vincular</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Carregando o conteúdo do objeto do simulador…</string>
+    <string name="world_build_studio_local_offset_section">Deslocamento local (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">Deslocamento local %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">UUID manual</string>
     <string name="world_build_studio_mode_legacy">Legado</string>
     <string name="world_build_studio_mode_pbr">Material PBR</string>
@@ -341,10 +344,13 @@
     <string name="world_build_studio_multi_select">Multi-selecionado</string>
     <string name="world_build_studio_name">Nome</string>
     <string name="world_build_studio_new_script">Novo script</string>
+    <string name="world_build_studio_next_part">Próxima parte</string>
     <string name="world_build_studio_no_asset_selected">Nenhum selecionado</string>
     <string name="world_build_studio_no_copy_badge">Sem cópia (move para fora do inventário)</string>
     <string name="world_build_studio_object_contains_no_items">Objeto não contém itens.</string>
     <string name="world_build_studio_open_full_perms">Abra a aba Perms completa</string>
+    <string name="world_build_studio_part_child_badge">Filho %1$d de %2$d</string>
+    <string name="world_build_studio_part_root_badge">Raiz (1 de %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">Misturar</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Corte de alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Máscara</string>
@@ -402,9 +408,12 @@
     <string name="world_build_studio_picker_title_texture">Escolha a textura</string>
     <string name="world_build_studio_picker_up">Para cima.</string>
     <string name="world_build_studio_position_section">Posição (m)</string>
+    <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Preço (L$)</string>
     <string name="world_build_studio_quick_permissions">Permissões rápidas.</string>
     <string name="world_build_studio_read">Leia.</string>
+    <string name="world_build_studio_region_pos_section">Posição na região (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">Posição na região %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Remover permanentemente \"%1$s\" do conteúdo deste objeto?</string>
     <string name="world_build_studio_remove_from_object_title">Remover do objeto?</string>
     <string name="world_build_studio_repeat_u">Repita U.</string>

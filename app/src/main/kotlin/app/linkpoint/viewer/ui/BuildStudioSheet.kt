@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.CheckCircle
@@ -114,6 +116,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -239,7 +242,10 @@ fun BuildStudioSheet(
     initialTab: BuildStudioTab = if (selectedObject == null) BuildStudioTab.CREATE else BuildStudioTab.OBJECT,
     multiSelectEnabled: Boolean = false,
     selectedLocalIds: List<Long> = selectedObject?.let { listOf(it.localId) } ?: emptyList(),
+    editLinkedEnabled: Boolean = false,
     onToggleMultiSelect: (Boolean) -> Unit = {},
+    onToggleEditLinked: (Boolean) -> Unit = {},
+    onSelectObject: (SimObject) -> Unit = {},
     onLinkSelected: () -> Unit = {},
     onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
@@ -262,6 +268,21 @@ fun BuildStudioSheet(
     val scriptStatusMap by session.scriptRunningStates.collectAsState()
     val inventoryState by session.inventory.collectAsState()
     val capabilities by session.capabilities.collectAsState()
+    val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+
+    val liveSelectedObject =
+        remember(selectedObject, sceneStructuralRevision) {
+            selectedObject?.let { session.scene.get(it.localId) ?: it }
+        }
+    val linksetMembers =
+        remember(liveSelectedObject?.localId, liveSelectedObject?.parentId, sceneStructuralRevision) {
+            if (liveSelectedObject == null) {
+                emptyList()
+            } else {
+                session.scene.linksetMembers(liveSelectedObject)
+            }
+        }
+    val isChildPrim = (liveSelectedObject?.parentId ?: 0L) != 0L
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
@@ -498,16 +519,27 @@ fun BuildStudioSheet(
             (inspectInfo?.name?.ifBlank { null } ?: "Prim #${selectedObject.localId}")
         },
         subtitle =
-        if (selectedObject ==
-            null
-        ) {
+        if (liveSelectedObject == null) {
             "Create & Rez Primitives"
         } else {
-            "Pos %.1f, %.1f, %.1f".format(
-                selectedObject.position.x,
-                selectedObject.position.y,
-                selectedObject.position.z,
-            )
+            val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
+            val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
+            val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
+            if (isChildPrim) {
+                stringResource(
+                    R.string.world_build_studio_local_offset_subtitle,
+                    formattedX,
+                    formattedY,
+                    formattedZ,
+                )
+            } else {
+                stringResource(
+                    R.string.world_build_studio_region_pos_subtitle,
+                    formattedX,
+                    formattedY,
+                    formattedZ,
+                )
+            }
         },
         accentColor = cs.primary,
         onClose = onClose,
@@ -617,6 +649,81 @@ fun BuildStudioSheet(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.world_build_studio_delink))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact Edit linked toggle and Previous/Next part stepper for multi-prim linksets
+        if (liveSelectedObject != null && linksetMembers.size >= 2) {
+            val activePartIndex =
+                linksetMembers
+                    .indexOfFirst { it.localId == liveSelectedObject.localId }
+                    .coerceAtLeast(0)
+            val partBadgeText =
+                if (activePartIndex == 0) {
+                    stringResource(R.string.world_build_studio_part_root_badge, linksetMembers.size)
+                } else {
+                    stringResource(
+                        R.string.world_build_studio_part_child_badge,
+                        activePartIndex + 1,
+                        linksetMembers.size,
+                    )
+                }
+            Surface(
+                color = cs.surfaceContainerLow,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_build_studio_edit_linked),
+                        checked = editLinkedEnabled,
+                        onCheckedChange = onToggleEditLinked,
+                        modifier = Modifier.testTag("build_edit_linked_toggle"),
+                    )
+                    if (editLinkedEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ThemedFilledTonalIconButton(
+                                onClick = {
+                                    val prevIndex = (activePartIndex - 1 + linksetMembers.size) % linksetMembers.size
+                                    onSelectObject(linksetMembers[prevIndex])
+                                },
+                                modifier = Modifier.testTag("build_edit_linked_prev"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = stringResource(R.string.world_build_studio_prev_part),
+                                )
+                            }
+                            Text(
+                                text = partBadgeText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp).testTag("build_edit_linked_badge"),
+                            )
+                            ThemedFilledTonalIconButton(
+                                onClick = {
+                                    val nextIndex = (activePartIndex + 1) % linksetMembers.size
+                                    onSelectObject(linksetMembers[nextIndex])
+                                },
+                                modifier = Modifier.testTag("build_edit_linked_next"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = stringResource(R.string.world_build_studio_next_part),
+                                )
+                            }
                         }
                     }
                 }
@@ -873,7 +980,15 @@ fun BuildStudioSheet(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
 
-                        ThemedSectionTitle(stringResource(R.string.world_build_studio_position_section))
+                        ThemedSectionTitle(
+                            stringResource(
+                                if (isChildPrim) {
+                                    R.string.world_build_studio_local_offset_section
+                                } else {
+                                    R.string.world_build_studio_region_pos_section
+                                },
+                            ),
+                        )
                         ResponsiveAxisTripleRow(
                             firstValue = px,
                             onFirstChange = {

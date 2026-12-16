@@ -264,6 +264,7 @@
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_description">説明:</string>
     <string name="world_build_studio_edit">編集する</string>
+    <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">表面F%1$d</string>
@@ -322,6 +323,8 @@
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
     <string name="world_build_studio_link">リンク集</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">シミュレータからオブジェクトコンテンツをロードする…</string>
+    <string name="world_build_studio_local_offset_section">ローカルオフセット (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">ローカルオフセット %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">マニュアルUUID</string>
     <string name="world_build_studio_mode_legacy">レガシー</string>
     <string name="world_build_studio_mode_pbr">PBR材料</string>
@@ -331,10 +334,13 @@
     <string name="world_build_studio_multi_select">複数選択</string>
     <string name="world_build_studio_name">お名前 (必須)</string>
     <string name="world_build_studio_new_script">新しいスクリプト</string>
+    <string name="world_build_studio_next_part">次のパーツ</string>
     <string name="world_build_studio_no_asset_selected">選択なし</string>
     <string name="world_build_studio_no_copy_badge">コピー不可（インベントリから移動）</string>
     <string name="world_build_studio_object_contains_no_items">オブジェクトにはアイテムが含まれていません。</string>
     <string name="world_build_studio_open_full_perms">完全なパームタブを開く</string>
+    <string name="world_build_studio_part_child_badge">子パーツ %1$d / %2$d</string>
+    <string name="world_build_studio_part_root_badge">ルート (1 / %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">ブレンド</string>
     <string name="world_build_studio_pbr_alpha_cutoff">アルファカットオフ</string>
     <string name="world_build_studio_pbr_alpha_mask">マスク</string>
@@ -392,9 +398,12 @@
     <string name="world_build_studio_picker_title_texture">テキストを選ぶ</string>
     <string name="world_build_studio_picker_up">アップスカート</string>
     <string name="world_build_studio_position_section">位置(m)</string>
+    <string name="world_build_studio_prev_part">前のパーツ</string>
     <string name="world_build_studio_price_l">価格(L$)</string>
     <string name="world_build_studio_quick_permissions">迅速な許可</string>
     <string name="world_build_studio_read">フィードバック</string>
+    <string name="world_build_studio_region_pos_section">リージョン座標 (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">リージョン座標 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">このオブジェクトのコンテンツから「%1$s」を永久に削除しますか?</string>
     <string name="world_build_studio_remove_from_object_title">オブジェクトから削除しますか?</string>
     <string name="world_build_studio_repeat_u">繰り返し U</string>
