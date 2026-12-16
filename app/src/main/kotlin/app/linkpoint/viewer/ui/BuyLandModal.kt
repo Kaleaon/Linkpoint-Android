@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -490,7 +490,7 @@ fun BuyLandModal(
                             modifier = Modifier.testTag("buy_land_group_selector"),
                         ) {
                             for (group in eligibleGroups) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(group.name) },
                                     onClick = {
                                         selectedGroupId = group.id

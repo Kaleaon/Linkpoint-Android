@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,6 +55,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -161,7 +161,7 @@ fun EstateTopObjectsSheet(
         title = stringResource(R.string.settings_estate_top_objects_title),
         closeTestTag = "estate_top_objects_close_btn",
         headerActions = {
-            IconButton(
+            ThemedIconButton(
                 onClick = {
                     val _ = runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
                         host.session.requestLandStat(selectedType)

@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1086,7 +1087,7 @@ fun ProfileExtrasDialog(
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                         if (isOwnProfile) {
-                                            IconButton(
+                                            ThemedIconButton(
                                                 onClick = {
                                                     val del = runCatching { host.session.deletePick(pk.pickId) }
                                                     if (del.isSuccess) {
@@ -1419,7 +1420,7 @@ fun ProfileExtrasDialog(
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                         if (isOwnProfile) {
-                                            IconButton(
+                                            ThemedIconButton(
                                                 onClick = {
                                                     val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
                                                     if (del.isSuccess) {
