@@ -691,7 +691,13 @@ class IdempotentActionsTest(unittest.TestCase):
             merge_state_status="DIRTY",
             labels=(audit.LABEL_MERGE_CONFLICT,),
             conflicting_files=("app/src/main/res/values/strings.xml",),
-            comments=(audit.ExistingComment(database_id=555, body=created_body),),
+            comments=(
+                audit.ExistingComment(
+                    database_id=555,
+                    body=created_body,
+                    author_login="github-actions",
+                ),
+            ),
         )
         client2 = RecordingClient()
         audit.audit_pull_requests(
@@ -708,7 +714,13 @@ class IdempotentActionsTest(unittest.TestCase):
             mergeable="MERGEABLE",
             merge_state_status="CLEAN",
             labels=(audit.LABEL_MERGE_CONFLICT,),
-            comments=(audit.ExistingComment(database_id=555, body=created_body),),
+            comments=(
+                audit.ExistingComment(
+                    database_id=555,
+                    body=created_body,
+                    author_login="github-actions",
+                ),
+            ),
         )
         client3 = RecordingClient()
         audit.audit_pull_requests(
@@ -794,7 +806,13 @@ class IdempotentActionsTest(unittest.TestCase):
                 pr_after = make_pr(
                     auto_merge_enabled=False,
                     labels=expected_labels,
-                    comments=(audit.ExistingComment(database_id=777, body=created_body),),
+                    comments=(
+                        audit.ExistingComment(
+                            database_id=777,
+                            body=created_body,
+                            author_login="github-actions",
+                        ),
+                    ),
                     **overrides,
                 )
                 repeat_results = audit.audit_pull_requests(
@@ -848,6 +866,186 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertIn("| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |", summary)
         self.assertIn("| #101 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |", summary)
         self.assertIn("| #102 | `waiting` | 2 | `disable` | — | create triage comment; disable auto-merge |", summary)
+
+    def test_bot_author_normalization_accepts_graphql_rest_and_custom_logins(self) -> None:
+        for login in ("github-actions", "github-actions[bot]", "GitHub-Actions", "GITHUB-ACTIONS[BOT]"):
+            with self.subTest(allowed_default=login):
+                self.assertTrue(audit.is_allowed_bot_author(login))
+
+        for login in ("", "   ", "external-user", "github-actions-fake", "bot[bot]"):
+            with self.subTest(rejected_default=login):
+                self.assertFalse(audit.is_allowed_bot_author(login))
+
+        self.assertTrue(audit.is_allowed_bot_author("custom-audit", ("custom-audit[bot]",)))
+        self.assertTrue(audit.is_allowed_bot_author("custom-audit[bot]", ("custom-audit",)))
+        self.assertFalse(audit.is_allowed_bot_author("github-actions", ("custom-audit",)))
+        self.assertFalse(audit.is_allowed_bot_author("github-actions", ()))
+
+    def test_external_comment_with_marker_is_ignored_in_favor_of_bot_comment(self) -> None:
+        pr_with_spoofed_comment = make_pr(
+            number=101,
+            node_id="PR_101",
+            comments=(
+                audit.ExistingComment(
+                    database_id=9001,
+                    body=f"{audit.COMMENT_MARKER}\nOld bot triage comment",
+                    author_login="github-actions",
+                ),
+                audit.ExistingComment(
+                    database_id=9002,
+                    body=f"{audit.COMMENT_MARKER}\nbenign marker",
+                    author_login="external-user",
+                ),
+            ),
+        )
+        pr_second = make_pr(number=102, node_id="PR_102")
+
+        class GuardedCommentClient(RecordingClient):
+            def update_comment(self, comment_id: int, body: str) -> None:
+                if comment_id == 9002:
+                    raise RuntimeError(
+                        "GitHub API PATCH /repos/Kaleaon/Linkpoint-Android/issues/comments/9002 "
+                        "failed (403): Resource not accessible by integration"
+                    )
+                super().update_comment(comment_id, body)
+
+        client = GuardedCommentClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_with_spoofed_comment, pr_second],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+
+        self.assertEqual(len(results), 2)
+        self.assertIsNone(results[0]["error"])
+        self.assertIsNone(results[1]["error"])
+        update_calls = [c for c in client.calls if c[0] == "update_comment"]
+        self.assertEqual(len(update_calls), 1)
+        self.assertEqual(update_calls[0][1], 9001)
+        self.assertIn(("enable_auto_merge", "PR_102", "MERGE"), client.calls)
+
+    def test_external_only_or_empty_author_marker_comment_is_never_updated(self) -> None:
+        external_comments = (
+            audit.ExistingComment(
+                database_id=9002,
+                body=f"{audit.COMMENT_MARKER}\nspoofed by external user",
+                author_login="external-user",
+            ),
+            audit.ExistingComment(
+                database_id=9003,
+                body=f"{audit.COMMENT_MARKER}\nmissing author",
+                author_login="",
+            ),
+        )
+
+        # When triage comment is needed (conflicting PR), create a new bot comment instead of updating #9002/#9003.
+        pr_conflicting = make_pr(
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            comments=external_comments,
+        )
+        decision_conflicting = audit.classify_pr(pr_conflicting, audit.DEFAULT_REQUIRED_CHECKS)
+        plan_conflicting = audit.plan_actions(pr_conflicting, decision_conflicting)
+        self.assertEqual(plan_conflicting.comment_action, "create")
+        self.assertIsNone(plan_conflicting.comment_id)
+        self.assertIsNotNone(plan_conflicting.comment_body)
+
+        # When no triage comment is needed (clean PR), do not update external comment.
+        pr_clean = make_pr(comments=external_comments)
+        decision_clean = audit.classify_pr(pr_clean, audit.DEFAULT_REQUIRED_CHECKS)
+        plan_clean = audit.plan_actions(pr_clean, decision_clean)
+        self.assertEqual(plan_clean.comment_action, "none")
+        self.assertIsNone(plan_clean.comment_id)
+
+    def test_apply_actions_handles_http_403_and_404_on_comment_update_cleanly(self) -> None:
+        for code in (403, 404):
+            with self.subTest(status_code=code):
+                pr = make_pr(
+                    comments=(
+                        audit.ExistingComment(
+                            database_id=9001,
+                            body=f"{audit.COMMENT_MARKER}\nOld bot triage comment",
+                            author_login="github-actions[bot]",
+                        ),
+                    ),
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                plan = audit.plan_actions(pr, decision)
+                self.assertEqual(plan.comment_action, "update")
+                self.assertEqual(plan.comment_id, 9001)
+
+                class FailingCommentClient(RecordingClient):
+                    def update_comment(self, comment_id: int, body: str) -> None:
+                        raise RuntimeError(
+                            f"GitHub API PATCH https://api.github.com/repos/Kaleaon/Linkpoint-Android/"
+                            f"issues/comments/{comment_id} failed ({code}): Forbidden or missing"
+                        )
+
+                client = FailingCommentClient()
+                err_buf = io.StringIO()
+                with redirect_stderr(err_buf):
+                    executed = audit.apply_actions(
+                        client=client,
+                        pr=pr,
+                        plan=plan,
+                        merge_method="MERGE",
+                        dry_run=False,
+                    )
+
+                self.assertIn(f"HTTP {code}", err_buf.getvalue())
+                self.assertTrue(
+                    any(f"failed to update triage comment #9001 (HTTP {code})" in item for item in executed)
+                )
+                # Subsequent actions on the same PR still run.
+                self.assertIn(("enable_auto_merge", pr.node_id, "MERGE"), client.calls)
+                self.assertIn("enable auto-merge (MERGE)", executed)
+
+    def test_audit_pull_requests_isolates_per_pr_mutation_errors(self) -> None:
+        pr_failing = make_pr(
+            number=101,
+            node_id="PR_101",
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+        )
+        pr_ok_1 = make_pr(number=102, node_id="PR_102")
+        pr_ok_2 = make_pr(number=103, node_id="PR_103")
+
+        class PartialFailureClient(RecordingClient):
+            def add_labels(self, pr_number: int, labels: tuple[str, ...]) -> None:
+                if pr_number == 101:
+                    raise RuntimeError(
+                        "GitHub API POST /issues/101/labels failed (403): Resource not accessible\n"
+                        "detail | pipe"
+                    )
+                super().add_labels(pr_number, labels)
+
+        client = PartialFailureClient()
+        err_buf = io.StringIO()
+        with redirect_stderr(err_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr_failing, pr_ok_1, pr_ok_2],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        self.assertEqual(len(results), 3)
+        self.assertIn("failed (403)", results[0]["error"])
+        self.assertTrue(results[0]["actions"][0].startswith("error: "))
+        self.assertIsNone(results[1]["error"])
+        self.assertIsNone(results[2]["error"])
+        self.assertIn("PR #101", err_buf.getvalue())
+        self.assertIn(("enable_auto_merge", "PR_102", "MERGE"), client.calls)
+        self.assertIn(("enable_auto_merge", "PR_103", "MERGE"), client.calls)
+
+        summary = audit.format_step_summary(results, dry_run=False)
+        self.assertIn("Encountered errors on **1** pull request(s)", summary)
+        self.assertIn("detail \\| pipe", summary)
+        self.assertIn("| #102 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |", summary)
+        self.assertIn("| #103 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |", summary)
 
 
 class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
@@ -1119,6 +1317,75 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             ErrorClient("GitHub API POST failed (403): Resource not accessible").disable_auto_merge("PR_123")
+
+    def test_fetch_open_pull_requests_and_audit_patch_bot_comment_not_external_comment(self) -> None:
+        pr_node_1 = self._make_open_pr_node(contexts_page1=list(make_passing_checks()))
+        pr_node_1["number"] = 201
+        pr_node_1["id"] = "PR_node_201"
+        pr_node_1["comments"] = {
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+            "nodes": [
+                {
+                    "id": "IC_bot_9001",
+                    "databaseId": 9001,
+                    "body": f"{audit.COMMENT_MARKER}\nOld bot triage comment",
+                    "author": {"login": "github-actions"},
+                },
+                {
+                    "id": "IC_ext_9002",
+                    "databaseId": 9002,
+                    "body": f"{audit.COMMENT_MARKER}\nbenign marker",
+                    "author": {"login": "external-user"},
+                },
+            ],
+        }
+        pr_node_2 = self._make_open_pr_node(contexts_page1=list(make_passing_checks()))
+        pr_node_2["number"] = 202
+        pr_node_2["id"] = "PR_node_202"
+
+        class FakeGraphQLAuditClient(audit.GitHubClient):
+            def __init__(self) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self.patched_comment_ids: list[int] = []
+                self.enabled_auto_merge_ids: list[str] = []
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [pr_node_1, pr_node_2],
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 0
+
+            def update_comment(self, comment_id: int, body: str) -> None:
+                if comment_id == 9002:
+                    raise RuntimeError("GitHub API PATCH failed (403): cannot edit external user comment")
+                self.patched_comment_ids.append(comment_id)
+
+            def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+                self.enabled_auto_merge_ids.append(pull_request_id)
+
+        client = FakeGraphQLAuditClient()
+        snapshots = client.fetch_open_pull_requests(base_branch="main")
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=snapshots,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+
+        self.assertEqual(len(results), 2)
+        self.assertEqual(client.patched_comment_ids, [9001])
+        self.assertEqual(client.enabled_auto_merge_ids, ["PR_node_201", "PR_node_202"])
+        self.assertTrue(all(item["error"] is None for item in results))
 
 
 class GitMergeTreeConflictParserTest(unittest.TestCase):
