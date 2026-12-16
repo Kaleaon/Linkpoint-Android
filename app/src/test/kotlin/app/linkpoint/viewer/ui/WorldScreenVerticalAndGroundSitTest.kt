@@ -124,4 +124,32 @@ class WorldScreenVerticalAndGroundSitTest {
             sheetSrc.substring(dialogStandIdx, dialogSitIdx).contains("else if (targetId != null)"),
         )
     }
+
+    @Test
+    fun flyChipGatingSyncsWithConnectionStateAndRlvaFlyLock() {
+        // Connected and allowed -> enabled, not locked
+        assertTrue(isFlyChipEnabled(isConnected = true, isFlying = false, rlvaCanFly = true))
+        assertFalse(isFlyChipRlvaLocked(isFlying = false, rlvaCanFly = true))
+
+        // Connected, grounded, and @fly=n -> disabled and RLVa-locked
+        assertFalse(isFlyChipEnabled(isConnected = true, isFlying = false, rlvaCanFly = false))
+        assertTrue(isFlyChipRlvaLocked(isFlying = false, rlvaCanFly = false))
+
+        // Connected, already flying, and @fly=n applied mid-flight -> stays enabled so user can land
+        assertTrue(isFlyChipEnabled(isConnected = true, isFlying = true, rlvaCanFly = false))
+        assertFalse(isFlyChipRlvaLocked(isFlying = true, rlvaCanFly = false))
+
+        // Disconnected -> always disabled regardless of flight or RLVa state
+        assertFalse(isFlyChipEnabled(isConnected = false, isFlying = false, rlvaCanFly = true))
+        assertFalse(isFlyChipEnabled(isConnected = false, isFlying = true, rlvaCanFly = true))
+        assertFalse(isFlyChipEnabled(isConnected = false, isFlying = true, rlvaCanFly = false))
+    }
+
+    @Test
+    fun standUpButtonGatingSyncsWithConnectionStateAndRlvaUnsitLock() {
+        assertTrue(isStandUpButtonEnabled(isConnected = true, rlvaCanUnsit = true))
+        assertFalse(isStandUpButtonEnabled(isConnected = true, rlvaCanUnsit = false))
+        assertFalse(isStandUpButtonEnabled(isConnected = false, rlvaCanUnsit = true))
+        assertFalse(isStandUpButtonEnabled(isConnected = false, rlvaCanUnsit = false))
+    }
 }

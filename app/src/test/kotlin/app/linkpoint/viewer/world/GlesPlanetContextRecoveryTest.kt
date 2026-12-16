@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.world
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.MoveInput
@@ -25,6 +29,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowDisplayManager
 
 /**
  * Behavioral Robolectric unit tests verifying [GlesPlanetRenderer] EGL_CONTEXT_LOST recovery,
@@ -174,9 +180,12 @@ class GlesPlanetContextRecoveryTest {
     }
 
     private class FakeSurfaceHolder(private val surf: Surface) : SurfaceHolder {
+        var addCallbackCalls: Int = 0
         var removeCallbackCalls: Int = 0
 
-        override fun addCallback(callback: SurfaceHolder.Callback) = Unit
+        override fun addCallback(callback: SurfaceHolder.Callback) {
+            addCallbackCalls++
+        }
 
         override fun removeCallback(callback: SurfaceHolder.Callback) {
             removeCallbackCalls++
@@ -204,6 +213,27 @@ class GlesPlanetContextRecoveryTest {
         override fun getSurfaceFrame(): Rect = Rect(0, 0, 100, 100)
 
         override fun getSurface(): Surface = surf
+    }
+
+    private class FakeSurfaceView(
+        context: Context,
+        private val fakeHolder: FakeSurfaceHolder,
+        var fakeDisplay: Display?,
+    ) : SurfaceView(context) {
+        override fun getHolder(): SurfaceHolder = fakeHolder
+
+        override fun getDisplay(): Display? = fakeDisplay
+    }
+
+    private fun addSecondaryDisplay(refreshRateHz: Float): Display {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        val displayId = ShadowDisplayManager.addDisplay("w1920dp-h1080dp")
+        val display = checkNotNull(displayManager.getDisplay(displayId)) {
+            "Expected secondary display $displayId"
+        }
+        Shadows.shadowOf(display).setRefreshRate(refreshRateHz)
+        return display
     }
 
     private fun createMeshes(): GeneratedPlanetMeshes {
@@ -471,6 +501,137 @@ class GlesPlanetContextRecoveryTest {
             assertEquals("program deleted on destroy()", 1, glOps.deletedPrograms.size)
             assertEquals("glContext.destroy() called on destroy()", 1, glContext.destroyCalls)
         } finally {
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `attachSurface tracks secondary display detaches prior surface and propagates display on surfaceCreated and surfaceChanged`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex1, surface1) = createValidSurface()
+        val (tex2, surface2) = createValidSurface()
+        val holder1 = FakeSurfaceHolder(surface1)
+        val holder2 = FakeSurfaceHolder(surface2)
+        val secondaryDisplay120 = addSecondaryDisplay(120f)
+        val secondaryDisplay90 = addSecondaryDisplay(90f)
+        val surfaceView1 = FakeSurfaceView(context, holder1, fakeDisplay = null)
+        val surfaceView2 = FakeSurfaceView(context, holder2, fakeDisplay = secondaryDisplay120)
+
+        try {
+            // 1. Initial attach before window attachment (sv.display == null) safely keeps default display.
+            renderer.attachSurface(surfaceView1)
+            assertEquals(1, holder1.addCallbackCalls)
+            assertEquals(0, holder1.removeCallbackCalls)
+            assertEquals(60f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+            assertTrue(renderer.vsyncDirty)
+
+            // 2. Display becomes available before surfaceCreated; surfaceCreated forwards attachedSurface.display.
+            surfaceView1.fakeDisplay = secondaryDisplay120
+            renderer.surfaceCreated(holder1)
+            assertEquals(120f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+
+            // 3. Re-attaching a new SurfaceView detaches the previous surface holder callback.
+            renderer.attachSurface(surfaceView2)
+            assertEquals(1, holder1.removeCallbackCalls)
+            assertEquals(1, holder2.addCallbackCalls)
+            assertEquals(120f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+
+            // 4. surfaceChanged picks up a display change on the hosted SurfaceView.
+            surfaceView2.fakeDisplay = secondaryDisplay90
+            renderer.surfaceChanged(holder2, 0, 1920, 1080)
+            assertEquals(90f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+            assertFalse("syncVSyncAndDisplayInfo clears vsyncDirty", renderer.vsyncDirty)
+        } finally {
+            renderer.destroy()
+            surface1.release()
+            tex1.release()
+            surface2.release()
+            tex2.release()
+        }
+    }
+
+    @Test
+    fun `surfaceCreated CONTEXT_LOST branch propagates attachedSurface display and direct surfaceCreated falls back to default display`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val secondaryDisplay120 = addSecondaryDisplay(120f)
+        val surfaceView = FakeSurfaceView(context, holder, fakeDisplay = null)
+
+        try {
+            renderer.attachSurface(surfaceView)
+            surfaceView.fakeDisplay = secondaryDisplay120
+            glContext.nextAttachStatus = GlesEglStatus.CONTEXT_LOST
+
+            renderer.surfaceCreated(holder)
+
+            assertEquals(120f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+
+        // Direct surfaceCreated without attachSurface falls back cleanly to Display.DEFAULT_DISPLAY.
+        val fallbackRenderer = createRenderer(FakeGlesPlanetContext(), RecordingGlOps())
+        val (fallbackTex, fallbackSurface) = createValidSurface()
+        val fallbackHolder = FakeSurfaceHolder(fallbackSurface)
+        try {
+            fallbackRenderer.surfaceCreated(fallbackHolder)
+            assertEquals(60f, fallbackRenderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+        } finally {
+            fallbackRenderer.destroy()
+            fallbackSurface.release()
+            fallbackTex.release()
+        }
+    }
+
+    @Test
+    fun `updateDisplay handles null safely and ignores calls after destroy`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val secondaryDisplay120 = addSecondaryDisplay(120f)
+        val secondaryDisplay90 = addSecondaryDisplay(90f)
+        val surfaceView = FakeSurfaceView(context, holder, fakeDisplay = null)
+
+        try {
+            renderer.attachSurface(surfaceView)
+            renderer.surfaceCreated(holder)
+            assertFalse("vsyncDirty cleared by surfaceCreated sync", renderer.vsyncDirty)
+
+            // Null display is a safe no-op and does not dirty vsync.
+            renderer.updateDisplay(null)
+            assertEquals(60f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+            assertFalse(renderer.vsyncDirty)
+
+            // Non-null display updates telemetry and marks vsyncDirty.
+            renderer.updateDisplay(secondaryDisplay120)
+            assertEquals(120f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+            assertTrue(renderer.vsyncDirty)
+
+            // destroy() detaches callback and guards subsequent attachSurface / updateDisplay calls.
+            renderer.destroy()
+            assertTrue(holder.removeCallbackCalls >= 1)
+            val addCallsBefore = holder.addCallbackCalls
+
+            renderer.attachSurface(surfaceView)
+            assertEquals(addCallsBefore, holder.addCallbackCalls)
+
+            renderer.updateDisplay(secondaryDisplay90)
+            assertEquals(120f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
+        } finally {
+            renderer.destroy()
             surface.release()
             tex.release()
         }
