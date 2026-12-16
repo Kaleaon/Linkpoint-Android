@@ -3940,4 +3940,104 @@ class InventoryActionLogicTest {
         )
         assertFalse(InventoryActionLogic.isItemAttached(attachment, stateLibraryOnly, emptySet()))
     }
+
+    @Test
+    fun canEditInventoryItemEnforcesModifyPermissionTrashLibraryAndLinkResolution() {
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-0000000000f0")
+        val libraryNotesId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
+        val libraryOwnerId = UUID.fromString("00000000-0000-4000-8000-0000000000ff")
+        val base = sampleState()
+
+        val editableNotecard = notecardItem.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = notecardsId,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val noModifyNotecard = editableNotecard.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            name = "No-Mod Guide",
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val libraryNotecard = editableNotecard.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = libraryNotesId,
+            ownerId = libraryOwnerId,
+            name = "Welcome Library Note",
+        )
+        val trashedNotecard = editableNotecard.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000004"),
+            parentId = trashedSubfolderId,
+            name = "Old Note In Trash",
+        )
+        val resolvedModLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000005"),
+            parentId = customFolderId,
+            name = "Link to Editable Note",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = editableNotecard.id,
+        )
+        val resolvedNoModLink = resolvedModLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000006"),
+            name = "Link to No-Mod Note",
+            assetId = noModifyNotecard.id,
+        )
+        val resolvedLibraryLink = resolvedModLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000007"),
+            name = "Link to Library Note",
+            assetId = libraryNotecard.id,
+        )
+        val resolvedTrashTargetLink = resolvedModLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000008"),
+            name = "Link to Trashed Note",
+            assetId = trashedNotecard.id,
+        )
+        val trashedLinkToEditable = resolvedModLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000009"),
+            parentId = trashId,
+            name = "Trashed Link to Editable Note",
+            assetId = editableNotecard.id,
+        )
+        val unresolvedLink = resolvedModLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-00000000000a"),
+            name = "Unresolved Link",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000099"),
+        )
+
+        val state = base.copy(
+            libraryRootId = libraryRootId,
+            libraryOwnerId = libraryOwnerId,
+            folders = base.folders + mapOf(
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                libraryNotesId to InventoryFolder(libraryNotesId, libraryRootId, "Notecards", 7, 1),
+            ),
+            items = base.items + mapOf(
+                notecardsId to listOf(editableNotecard, noModifyNotecard),
+                libraryNotesId to listOf(libraryNotecard),
+                trashedSubfolderId to listOf(trashedItem, trashedNotecard),
+                trashId to listOf(trashedLinkToEditable),
+                customFolderId to listOf(
+                    resolvedModLink,
+                    resolvedNoModLink,
+                    resolvedLibraryLink,
+                    resolvedTrashTargetLink,
+                    unresolvedLink,
+                ),
+            ),
+            loaded = base.loaded + setOf(notecardsId, libraryNotesId, trashId, customFolderId),
+        )
+
+        assertTrue(InventoryActionLogic.canEditInventoryItem(state, editableNotecard))
+        assertTrue(InventoryActionLogic.canEditInventoryItem(state, resolvedModLink))
+
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, noModifyNotecard))
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, libraryNotecard))
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, trashedNotecard))
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, resolvedNoModLink))
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, resolvedLibraryLink))
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, resolvedTrashTargetLink))
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, trashedLinkToEditable))
+        assertFalse(InventoryActionLogic.canEditInventoryItem(state, unresolvedLink))
+    }
 }

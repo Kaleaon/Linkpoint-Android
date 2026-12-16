@@ -229,7 +229,6 @@ internal class AndroidMcpApprovalNotificationPoster(
                     .setBigContentTitle(title)
                     .bigText(expandedBody),
             )
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setWhen(pending.expiresAtMs)
             .setShowWhen(true)
