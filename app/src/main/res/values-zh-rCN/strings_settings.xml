@@ -740,6 +740,15 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel 媒体 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 音乐流 URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel 名称</string>
+    <string name="settings_parcel_admin_pass_apply">应用通行证设置</string>
+    <string name="settings_parcel_admin_pass_confirmed">已更新地块通行证设置（模拟器已确认）。</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">请输入大于 0 的小时数（例如 1 或 2.5）。</string>
+    <string name="settings_parcel_admin_pass_hours_label">通行证时长（小时）</string>
+    <string name="settings_parcel_admin_pass_price_invalid">请输入大于 0 L$ 的整数。</string>
+    <string name="settings_parcel_admin_pass_price_label">通行证价格（L$）</string>
+    <string name="settings_parcel_admin_pass_sell_summary">允许访客支付入场费以获得此地块的限时访问权限。</string>
+    <string name="settings_parcel_admin_pass_sell_switch">出售入场通行证</string>
+    <string name="settings_parcel_admin_pass_title">入场通行证</string>
     <string name="settings_parcel_admin_permissions_confirmed">应用包权限(由模拟器确认).</string>
     <string name="settings_parcel_admin_readonly_notice">只读:只有包裹所有者或授权的组官员才能修改包裹设置或返回对象.</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
@@ -848,6 +857,8 @@
     <string name="settings_world_haptics_title">世界事件触觉反馈</string>
     <string name="sound_metered_audio_paused_notice">移动数据节省已暂停地块音频以保护您的流量套餐。</string>
     <string name="sound_metered_audio_play_anyway">仍然播放</string>
+    <string name="sound_notif_channel_app_updates_desc">已下载并准备安装的应用更新</string>
+    <string name="sound_notif_channel_app_updates_title">应用更新</string>
     <string name="sound_notif_channel_group_chat_desc">群组聊天与群组公告</string>
     <string name="sound_notif_channel_group_chat_title">群组聊天与公告</string>
     <string name="sound_notif_channel_inventory_offers_desc">物品与地标赠送</string>
@@ -863,6 +874,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · 提示音：%2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">语音来电铃声（应用内与后台）</string>
     <string name="sound_notif_channel_voice_incoming_call_title">语音来电</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">后台未接语音通话提醒</string>
+    <string name="sound_notif_channel_voice_missed_call_title">未接语音通话</string>
     <string name="sound_notif_channel_world_alerts_desc">传送邀请、好友请求与对话框</string>
     <string name="sound_notif_channel_world_alerts_title">世界提醒</string>
     <string name="sound_notif_choose_tone">选择提示音</string>

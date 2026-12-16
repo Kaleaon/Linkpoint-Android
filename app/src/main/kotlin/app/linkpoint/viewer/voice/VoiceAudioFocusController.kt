@@ -837,7 +837,7 @@ class VoiceAudioFocusController internal constructor(
                 onChanged(device?.type)
             }
             commDeviceListener = listener
-            am.addOnCommunicationDeviceChangedListener(ContextCompat.getMainExecutor(appContext), listener)
+            am.addOnCommunicationDeviceChangedListener(appContext.mainExecutor, listener)
         }
 
         override fun unregisterCommunicationDeviceListener() {

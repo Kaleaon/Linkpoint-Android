@@ -461,6 +461,7 @@
     <string name="inventory_multi_select_done">Выйти из режима выбора</string>
     <string name="inventory_multi_select_select_all">Выбрать все</string>
     <string name="inventory_multi_select_toggle">Выбрать предметы</string>
+    <string name="inventory_picker_root_my_inventory">Мой инвентарь</string>
     <string name="inventory_properties_acquired">Получено</string>
     <string name="inventory_properties_asset_uuid">UUID ресурса</string>
     <string name="inventory_properties_copied_uuid">%1$s скопирован в буфер обмена.</string>
@@ -723,6 +724,13 @@
     <string name="phototools_status_saved_2d">Сохранено %1$s в Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
     <string name="phototools_status_upload_failed">Ошибка загрузки: %1$s</string>
+    <string name="phototools_video_block_battery_saver">Запись видео отключена при активном режиме энергосбережения</string>
+    <string name="phototools_video_block_conserve_budget">Запись видео отключена, пока рендерер работает в экономичном режиме</string>
+    <string name="phototools_video_block_constrained_device">Запись видео отключена на устройствах с ограниченными ресурсами</string>
+    <string name="phototools_video_block_gpu_overloaded">Запись видео отключена при перегрузке GPU</string>
+    <string name="phototools_video_block_insufficient_storage">Недостаточно свободного места в кэше для начала записи видео</string>
+    <string name="phototools_video_block_low_graphics_preset">Запись видео отключена при низком пресете графики</string>
+    <string name="phototools_video_block_thermal_throttling">Запись видео отключена при тепловом троттлинге устройства</string>
     <string name="phototools_video_fps_note">H.264 MP4 без HUD · макс. 30 кадров/с</string>
     <string name="phototools_video_record">Записать клип</string>
     <string name="phototools_video_share_chooser">Поделиться видеоклипом</string>
@@ -873,6 +881,7 @@
         <item quantity="many">Восстановлено %1$d настроек</item>
         <item quantity="other">Восстановлено %1$d настройки</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">Файл резервной копии слишком большой (максимум %1$d МБ).</string>
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства и отметки Условий никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
