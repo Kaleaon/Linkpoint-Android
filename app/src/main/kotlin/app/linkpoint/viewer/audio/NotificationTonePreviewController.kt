@@ -68,7 +68,10 @@ class NotificationTonePreviewController internal constructor(
      * transient tone preview focus from [AppAudioFocusCoordinator], and plays [uriString] (falling
      * back to the default notification tone if null or unresolvable).
      */
-    fun preview(uriString: String?): Boolean {
+    fun preview(
+        uriString: String?,
+        ringtoneType: Int = RingtoneManager.TYPE_NOTIFICATION,
+    ): Boolean {
         stop()
 
         if (Prefs.isSilentNotificationTone(uriString)) return false
@@ -116,7 +119,7 @@ class NotificationTonePreviewController internal constructor(
             return false
         }
 
-        val started = runCatching { bridge.play(gen, uriString) }.getOrDefault(false)
+        val started = runCatching { bridge.play(gen, uriString, ringtoneType) }.getOrDefault(false)
         if (!started) {
             val shouldAbandon = synchronized(lock) {
                 if (previewGeneration == gen) {
@@ -238,6 +241,11 @@ class NotificationTonePreviewController internal constructor(
             token: Long,
             uriString: String?,
         ): Boolean
+        fun play(
+            token: Long,
+            uriString: String?,
+            ringtoneType: Int,
+        ): Boolean = play(token, uriString)
         fun stop(token: Long)
         fun isPlaying(token: Long): Boolean
     }
@@ -251,8 +259,16 @@ class NotificationTonePreviewController internal constructor(
         override fun play(
             token: Long,
             uriString: String?,
+        ): Boolean = play(token, uriString, RingtoneManager.TYPE_NOTIFICATION)
+
+        override fun play(
+            token: Long,
+            uriString: String?,
+            ringtoneType: Int,
         ): Boolean {
             val defaultUri = runCatching {
+                RingtoneManager.getDefaultUri(ringtoneType)
+            }.getOrNull() ?: runCatching {
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             }.getOrNull()
             val requestedUri = uriString?.takeIf { it.isNotBlank() }?.let { raw ->
@@ -264,8 +280,13 @@ class NotificationTonePreviewController internal constructor(
                 defaultUri?.let { RingtoneManager.getRingtone(appContext, it) }
             }.getOrNull() ?: return false
 
+            val usage = if (ringtoneType == RingtoneManager.TYPE_RINGTONE) {
+                AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+            } else {
+                AudioAttributes.USAGE_NOTIFICATION
+            }
             ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setUsage(usage)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             synchronized(bridgeLock) {

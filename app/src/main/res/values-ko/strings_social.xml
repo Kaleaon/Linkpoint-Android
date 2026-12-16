@@ -61,6 +61,12 @@
     <string name="inventory_preview_status_playing_world_sound">인월드에서 재생됨</string>
     <string name="inventory_preview_status_sound_muted">오디오 설정에서 사운드가 음소거되어 있습니다</string>
     <string name="inventory_preview_stop">정지</string>
+    <string name="mic_permission_recovery_cancel">취소</string>
+    <string name="mic_permission_recovery_dictation_body">마이크 권한이 꺼져 있습니다. 채팅 메시지를 받아쓰려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
+    <string name="mic_permission_recovery_dictation_title">받아쓰기용 마이크 접근</string>
+    <string name="mic_permission_recovery_open_settings">설정 열기</string>
+    <string name="mic_permission_recovery_voice_body">마이크 권한이 꺼져 있습니다. 음성 채팅과 통화에서 말하려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
+    <string name="mic_permission_recovery_voice_title">음성용 마이크 접근</string>
     <string name="notif_action_reply">이름 *</string>
     <string name="notif_channel_group_chat_desc">Linkpoint가 백그라운드에 있을 때 수신되는 그룹 채팅 메시지 및 그룹 공지</string>
     <string name="notif_channel_group_chat_name">그룹 채팅 및 공지</string>
@@ -291,7 +297,9 @@
     <string name="social_info_read_notecard">Notecard를 읽으십시오</string>
     <string name="social_info_remove_folder_chip">제거</string>
     <string name="social_info_remove_folder_failed_fallback">\"%1$s\"에서 항목을 제거할 수 없습니다.</string>
-    <string name="social_info_remove_folder_success_fallback">\"%2$s\"에서 %1$d개 항목을 제거했습니다.</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="other">\"%2$s\"에서 %1$d개 항목을 제거했습니다.</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">현재 의상에서 제거</string>
     <string name="social_info_remove_from_current_outfit_desc">이 폴더에서 착용 중인 의상, 부착물, 제스처를 해제합니다</string>
     <string name="social_info_remove_from_layer">%1$s에서 제거</string>
@@ -462,6 +470,10 @@
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
     <string name="social_voice_captions_drag_cd">실시간 자막 오버레이 드래그</string>
+    <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>
+    <string name="social_voice_captions_error_language_unavailable">기기 내 음성 언어 팩을 사용할 수 없습니다.</string>
+    <string name="social_voice_captions_error_recognizer_busy">기기 내 음성 인식기가 사용 중입니다.</string>
+    <string name="social_voice_captions_error_unavailable">실시간 자막을 일시적으로 사용할 수 없습니다.</string>
     <string name="social_voice_captions_hide_cd">실시간 자막 숨기기</string>
     <string name="social_voice_captions_listening">수신 음성을 듣는 중…</string>
     <string name="social_voice_captions_reset_position">자막 위치 초기화</string>

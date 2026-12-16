@@ -66,6 +66,12 @@
     <string name="inventory_preview_status_playing_world_sound">In der Welt ausgelöst</string>
     <string name="inventory_preview_status_sound_muted">Sound ist in den Audioeinstellungen stummgeschaltet</string>
     <string name="inventory_preview_stop">Stopp</string>
+    <string name="mic_permission_recovery_cancel">Abbrechen</string>
+    <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
+    <string name="mic_permission_recovery_dictation_title">Mikrofonzugriff zum Diktieren</string>
+    <string name="mic_permission_recovery_open_settings">Einstellungen öffnen</string>
+    <string name="mic_permission_recovery_voice_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff für Sprachchat und Anrufe zuzulassen.</string>
+    <string name="mic_permission_recovery_voice_title">Mikrofonzugriff für Sprache</string>
     <string name="notif_action_reply">Antwort</string>
     <string name="notif_channel_group_chat_desc">Eingehende Gruppenchat-Nachrichten und Gruppenhinweise, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_group_chat_name">Gruppenchat &amp; Hinweise</string>
@@ -304,7 +310,10 @@
     <string name="social_info_read_notecard">Lesen Sie Notizkarte</string>
     <string name="social_info_remove_folder_chip">Entfernen</string>
     <string name="social_info_remove_folder_failed_fallback">Elemente aus \"%1$s\" konnten nicht entfernt werden.</string>
-    <string name="social_info_remove_folder_success_fallback">%1$d Elemente aus \"%2$s\" entfernt.</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="one">%1$d Element aus \"%2$s\" entfernt.</item>
+        <item quantity="other">%1$d Elemente aus \"%2$s\" entfernt.</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">Aus aktuellem Outfit entfernen</string>
     <string name="social_info_remove_from_current_outfit_desc">Legt getragene Kleidung, Anhänge und Gesten aus diesem Ordner ab</string>
     <string name="social_info_remove_from_layer">Entfernen von %1$s</string>
@@ -477,6 +486,10 @@
     <string name="social_voice_captions_copy_action">Transkript kopieren</string>
     <string name="social_voice_captions_copy_cd">Sprachtranskript kopieren</string>
     <string name="social_voice_captions_drag_cd">Live-Untertitel-Overlay verschieben</string>
+    <string name="social_voice_captions_error_audio_interrupted">Audiostream für Sprachuntertitel unterbrochen.</string>
+    <string name="social_voice_captions_error_language_unavailable">Lokales Sprachpaket für Spracherkennung nicht verfügbar.</string>
+    <string name="social_voice_captions_error_recognizer_busy">Lokale Spracherkennung ist ausgelastet.</string>
+    <string name="social_voice_captions_error_unavailable">Live-Untertitel vorübergehend nicht verfügbar.</string>
     <string name="social_voice_captions_hide_cd">Live-Untertitel ausblenden</string>
     <string name="social_voice_captions_listening">Warte auf eingehende Sprache…</string>
     <string name="social_voice_captions_reset_position">Untertitel-Position zurücksetzen</string>

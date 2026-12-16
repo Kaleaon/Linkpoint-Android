@@ -38,6 +38,8 @@ class VoiceAudioFocusControllerTest {
         var scoStartedCount: Int = 0
         var scoStoppedCount: Int = 0
         var currentBluetoothScoOn: Boolean = false
+        var startBluetoothScoError: Throwable? = null
+        var setBluetoothScoOnError: Throwable? = null
 
         private var focusListener: ((Int) -> Unit)? = null
         private var noisyListener: (() -> Unit)? = null
@@ -103,11 +105,15 @@ class VoiceAudioFocusControllerTest {
         override fun isBluetoothScoAvailableOffCall(): Boolean = scoAvailableOffCall
         override fun startBluetoothSco() {
             scoStartedCount++
+            startBluetoothScoError?.let { throw it }
         }
         override fun stopBluetoothSco() {
             scoStoppedCount++
         }
         override fun setBluetoothScoOn(on: Boolean) {
+            if (on) {
+                setBluetoothScoOnError?.let { throw it }
+            }
             currentBluetoothScoOn = on
         }
 
@@ -1203,6 +1209,133 @@ class VoiceAudioFocusControllerTest {
         assertEquals(VoiceAudioRouteKind.BLUETOOTH, controller.routingState.value.activeRoute?.kind)
 
         controller.release()
+    }
+
+    @Test
+    fun api29To30AutomaticScoStartupSecurityExceptionFallsBackAndClearsPreferredRoute() {
+        // API 29: default handheld earpiece fallback when startBluetoothSco throws SecurityException
+        val api29Bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+            scoAvailableOffCall = true
+            startBluetoothScoError = SecurityException("Need android.permission.BLUETOOTH")
+        }
+        val api29Controller = VoiceAudioFocusController(
+            bridge = api29Bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            defaultHandheldSpeaker = false,
+        )
+
+        assertTrue(api29Controller.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        assertEquals(
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            api29Controller.routingState.value.userPreferredDeviceType,
+        )
+        assertTrue(api29Controller.acquire())
+        assertEquals(1, api29Bridge.scoStartedCount)
+        assertFalse(api29Bridge.currentBluetoothScoOn)
+        assertFalse(api29Bridge.currentSpeakerphoneOn)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, api29Controller.activeCommunicationDeviceType)
+        assertEquals(VoiceAudioRouteKind.EARPIECE, api29Controller.routingState.value.activeRoute?.kind)
+        assertNull(api29Controller.routingState.value.userPreferredDeviceType)
+
+        api29Controller.release()
+        assertEquals(0, api29Bridge.scoStoppedCount)
+
+        // API 30: wired headset / speakerphone fallback when setBluetoothScoOn throws SecurityException
+        val api30Bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            )
+            scoAvailableOffCall = true
+            setBluetoothScoOnError = SecurityException("Need android.permission.BLUETOOTH")
+        }
+        val api30Controller = VoiceAudioFocusController(
+            bridge = api30Bridge,
+            sdkInt = Build.VERSION_CODES.R,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            defaultHandheldSpeaker = true,
+        )
+
+        assertTrue(api30Controller.acquire())
+        assertEquals(1, api30Bridge.scoStartedCount)
+        assertEquals(1, api30Bridge.scoStoppedCount)
+        assertFalse(api30Bridge.currentBluetoothScoOn)
+        assertFalse(api30Bridge.currentSpeakerphoneOn)
+        assertEquals(AudioDeviceInfo.TYPE_WIRED_HEADSET, api30Controller.activeCommunicationDeviceType)
+        assertEquals(VoiceAudioRouteKind.WIRED_HEADSET, api30Controller.routingState.value.activeRoute?.kind)
+        assertNull(api30Controller.routingState.value.userPreferredDeviceType)
+
+        // Removing wired headset falls back to defaultHandheldSpeaker = true (Speakerphone)
+        api30Bridge.availableOutputDevices = listOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        )
+        api30Bridge.dispatchDevicesChanged()
+        assertTrue(api30Bridge.currentSpeakerphoneOn)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, api30Controller.activeCommunicationDeviceType)
+        assertTrue(api30Controller.routingState.value.isSpeakerActive)
+
+        api30Controller.release()
+    }
+
+    @Test
+    fun api29To30ManualSelectBluetoothScoSecurityExceptionKeepsPriorRoutingState() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+            scoAvailableOffCall = true
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.R,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, controller.activeCommunicationDeviceType)
+
+        // Manual SCO selection fails in startBluetoothSco() -> returns false and keeps speakerphone active
+        bridge.startBluetoothScoError = SecurityException("Need android.permission.BLUETOOTH")
+        val scoStopsBeforeStartFailure = bridge.scoStoppedCount
+        assertFalse(controller.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertFalse(bridge.currentBluetoothScoOn)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, controller.activeCommunicationDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, controller.routingState.value.userPreferredDeviceType)
+        assertEquals(scoStopsBeforeStartFailure, bridge.scoStoppedCount)
+
+        // Manual SCO selection fails in setBluetoothScoOn(true) -> cleans up SCO and keeps speakerphone active
+        bridge.startBluetoothScoError = null
+        bridge.setBluetoothScoOnError = SecurityException("Need android.permission.BLUETOOTH")
+        assertFalse(controller.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertFalse(bridge.currentBluetoothScoOn)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, controller.activeCommunicationDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, controller.routingState.value.userPreferredDeviceType)
+        assertEquals(scoStopsBeforeStartFailure + 1, bridge.scoStoppedCount)
+
+        // Releasing must not attempt to stop SCO again since scoRequested was reset to false
+        controller.release()
+        assertEquals(scoStopsBeforeStartFailure + 1, bridge.scoStoppedCount)
     }
 
     @Test

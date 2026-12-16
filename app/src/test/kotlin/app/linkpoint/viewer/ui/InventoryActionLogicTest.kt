@@ -2850,4 +2850,316 @@ class InventoryActionLogicTest {
         val noLibCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.LIBRARY, rootId, noLibVisible)
         assertNull(noLibCtx.unloadedRefreshFolderId)
     }
+
+    @Test
+    fun capabilitiesForEnablesFindOriginalOnItemAndFolderLinksIncludingCofTrashAndLibrary() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val base = sampleState()
+
+        val cofLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = cofId,
+            name = "Worn Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val trashFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = trashedSubfolderId,
+            name = "Trashed Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = nestedCustomId,
+        )
+        val libraryLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = libRootId,
+            name = "Library Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = landmarkItem.id,
+            ownerId = libOwnerId,
+        )
+
+        val state = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+            ),
+            items = base.items + mapOf(
+                cofId to listOf(cofLink),
+                trashedSubfolderId to listOf(trashedItem, trashFolderLink),
+                libRootId to listOf(libraryLink),
+            ),
+            loaded = base.loaded + setOf(cofId, libRootId),
+        )
+
+        // Regular items and folders do NOT expose Find Original.
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(notecardItem)).canFindOriginal)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(requireNotNull(state.folders[nestedCustomId]))).canFindOriginal)
+
+        // AT_LINK in Current Outfit enables Find Original while preserving SL protocol rules blocking share/copy/relink.
+        val cofCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(cofLink))
+        assertTrue(cofCaps.canFindOriginal)
+        assertFalse(cofCaps.canShare)
+        assertFalse(cofCaps.canCopy)
+        assertFalse(cofCaps.canCreateLink)
+
+        // AT_LINK_FOLDER in Trash enables Find Original while still blocking share/copy/relink.
+        val trashCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashFolderLink))
+        assertTrue(trashCaps.canFindOriginal)
+        assertFalse(trashCaps.canShare)
+        assertFalse(trashCaps.canCopy)
+        assertFalse(trashCaps.canCreateLink)
+
+        // Library link enables Find Original.
+        val libCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(libraryLink))
+        assertTrue(libCaps.canFindOriginal)
+        assertFalse(libCaps.canShare)
+        assertFalse(libCaps.canCopy)
+        assertFalse(libCaps.canCreateLink)
+
+        // Protocol share validation error for links outside Current Outfit/Trash remains unchanged.
+        val regularLink = cofLink.copy(id = UUID.fromString("30000000-0000-4000-8000-000000000004"), parentId = customFolderId)
+        assertEquals(
+            "Inventory links cannot be shared directly.",
+            InventoryActionLogic.shareValidationError(state, InventoryTarget.Item(regularLink)),
+        )
+    }
+
+    @Test
+    fun resolveFindOriginalHandlesChainedLinksFolderLinksLibraryUnloadedAndBrokenTargets() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libSubId = UUID.fromString("00000000-0000-4000-8000-000000000105")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-8000-000100bba000")
+        val base = sampleState()
+
+        val libItem = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            parentId = libSubId,
+            name = "Starter Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = null,
+            ownerId = libOwnerId,
+        )
+        val hop2Link = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Link Hop 2",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val hop1Link = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+            parentId = cofId,
+            name = "Link Hop 1",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = hop2Link.id,
+        )
+        val libItemLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+            parentId = cofId,
+            name = "Starter Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = libItem.id,
+        )
+        val nestedFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000005"),
+            parentId = cofId,
+            name = "Skyboxes Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = nestedCustomId,
+        )
+        val rootChildFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000006"),
+            parentId = cofId,
+            name = "Textures Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = texturesId,
+        )
+        val libFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000007"),
+            parentId = cofId,
+            name = "Library Outfits Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = libSubId,
+        )
+        val missingTargetId = UUID.fromString("40000000-0000-4000-8000-000000000099")
+        val danglingLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000008"),
+            parentId = cofId,
+            name = "Missing Item Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = missingTargetId,
+        )
+        val cycleAId = UUID.fromString("40000000-0000-4000-8000-00000000000a")
+        val cycleBId = UUID.fromString("40000000-0000-4000-8000-00000000000b")
+        val cycleA = InventoryItem(
+            id = cycleAId,
+            parentId = cofId,
+            name = "Cycle A",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = cycleBId,
+        )
+        val cycleB = InventoryItem(
+            id = cycleBId,
+            parentId = cofId,
+            name = "Cycle B",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = cycleAId,
+        )
+        val brokenFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000009"),
+            parentId = cofId,
+            name = "Purged Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000099"),
+        )
+
+        val partialState = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libSubId to InventoryFolder(libSubId, libRootId, "Starter Outfits", 5, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(hop2Link),
+                cofId to listOf(hop1Link, libItemLink, nestedFolderLink, rootChildFolderLink, libFolderLink, danglingLink, cycleA, cycleB, brokenFolderLink),
+                libSubId to listOf(libItem),
+            ),
+            loaded = base.loaded + setOf(cofId, customFolderId, libRootId, libSubId),
+        )
+        val fullyLoadedState = partialState.copy(loaded = partialState.folders.keys)
+
+        // Chained AT_LINK -> AT_LINK -> real item resolves to the final original item and parent path.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = notecardItem.id,
+                isFolder = false,
+                isLibrary = false,
+                navigationPath = listOf(customFolderId, nestedCustomId),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, hop1Link),
+        )
+
+        // Link to a Library item flags isLibrary = true and computes Library path.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = libItem.id,
+                isFolder = false,
+                isLibrary = true,
+                navigationPath = listOf(libSubId),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, libItemLink),
+        )
+
+        // Folder link to nested folder navigates to its parent folder so the folder row can be highlighted.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = nestedCustomId,
+                isFolder = true,
+                isLibrary = false,
+                navigationPath = listOf(customFolderId),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, nestedFolderLink),
+        )
+
+        // Folder link whose parent is root opens root (empty navigationPath) so the folder row is visible.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = texturesId,
+                isFolder = true,
+                isLibrary = false,
+                navigationPath = emptyList(),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, rootChildFolderLink),
+        )
+
+        // Folder link to Library subfolder switches to Library root (empty libraryPath) with isLibrary = true.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = libSubId,
+                isFolder = true,
+                isLibrary = true,
+                navigationPath = emptyList(),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, libFolderLink),
+        )
+
+        // Unloaded target while folders remain unloaded returns NotYetLoaded.
+        assertEquals(
+            FindOriginalResolution.NotYetLoaded(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveFindOriginal(partialState, danglingLink),
+        )
+
+        // Same missing target once all folders are loaded returns Broken.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveFindOriginal(fullyLoadedState, danglingLink),
+        )
+
+        // Cyclic link always returns Broken even when unloaded folders remain.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = cycleBId, isFolder = false),
+            InventoryActionLogic.resolveFindOriginal(partialState, cycleA),
+        )
+
+        // Purged folder link returns Broken.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = brokenFolderLink.assetId, isFolder = true),
+            InventoryActionLogic.resolveFindOriginal(partialState, brokenFolderLink),
+        )
+
+        // resolveRevealTargetById works for direct items, links, unloaded UUIDs, and purged UUIDs.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = notecardItem.id,
+                isFolder = false,
+                isLibrary = false,
+                navigationPath = listOf(customFolderId, nestedCustomId),
+            ),
+            InventoryActionLogic.resolveRevealTargetById(partialState, hop1Link.id),
+        )
+        assertEquals(
+            FindOriginalResolution.NotYetLoaded(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveRevealTargetById(partialState, missingTargetId),
+        )
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveRevealTargetById(fullyLoadedState, missingTargetId),
+        )
+    }
 }

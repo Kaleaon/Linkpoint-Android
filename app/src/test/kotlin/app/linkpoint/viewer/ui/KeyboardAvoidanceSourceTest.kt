@@ -99,7 +99,7 @@ class KeyboardAvoidanceSourceTest {
         )) {
             val src = readAppSource(relPath)
             assertTrue("$relPath must set decorFitsSystemWindows = false for edge-to-edge IME handling", src.contains("decorFitsSystemWindows = false"))
-            assertTrue("$relPath must apply .imePadding()", src.contains(".imePadding()"))
+            assertTrue("$relPath must use ThemedDialog (which applies .imePadding() and systemBarsPadding())", src.contains("ThemedDialog("))
         }
 
         // Manifest keeps adjustResize enabled for pre-API-35 / compatibility fallback.
