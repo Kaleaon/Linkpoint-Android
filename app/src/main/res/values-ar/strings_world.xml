@@ -289,6 +289,7 @@
     <string name="world_build_studio_delink">فك الربط</string>
     <string name="world_build_studio_description">الوصف</string>
     <string name="world_build_studio_edit">تحرير</string>
+    <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">الوجه F%1$d</string>
@@ -347,6 +348,8 @@
     <string name="world_build_studio_invalid_uuid_error">أدخلوا جهازاً صالحاً من طراز UUID أو إختطاف من Inventory.</string>
     <string name="world_build_studio_link">ربط</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">مُحتويات الجسم المُحاكاة من المُحاكاة</string>
+    <string name="world_build_studio_local_offset_section">الإزاحة المحلية (م)</string>
+    <string name="world_build_studio_local_offset_subtitle">الإزاحة المحلية %1$s، %2$s، %3$s</string>
     <string name="world_build_studio_manual_uuid">الدليل UUID</string>
     <string name="world_build_studio_mode_legacy">تقليدي</string>
     <string name="world_build_studio_mode_pbr">مادة PBR</string>
@@ -356,10 +359,13 @@
     <string name="world_build_studio_multi_select">الانتقاء المتعدد</string>
     <string name="world_build_studio_name">الاسم</string>
     <string name="world_build_studio_new_script">شريحة جديدة</string>
+    <string name="world_build_studio_next_part">الجزء التالي</string>
     <string name="world_build_studio_no_asset_selected">لم يُختار أحد</string>
     <string name="world_build_studio_no_copy_badge">غير قابل للنسخ (يُنقل خارج المخزون)</string>
     <string name="world_build_studio_object_contains_no_items">الاعتراض لا يحتوي على أي بنود.</string>
     <string name="world_build_studio_open_full_perms">فتحة كاملة من طراز BL</string>
+    <string name="world_build_studio_part_child_badge">الجزء الفرعي %1$d من %2$d</string>
+    <string name="world_build_studio_part_root_badge">الجذر (1 من %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">مزج</string>
     <string name="world_build_studio_pbr_alpha_cutoff">ألفا كشوف</string>
     <string name="world_build_studio_pbr_alpha_mask">قناع</string>
@@ -417,9 +423,12 @@
     <string name="world_build_studio_picker_title_texture">النسيج</string>
     <string name="world_build_studio_picker_up">فوق</string>
     <string name="world_build_studio_position_section">المنصب (م)</string>
+    <string name="world_build_studio_prev_part">الجزء السابق</string>
     <string name="world_build_studio_price_l">السعر (L$)</string>
     <string name="world_build_studio_quick_permissions">الأذون السريعة</string>
     <string name="world_build_studio_read">اقرأ</string>
+    <string name="world_build_studio_region_pos_section">موقع المنطقة (م)</string>
+    <string name="world_build_studio_region_pos_subtitle">موقع المنطقة %1$s، %2$s، %3$s</string>
     <string name="world_build_studio_remove_from_object_body">إزالة \"%1$s\" نهائياً من محتويات هذا الكائن؟</string>
     <string name="world_build_studio_remove_from_object_title">أبتعد عن الجسم؟</string>
     <string name="world_build_studio_repeat_u">تكرار U</string>

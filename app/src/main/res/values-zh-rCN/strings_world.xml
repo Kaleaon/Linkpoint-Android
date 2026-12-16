@@ -264,6 +264,7 @@
     <string name="world_build_studio_delink">脱钩</string>
     <string name="world_build_studio_description">说明</string>
     <string name="world_build_studio_edit">编辑</string>
+    <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
     <string name="world_build_studio_f">F%1$s 号机车</string>
     <string name="world_build_studio_face_selected">F%1$d 脸部图像</string>
@@ -322,6 +323,8 @@
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
     <string name="world_build_studio_link">链接</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">正在从模拟器装入对象内容…</string>
+    <string name="world_build_studio_local_offset_section">局部偏移 (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">局部偏移 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">手动 UUID</string>
     <string name="world_build_studio_mode_legacy">遗产</string>
     <string name="world_build_studio_mode_pbr">PBR 材料</string>
@@ -331,10 +334,13 @@
     <string name="world_build_studio_multi_select">多选择</string>
     <string name="world_build_studio_name">名称</string>
     <string name="world_build_studio_new_script">新建脚本</string>
+    <string name="world_build_studio_next_part">下一个部件</string>
     <string name="world_build_studio_no_asset_selected">无选中</string>
     <string name="world_build_studio_no_copy_badge">不可复制（将移出库存）</string>
     <string name="world_build_studio_object_contains_no_items">对象没有项目 。</string>
     <string name="world_build_studio_open_full_perms">打开完整圆形标签</string>
+    <string name="world_build_studio_part_child_badge">子部件 %1$d / %2$d</string>
+    <string name="world_build_studio_part_root_badge">根部件 (1 / %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">组合</string>
     <string name="world_build_studio_pbr_alpha_cutoff">阿尔法截断</string>
     <string name="world_build_studio_pbr_alpha_mask">遮罩</string>
@@ -392,9 +398,12 @@
     <string name="world_build_studio_picker_title_texture">选择纹理</string>
     <string name="world_build_studio_picker_up">上边</string>
     <string name="world_build_studio_position_section">职位(m)</string>
+    <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_quick_permissions">快速权限</string>
     <string name="world_build_studio_read">读取</string>
+    <string name="world_build_studio_region_pos_section">区域坐标 (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">区域坐标 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">永久删除此对象的内容中的\"%1$s\"吗 ?</string>
     <string name="world_build_studio_remove_from_object_title">从对象中移除吗 ?</string>
     <string name="world_build_studio_repeat_u">重复 U 时</string>
