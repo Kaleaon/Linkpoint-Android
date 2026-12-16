@@ -331,6 +331,24 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_app_proguard_and_r8_configs_trigger_instrumentation(self) -> None:
+        proguard_paths = [
+            "app/proguard-rules.pro",
+            "app/proguard-release-smoke.pro",
+            "app/consumer-rules.pro",
+            "app/r8-rules.pro",
+        ]
+        for path in proguard_paths:
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["code"], flags)
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["spotless"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["mockgrid"], flags)
+                self.assertFalse(flags["filament_matc"], flags)
+
     def test_materials_triggers_app_matc_and_release_build_without_core_mockgrid_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["materials/prim_lit.mat"])
         self.assertEqual(

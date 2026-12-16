@@ -503,8 +503,31 @@ jobs:
           STEP_OUTCOME: ${{ steps.app-instrumentation-tests.outcome }}
         run: |
           python3 tools/ci/report_junit.py \
-            --title "Android App Instrumentation & JNI Tests" \
+            --title "Android App Instrumentation & JNI Tests (debug)" \
             --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME"
+
+      - name: Run Gradle Managed Device minified releaseSmoke instrumentation tests
+        id: app-release-smoke-tests
+        run: >-
+          ./gradlew
+          :app:pixel6Api34AtdReleaseSmokeAndroidTest
+          -PlinkpointTestBuildType=releaseSmoke
+          -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.ManifestComponentsInstrumentationTest,app.linkpoint.viewer.NativeJniSmokeInstrumentationTest,app.linkpoint.viewer.ReleaseSmokeColdStartInstrumentationTest
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Publish minified releaseSmoke instrumentation JUnit test report
+        if: always() && steps.app-release-smoke-tests.outcome != 'skipped'
+        env:
+          STEP_OUTCOME: ${{ steps.app-release-smoke-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Android App Instrumentation & JNI Tests (releaseSmoke minified)" \
+            --results-dir app/build/outputs/androidTest-results/managedDevice/releaseSmoke/pixel6Api34Atd \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload instrumentation JUnit XML and HTML failure reports
@@ -515,6 +538,8 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+            app/build/outputs/androidTest-results/managedDevice/releaseSmoke/pixel6Api34Atd/**/*.xml
+            app/build/reports/androidTests/managedDevice/releaseSmoke/pixel6Api34Atd/**
           if-no-files-found: ignore
 
   verify-gate:

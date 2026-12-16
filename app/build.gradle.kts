@@ -150,6 +150,13 @@ android {
         }
     }
 
+    testBuildType =
+        providers
+            .gradleProperty("linkpointTestBuildType")
+            .orNull
+            ?.takeIf { it.isNotBlank() }
+            ?: "debug"
+
     buildTypes {
         debug {
             // Debug / AI Studio builds carry the ingest key when it is
@@ -194,6 +201,23 @@ android {
             }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        create("releaseSmoke") {
+            initWith(getByName("release"))
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            testProguardFile("proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release", "debug")
+            ndk {
+                // Clear release's ARM-only filter so the x86_64 GMD emulator
+                // can install the minified APK and execute JNI smoke tests.
+                abiFilters.clear()
             }
         }
     }
@@ -952,7 +976,7 @@ tasks.register<Test>("benchmarkTest") {
 }
 
 afterEvaluate {
-    val debugUnitTestTask = tasks.named<Test>("testDebugUnitTest").get()
+    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
     tasks.named<Test>("benchmarkTest").configure {
         testClassesDirs = debugUnitTestTask.testClassesDirs
         classpath = debugUnitTestTask.classpath
