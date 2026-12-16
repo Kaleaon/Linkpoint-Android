@@ -4,7 +4,7 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
@@ -84,7 +83,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -94,11 +95,14 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -396,8 +400,22 @@ fun PlanetScreen(
         showLeaveConfirm = true
     }
 
-    BackHandler(enabled = !showLeaveConfirm) {
-        requestLeaveConfirm()
+    val planetBackPreviewState = rememberPredictiveBackPreviewState()
+    val planetReducedMotion = rememberReducedMotionEnabled()
+    PredictiveBackHandler(enabled = !showLeaveConfirm) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                planetBackPreviewState.onEvent(
+                    event = event,
+                    reducedMotion = planetReducedMotion,
+                )
+            }
+            planetBackPreviewState.onCompleted()
+            requestLeaveConfirm()
+        } catch (e: CancellationException) {
+            planetBackPreviewState.onCancelled(reducedMotion = planetReducedMotion)
+            throw e
+        }
     }
 
     LaunchedEffect(hudControlFocused) {
@@ -769,8 +787,9 @@ fun PlanetScreen(
                 val upperPillPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val fontScale = LocalDensity.current.fontScale
-                    val useTwoRowUpperDock = maxWidth < 400.dp && fontScale >= 1.4f
+                    val largeTypeEnabled = LocalLargeTypeEnabled.current
+                    val effectiveScale = effectiveFontScale(LocalDensity.current.fontScale, largeTypeEnabled)
+                    val useTwoRowUpperDock = maxWidth < 400.dp && (fly || effectiveScale > 1.3f)
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -860,11 +879,6 @@ fun PlanetScreen(
                                         stateDescription = flyStateDescription
                                         toggleableState = ToggleableState(fly)
                                     }
-                                    .toggleable(
-                                        value = fly,
-                                        role = Role.Switch,
-                                        onValueChange = { nextFly -> setFlyMode(nextFly) },
-                                    )
                                     .testTag("planet_fly"),
                             ) {
                                 Text(
