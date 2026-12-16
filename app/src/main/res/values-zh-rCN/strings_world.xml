@@ -617,6 +617,7 @@
     <string name="world_phototools_atmosphere_aurora">大气层和奥罗拉</string>
     <string name="world_phototools_aurora_dynamic_weather">奥罗拉动态天气</string>
     <string name="world_phototools_bloom_strength">布鲁姆强力</string>
+    <string name="world_phototools_camera_preset_name">相机预设名称</string>
     <string name="world_phototools_camera_roll">相机滚动</string>
     <string name="world_phototools_cinematic_look_studio">电影外观工作室( Studio)</string>
     <string name="world_phototools_delete_look">删除风格</string>
@@ -629,6 +630,7 @@
     <string name="world_phototools_lightning_activity">闪电活动</string>
     <string name="world_phototools_look_name">风格名称</string>
     <string name="world_phototools_midtones">中间调</string>
+    <string name="world_phototools_overwrite_preset">覆盖预设</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">SASAO,TAA,SSR在电池自救器活动时被暂停.</string>
