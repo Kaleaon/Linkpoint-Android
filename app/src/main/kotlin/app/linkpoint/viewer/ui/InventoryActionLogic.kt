@@ -1906,7 +1906,7 @@ object InventoryActionLogic {
             canAdd = canAdd,
             canWearReplace = canWearReplace,
             canTakeOffOrDetach = canTakeOffOrDetach,
-            canRemoveFromOutfit = true,
+            canRemoveFromOutfit = item.assetType == ASSET_LINK,
         )
     }
 }
@@ -1932,4 +1932,7 @@ data class SavedOutfitItemActionState(
     val canWearReplace: Boolean,
     val canTakeOffOrDetach: Boolean,
     val canRemoveFromOutfit: Boolean,
-)
+) {
+    val hasOverflowActions: Boolean
+        get() = canAdd || canWearReplace || isWorn || canRemoveFromOutfit
+}

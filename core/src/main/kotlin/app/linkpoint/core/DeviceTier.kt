@@ -92,6 +92,15 @@ data class DeviceTierDefaults(
     val maxWebViewProfiles: Int = STANDARD_MAX_WEBVIEW_PROFILES,
     val maxTranslationModels: Int = STANDARD_MAX_TRANSLATION_MODELS,
     val minFreeDiskForModelDownloadMb: Int = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+    val allowHiRes2kSnapshot: Boolean = true,
+    val panoramaFaceSizePx: Int = DEFAULT_PANORAMA_FACE_SIZE_PX,
+    val panoramaOutputWidth: Int = DEFAULT_PANORAMA_OUTPUT_WIDTH,
+    val panoramaOutputHeight: Int = DEFAULT_PANORAMA_OUTPUT_HEIGHT,
+    val maxVideoPresetKey: String = DEFAULT_MAX_VIDEO_PRESET_KEY,
+    val videoMaxFps: Int = DEFAULT_VIDEO_MAX_FPS,
+    val videoMaxDurationMs: Long = STANDARD_VIDEO_MAX_DURATION_MS,
+    val videoMaxTempFileBytes: Long = STANDARD_VIDEO_MAX_TEMP_FILE_BYTES,
+    val videoMinFreeDiskMb: Int = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -155,6 +164,23 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 512
         const val STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 256
         const val HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 128
+        const val CONSTRAINED_PANORAMA_FACE_SIZE_PX = 256
+        const val DEFAULT_PANORAMA_FACE_SIZE_PX = 512
+        const val CONSTRAINED_PANORAMA_OUTPUT_WIDTH = 1024
+        const val CONSTRAINED_PANORAMA_OUTPUT_HEIGHT = 512
+        const val DEFAULT_PANORAMA_OUTPUT_WIDTH = 2048
+        const val DEFAULT_PANORAMA_OUTPUT_HEIGHT = 1024
+        const val CONSTRAINED_MAX_VIDEO_PRESET_KEY = "480p"
+        const val DEFAULT_MAX_VIDEO_PRESET_KEY = "1080p"
+        const val CONSTRAINED_VIDEO_MAX_FPS = 24
+        const val DEFAULT_VIDEO_MAX_FPS = 30
+        const val CONSTRAINED_VIDEO_MAX_DURATION_MS: Long = 60_000L
+        const val STANDARD_VIDEO_MAX_DURATION_MS: Long = 180_000L
+        const val HIGH_END_VIDEO_MAX_DURATION_MS: Long = 300_000L
+        const val CONSTRAINED_VIDEO_MAX_TEMP_FILE_BYTES: Long = 64L * 1024L * 1024L
+        const val STANDARD_VIDEO_MAX_TEMP_FILE_BYTES: Long = 256L * 1024L * 1024L
+        const val HIGH_END_VIDEO_MAX_TEMP_FILE_BYTES: Long = 512L * 1024L * 1024L
+        const val DEFAULT_VIDEO_MIN_FREE_DISK_MB = 256
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -202,6 +228,15 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = CONSTRAINED_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = CONSTRAINED_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            allowHiRes2kSnapshot = false,
+            panoramaFaceSizePx = CONSTRAINED_PANORAMA_FACE_SIZE_PX,
+            panoramaOutputWidth = CONSTRAINED_PANORAMA_OUTPUT_WIDTH,
+            panoramaOutputHeight = CONSTRAINED_PANORAMA_OUTPUT_HEIGHT,
+            maxVideoPresetKey = CONSTRAINED_MAX_VIDEO_PRESET_KEY,
+            videoMaxFps = CONSTRAINED_VIDEO_MAX_FPS,
+            videoMaxDurationMs = CONSTRAINED_VIDEO_MAX_DURATION_MS,
+            videoMaxTempFileBytes = CONSTRAINED_VIDEO_MAX_TEMP_FILE_BYTES,
+            videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -247,6 +282,15 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = STANDARD_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = STANDARD_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            allowHiRes2kSnapshot = true,
+            panoramaFaceSizePx = DEFAULT_PANORAMA_FACE_SIZE_PX,
+            panoramaOutputWidth = DEFAULT_PANORAMA_OUTPUT_WIDTH,
+            panoramaOutputHeight = DEFAULT_PANORAMA_OUTPUT_HEIGHT,
+            maxVideoPresetKey = DEFAULT_MAX_VIDEO_PRESET_KEY,
+            videoMaxFps = DEFAULT_VIDEO_MAX_FPS,
+            videoMaxDurationMs = STANDARD_VIDEO_MAX_DURATION_MS,
+            videoMaxTempFileBytes = STANDARD_VIDEO_MAX_TEMP_FILE_BYTES,
+            videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -292,6 +336,15 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = HIGH_END_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = HIGH_END_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            allowHiRes2kSnapshot = true,
+            panoramaFaceSizePx = DEFAULT_PANORAMA_FACE_SIZE_PX,
+            panoramaOutputWidth = DEFAULT_PANORAMA_OUTPUT_WIDTH,
+            panoramaOutputHeight = DEFAULT_PANORAMA_OUTPUT_HEIGHT,
+            maxVideoPresetKey = DEFAULT_MAX_VIDEO_PRESET_KEY,
+            videoMaxFps = DEFAULT_VIDEO_MAX_FPS,
+            videoMaxDurationMs = HIGH_END_VIDEO_MAX_DURATION_MS,
+            videoMaxTempFileBytes = HIGH_END_VIDEO_MAX_TEMP_FILE_BYTES,
+            videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

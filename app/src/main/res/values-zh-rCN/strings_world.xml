@@ -765,6 +765,7 @@
     <string name="world_shared_media_chip_label">媒体</string>
     <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
     <string name="world_shared_media_face_chip">面额 %1$d</string>
+    <string name="world_shared_media_hud_subtitle">所有者: %1$s · HUD · 面 %2$d</string>
     <string name="world_shared_media_live">活着</string>
     <string name="world_shared_media_no_url">在 Face %1$d 上没有配置媒体 URL</string>
     <string name="world_shared_media_probing">探测媒体…</string>

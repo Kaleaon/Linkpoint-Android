@@ -492,7 +492,7 @@ fun LoginScreen(host: ViewerHost) {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(cs.background)
-                    .systemBarsPadding(),
+                    .safeAreaChromePadding(),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -2526,7 +2526,7 @@ fun LoginScreen(host: ViewerHost) {
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background)
-            .systemBarsPadding()
+            .safeAreaChromePadding()
             .imePadding(),
     ) {
         if (layout.navChrome == NavChrome.PSP_XMB) {

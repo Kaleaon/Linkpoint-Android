@@ -351,6 +351,77 @@ class SavedOutfitContentsListRobolectricTest {
         } catch (_: CancellationException) {
             // Expected
         }
+
+        // Non-link original inventory item must be rejected without invoking removeItem.
+        val nonLinkRejected = executeOutfitItemRemoveFromOutfitAction(
+            linkItem = jacketTarget.copy(parentId = outfitFolderId),
+            isConnected = true,
+            successMessage = "Removed",
+            failureMessage = "Could not remove original item from outfit",
+            removeItem = { fail("Must never call removeItem for a non-link original inventory item") },
+        )
+        assertTrue(nonLinkRejected.isError)
+        assertEquals("Could not remove original item from outfit", nonLinkRejected.text)
+    }
+
+    @Test
+    fun nonLinkOriginalItemsOmitRemoveMenuAndHideEmptyOverflowButton() {
+        val originalWearable = jacketTarget.copy(
+            id = UUID.fromString("52000000-0000-4000-8000-000000000001"),
+            parentId = outfitFolderId,
+        )
+        val originalNotecard = InventoryItem(
+            id = UUID.fromString("52000000-0000-4000-8000-000000000002"),
+            parentId = outfitFolderId,
+            name = "Outfit Care Instructions",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.fromString("62000000-0000-4000-8000-000000000002"),
+        )
+        val inv = sampleInventory().copy(
+            items = sampleInventory().items + (outfitFolderId to listOf(originalWearable, originalNotecard)),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SavedOutfitContentsList(
+                    folderId = outfitFolderId,
+                    inv = inv,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isLoadingContents = false,
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    onWearItem = { _, _ -> },
+                    onTakeOffOrDetachItem = {},
+                    onRemoveItemFromOutfit = {},
+                    testTagPrefix = "nonlink",
+                )
+            }
+        }
+
+        // Non-link wearable still shows primary Add and overflow menu (Add / Wear (Replace)),
+        // but omits the destructive "Remove from outfit" menu item.
+        val _ = composeRule.onNodeWithTag("nonlink_item_primary_${originalWearable.id}")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("nonlink_item_overflow_${originalWearable.id}")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("nonlink_item_menu_wear_${originalWearable.id}")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("nonlink_item_menu_remove_${originalWearable.id}")
+            .assertDoesNotExist()
+
+        // Non-link, non-wearable item has zero overflow actions so neither primary nor overflow button is shown.
+        val _ = composeRule.onNodeWithTag("nonlink_item_row_${originalNotecard.id}")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("nonlink_item_primary_${originalNotecard.id}")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("nonlink_item_overflow_${originalNotecard.id}")
+            .assertDoesNotExist()
     }
 
     @Test

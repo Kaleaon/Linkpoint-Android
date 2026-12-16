@@ -257,6 +257,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -2716,6 +2717,7 @@ class ViewerHost(
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
             )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -6215,6 +6217,11 @@ class ViewerHost(
         )
         materials.updateCacheLimits(profile.materialCacheBytes)
         sculpts.updateCacheLimits(profile.sculptCacheBytes)
+        textures.updateCacheLimits(
+            maxDecodedCacheBytes = profile.textureDecodedCacheBytes,
+            maxMipCacheBytes = profile.textureMipCacheBytes,
+            maxStagedRawBytes = profile.textureStagedRawBytes,
+        )
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -7177,9 +7184,21 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
             applyRenderMemoryBudget(resolvedVramMb)
         }
+        val prevTextureMaxDim = textures.maxDimension
+        textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
-            applyMaxTextureDimension(prefs.maxTextureDimension)
+            textures.updateMaxDimension(prefs.maxTextureDimension)
         }
+        val currentTextureMaxDim = textures.maxDimension
+        maxTextureDimension.value = currentTextureMaxDim
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTextureMaxDim, currentTextureMaxDim)
+        if (currentTextureMaxDim < prevTextureMaxDim) {
+            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+            )
+        }
+        val _ = activeRenderEngineRegistry.dispatchUpdateDeviceTier(newTier)
         if (!prefs.hasPersistedKey("mesh_lod_factor")) {
             lodFactor.value = prefs.lodFactor
         }
