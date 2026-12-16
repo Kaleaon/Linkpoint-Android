@@ -741,8 +741,13 @@
     <string name="world_phototools_shadows">어두운 영역</string>
     <string name="world_phototools_sky_aurora">스카이 오로라(Sky Aurora)</string>
     <string name="world_phototools_sky_env_locked_rlva">스카이 &amp; 환경은 RLVa (@setenv=n)에 의해 잠긴 편집</string>
+    <string name="world_phototools_studio_portrait_backdrop">스튜디오 인물 및 배경</string>
     <string name="world_phototools_sun_azimuth">썬 아지무스</string>
     <string name="world_phototools_sun_elevation">썬 엘리먼트</string>
+    <string name="world_phototools_tab_camera">카메라</string>
+    <string name="world_phototools_tab_capture">촬영</string>
+    <string name="world_phototools_tab_environment">하늘</string>
+    <string name="world_phototools_tab_look">스타일</string>
     <string name="world_phototools_temperature">색온도</string>
     <string name="world_phototools_three_way_color_grading">3-Way 컬러 그레이딩</string>
     <string name="world_phototools_tint">색조</string>
