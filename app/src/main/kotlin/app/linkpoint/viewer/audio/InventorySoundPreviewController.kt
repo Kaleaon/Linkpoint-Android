@@ -73,6 +73,18 @@ class InventorySoundPreviewController internal constructor(
         },
     )
 
+    /** Typed outcome of a local inventory sound preview playback attempt. */
+    enum class PlayResult {
+        STARTED,
+        MUTED,
+        APP_BACKGROUNDED,
+        VOICE_OR_CALL_ACTIVE,
+        SYSTEM_POLICY_BLOCKED,
+        AUDIO_FOCUS_DENIED,
+        ASSET_UNAVAILABLE,
+        PLAYBACK_FAILED,
+    }
+
     private val lock = Any()
     private var previewGeneration: Long = 0L
     private var activeFocusOwner: Any? = null
@@ -81,9 +93,16 @@ class InventorySoundPreviewController internal constructor(
     private val settingsJob: Job
 
     private val _playingSoundId = MutableStateFlow<UUID?>(null)
+    private val _playbackFailureSoundId = MutableStateFlow<UUID?>(null)
 
     /** Currently auditioned local inventory sound UUID, or `null` when idle. */
     val playingSoundId: StateFlow<UUID?> = _playingSoundId.asStateFlow()
+
+    /**
+     * Sound UUID whose most recent local preview failed asynchronously during decode or
+     * [AudioTrack] playback, or `null` when no async failure is active.
+     */
+    val playbackFailureSoundId: StateFlow<UUID?> = _playbackFailureSoundId.asStateFlow()
 
     init {
         settingsJob = scope.launch {
@@ -99,16 +118,23 @@ class InventorySoundPreviewController internal constructor(
      * acquires transient ducking focus via [AppAudioFocusCoordinator.requestTonePreviewFocus],
      * and plays [soundId] locally through the dedicated non-spatial stereo bridge.
      */
-    fun play(soundId: UUID): Boolean {
+    fun play(soundId: UUID): Boolean = playWithResult(soundId) == PlayResult.STARTED
+
+    /**
+     * Same behavior as [play], returning a typed [PlayResult] distinguishing mute, background,
+     * active voice/call, system audio policy, audio focus denial, missing asset, and bridge
+     * playback failures.
+     */
+    fun playWithResult(soundId: UUID): PlayResult {
         stop()
 
-        if (soundId == Messages.NULL_UUID) return false
+        if (soundId == Messages.NULL_UUID) return PlayResult.ASSET_UNAVAILABLE
         val cfg = settings.value
-        if (!cfg.effectiveSoundOn) return false
-        if (!isAppInForeground()) return false
-        if (isVoiceOrRingingActive()) return false
-        if (!isAssetReady(soundId)) return false
-        if (!policyGate.allowsTonePreview()) return false
+        if (!cfg.effectiveSoundOn) return PlayResult.MUTED
+        if (!isAppInForeground()) return PlayResult.APP_BACKGROUNDED
+        if (isVoiceOrRingingActive()) return PlayResult.VOICE_OR_CALL_ACTIVE
+        if (!isAssetReady(soundId)) return PlayResult.ASSET_UNAVAILABLE
+        if (!policyGate.allowsTonePreview()) return PlayResult.SYSTEM_POLICY_BLOCKED
 
         val attemptFocusOwner = Any()
         val gen = synchronized(lock) {
@@ -134,7 +160,7 @@ class InventorySoundPreviewController internal constructor(
                     _playingSoundId.value = null
                 }
             }
-            return false
+            return PlayResult.AUDIO_FOCUS_DENIED
         }
 
         val stillCurrentBeforePlay = synchronized(lock) {
@@ -147,14 +173,22 @@ class InventorySoundPreviewController internal constructor(
         }
         if (!stillCurrentBeforePlay) {
             audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-            return false
+            return PlayResult.PLAYBACK_FAILED
         }
 
         val initialVolume = settings.value.effectiveSoundVolume.coerceIn(0f, 1f)
         val started = runCatching {
-            bridge.play(gen, soundId, initialVolume) {
-                stopIfGeneration(gen, externalLoss = false)
-            }
+            bridge.play(
+                token = gen,
+                soundId = soundId,
+                volume = initialVolume,
+                onCompleted = {
+                    stopIfGeneration(gen, externalLoss = false)
+                },
+                onFailed = {
+                    stopIfGeneration(gen, externalLoss = false, failedSoundId = soundId)
+                },
+            )
         }.getOrDefault(false)
         if (!started) {
             val shouldAbandon = synchronized(lock) {
@@ -172,7 +206,7 @@ class InventorySoundPreviewController internal constructor(
             if (shouldAbandon) {
                 audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
             }
-            return false
+            return PlayResult.PLAYBACK_FAILED
         }
 
         var stopOrphan = false
@@ -186,9 +220,16 @@ class InventorySoundPreviewController internal constructor(
         if (stopOrphan) {
             val _ = runCatching { bridge.stop(gen) }
             audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-            return false
+            return PlayResult.PLAYBACK_FAILED
         }
-        return true
+        return PlayResult.STARTED
+    }
+
+    /** Clears any recorded asynchronous playback failure state. */
+    fun clearPlaybackFailure() {
+        synchronized(lock) {
+            _playbackFailureSoundId.value = null
+        }
     }
 
     /** Stops any active preview playback and releases tone preview focus immediately. Idempotent. */
@@ -204,6 +245,7 @@ class InventorySoundPreviewController internal constructor(
             focusAcquired = false
             previewGeneration++
             _playingSoundId.value = null
+            _playbackFailureSoundId.value = null
         }
         if (tokenToStop != null) {
             val _ = runCatching { bridge.stop(tokenToStop) }
@@ -241,6 +283,7 @@ class InventorySoundPreviewController internal constructor(
     private fun stopIfGeneration(
         gen: Long,
         externalLoss: Boolean = false,
+        failedSoundId: UUID? = null,
     ) {
         val tokenToStop: Long?
         val ownerToAbandon: Any?
@@ -254,6 +297,9 @@ class InventorySoundPreviewController internal constructor(
             focusAcquired = false
             previewGeneration++
             _playingSoundId.value = null
+            if (failedSoundId != null) {
+                _playbackFailureSoundId.value = failedSoundId
+            }
         }
         if (tokenToStop != null) {
             val _ = runCatching { bridge.stop(tokenToStop) }
@@ -269,6 +315,7 @@ class InventorySoundPreviewController internal constructor(
             soundId: UUID,
             volume: Float,
             onCompleted: () -> Unit,
+            onFailed: () -> Unit,
         ): Boolean
 
         fun setVolume(
@@ -301,6 +348,7 @@ class InventorySoundPreviewController internal constructor(
             soundId: UUID,
             volume: Float,
             onCompleted: () -> Unit,
+            onFailed: () -> Unit,
         ): Boolean {
             val bytes = sounds.peek(soundId)?.bytes
             val stagedFile = stagedFileProvider(soundId)
@@ -315,10 +363,15 @@ class InventorySoundPreviewController internal constructor(
 
             val job = scope.launch(Dispatchers.IO) {
                 var audioTrack: AudioTrack? = null
+                var failed = false
                 try {
                     if (handle.stopped.get() || !isActive) return@launch
                     val mono = OggVorbisPcmDecoder.decode(bytes, stagedFile)
-                    if (mono == null || mono.isEmpty() || handle.stopped.get() || !isActive) {
+                    if (handle.stopped.get() || !isActive) {
+                        return@launch
+                    }
+                    if (mono == null || mono.isEmpty()) {
+                        failed = true
                         return@launch
                     }
 
@@ -366,11 +419,14 @@ class InventorySoundPreviewController internal constructor(
                             stereoChunk[i * 2 + 1] = sample
                         }
                         val written = created.write(stereoChunk, 0, frames * 2, AudioTrack.WRITE_BLOCKING)
-                        if (written < 0) break
+                        if (written < 0) {
+                            failed = true
+                            break
+                        }
                         offset += frames
                     }
 
-                    if (!handle.stopped.get() && isActive) {
+                    if (!failed && !handle.stopped.get() && isActive) {
                         val bufferDrainMs = (bufferBytes.toLong() * 1000L) /
                             (BinauralHrtfMixer.SAMPLE_RATE_HZ.toLong() * STEREO_FRAME_BYTES)
                         delay((bufferDrainMs + 40L).coerceIn(40L, 500L))
@@ -378,7 +434,9 @@ class InventorySoundPreviewController internal constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // Treated as completion so controller releases focus cleanly.
+                    if (!handle.stopped.get() && isActive) {
+                        failed = true
+                    }
                 } finally {
                     synchronized(bridgeLock) {
                         if (activeHandles[token] === handle) {
@@ -393,7 +451,11 @@ class InventorySoundPreviewController internal constructor(
                         val _ = runCatching { trackToRelease.release() }
                     }
                     if (!handle.stopped.get()) {
-                        onCompleted()
+                        if (failed) {
+                            onFailed()
+                        } else {
+                            onCompleted()
+                        }
                     }
                 }
             }
