@@ -101,11 +101,14 @@ APP_BUILD_RE = re.compile(
     r"^("
     r"app/src/main/"
     r"|app/build\.gradle"
+    r"|app/proguard"
     r"|core/src/main/"
     r"|core/build\.gradle"
     r"|materials/"
     r"|\.github/actions/setup-android-sdk/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
+    r"|tools/ci/audit_r8_outputs\.py$"
+    r"|tools/ci/r8_audit_allowlist\.json$"
     r")"
 )
 
@@ -116,13 +119,16 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
+    r"|app/proguard"
     r"|app/proguard-rules\.pro$"
     r"|(?:[^/]+/)*proguard[^/]*\.pro$"
     r"|(?:[^/]+/)*consumer-rules\.pro$"
     r"|(?:[^/]+/)*r8[^/]*\.pro$"
+    r"|core/src/main/"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(notifications|tiles|widgets|voice)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
@@ -255,6 +261,73 @@ def get_pr_changed_files(repo_root: str = ".") -> list[str] | None:
 
 
 ZERO_SHA = "0" * 40
+MAX_PR_FILES_API_PAGES = 30
+MAX_PR_FILES_API_COUNT = 3000
+
+
+def fetch_pr_changed_files_from_api(
+    repo: str,
+    pr_number: str,
+    token: str | None = None,
+    *,
+    api_url: str = "https://api.github.com",
+    max_pages: int = MAX_PR_FILES_API_PAGES,
+    max_files: int = MAX_PR_FILES_API_COUNT,
+) -> list[str] | None:
+    """Fetch changed file paths for a PR via the GitHub REST API.
+
+    Returns ``None`` if required parameters are missing, the API call fails,
+    the response hits the pagination cap (``max_pages`` or ``max_files``), or
+    no files are returned, allowing callers to fall back to a local git diff.
+    """
+    repo = (repo or "").strip()
+    pr_number = str(pr_number or "").strip()
+    if not repo or not pr_number:
+        return None
+
+    base_url = (api_url or "https://api.github.com").rstrip("/")
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "linkpoint-detect-ci-changes",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    next_url: str | None = f"{base_url}/repos/{repo}/pulls/{pr_number}/files?per_page=100"
+    files: list[str] = []
+    total_entries = 0
+    pages = 0
+
+    try:
+        while next_url and pages < max_pages:
+            req = urllib.request.Request(next_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+                if not isinstance(payload, list):
+                    return None
+                pages += 1
+                total_entries += len(payload)
+                for item in payload:
+                    if not isinstance(item, dict):
+                        continue
+                    filename = str(item.get("filename") or "").strip()
+                    if filename:
+                        files.append(filename)
+                    prev_filename = str(item.get("previous_filename") or "").strip()
+                    if prev_filename:
+                        files.append(prev_filename)
+                link_header = resp.headers.get("Link", "")
+                next_match = re.search(r'<([^>]+)>;\s*rel="next"', link_header)
+                next_url = next_match.group(1) if next_match else None
+                if total_entries >= max_files:
+                    return None
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+        return None
+
+    if next_url is not None or not files:
+        return None
+    return files
 
 
 def get_merge_group_changed_files(base_sha: str, repo_root: str = ".") -> list[str] | None:
@@ -296,10 +369,31 @@ def detect_flags(
     merge_group_base_sha: str = "",
     *,
     base_sha: str | None = None,
+    use_github_api: bool = False,
+    repo: str = "",
+    pr_number: str = "",
+    token: str | None = None,
+    api_url: str = "https://api.github.com",
+    files_fetcher: Callable[[str, str, str | None], list[str] | None] | None = None,
 ) -> tuple[dict[str, bool], str]:
     """Compute CI flags and a human-readable reason for the current event."""
     if event_name == "pull_request":
-        changed_files = get_pr_changed_files(repo_root)
+        changed_files: list[str] | None = None
+        source = "pull request"
+        if use_github_api:
+            if files_fetcher is not None:
+                changed_files = files_fetcher(repo, pr_number, token)
+            else:
+                changed_files = fetch_pr_changed_files_from_api(
+                    repo=repo,
+                    pr_number=pr_number,
+                    token=token,
+                    api_url=api_url,
+                )
+            if changed_files is not None:
+                source = "pull request via GitHub API"
+        if changed_files is None:
+            changed_files = get_pr_changed_files(repo_root)
         if changed_files is None:
             return dict(ALL_TRUE_FLAGS), "Could not determine PR merge-commit diff; running full verification."
 
@@ -307,7 +401,7 @@ def detect_flags(
         if not flags["code"]:
             return flags, "Docs-only pull request detected."
 
-        return flags, f"Detected {len(changed_files)} changed file(s) in pull request."
+        return flags, f"Detected {len(changed_files)} changed file(s) in {source}."
 
     if event_name == "merge_group":
         effective_base_sha = merge_group_base_sha or (base_sha or "")
@@ -632,6 +726,16 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("PR_HEAD_SHA", ""),
         help="Pull request head commit SHA for --check-gate.",
     )
+    parser.add_argument(
+        "--use-pr-files-api",
+        action="store_true",
+        help="Try listing PR changed files via the GitHub Pull Requests API before falling back to git diff.",
+    )
+    parser.add_argument(
+        "--api-url",
+        default=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+        help="GitHub REST API base URL (default: $GITHUB_API_URL or https://api.github.com).",
+    )
     args = parser.parse_args(argv)
 
     if args.check_gate:
@@ -655,6 +759,11 @@ def main(argv: list[str] | None = None) -> int:
         args.event,
         repo_root=args.repo_root,
         merge_group_base_sha=args.merge_group_base_sha,
+        use_github_api=args.use_pr_files_api,
+        repo=args.repo,
+        pr_number=args.pr_number,
+        token=os.environ.get("GITHUB_TOKEN") or None,
+        api_url=args.api_url,
     )
     sensitive_info, sensitive_reason = detect_sensitive_classification(
         args.event,

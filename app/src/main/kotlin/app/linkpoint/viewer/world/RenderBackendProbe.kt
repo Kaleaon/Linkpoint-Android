@@ -605,6 +605,77 @@ object RenderBackendProbe {
     }
 
     /**
+     * Merge an [incoming] renderer status reported by `WorldScreen` into [current].
+     *
+     * When [current] holds an active fallback to [RenderEngineBackend.OPENGL_ES] (for example,
+     * after crash recovery reverted a persisted Filament preference to Lumiya GLES), a subsequent
+     * non-fallback `OPENGL_ES` status from `WorldScreen` startup must preserve the fallback notice
+     * and dismissal state while still refreshing detected GLES/Vulkan capability metadata.
+     */
+    fun mergeRenderBackendStatus(
+        current: RenderBackendStatus,
+        incoming: RenderBackendStatus,
+    ): RenderBackendStatus {
+        if (current.fallbackOccurred &&
+            !incoming.fallbackOccurred &&
+            current.activeBackend == incoming.activeBackend &&
+            current.activeBackend == RenderEngineBackend.OPENGL_ES
+        ) {
+            val nextCapability =
+                if (incoming.vulkanCapability.gpuRenderer.isNotBlank() ||
+                    current.vulkanCapability.gpuRenderer.isBlank()
+                ) {
+                    incoming.vulkanCapability
+                } else {
+                    current.vulkanCapability
+                }
+            return current.copy(
+                detectedGlesMajor = if (incoming.detectedGlesMajor > 0) incoming.detectedGlesMajor else current.detectedGlesMajor,
+                detectedGlesMinor = if (incoming.detectedGlesMajor > 0) incoming.detectedGlesMinor else current.detectedGlesMinor,
+                vulkanCapability = nextCapability,
+            )
+        }
+        return incoming
+    }
+
+    /**
+     * Merge the result of an asynchronous GPU/Vulkan capability probe into [current].
+     *
+     * When [current] already records an active fallback (`fallbackOccurred == true`), preserve
+     * the fallback reason, requested/active backend, and notice dismissal state even when the
+     * initial status had a cold/blank GPU renderer cache, updating only the detected capability
+     * metadata.
+     */
+    fun mergeAsyncCapabilityRefresh(
+        current: RenderBackendStatus,
+        requestedBackend: RenderEngineBackend,
+        filamentApiPreference: FilamentGraphicsApi,
+        glesMajor: Int,
+        glesMinor: Int,
+        vulkanCapability: VulkanCapabilityInfo,
+    ): RenderBackendStatus {
+        val sameGles = glesMajor <= 0 ||
+            (current.detectedGlesMajor == glesMajor && current.detectedGlesMinor == glesMinor)
+        if (current.vulkanCapability == vulkanCapability && sameGles) {
+            return current
+        }
+        if (current.fallbackOccurred) {
+            return current.copy(
+                detectedGlesMajor = if (glesMajor > 0) glesMajor else current.detectedGlesMajor,
+                detectedGlesMinor = if (glesMajor > 0) glesMinor else current.detectedGlesMinor,
+                vulkanCapability = vulkanCapability,
+            )
+        }
+        return evaluatePreFlight(
+            requested = requestedBackend,
+            glesMajor = glesMajor,
+            glesMinor = glesMinor,
+            filamentApiPreference = filamentApiPreference,
+            vulkanCapability = vulkanCapability,
+        ).copy(noticeDismissed = current.noticeDismissed)
+    }
+
+    /**
      * Construct the requested [WorldRenderEngine] with automatic Vulkan -> OpenGL ES and
      * Filament -> OpenGL ES fallback, returning both the active engine instance and the
      * resolved [RenderBackendStatus].

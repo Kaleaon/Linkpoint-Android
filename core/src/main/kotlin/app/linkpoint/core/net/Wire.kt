@@ -84,6 +84,12 @@ object Msg {
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)
     val UseCircuitCode = low(3)
+
+    /** PlacesQuery: Low 29, NotTrusted, Zerocoded (message_template.msg). Query parcels owned by an agent or group. */
+    val PlacesQuery = low(29)
+
+    /** PlacesReply: Low 30, Trusted, Zerocoded (message_template.msg). Simulator reply listing matching parcels. */
+    val PlacesReply = low(30)
     val DirPlacesQuery = low(33)
     val DirPlacesReply = low(35)
     val DirPeopleQuery = low(36)
@@ -341,9 +347,30 @@ object Msg {
     val InviteGroupRequest = low(349)
     val GroupProfileRequest = low(351)
     val GroupProfileReply = low(352)
+
+    /** GroupAccountSummaryRequest: Low 353, NotTrusted, Zerocoded (message_template.msg). Request weekly group L$ summary. */
+    val GroupAccountSummaryRequest = low(353)
+
+    /** GroupAccountSummaryReply: Low 354, Trusted, Zerocoded (message_template.msg). Weekly group L$ planning summary. */
+    val GroupAccountSummaryReply = low(354)
+
+    /** GroupAccountDetailsRequest: Low 355, NotTrusted, Zerocoded (message_template.msg). Request itemized group L$ details. */
+    val GroupAccountDetailsRequest = low(355)
+
+    /** GroupAccountDetailsReply: Low 356, Trusted, Zerocoded (message_template.msg). Itemized group L$ breakdown. */
+    val GroupAccountDetailsReply = low(356)
+
+    /** GroupAccountTransactionsRequest: Low 357, NotTrusted, Zerocoded (message_template.msg). Request group L$ sales/transactions log. */
+    val GroupAccountTransactionsRequest = low(357)
+
+    /** GroupAccountTransactionsReply: Low 358, Trusted, Zerocoded (message_template.msg). Group L$ sales/transactions log. */
+    val GroupAccountTransactionsReply = low(358)
     val GroupMembersRequest = low(366)
     val GroupMembersReply = low(367)
     val ActivateGroup = low(368)
+
+    /** SetGroupContribution: Low 369, NotTrusted, Unencoded (message_template.msg). Update resident's m² land tier donation to a group. */
+    val SetGroupContribution = low(369)
     val SetGroupAcceptNotices = low(370)
     val GroupRoleDataRequest = low(371)
     val GroupRoleDataReply = low(372)

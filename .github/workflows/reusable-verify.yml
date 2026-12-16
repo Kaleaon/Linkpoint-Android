@@ -329,6 +329,7 @@ jobs:
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:lintDebug
+          :app:lintRelease
           --dependency-verification=strict
           --continue
           --build-cache
@@ -415,6 +416,32 @@ jobs:
           --no-daemon
           --stacktrace
 
+      - name: Audit merged R8 outputs and release APK size
+        run: |
+          set -euo pipefail
+          APK_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          fi
+          ./tools/ci/audit_r8_outputs.py \
+            --configuration app/build/outputs/mapping/release/configuration.txt \
+            --mapping app/build/outputs/mapping/release/mapping.txt \
+            --apk "$APK_SRC" \
+            --allowlist tools/ci/r8_audit_allowlist.json \
+            --report-json app/build/outputs/mapping/release/r8-audit-report.json
+
+      - name: Upload R8 configuration and audit report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: r8-audit-report-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/mapping/release/configuration.txt
+            app/build/outputs/mapping/release/r8-audit-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
       - name: Verify release APK ABI parity and 16 KB alignment
         env:
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
@@ -429,6 +456,15 @@ jobs:
             --sdk-dir "$SDK_DIR" \
             --expected-abis arm64-v8a,armeabi-v7a \
             "$APK_SRC"
+
+      - name: Upload release Android Lint reports
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-build-lint-reports-${{ github.run_attempt }}
+          path: |
+            app/build/reports/lint-results-*.*
+          if-no-files-found: ignore
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
@@ -507,8 +543,32 @@ jobs:
             --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
             --step-outcome "$STEP_OUTCOME"
 
+      - name: Run Gradle Managed Device minifiedDebug instrumentation and startup smoke tests
+        id: app-minified-instrumentation-tests
+        if: always() && (steps.app-instrumentation-tests.outcome == 'success' || steps.app-instrumentation-tests.outcome == 'failure')
+        run: >-
+          ./gradlew
+          :app:pixel6Api34AtdMinifiedDebugAndroidTest
+          -Plinkpoint.testBuildType=minifiedDebug
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Publish minifiedDebug instrumentation JUnit test report
+        if: always() && steps.app-minified-instrumentation-tests.outcome != 'skipped'
+        env:
+          STEP_OUTCOME: ${{ steps.app-minified-instrumentation-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Android App MinifiedDebug Instrumentation & Smoke Tests" \
+            --results-dir app/build/outputs/androidTest-results/managedDevice/minifiedDebug/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME"
+
       - name: Run Gradle Managed Device minified releaseSmoke instrumentation tests
         id: app-release-smoke-tests
+        if: always() && (steps.app-instrumentation-tests.outcome == 'success' || steps.app-instrumentation-tests.outcome == 'failure')
         run: >-
           ./gradlew
           :app:pixel6Api34AtdReleaseSmokeAndroidTest
@@ -530,7 +590,7 @@ jobs:
             --results-dir app/build/outputs/androidTest-results/managedDevice/releaseSmoke/pixel6Api34Atd \
             --step-outcome "$STEP_OUTCOME"
 
-      - name: Upload instrumentation JUnit XML and HTML failure reports
+      - name: Upload instrumentation JUnit XML, HTML failure reports, and minified R8 artifacts
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -538,8 +598,14 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+            app/build/outputs/androidTest-results/managedDevice/minifiedDebug/pixel6Api34Atd/**/*.xml
+            app/build/reports/androidTests/managedDevice/minifiedDebug/pixel6Api34Atd/**
+            app/build/outputs/mapping/minifiedDebug/configuration.txt
+            app/build/outputs/mapping/minifiedDebug/mapping.txt
             app/build/outputs/androidTest-results/managedDevice/releaseSmoke/pixel6Api34Atd/**/*.xml
             app/build/reports/androidTests/managedDevice/releaseSmoke/pixel6Api34Atd/**
+            app/build/outputs/mapping/releaseSmoke/configuration.txt
+            app/build/outputs/mapping/releaseSmoke/mapping.txt
           if-no-files-found: ignore
 
   verify-gate:

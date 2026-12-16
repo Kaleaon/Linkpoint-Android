@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
     <string name="outfits_avatar_health_open_button">Apri</string>
+    <string name="outfits_remove_folder_failed_fallback">Impossibile rimuovere %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">Rimosso %1$s</string>
     <string name="planet_action_backward_cd">Indietro</string>
     <string name="planet_action_fly">Vola</string>
     <string name="planet_action_fly_active">Vola ✓</string>
@@ -310,8 +312,10 @@
     <string name="world_build_studio_features_section_light">Luce puntiforme</string>
     <string name="world_build_studio_features_section_physics">Fisica</string>
     <string name="world_build_studio_features_section_projector">Proiettore luce</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">Correggi i campi numerici non validi prima di applicare</string>
     <string name="world_build_studio_hide_uuid">Nascondi UUID</string>
     <string name="world_build_studio_inspect">Ispeziona</string>
+    <string name="world_build_studio_invalid_number_error">Numero non valido</string>
     <string name="world_build_studio_invalid_uuid_error">Inserisci un UUID valido di 36 caratteri o scegli dall\'Inventario.</string>
     <string name="world_build_studio_link">Collega</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Caricamento contenuti oggetto dal simulatore…</string>
@@ -553,6 +557,7 @@
     <string name="world_map_go">Vai</string>
     <string name="world_map_ground_default_hint">Quota suolo predefinita (%1$d m)</string>
     <string name="world_map_hud_coords">Grid %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">Numero non valido</string>
     <string name="world_map_jump_dialog_title">Vai alle coordinate grid</string>
     <string name="world_map_jump_go">Vai</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>
@@ -623,6 +628,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Fissa outfit</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Aggiorna miniatura</string>
+    <string name="world_outfit_lookbook_remove">Rimuovi</string>
     <string name="world_outfit_lookbook_search_cd">Cerca outfit</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Nessuna istantanea della vista disponibile per acquisire una miniatura.</string>
     <string name="world_outfit_lookbook_thumb_updated">Miniatura aggiornata per "%1$s"</string>

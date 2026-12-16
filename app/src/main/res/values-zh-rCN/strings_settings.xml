@@ -106,7 +106,7 @@
     <string name="outfits_view_mode_grid">网格</string>
     <string name="outfits_view_mode_list">列表</string>
     <string name="outfits_view_mode_toggle_cd">切换装扮网格或列表视图</string>
-    <string name="render_engine_filament_subtitle">物理基底为PBR材料,天相为IBL,相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相相接相接相接相接相接相相接相相相接相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相</string>
+    <string name="render_engine_filament_subtitle">基于物理的 PBR 材质、天空 IBL、级联太阳阴影与泛光效果</string>
     <string name="render_engine_gles_subtitle">轻量级 GLES 3.0 (带有ES 2.0回落) 阴影和绘图列表引擎以Lumiya为模型</string>
     <string name="settings_abandon_land_confirm">放弃土地</string>
     <string name="settings_abandon_land_message">永久放弃 \"%1$s\" (%2$s m²)？所有权将立即归还给 Governor Linden 或庄园所有者。此操作无法撤销。</string>
@@ -242,7 +242,7 @@
     <string name="settings_estate_tools_broadcast">广播</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">广播区域通知信件</string>
     <string name="settings_estate_tools_buy_land">买地</string>
-    <string name="settings_estate_tools_buy_pass">· L$ %1$s(%2$s)</string>
+    <string name="settings_estate_tools_buy_pass">购买通行证 · L$ %1$s (%2$s)</string>
     <string name="settings_estate_tools_buy_pass_body">L$ %2$s(%3$s)购买\"%1$s\"的临时接入权? 本期余额:%4$s.</string>
     <string name="settings_estate_tools_buy_pass_sent">L$ %1$s购买了包裹出入证.</string>
     <string name="settings_estate_tools_buy_pass_title">购买 Parcel 访问通道</string>
@@ -450,7 +450,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">快速权限配置</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">重新Arm MCP 服务器</string>
     <string name="settings_mcp_control_center_relay_registration_token">中继注册托肯( WSS 握手)</string>
-    <string name="settings_mcp_control_center_relay_token_separation_note">只在 ws:// 接力握手时发送。 与您的本地 MCP 熊儿令牌分开, 由客户端信封内逐帧验证 。</string>
+    <string name="settings_mcp_control_center_relay_token_separation_note">仅在 wss:// 中继握手期间发送。与您的本地 MCP Bearer 令牌分开，后者在客户端信封中逐帧验证。</string>
     <string name="settings_mcp_control_center_rotate_relay_token">旋转中继键</string>
     <string name="settings_mcp_control_center_rotate_token">旋转托肯</string>
     <string name="settings_mcp_control_center_safety_floor_world_building_tools">安全楼层:世界建筑工具一旦启用,总是需要明确确认。</string>
