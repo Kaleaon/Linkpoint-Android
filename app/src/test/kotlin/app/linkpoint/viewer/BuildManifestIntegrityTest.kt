@@ -3,7 +3,9 @@ package app.linkpoint.viewer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Build-manifest integrity guard (mirror cycle 450; origin: the macOS
@@ -168,6 +170,31 @@ class BuildManifestIntegrityTest {
             "manifest resource references that do not resolve in res/",
             emptySet<String>(),
             referencedRes - definedRes,
+        )
+    }
+
+    @Test
+    fun manifestDeclaresLegacyBluetoothPermissionForApi30AndBelow() {
+        val root = repoRoot()
+        val document =
+            DocumentBuilderFactory
+                .newInstance()
+                .newDocumentBuilder()
+                .parse(File(root, "app/src/main/AndroidManifest.xml"))
+        val nodes = document.getElementsByTagName("uses-permission")
+        val bluetoothPermissions =
+            (0 until nodes.length)
+                .mapNotNull { nodes.item(it) as? Element }
+                .filter { it.getAttribute("android:name") == "android.permission.BLUETOOTH" }
+        assertEquals(
+            "AndroidManifest.xml must declare android.permission.BLUETOOTH exactly once",
+            1,
+            bluetoothPermissions.size,
+        )
+        assertEquals(
+            "android.permission.BLUETOOTH must be capped to API 30 via android:maxSdkVersion=\"30\"",
+            "30",
+            bluetoothPermissions.single().getAttribute("android:maxSdkVersion"),
         )
     }
 
