@@ -1423,6 +1423,7 @@ fun ObjectDetailsDialog(
                 knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
             }
         } ?: "—"
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
     var showBuySheet by remember(hit) { mutableStateOf(false) }
 
@@ -1452,8 +1453,12 @@ fun ObjectDetailsDialog(
             ) {
                 ThemedButton(
                     onClick = {
-                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
-                        feedback = "Touched $displayName"
+                        if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
+                            }
+                        ) {
+                            feedback = "Touched $displayName"
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
                 ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }

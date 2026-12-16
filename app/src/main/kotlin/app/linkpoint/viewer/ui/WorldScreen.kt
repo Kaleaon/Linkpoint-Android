@@ -1193,6 +1193,8 @@ fun WorldScreen(
                     val label = props?.name?.takeIf { it.isNotBlank() }
                         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
                         ?: "Object #${hit.obj.localId}"
+                    val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
+                    var disconnectedBanner: String? = null
                     val outcome = dispatchQuickTouch(
                         hit = hit,
                         liveObj = liveObj,
@@ -1205,16 +1207,25 @@ fun WorldScreen(
                         canUnsit = host.session.rlva.canUnsit(),
                         onSit = { sitTargetId, sitOffset -> host.session.sitOn(sitTargetId, sitOffset) },
                         onTouch = {
-                            host.session.touchObject(
-                                hit.obj.localId,
-                                hit.faceIndex,
-                                hit.worldPoint,
-                                hit.uv,
-                                hit.st,
-                                hit.normal,
-                                hit.binormal,
-                            )
+                            var touched = false
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { disconnectedBanner = it },
+                            ) {
+                                touched = host.session.touchObject(
+                                    hit.obj.localId,
+                                    hit.faceIndex,
+                                    hit.worldPoint,
+                                    hit.uv,
+                                    hit.st,
+                                    hit.normal,
+                                    hit.binormal,
+                                )
+                            }
+                            touched
                         },
+                        disconnectedBannerProvider = { disconnectedBanner },
                         onPay = { payTargetId ->
                             selectedPick = null
                             sharedMediaTarget = null
@@ -6189,6 +6200,7 @@ internal fun dispatchQuickTouch(
     onPlayMedia: () -> String? = { null },
     onOpenMedia: () -> String? = { null },
     onZoom: () -> Unit = {},
+    disconnectedBannerProvider: () -> String? = { null },
 ): QuickTouchOutcome {
     fun dispatchTouch(): QuickTouchOutcome {
         val maxTouch = if (rlvaEnabled) maxTouchDistanceMeters else null
@@ -6199,6 +6211,10 @@ internal fun dispatchQuickTouch(
             )
         }
         val touched = onTouch()
+        val disconnected = disconnectedBannerProvider()
+        if (disconnected != null) {
+            return QuickTouchOutcome(bannerMessage = disconnected, performHaptic = false)
+        }
         val message = if (touched) {
             "Touched $label · Face ${hit.faceIndex}"
         } else {
