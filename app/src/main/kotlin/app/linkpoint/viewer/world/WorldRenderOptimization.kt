@@ -756,7 +756,10 @@ object WorldRenderOptimization {
      *   `DeviceTier.CONSTRAINED` to protect mobile frame pacing and memory bandwidth.
      * - Enables SSR only when [dynamicSkyIbl] is also active so reflection rays have an IBL fallback.
      * - Enables TAA upscaling ([DEFAULT_TAA_UPSCALING_FACTOR]) when both TAA and
-     *   [dynamicResolutionActive] are active.
+     *   [dynamicResolutionActive] are active and [fsrUpscalingActive] is `false`. When FSR 1.0
+     *   `ULTRA` dynamic-resolution upscaling is already active, TAA stays at
+     *   [DISABLED_TAA_UPSCALING_FACTOR] (`1.0f`) anti-aliasing only so spatial and temporal
+     *   upscaling passes never stack on the same Filament `View`.
      * - Enables bilateral SSAO upsampling (`HIGH`) whenever SSAO runs at `0.5f` resolution, enables
      *   bent normals on unthrottled `SsaoQuality.HIGH` presets (`4..6`), and enables SSCT contact
      *   shadows on unthrottled `HIGH_ULTRA` and `ULTRA` presets (`5..6`) on non-constrained tiers.
@@ -777,6 +780,7 @@ object WorldRenderOptimization {
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         dynamicResolutionActive: Boolean = false,
+        fsrUpscalingActive: Boolean = false,
         bloomEnabled: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         gpuOverloaded: Boolean = false,
@@ -810,7 +814,7 @@ object WorldRenderOptimization {
         val requiresPost = wantTaa || effectiveSsr
 
         val taaEnabled = wantTaa && postProcessingActive
-        val taaUpscalingEnabled = taaEnabled && dynamicResolutionActive
+        val taaUpscalingEnabled = taaEnabled && dynamicResolutionActive && !fsrUpscalingActive
         val taaUpscalingFactor = if (taaUpscalingEnabled) {
             DEFAULT_TAA_UPSCALING_FACTOR
         } else {

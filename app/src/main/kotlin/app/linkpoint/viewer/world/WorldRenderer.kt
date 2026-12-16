@@ -947,6 +947,7 @@ class WorldRenderer(
     private var appliedViewDithering: FilamentDithering? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedDynamicResolutionEnabled: Boolean = false
+    private var appliedDynamicResolutionFsrActive: Boolean = false
     private var appliedBloomEnabled: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
@@ -1676,8 +1677,10 @@ class WorldRenderer(
         }
         opts.sharpness = profile.upscalingSharpness
         view.dynamicResolutionOptions = opts
-        if (appliedDynamicResolutionEnabled != profile.enabled) {
+        val fsrActive = profile.enabled && profile.upscalingQuality == FilamentQualityLevel.ULTRA
+        if (appliedDynamicResolutionEnabled != profile.enabled || appliedDynamicResolutionFsrActive != fsrActive) {
             appliedDynamicResolutionEnabled = profile.enabled
+            appliedDynamicResolutionFsrActive = fsrActive
             qualityPostDirty = true
         }
         stats = stats.copy(
@@ -6912,6 +6915,7 @@ class WorldRenderer(
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
+            fsrUpscalingActive = appliedDynamicResolutionFsrActive,
             bloomEnabled = appliedBloomEnabled,
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
