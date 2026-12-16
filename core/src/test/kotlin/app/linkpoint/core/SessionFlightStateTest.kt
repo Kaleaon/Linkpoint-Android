@@ -112,7 +112,7 @@ class SessionFlightStateTest {
     fun haltMovementZeroesDirectionalAxesWhilePreservingActiveFlight() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 s.setFlying(true)
@@ -157,7 +157,7 @@ class SessionFlightStateTest {
     fun haltMovementResetsTransientSprintWithoutAlteringPersistentAlwaysRun() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 assertFalse(s.alwaysRun.value)
@@ -192,7 +192,7 @@ class SessionFlightStateTest {
     fun haltMovementEmitsPrimaryFireReleaseFlagsAndClearsPendingFlagsWhenDisconnected() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
 
@@ -263,7 +263,7 @@ class SessionFlightStateTest {
         FakeSim().use { sim ->
             val sc = scope()
             val nowMs = AtomicLong(10_000L)
-            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() }, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc, clock = { nowMs.get() })
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
 
@@ -390,7 +390,7 @@ class SessionFlightStateTest {
         FakeSim().use { sim ->
             val sc = scope()
             val nowMs = AtomicLong(20_000L)
-            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() }, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc, clock = { nowMs.get() })
             val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
             val hoverUuid = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
             val otherAvatar = UUID.randomUUID()
@@ -454,7 +454,7 @@ class SessionFlightStateTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(http, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 assertTrue(s.parcelAllowsFly.value)
@@ -520,7 +520,7 @@ class SessionFlightStateTest {
     fun stopAutoPilotWhileFlyingPreservesHoverAndTwoDAutoPilotPreservesFlight() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 s.setAgentPositionForTest(Vec3(100f, 100f, 60f))
@@ -573,11 +573,10 @@ class SessionFlightStateTest {
         FakeSim().use { sim ->
             val sc = scope()
             val nowMs = AtomicLong(30_000L)
-            val s = ViewerSession(
+            val s = createTestViewerSession(
                 noHttp,
                 sc,
                 clock = { nowMs.get() },
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
@@ -678,7 +677,7 @@ class SessionFlightStateTest {
     fun setFlyingTrueWhileSeatedIsNoOpAndEmitsErrorNoticeWithoutSettingFlyFlag(): Unit = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
@@ -818,7 +817,7 @@ class SessionFlightStateTest {
     fun ownAvatarAnimationReconcilesFallJumpCrouchAndCrouchWalkAcrossMovementAndClearsOnTransitions() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             val fallUuid = UUID.fromString("666307d9-a860-572d-6fd4-c3ab8865c094")
             val jumpUuid = UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e")
             val crouchUuid = UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c")
@@ -911,7 +910,7 @@ class SessionFlightStateTest {
     fun setMovementAndHaltMovementPreserveReconciledSwimFlySlowPreJumpLandSoftLandAndTypingFlags() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
             val hoverUuid = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
             val flySlowUuid = UUID.fromString("2b5a38b2-5e00-3a97-a495-4c826bc443e6")
@@ -1061,7 +1060,7 @@ class SessionFlightStateTest {
     fun teleportLocalClearsManualMovementTransientSprintAndPrimaryFireWithoutAlteringPersistentAlwaysRun() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 assertFalse(s.alwaysRun.value)
@@ -1191,7 +1190,7 @@ class SessionFlightStateTest {
     fun setMovementFlyTrueIsClampedWhileSeatedAndUnderRlvaWithoutErrorNotice(): Unit = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
@@ -1312,7 +1311,7 @@ class SessionFlightStateTest {
     fun incomingRlvaFlyRestrictionImmediatelyClearsActiveFlightAndSendsAgentUpdate(): Unit = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 s.setRlvaEnabled(true)
@@ -1357,7 +1356,7 @@ class SessionFlightStateTest {
     fun extendedAoLocomotionFieldsSurviveMovementAndHaltAndClearOnTransitions(): Unit = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s = createTestViewerSession(noHttp, sc)
             val preJumpUuid = UUID.fromString("7a4e87fe-de39-6fcb-6223-024b00893244")
             val landUuid = UUID.fromString("7a17b059-12b2-41b1-570a-186368b6aa6f")
             val softLandUuid = UUID.fromString("f4f00d6e-b9fe-9292-f4cb-0ae06ea58d57")

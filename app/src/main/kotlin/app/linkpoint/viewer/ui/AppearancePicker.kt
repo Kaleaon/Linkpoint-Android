@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -949,15 +951,7 @@ private fun LiveDesignPreviewCard(
     val previewLook = remember(activeLayout, cs, lp, look) {
         if (look.layoutKey == activeLayout.key) look else LookResolver.resolve(activeLayout, cs, lp)
     }
-    val previewShape = when (previewLook.previewCardChrome) {
-        PreviewCardChrome.SWISS_HAIRLINE,
-        PreviewCardChrome.BRUTALIST_FRAME,
-        PreviewCardChrome.SKEUOMORPH_TACTILE,
-        PreviewCardChrome.CYBERPUNK_CHAMFER,
-        -> previewLook.cardShape
-
-        else -> MaterialTheme.shapes.medium
-    }
+    val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
 
@@ -977,10 +971,18 @@ private fun LiveDesignPreviewCard(
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
 
+        PreviewCardChrome.MAC_AQUA_PINSTRIPE ->
+            Modifier
+                .fillMaxWidth()
+                .macAquaPinstripe()
+
         PreviewCardChrome.SWISS_HAIRLINE,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
+        PreviewCardChrome.LCARS_CAP,
+        PreviewCardChrome.CRT_TERMINAL,
+        PreviewCardChrome.METRO_FLAT,
         PreviewCardChrome.STANDARD,
         -> Modifier.fillMaxWidth()
     }
@@ -988,13 +990,18 @@ private fun LiveDesignPreviewCard(
     val cardColor = when (previewLook.previewCardChrome) {
         PreviewCardChrome.LIQUID_GLASS -> Color.Transparent
 
+        PreviewCardChrome.BEVEL_3D,
+        PreviewCardChrome.FRUTIGER_AERO_GLOSS,
         PreviewCardChrome.SWISS_HAIRLINE,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
+        PreviewCardChrome.LCARS_CAP,
+        PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+        PreviewCardChrome.CRT_TERMINAL,
+        PreviewCardChrome.METRO_FLAT,
+        PreviewCardChrome.STANDARD,
         -> previewLook.cardSurface
-
-        else -> cs.surfaceContainer
     }
     val cardBorder = when (previewLook.previewCardChrome) {
         PreviewCardChrome.LIQUID_GLASS, PreviewCardChrome.BEVEL_3D -> null
@@ -1003,11 +1010,20 @@ private fun LiveDesignPreviewCard(
 
         PreviewCardChrome.BRUTALIST_FRAME -> BorderStroke(previewLook.controlBorderWidth, previewLook.controlBorder)
 
-        PreviewCardChrome.SKEUOMORPH_TACTILE -> previewLook.cardBorder
+        PreviewCardChrome.SKEUOMORPH_TACTILE,
+        PreviewCardChrome.METRO_FLAT,
+        PreviewCardChrome.STANDARD,
+        -> previewLook.cardBorder
 
         PreviewCardChrome.CYBERPUNK_CHAMFER -> BorderStroke(1.5.dp, cs.primary)
 
-        PreviewCardChrome.FRUTIGER_AERO_GLOSS, PreviewCardChrome.STANDARD ->
+        PreviewCardChrome.LCARS_CAP -> BorderStroke(2.dp, previewLook.cardAccentBarColor)
+
+        PreviewCardChrome.CRT_TERMINAL -> BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.85f))
+
+        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> BorderStroke(1.dp, previewLook.controlBorder)
+
+        PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
             BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f))
     }
     val cardElevation = if (previewLook.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
@@ -1560,12 +1576,8 @@ private fun AppearanceColourPackSection(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
         ) {
             for (fam in PaletteFamily.entries) {
                 ThemedHudChip(
