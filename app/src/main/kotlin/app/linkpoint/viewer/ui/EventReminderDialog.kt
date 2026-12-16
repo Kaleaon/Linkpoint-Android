@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,6 +20,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.calendar.EventReminderScheduler
@@ -64,10 +72,48 @@ internal fun formatReminderCountdownLabel(
     }
 }
 
+/** Resolved host-screen feedback after scheduling an event teleport reminder. */
+internal data class ReminderScheduleFeedback(
+    val message: String,
+    val isError: Boolean,
+    val showExactAlarmSettingsAction: Boolean,
+)
+
+/**
+ * Selects distinct host-screen feedback for exact scheduling, approximate scheduling,
+ * and denied notification permission.
+ */
+internal fun resolveReminderScheduleFeedback(
+    usedExactAlarm: Boolean,
+    hasNotificationPermission: Boolean,
+    exactScheduledMessage: String,
+    approximateScheduledMessage: String,
+    permissionDeniedMessage: String,
+): ReminderScheduleFeedback = when {
+    !hasNotificationPermission -> ReminderScheduleFeedback(
+        message = permissionDeniedMessage,
+        isError = true,
+        showExactAlarmSettingsAction = false,
+    )
+
+    usedExactAlarm -> ReminderScheduleFeedback(
+        message = exactScheduledMessage,
+        isError = false,
+        showExactAlarmSettingsAction = false,
+    )
+
+    else -> ReminderScheduleFeedback(
+        message = approximateScheduledMessage,
+        isError = false,
+        showExactAlarmSettingsAction = true,
+    )
+}
+
 /**
  * Shared modal dialog letting residents choose a teleport reminder lead time
  * (15 minutes, 30 minutes, or 1 hour before start) or cancel an existing reminder.
- * Displays clear inline feedback when Android 13+ notification permission is denied.
+ * Displays clear inline feedback when Android 13+ notification permission or Android 12+
+ * exact-alarm permission is denied, and refreshes permission state on resume.
  */
 @Composable
 internal fun EventReminderPickerDialog(
@@ -76,8 +122,34 @@ internal fun EventReminderPickerDialog(
     onSelectLeadTime: (ReminderLeadTime) -> Unit,
     onCancelReminder: () -> Unit,
     onDismiss: () -> Unit,
-    hasNotificationPermission: Boolean = EventReminderScheduler.hasNotificationPermission(LocalContext.current),
+    hasNotificationPermission: Boolean? = null,
+    canScheduleExactAlarms: Boolean? = null,
+    onOpenExactAlarmSettings: (() -> Unit)? = null,
 ) {
+    val ctx = LocalContext.current
+    var liveHasNotificationPermission by remember(ctx) {
+        mutableStateOf(EventReminderScheduler.hasNotificationPermission(ctx))
+    }
+    var liveCanScheduleExactAlarms by remember(ctx) {
+        mutableStateOf(EventReminderScheduler.canScheduleExactAlarms(ctx))
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, ctx) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                liveHasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx)
+                liveCanScheduleExactAlarms = EventReminderScheduler.canScheduleExactAlarms(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val effectiveHasNotificationPermission = hasNotificationPermission ?: liveHasNotificationPermission
+    val effectiveCanScheduleExactAlarms = canScheduleExactAlarms ?: liveCanScheduleExactAlarms
+    val openSettingsAction = onOpenExactAlarmSettings ?: {
+        val _ = EventReminderScheduler.openExactAlarmSettings(ctx)
+    }
+
     val localStart = formatEventLocalDateTime(draft.startTimeUtcMs)
     ThemedDialog(
         title = stringResource(R.string.event_reminder_picker_title),
@@ -103,7 +175,7 @@ internal fun EventReminderPickerDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (!hasNotificationPermission) {
+            if (!effectiveHasNotificationPermission) {
                 Text(
                     text = stringResource(R.string.event_reminder_permission_denied_notice),
                     style = MaterialTheme.typography.bodySmall,
@@ -111,6 +183,29 @@ internal fun EventReminderPickerDialog(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("event_reminder_permission_warning"),
                 )
+            }
+            if (!effectiveCanScheduleExactAlarms) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.event_reminder_exact_alarm_denied_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.testTag("event_reminder_exact_alarm_warning"),
+                    )
+                    ThemedButton(
+                        onClick = openSettingsAction,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("event_reminder_exact_alarm_settings_button"),
+                    ) {
+                        Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                    }
+                }
             }
             if (existingReminder != null) {
                 Text(
