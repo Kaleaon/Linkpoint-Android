@@ -1475,6 +1475,7 @@ class Prefs(
     var renderAttemptMarker: String
         get() = sp.getString(KEY_RENDER_ATTEMPT_MARKER, "") ?: ""
 
+        // Synchronous commit is the point: the marker must survive a native crash.
         @android.annotation.SuppressLint("ApplySharedPref")
         set(v) = sp.edit(commit = true) {
             if (v.isEmpty()) {
