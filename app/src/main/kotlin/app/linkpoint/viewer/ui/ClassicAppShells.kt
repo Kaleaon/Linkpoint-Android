@@ -19,7 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -52,6 +53,9 @@ internal fun WinampClassicShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -67,8 +71,11 @@ internal fun WinampClassicShell(
                     .background(cs.surfaceContainerHigh)
                     .bevel3DFrame(sunken = false, doubleBevel = false)
                     .testTag("shell_winamp_rail"),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(
+                    horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                    vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
+                ),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
             ) {
                 Text(
                     text = stringResource(R.string.shell_classic_app_playlist),
@@ -85,6 +92,7 @@ internal fun WinampClassicShell(
                         badgeCount = state.badgeCount(dest),
                         onClick = { state.onSelectDestination(dest) },
                         useRailLabel = true,
+                        indicatorShape = navShape,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -184,9 +192,12 @@ internal fun WinampClassicShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(3.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         WinampTransportTabButton(
                             destination = dest,
@@ -194,6 +205,7 @@ internal fun WinampClassicShell(
                             badgeCount = state.badgeCount(dest),
                             onClick = { state.onSelectDestination(dest) },
                             isScrollable = isScrollable,
+                            indicatorShape = navShape,
                             modifier = itemModifier,
                         )
                     }
@@ -226,15 +238,17 @@ private fun WinampTransportTabButton(
     badgeCount: Int = 0,
     useRailLabel: Boolean = false,
     isScrollable: Boolean = false,
+    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
+            .clip(indicatorShape)
             .background(if (active) cs.background else cs.surfaceContainer)
             .bevel3DFrame(sunken = active, doubleBevel = false)
-            .shellTabSelectable(selected = active, shape = RectangleShape, onClick = onClick)
+            .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
             .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 5.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
@@ -282,6 +296,9 @@ internal fun Win95ClassicShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -297,8 +314,8 @@ internal fun Win95ClassicShell(
                     .background(cs.surface)
                     .bevel3DFrame(sunken = false)
                     .testTag("shell_win95_rail"),
-                contentPadding = PaddingValues(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
             ) {
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
@@ -306,11 +323,12 @@ internal fun Win95ClassicShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
+                            .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
                             .bevel3DFrame(sunken = active)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = RectangleShape,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .padding(horizontal = 6.dp, vertical = 6.dp)
@@ -431,9 +449,12 @@ internal fun Win95ClassicShell(
                     AdaptiveCompactNavBar(
                         items = compactTaskbarItems,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(3.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                         verticalAlignment = Alignment.CenterVertically,
                         leadingContent = {
                             // Classic Start button opening More hub
@@ -442,9 +463,10 @@ internal fun Win95ClassicShell(
                             Row(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(navShape)
                                     .background(cs.surface)
                                     .bevel3DFrame(sunken = startSelected)
-                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
+                                    .shellTabFocusRing(startInteractionSource, navShape)
                                     .clickable(
                                         interactionSource = startInteractionSource,
                                         indication = ripple(),
@@ -475,11 +497,12 @@ internal fun Win95ClassicShell(
                         Column(
                             modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .clip(navShape)
                                 .background(if (active) cs.surfaceContainerHigh else cs.surface)
                                 .bevel3DFrame(sunken = active, doubleBevel = false)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RectangleShape,
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 4.dp)
@@ -524,6 +547,9 @@ internal fun FrutigerAeroShell(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -551,8 +577,11 @@ internal fun FrutigerAeroShell(
                 ScrollableShellRail(
                     modifier = Modifier.fillMaxSize(),
                     applySystemBarPadding = false,
-                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(
+                        vertical = spacingUnit.coerceIn(8.dp, 12.dp),
+                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
@@ -561,7 +590,7 @@ internal fun FrutigerAeroShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(navShape)
                                 .then(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
@@ -577,7 +606,7 @@ internal fun FrutigerAeroShell(
                                 )
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .padding(vertical = 6.dp, horizontal = 4.dp)
@@ -672,15 +701,18 @@ internal fun FrutigerAeroShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         Column(
                             modifier = itemModifier
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(navShape)
                                 .then(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
@@ -696,7 +728,7 @@ internal fun FrutigerAeroShell(
                                 )
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .padding(vertical = 5.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
@@ -747,6 +779,9 @@ internal fun PspXmbShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Box(
         modifier = Modifier
@@ -764,9 +799,12 @@ internal fun PspXmbShell(
                     modifier = Modifier
                         .fillMaxHeight()
                         .testTag("shell_psp_xmb_rail"),
-                    contentPadding = PaddingValues(vertical = 16.dp, horizontal = 6.dp),
+                    contentPadding = PaddingValues(
+                        vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
+                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing.coerceIn(6.dp, 12.dp)),
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -775,10 +813,10 @@ internal fun PspXmbShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(navShape)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .semantics {
@@ -847,19 +885,22 @@ internal fun PspXmbShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(
+                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                                vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            ),
                             horizontalArrangement = Arrangement.SpaceEvenly,
-                            scrollHorizontalArrangement = Arrangement.spacedBy(6.dp),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.selectedDestination.compactSelection() == dest
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 52.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(navShape)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .padding(vertical = 3.dp, horizontal = if (isScrollable) 10.dp else 0.dp)
@@ -912,6 +953,9 @@ internal fun MacAquaShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -933,9 +977,12 @@ internal fun MacAquaShell(
                 ScrollableShellRail(
                     modifier = Modifier.fillMaxSize(),
                     applySystemBarPadding = false,
-                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 6.dp),
+                    contentPadding = PaddingValues(
+                        vertical = spacingUnit.coerceIn(8.dp, 12.dp),
+                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy((listSpacing * 0.8f).coerceIn(6.dp, 10.dp)),
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -943,7 +990,7 @@ internal fun MacAquaShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(navShape)
                                 .then(
                                     if (active) {
                                         Modifier.macAquaGel(base = cs.primaryContainer, highlight = lp.specularHighlight, cornerRadius = 14.dp)
@@ -953,7 +1000,7 @@ internal fun MacAquaShell(
                                 )
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .padding(vertical = 5.dp, horizontal = 4.dp)
@@ -1026,15 +1073,18 @@ internal fun MacAquaShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
+                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         Column(
                             modifier = itemModifier
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(navShape)
                                 .then(
                                     if (active) {
                                         Modifier.macAquaGel(
@@ -1048,7 +1098,7 @@ internal fun MacAquaShell(
                                 )
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)

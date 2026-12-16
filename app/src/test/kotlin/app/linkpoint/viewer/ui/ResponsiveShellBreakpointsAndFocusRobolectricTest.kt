@@ -2,12 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
@@ -24,8 +27,11 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,6 +49,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 
+    @Composable
     private fun makeState(
         isWide: Boolean,
         selected: NavDestination,
@@ -60,6 +67,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         onLogout = {},
         selectedDestination = selected,
         onSelectDestination = onSelect,
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
     )
 
     @Test
@@ -323,5 +332,64 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun all21NavChromeShells_receiveResolvedLayoutAndLookTokensFromTheme() {
+        var activeChrome by mutableStateOf(NavChrome.entries.first())
+        var observedState: ShellChromeState? = null
+        val observedLooks = mutableMapOf<NavChrome, ResolvedLook>()
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                val state =
+                    makeState(
+                        isWide = false,
+                        selected = NavDestination.CHAT,
+                        onSelect = {},
+                    )
+                observedState = state
+                observedLooks[activeChrome] = state.look
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = state,
+                    ) {
+                        Text("Tokens body")
+                    }
+                }
+            }
+        }
+
+        for (chrome in NavChrome.entries) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            val expectedLayout = LayoutPacks.ALL.first { it.navChrome == chrome }
+            val state = requireNotNull(observedState) { "Expected ShellChromeState for $chrome" }
+            assertEquals("$chrome must receive active LayoutPack", expectedLayout, state.layout)
+            assertTrue("$chrome spacingUnit must be positive", state.layout.spacingUnit > 0.dp)
+            assertTrue("$chrome listSpacing must be non-negative", state.look.listSpacing >= 0.dp)
+        }
+
+        // Verify pack-distinct indicator shapes are preserved in ResolvedLook.
+        assertEquals(
+            "LCARS_SPLIT_FRAME must use asymmetric swept pill indicator",
+            RoundedCornerShape(topStart = 0.dp, topEnd = 999.dp, bottomEnd = 999.dp, bottomStart = 0.dp),
+            observedLooks[NavChrome.LCARS_SPLIT_FRAME]?.navIndicatorShape,
+        )
+        assertEquals(
+            "M3_EXPRESSIVE must use symmetric pill indicator",
+            RoundedCornerShape(999.dp),
+            observedLooks[NavChrome.M3_EXPRESSIVE]?.navIndicatorShape,
+        )
+        assertEquals(
+            "BRUTALIST must use sharp RectangleShape indicator",
+            RectangleShape,
+            observedLooks[NavChrome.BRUTALIST]?.navIndicatorShape,
+        )
     }
 }
