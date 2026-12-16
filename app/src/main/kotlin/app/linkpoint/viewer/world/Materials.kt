@@ -1112,6 +1112,10 @@ class Materials(
     var primMirror: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_mirror", targetApi = targetApi)
         private set
 
+    /** Unlit GPU GGX prefilter material for local reflection probe cubemap mips (with hardware-mip fallback). */
+    var probeGgxPrefilter: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "probe_ggx_prefilter", targetApi = targetApi)
+        private set
+
     /**
      * Attach a background-prepared optional material on the Filament main thread.
      * Returns true when a new non-null [Material] was built and bound.
@@ -2465,11 +2469,13 @@ class Materials(
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
         primMirror?.let { engine.destroyMaterial(it) }
+        probeGgxPrefilter?.let { engine.destroyMaterial(it) }
         beacon = null
         auroraSky = null
         godRays = null
         weatherPrecip = null
         primMirror = null
+        probeGgxPrefilter = null
     }
 
     companion object {
