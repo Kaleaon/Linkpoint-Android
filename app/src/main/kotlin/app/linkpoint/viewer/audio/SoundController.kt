@@ -11,6 +11,7 @@ import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundScene
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
@@ -303,12 +304,15 @@ class SoundController(
     /** Total bytes currently occupied by staged `.ogg` files on disk. */
     fun stagedBytesUsed(): Long = backend.stagedBytesUsed()
 
-    /** Switch staged sound directory, clear old grid staged files, and flush in-memory SoundPool samples when changing grids. */
+    /** Reclaim oldest inactive staged `.ogg` files until at least [bytesToFree] bytes are freed. */
+    fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = backend.reclaimStagedBytes(bytesToFree)
+
+    /** Switch staged sound directory and flush in-memory SoundPool samples while preserving previous grid staged files. */
     fun switchCacheDirectory(newDir: File) {
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
-        backend.resetForGridSwitch(newDir = newDir, clearOldDir = true)
+        backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
     }
 
     /** Stop active 3D sounds, unload SoundPool samples, and delete staged Ogg files for the current grid. */
