@@ -732,13 +732,13 @@ class ViewerHost(
             }
         },
         externalReclaimer = { bucket, bytesToFree ->
-            val sc = streamingCacheRef
-            if (sc == null || bytesToFree <= 0L) {
+            if (bytesToFree <= 0L) {
                 PurgeResult()
             } else {
                 when (bucket) {
-                    CacheBucket.DOWNLOADS -> sc.reclaimDownloadsExtraBytes(bytesToFree)
-                    CacheBucket.STREAMING -> sc.reclaimStreamingBytes(bytesToFree)
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.reclaimDownloadsExtraBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.reclaimStagedBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.reclaimStreamingBytes(bytesToFree) ?: PurgeResult()
                     else -> PurgeResult()
                 }
             }
@@ -803,6 +803,7 @@ class ViewerHost(
     val backgroundCache = BackgroundAssetCacheEngine(
         cacheManager = caches,
         scope = scope,
+        maxPendingWriteBytes = memoryBudgetProfile.backgroundWriteBehindBytes,
         onOverviewChanged = { overview -> cacheOverview.value = overview },
     )
     val backgroundCacheTelemetry = backgroundCache.telemetry
@@ -1443,6 +1444,7 @@ class ViewerHost(
         antiAliasingMode = antiAliasingMode.value,
         batterySaverEnabled = batterySaverEnabled.value,
         vsyncMode = vsyncMode.value,
+        frameRateCap = frameRateCap.value,
         renderEngineBackend = renderEngineBackend.value,
         filamentGraphicsApi = filamentGraphicsApi.value,
     )
@@ -2204,9 +2206,21 @@ class ViewerHost(
         val avatarPrefetchEnabled = combine(
             session.powerProfile,
             _worldTabActive,
-        ) { profile, worldActive ->
-            profile.avatarPrefetchEnabled && worldActive
-        }.stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled && _worldTabActive.value)
+            predictiveTexturePreloading,
+        ) { profile, worldActive, predictivePreload ->
+            profile.avatarPrefetchEnabled && worldActive && predictivePreload
+        }.stateIn(
+            scope,
+            SharingStarted.Eagerly,
+            session.powerProfile.value.avatarPrefetchEnabled &&
+                _worldTabActive.value &&
+                predictiveTexturePreloading.value,
+        )
+        val avatarPrefetchMaxAvatars = if (deviceTier == DeviceTier.CONSTRAINED) {
+            BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS
+        } else {
+            BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS
+        }
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -2222,6 +2236,7 @@ class ViewerHost(
                 requestAnim = { animations.request(it) },
             ),
             enabled = avatarPrefetchEnabled,
+            maxAvatars = avatarPrefetchMaxAvatars,
         )
         try {
             worldInput.refreshConnectedGamepads()
@@ -3800,6 +3815,9 @@ class ViewerHost(
             if (targetKey == caches.activeGridKey()) {
                 clearActiveGridCachesOnIo()
                 return@launch
+            }
+            withContext(Dispatchers.Main) {
+                webViewStorage.clearGridStorage(targetKey)
             }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
@@ -6364,6 +6382,7 @@ class ViewerHost(
         animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
+        backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)

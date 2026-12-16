@@ -274,9 +274,30 @@ verify_effective_rules() {
             live_rules = []
         end
 
+        exp_rules = expected["rules"].is_a?(Array) ? expected["rules"] : []
+        exp_types = exp_rules.select { |r| r.is_a?(Hash) }.map { |r| r["type"] }.compact.uniq
         live_types = live_rules.select { |r| r.is_a?(Hash) }.map { |r| r["type"] }
-        %w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+        exp_types.each do |req_type|
             errors << "missing effective rule type #{req_type}" unless live_types.include?(req_type)
+        end
+
+        exp_pr = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "pull_request" }
+        pr_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "pull_request" }
+        if exp_pr && !pr_rules.empty?
+            exp_pr_params = exp_pr["parameters"].is_a?(Hash) ? exp_pr["parameters"] : {}
+            %w[
+                dismiss_stale_reviews_on_push
+                require_code_owner_review
+                required_review_thread_resolution
+            ].each do |flag|
+                next unless exp_pr_params[flag] == true
+                flag_ok = pr_rules.any? do |r|
+                    r["parameters"].is_a?(Hash) && r["parameters"][flag] == true
+                end
+                unless flag_ok
+                    errors << "pull_request.#{flag} must be true"
+                end
+            end
         end
 
         rsc_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "required_status_checks" }
@@ -294,7 +315,7 @@ verify_effective_rules() {
                 checks.is_a?(Array) ? checks : []
             end.select { |c| c.is_a?(Hash) }
 
-            exp_rsc = (expected["rules"] || []).find { |r| r["type"] == "required_status_checks" }
+            exp_rsc = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "required_status_checks" }
             exp_checks = exp_rsc ? (exp_rsc.dig("parameters", "required_status_checks") || []) : []
             exp_checks.each do |exp|
                 exp_ctx = exp["context"]
@@ -305,6 +326,43 @@ verify_effective_rules() {
                 elsif !exp_id.nil? && matching_ctx.none? { |c| c["integration_id"] == exp_id }
                     actual_ids = matching_ctx.map { |c| c["integration_id"] }.uniq
                     errors << "required status check #{exp_ctx.inspect} has integration_id=#{actual_ids.inspect} (expected #{exp_id.inspect})"
+                end
+            end
+        end
+
+        exp_mq = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "merge_queue" }
+        mq_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "merge_queue" }
+        if exp_mq && !mq_rules.empty?
+            exp_mq_params = exp_mq["parameters"].is_a?(Hash) ? exp_mq["parameters"] : {}
+            mq_keys = %w[
+                grouping_strategy
+                merge_method
+                check_response_timeout_minutes
+                max_entries_to_build
+                max_entries_to_merge
+                min_entries_to_merge
+                min_entries_to_merge_wait_minutes
+            ].select { |key| exp_mq_params.key?(key) }
+
+            mq_match = mq_rules.any? do |r|
+                params = r["parameters"]
+                params.is_a?(Hash) && mq_keys.all? { |key| params[key] == exp_mq_params[key] }
+            end
+            unless mq_match
+                key_errors = []
+                mq_keys.each do |key|
+                    key_ok = mq_rules.any? do |r|
+                        r["parameters"].is_a?(Hash) && r["parameters"][key] == exp_mq_params[key]
+                    end
+                    next if key_ok
+                    actual_vals = mq_rules.map { |r| r["parameters"].is_a?(Hash) ? r["parameters"][key] : nil }.uniq
+                    live_repr = actual_vals.length == 1 ? actual_vals[0].inspect : actual_vals.inspect
+                    key_errors << "merge_queue.#{key} mismatch: live=#{live_repr}, expected=#{exp_mq_params[key].inspect}"
+                end
+                if key_errors.empty?
+                    errors << "no effective merge_queue rule matches all expected parameters"
+                else
+                    errors.concat(key_errors)
                 end
             end
         end
