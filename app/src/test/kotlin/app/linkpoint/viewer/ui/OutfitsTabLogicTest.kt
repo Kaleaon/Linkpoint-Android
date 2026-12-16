@@ -218,4 +218,66 @@ class OutfitsTabLogicTest {
         assertTrue(src.contains("removeAllClothesResult"))
         assertTrue(src.contains("detachAllAttachmentsResult"))
     }
+
+    @Test
+    fun filterCofWornAttachmentsExcludesGesturesAndUnresolvedLinksWhileKeepingAttachables() {
+        val loadedGestureId = UUID.randomUUID()
+        val unloadedGestureId = UUID.randomUUID()
+        val unresolvedLinkId = UUID.randomUUID()
+        val loadedObjId = UUID.randomUUID()
+        val loadedMeshId = UUID.randomUUID()
+        val unloadedObjId = UUID.randomUUID()
+        val unloadedAttachId = UUID.randomUUID()
+        val unloadedMeshId = UUID.randomUUID()
+        val shapeId = UUID.randomUUID()
+
+        val loadedGesture = testItem(id = loadedGestureId, parentId = rootId, name = "Wave", assetType = 21, invType = 20)
+        val loadedObj = testItem(id = loadedObjId, parentId = rootId, name = "Watch", assetType = 6, invType = 6)
+        val loadedMesh = testItem(id = loadedMeshId, parentId = rootId, name = "Mesh Boots", assetType = 49, invType = 22)
+
+        val cofEntries = listOf(
+            testItem(parentId = cofId, name = "Base Outfit", assetType = 25, invType = 8, assetId = formalId),
+            testItem(parentId = cofId, name = "Shape", assetType = 24, invType = 18, assetId = shapeId, flags = WearableType.SHAPE.code),
+            testItem(parentId = cofId, name = "Wave", assetType = 24, invType = 20, assetId = loadedGestureId),
+            testItem(parentId = cofId, name = "Unloaded Dance", assetType = 24, invType = 20, assetId = unloadedGestureId),
+            testItem(parentId = cofId, name = "Mystery Link", assetType = 24, invType = -1, assetId = unresolvedLinkId),
+            testItem(parentId = cofId, name = "Watch", assetType = 24, invType = 6, assetId = loadedObjId),
+            testItem(parentId = cofId, name = "Mesh Boots", assetType = 24, invType = 22, assetId = loadedMeshId),
+            testItem(parentId = cofId, name = "Unloaded Ring", assetType = 24, invType = 6, assetId = unloadedObjId),
+            testItem(parentId = cofId, name = "Unloaded Collar", assetType = 24, invType = 17, assetId = unloadedAttachId),
+            testItem(parentId = cofId, name = "Unloaded Hair", assetType = 24, invType = 22, assetId = unloadedMeshId),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(loadedGesture, loadedObj, loadedMesh),
+                cofId to cofEntries,
+            ),
+            loaded = setOf(rootId, cofId),
+        )
+
+        val filtered = InventoryActionLogic.filterCofWornAttachments(
+            state = state,
+            cofItems = cofEntries,
+            wornWearableItemIds = setOf(shapeId),
+        )
+        assertEquals(
+            setOf(loadedObjId, loadedMeshId, unloadedObjId, unloadedAttachId, unloadedMeshId),
+            filtered.map { state.linkTargetId(it) }.toSet(),
+        )
+
+        // When COF contains only base wearables and gestures, wornAttachments is empty.
+        val gestureOnlyCof = cofEntries.filter { state.linkTargetId(it) in setOf(formalId, shapeId, loadedGestureId, unloadedGestureId, unresolvedLinkId) }
+        assertTrue(
+            InventoryActionLogic.filterCofWornAttachments(
+                state = state,
+                cofItems = gestureOnlyCof,
+                wornWearableItemIds = setOf(shapeId),
+            ).isEmpty(),
+        )
+    }
 }
