@@ -187,7 +187,6 @@ android {
             ndk {
                 debugSymbolLevel = "FULL"
             }
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

@@ -845,24 +845,41 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("must match reusable-verify.yml job app-build", result.stderr)
 
     def test_fails_when_non_lint_build_jobs_upload_lint_results(self) -> None:
+        synthetic_upload_step = (
+            "\n"
+            "      - name: Upload synthetic lint results\n"
+            "        if: failure()\n"
+            "        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0\n"
+            "        with:\n"
+            "          name: synthetic-lint-results-${{ github.run_attempt }}\n"
+            "          path: |\n"
+            "            app/build/reports/lint-results-*.*\n"
+            "          if-no-files-found: ignore\n"
+        )
+        reusable_anchor = (
+            "          :app:checkReleaseAarMetadata\n"
+            "          :app:assembleRelease\n"
+            "          --dependency-verification=strict\n"
+            "          --continue\n"
+            "          --build-cache\n"
+            "          --no-daemon\n"
+            "          --stacktrace\n"
+        )
+        publish_anchor = (
+            "      - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums\n"
+        )
         cases = (
             (
                 ".github/workflows/reusable-verify.yml",
                 "reusable-verify.yml (job app-build",
-                "          path: |\n"
-                "            app/build/outputs/mapping/release/configuration.txt\n",
-                "          path: |\n"
-                "            app/build/outputs/mapping/release/configuration.txt\n"
-                "            app/build/reports/lint-results-*.*\n",
+                reusable_anchor,
+                reusable_anchor + synthetic_upload_step,
             ),
             (
                 ".github/workflows/publish.yml",
                 "publish.yml (job build",
-                "          path: |\n"
-                "            app/build/outputs/mapping/release/configuration.txt\n",
-                "          path: |\n"
-                "            app/build/reports/lint-results-*.*\n"
-                "            app/build/outputs/mapping/release/configuration.txt\n",
+                publish_anchor,
+                synthetic_upload_step + "\n" + publish_anchor,
             ),
         )
         for rel_path, expected_prefix, target, replacement in cases:
