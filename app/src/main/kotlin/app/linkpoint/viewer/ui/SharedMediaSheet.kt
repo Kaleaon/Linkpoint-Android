@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -118,6 +117,7 @@ import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1202,7 +1202,7 @@ fun SharedMediaSheet(
                         enabled = canControl && activeUrl.isNotBlank(),
                         color = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
-                        shape = CircleShape,
+                        shape = LocalLinkpointLook.current.buttonShape,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)
                             .testTag("shared_media_play_pause"),
@@ -1400,7 +1400,7 @@ private fun TransportCircleButton(
     ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
-        shape = CircleShape,
+        shape = LocalLinkpointLook.current.buttonShape,
         color = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainer,
         contentColor = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = if (enabled) 1f else 0.4f)),
