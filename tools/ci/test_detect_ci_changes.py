@@ -14,6 +14,7 @@ import textwrap
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import detect_ci_changes as detector  # noqa: E402
@@ -373,12 +374,22 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/LocalGridService.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallActionReceiver.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/BoundedRenderCaches.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/Geometry.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesContextManager.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesGeometryCache.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedRenderResourcePool.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/LinkpointAudioProcessingFactory.kt",
         ]
@@ -391,6 +402,36 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
+
+    def test_wall_clock_polling_baseline_triggers_core_mockgrid_and_app_only(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        scanner_path = repo_root / "core/src/testFixtures/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
+        scanner_text = scanner_path.read_text(encoding="utf-8")
+        match = re.search(
+            r'const\s+val\s+DEFAULT_BASELINE_PATH(?:\s*:\s*String)?\s*=\s*"([^"]+)"',
+            scanner_text,
+        )
+        self.assertIsNotNone(match, f"Could not find DEFAULT_BASELINE_PATH in {scanner_path}")
+        baseline_path = match.group(1)
+        self.assertTrue((repo_root / baseline_path).is_file(), f"Baseline file missing: {baseline_path}")
+
+        flags = detector.classify_changed_files([baseline_path])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "spotless": False,
+                "core": True,
+                "mockgrid": True,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": True,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "opensim": False,
+            },
+        )
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
         shared_files = [
@@ -1420,6 +1461,153 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("cron: '0 * * * *'", audit_text)
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
+
+
+class AndroidTestInstrumentationParityTest(unittest.TestCase):
+    REPO_ROOT = Path(__file__).resolve().parents[2]
+    MAIN_KOTLIN_ROOT = REPO_ROOT / "app/src/main/kotlin"
+    ANDROID_TEST_ROOT = REPO_ROOT / "app/src/androidTest"
+
+    _KOTLIN_NON_CODE_RE = re.compile(
+        r'"""[\s\S]*?"""'
+        r'|"(?:\\.|[^"\\])*"'
+        r"|'(?:\\.|[^'\\])*'"
+        r"|/\*[\s\S]*?\*/"
+        r"|//[^\n]*"
+    )
+    _PACKAGE_RE = re.compile(r"^\s*package\s+([\w.]+)", re.M)
+    _IMPORT_ALL_RE = re.compile(
+        r"^\s*import\s+([\w.]+)\.(\*|[A-Za-z_]\w*)(?:\s+as\s+([A-Za-z_]\w*))?\s*$",
+        re.M,
+    )
+    _TOP_LEVEL_TYPE_RE = re.compile(
+        r"^(?:@\w+(?:\([^)]*\))?\s+)*"
+        r"(?:(?:public|internal|private|sealed|data|value|inline|abstract|open|final|enum|annotation|expect|actual|fun)\s+)*"
+        r"(?:class|interface|object|typealias)\s+([A-Z][A-Za-z0-9_]*)",
+        re.M,
+    )
+    _TOP_LEVEL_MEMBER_RE = re.compile(
+        r"^(?:@\w+(?:\([^)]*\))?\s+)*"
+        r"(?:(?:public|internal|private|inline|suspend|const|override|expect|actual)\s+)*"
+        r"(?:fun|val|var)\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_<>.,? ]+\.)?([A-Za-z_][A-Za-z0-9_]*)",
+        re.M,
+    )
+
+    @classmethod
+    def _index_main_kotlin_symbols(
+        cls,
+    ) -> tuple[dict[tuple[str, str], set[str]], dict[tuple[str, str], set[str]], dict[str, set[str]]]:
+        type_symbols: dict[tuple[str, str], set[str]] = {}
+        all_symbols: dict[tuple[str, str], set[str]] = {}
+        pkg_files: dict[str, set[str]] = {}
+
+        for kt_file in sorted(cls.MAIN_KOTLIN_ROOT.rglob("*.kt")):
+            text = kt_file.read_text(encoding="utf-8")
+            pkg_match = cls._PACKAGE_RE.search(text)
+            if not pkg_match:
+                continue
+            pkg = pkg_match.group(1)
+            rel_path = kt_file.relative_to(cls.REPO_ROOT).as_posix()
+            pkg_files.setdefault(pkg, set()).add(rel_path)
+
+            for match in cls._TOP_LEVEL_TYPE_RE.finditer(text):
+                name = match.group(1)
+                type_symbols.setdefault((pkg, name), set()).add(rel_path)
+                all_symbols.setdefault((pkg, name), set()).add(rel_path)
+            for match in cls._TOP_LEVEL_MEMBER_RE.finditer(text):
+                name = match.group(1)
+                all_symbols.setdefault((pkg, name), set()).add(rel_path)
+
+        return type_symbols, all_symbols, pkg_files
+
+    @classmethod
+    def _collect_android_test_production_files(cls) -> tuple[dict[str, set[str]], list[str]]:
+        type_symbols, all_symbols, pkg_files = cls._index_main_kotlin_symbols()
+        referenced_by: dict[str, set[str]] = {}
+        unresolved_imports: list[str] = []
+
+        for test_file in sorted(cls.ANDROID_TEST_ROOT.rglob("*.kt")):
+            test_rel = test_file.relative_to(cls.REPO_ROOT).as_posix()
+            code = cls._KOTLIN_NON_CODE_RE.sub(" ", test_file.read_text(encoding="utf-8"))
+            pkg_match = cls._PACKAGE_RE.search(code)
+            test_pkg = pkg_match.group(1) if pkg_match else ""
+
+            explicitly_imported_names: set[str] = set()
+            for imp_match in cls._IMPORT_ALL_RE.finditer(code):
+                prefix, tail, alias = imp_match.group(1), imp_match.group(2), imp_match.group(3)
+                if tail != "*":
+                    explicitly_imported_names.add(alias or tail)
+                if prefix != "app.linkpoint.viewer" and not prefix.startswith("app.linkpoint.viewer."):
+                    continue
+                if tail == "*":
+                    matched_files = pkg_files.get(prefix, set())
+                else:
+                    matched_files = all_symbols.get((prefix, tail), set())
+                    if not matched_files:
+                        cur = prefix
+                        while "." in cur and not matched_files:
+                            cur_pkg, outer = cur.rsplit(".", 1)
+                            matched_files = all_symbols.get((cur_pkg, outer), set())
+                            cur = cur_pkg
+                if not matched_files:
+                    unresolved_imports.append(f"{test_rel}: import {prefix}.{tail}")
+                for prod_rel in matched_files:
+                    referenced_by.setdefault(prod_rel, set()).add(test_rel)
+
+            if test_pkg == "app.linkpoint.viewer" or test_pkg.startswith("app.linkpoint.viewer."):
+                same_pkg_types = sorted(
+                    name
+                    for (pkg, name) in type_symbols
+                    if pkg == test_pkg and name not in explicitly_imported_names
+                )
+                for type_name in same_pkg_types:
+                    if re.search(rf"\b{re.escape(type_name)}\b", code):
+                        for prod_rel in type_symbols[(test_pkg, type_name)]:
+                            referenced_by.setdefault(prod_rel, set()).add(test_rel)
+
+        return referenced_by, unresolved_imports
+
+    def _find_uncovered_android_test_files(self) -> list[str]:
+        referenced_by, unresolved_imports = self._collect_android_test_production_files()
+        self.assertEqual(
+            unresolved_imports,
+            [],
+            f"Unresolved app.linkpoint.viewer.* imports in app/src/androidTest/: {unresolved_imports}",
+        )
+        self.assertTrue(
+            referenced_by,
+            "Expected app/src/androidTest/ to reference at least one production Kotlin file",
+        )
+        uncovered: list[str] = []
+        for prod_rel in sorted(referenced_by):
+            flags = detector.classify_changed_files([prod_rel])
+            if not flags["app_instrumentation"]:
+                tests = ", ".join(sorted(referenced_by[prod_rel]))
+                uncovered.append(f"{prod_rel} (referenced by {tests})")
+        return uncovered
+
+    def test_all_android_test_referenced_production_files_trigger_app_instrumentation(self) -> None:
+        uncovered = self._find_uncovered_android_test_files()
+        self.assertEqual(
+            uncovered,
+            [],
+            "Production files referenced by app/src/androidTest/ must trigger app_instrumentation=True "
+            f"(update APP_INSTRUMENTATION_RE in tools/ci/detect_ci_changes.py): {uncovered}",
+        )
+
+    def test_parity_check_fails_when_allowlist_rule_omits_referenced_production_file(self) -> None:
+        narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace("|NativeJ2kDecoder", "")
+        self.assertNotEqual(
+            narrowed_pattern,
+            detector.APP_INSTRUMENTATION_RE.pattern,
+            "Expected APP_INSTRUMENTATION_RE to include NativeJ2kDecoder",
+        )
+        with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
+            uncovered = self._find_uncovered_android_test_files()
+        self.assertTrue(
+            any("app/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt" in item for item in uncovered),
+            f"Expected NativeJ2kDecoder.kt to be reported as uncovered, got: {uncovered}",
+        )
 
 
 if __name__ == "__main__":
