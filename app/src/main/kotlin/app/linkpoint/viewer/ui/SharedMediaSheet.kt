@@ -401,9 +401,17 @@ internal fun applySharedMediaWebViewMute(
     muted: Boolean,
     supportsNativeMute: Boolean = isWebViewMuteAudioSupported(),
 ) {
-    if (supportsNativeMute) {
-        val _ = runCatching { WebViewCompat.setAudioMuted(webView, muted) }
-    } else {
+    val nativeMuted =
+        supportsNativeMute &&
+            runCatching {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) {
+                    WebViewCompat.setAudioMuted(webView, muted)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+    if (!nativeMuted) {
         val _ = runCatching {
             webView.evaluateJavascript(SharedMediaLogic.buildWebViewMuteFallbackScript(muted), null)
         }
