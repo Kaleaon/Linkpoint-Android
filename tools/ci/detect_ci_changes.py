@@ -89,6 +89,7 @@ APP_BUILD_RE = re.compile(
     r"|core/build\.gradle"
     r"|materials/"
     r"|\.github/actions/setup-android-sdk/"
+    r"|tools/ci/verify_apk_native_alignment\.py$"
     r")"
 )
 
