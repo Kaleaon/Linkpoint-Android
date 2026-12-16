@@ -98,6 +98,8 @@
     <string name="event_reminder_countdown_in_progress">Em andamento</string>
     <string name="event_reminder_countdown_minutes">Em %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Começa em breve</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Os alarmes exatos estão desativados nas configurações do Android. Os lembretes podem atrasar quando o dispositivo estiver ocioso.</string>
+    <string name="event_reminder_exact_alarm_settings_action">Permitir alarmes exatos</string>
     <string name="event_reminder_existing_lead_time">Lembrete atual: %1$d min antes</string>
     <string name="event_reminder_lead_15_min">15 min antes</string>
     <string name="event_reminder_lead_1_hour">1 hora antes</string>
@@ -105,6 +107,7 @@
     <string name="event_reminder_notification_body">Começa às %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">As notificações estão desativadas nas configurações do Android. Lembrete salvo, mas os alertas só aparecerão quando forem permitidos.</string>
     <string name="event_reminder_picker_title">Agendar lembrete de teleporte</string>
+    <string name="event_reminder_scheduled_approximate_feedback">Lembrete de teletransporte salvo com horário aproximado. Permita Alarmes e lembretes nas configurações do Android para alertas exatos.</string>
     <string name="event_reminder_scheduled_feedback">Lembrete de teleporte agendado.</string>
     <string name="event_reminder_starts_at">Início: %1$s</string>
     <string name="event_reminder_unknown_region">Mundo virtual</string>

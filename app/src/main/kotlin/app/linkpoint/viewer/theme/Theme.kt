@@ -3,6 +3,9 @@ package app.linkpoint.viewer.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.View
+import android.view.ViewParent
+import android.view.Window
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +20,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 
 /** The extra tokens a palette carries beyond Material's scheme. */
@@ -431,6 +435,36 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+private fun findDialogWindow(view: View): Window? {
+    if (view is DialogWindowProvider) return view.window
+    var current: ViewParent? = view.parent
+    while (current != null) {
+        if (current is DialogWindowProvider) return current.window
+        current = current.parent
+    }
+    return null
+}
+
+/**
+ * Synchronizes status and navigation bar icon contrast on the enclosing Compose
+ * [DialogWindowProvider] window (dialogs, full-screen overlays, and Material 3 bottom sheets)
+ * with [LocalLinkpoint.current.isLight], ensuring dark icons remain legible in light palettes
+ * and custom light themes even when OS dark mode is active.
+ */
+@Composable
+fun SyncDialogWindowSystemBars() {
+    if (LocalInspectionMode.current) return
+    val view = LocalView.current
+    val isLightUi = LocalLinkpoint.current.isLight
+    SideEffect {
+        val window = findDialogWindow(view) ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = isLightUi
+            isAppearanceLightNavigationBars = isLightUi
+        }
+    }
 }
 
 @Composable
