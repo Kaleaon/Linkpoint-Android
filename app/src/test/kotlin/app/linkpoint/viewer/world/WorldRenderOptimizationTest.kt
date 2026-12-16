@@ -1623,13 +1623,17 @@ class WorldRenderOptimizationTest {
         assertFalse(thermalThrottled.guardBandEnabled)
     }
 
+    private fun readWorldSource(fileName: String): String {
+        val candidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
+        )
+        return candidates.first { it.isFile }.readText()
+    }
+
     @Test
     fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
-        val candidates = listOf(
-            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
-            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
-        )
-        val src = candidates.first { it.isFile }.readText()
+        val src = readWorldSource("WorldRenderer.kt")
         assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("private fun syncQualityPostOptions()"))
         assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
         assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
@@ -1645,11 +1649,7 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `WorldRenderer keeps main View post-processing enabled with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
-        val rendererCandidates = listOf(
-            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
-            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
-        )
-        val rendererSrc = rendererCandidates.first { it.isFile }.readText()
+        val rendererSrc = readWorldSource("WorldRenderer.kt")
         assertFalse(
             "WorldRenderer must never disable view.isPostProcessingEnabled on the main View",
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
@@ -1686,14 +1686,36 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
         )
 
-        val refractionCandidates = listOf(
-            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt"),
-            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt"),
+        assertTrue(
+            "WorldRenderer must sync planarMirrorPass exposure and invalidate cached mirror targets when exposure changes",
+            "planarMirrorPass.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)" in rendererSrc &&
+                "planarMirrorTargetValid = false" in rendererSrc,
         )
-        val refractionSrc = refractionCandidates.first { it.isFile }.readText()
+
+        val refractionSrc = readWorldSource("RefractionPass.kt")
         assertTrue(
             "RefractionPass must keep view.isPostProcessingEnabled = false",
             refractionSrc.contains("view.isPostProcessingEnabled = false"),
+        )
+
+        val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
+        assertTrue(
+            "PlanarMirrorPass must initialize camera.setExposure with FilamentRenderPolicy 1.0 baseline constants and expose setExposure",
+            "camera.setExposure(" in planarMirrorSrc &&
+                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
+                "fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float)" in planarMirrorSrc,
+        )
+
+        val localProbeSrc = readWorldSource("LocalProbeCapturePass.kt")
+        assertTrue(
+            "LocalProbeCapturePass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants",
+            "camera.setExposure(" in localProbeSrc &&
+                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in localProbeSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in localProbeSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in localProbeSrc &&
+                "fun setExposure(" !in localProbeSrc,
         )
     }
 

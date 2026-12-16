@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Verify Android APK native ABI allowlist, ABI parity, 16 KB ELF alignment, zipalign, and optional size ceiling.
+"""Verify Android APK native ABI allowlist, ABI parity, 16 KB ELF alignment, zipalign, and optional APK size ceiling.
 
 Checks performed on a target APK:
-  1. ``lib/`` contains only the expected ABI directories (default:
+  1. APK file exists, is non-empty, and (when ``--max-apk-bytes`` is set)
+     does not exceed the configured byte ceiling.
+  2. ``lib/`` contains only the expected ABI directories (default:
      ``arm64-v8a,armeabi-v7a``) and every shipped ABI directory provides
      the exact same set of ``.so`` filenames.
-  2. Every 64-bit ELF ``.so`` under ``lib/arm64-v8a/`` and ``lib/x86_64/``
+  3. Every 64-bit ELF ``.so`` under ``lib/arm64-v8a/`` and ``lib/x86_64/``
      is a valid ELF64 shared library whose ``PT_LOAD`` program headers all
      declare ``p_align >= 16384`` (``0x4000``) and a multiple of ``0x4000``.
-  3. ``zipalign -c -P 16 4 <apk>`` exits with status code 0.
-  4. When ``--max-apk-bytes`` is supplied, the APK file is non-empty and
-     does not exceed the configured byte budget (for example,
-     ``104857600`` bytes / 100 MiB for release APKs).
+  4. ``zipalign -c -P 16 4 <apk>`` exits with status code 0.
 """
 
 from __future__ import annotations
@@ -217,13 +216,16 @@ def verify_apk(
     apk_path: Path,
     expected_abis: Iterable[str] = DEFAULT_EXPECTED_ABIS,
     min_page_size: int = DEFAULT_MIN_PAGE_SIZE,
-    max_apk_bytes: int | None = None,
     zipalign_override: str | Path | None = None,
     sdk_dir: str | Path | None = None,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     env: dict[str, str] | None = None,
+    max_apk_bytes: int | None = None,
 ) -> VerificationResult:
-    """Inspect an APK for ABI allowlist, ABI parity, 16 KB ELF alignment, zipalign, and optional max size."""
+    """Inspect an APK for size budget, ABI allowlist, ABI parity, 16 KB ELF alignment, and zipalign."""
+    if max_apk_bytes is not None and max_apk_bytes <= 0:
+        raise ValueError(f"max_apk_bytes must be a positive integer (got {max_apk_bytes}).")
+
     expected_set = set(expected_abis)
     errors: list[str] = []
     libs_by_abi: dict[str, set[str]] = {}
@@ -240,22 +242,38 @@ def verify_apk(
             apk_size_bytes=None,
         )
 
-    apk_size_bytes = apk_path.stat().st_size
-    if max_apk_bytes is not None:
-        if max_apk_bytes <= 0:
-            errors.append(
-                f"Invalid max_apk_bytes={max_apk_bytes}: must be a positive integer."
-            )
-        elif apk_size_bytes <= 0:
-            errors.append(f"APK file is empty (0 bytes): {apk_path}")
-        elif apk_size_bytes > max_apk_bytes:
-            actual_mib = apk_size_bytes / (1024 * 1024)
-            budget_mib = max_apk_bytes / (1024 * 1024)
-            overrun_bytes = apk_size_bytes - max_apk_bytes
-            errors.append(
-                f"APK size {apk_size_bytes:,} bytes ({actual_mib:.2f} MiB) exceeds budget "
-                f"{max_apk_bytes:,} bytes ({budget_mib:.2f} MiB) by {overrun_bytes:,} bytes."
-            )
+    try:
+        apk_size_bytes = apk_path.stat().st_size
+    except OSError as exc:
+        return VerificationResult(
+            apk_path=apk_path,
+            abis_found=(),
+            libs_per_abi={},
+            checked_64bit_libs=0,
+            zipalign_path=None,
+            errors=(f"Failed to stat APK '{apk_path}': {exc}",),
+            apk_size_bytes=None,
+        )
+
+    if apk_size_bytes <= 0:
+        return VerificationResult(
+            apk_path=apk_path,
+            abis_found=(),
+            libs_per_abi={},
+            checked_64bit_libs=0,
+            zipalign_path=None,
+            errors=(f"APK file is empty (0 bytes): {apk_path}",),
+            apk_size_bytes=apk_size_bytes,
+        )
+
+    if max_apk_bytes is not None and apk_size_bytes > max_apk_bytes:
+        actual_mib = apk_size_bytes / (1024 * 1024)
+        budget_mib = max_apk_bytes / (1024 * 1024)
+        overrun_bytes = apk_size_bytes - max_apk_bytes
+        errors.append(
+            f"APK size {apk_size_bytes:,} bytes ({actual_mib:.2f} MiB) exceeds budget "
+            f"{max_apk_bytes:,} bytes ({budget_mib:.2f} MiB) by {overrun_bytes:,} bytes."
+        )
 
     try:
         with zipfile.ZipFile(apk_path, "r") as zf:
@@ -344,8 +362,8 @@ def verify_apk(
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Verify APK native ABI allowlist, library parity, 16 KB ELF64 PT_LOAD "
-            "alignment, zipalign -c -P 16 4 compliance, and optional maximum APK size."
+            "Verify APK size budget, native ABI allowlist, library parity, 16 KB ELF64 PT_LOAD "
+            "alignment, and zipalign -c -P 16 4 compliance."
         )
     )
     parser.add_argument("apk", type=Path, help="Path to the APK file to verify.")
@@ -369,7 +387,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Optional maximum allowed APK size in bytes "
-            f"(for example, {DEFAULT_MAX_APK_BYTES} for the 100 MiB release ceiling)."
+            f"(for example, {DEFAULT_MAX_APK_BYTES} for the 100 MiB release ceiling). "
+            "When set, fails if the APK exceeds this byte ceiling."
         ),
     )
     parser.add_argument(
@@ -415,9 +434,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         apk_path=args.apk,
         expected_abis=expected_abis,
         min_page_size=args.min_page_size,
-        max_apk_bytes=args.max_apk_bytes,
         zipalign_override=args.zipalign,
         sdk_dir=args.sdk_dir,
+        max_apk_bytes=args.max_apk_bytes,
     )
 
     if not result.ok:
@@ -431,8 +450,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     lib_count = len(next(iter(result.libs_per_abi.values()))) if result.libs_per_abi else 0
     size_summary = ""
-    if args.max_apk_bytes is not None and result.apk_size_bytes is not None:
-        size_summary = f", size={result.apk_size_bytes:,}/{args.max_apk_bytes:,} B"
+    if result.apk_size_bytes is not None:
+        if args.max_apk_bytes is not None:
+            size_summary = f", size={result.apk_size_bytes:,}/{args.max_apk_bytes:,} B"
+        else:
+            size_summary = f", size={result.apk_size_bytes:,} B"
     print(
         f"[verify_apk_native_alignment] OK: {result.apk_path} "
         f"(ABIs={','.join(result.abis_found)}, {lib_count} .so/ABI, "
