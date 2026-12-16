@@ -24069,7 +24069,7 @@ class ViewerSession(
         }
         controlFlags = f
         _locomotion.update { cur ->
-            AoLocomotionState(
+            cur.copy(
                 forward = 0,
                 strafe = 0,
                 up = 0,
@@ -24079,9 +24079,14 @@ class ViewerSession(
                 isSeated = seated,
                 isGroundSitting = groundSitting,
                 isFalling = if (clearPosture) false else cur.isFalling,
+                isPreJumping = if (clearPosture) false else cur.isPreJumping,
                 isJumping = if (clearPosture) false else cur.isJumping,
+                isLanding = if (clearPosture) false else cur.isLanding,
+                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                isFlyingSlow = if (flying) cur.isFlyingSlow else false,
                 isCrouching = if (clearPosture) false else cur.isCrouching,
                 isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
             )
         }
         if (connected) {
@@ -24396,7 +24401,7 @@ class ViewerSession(
         val groundSitting = _isGroundSitting.value
         val clearPosture = effectiveFly || seated || groundSitting
         _locomotion.update { cur ->
-            AoLocomotionState(
+            cur.copy(
                 forward = localForward,
                 strafe = localStrafe,
                 up = localUp,
@@ -24406,9 +24411,14 @@ class ViewerSession(
                 isSeated = seated,
                 isGroundSitting = groundSitting,
                 isFalling = if (clearPosture) false else cur.isFalling,
+                isPreJumping = if (clearPosture) false else cur.isPreJumping,
                 isJumping = if (clearPosture) false else cur.isJumping,
+                isLanding = if (clearPosture) false else cur.isLanding,
+                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                isFlyingSlow = if (effectiveFly) cur.isFlyingSlow else false,
                 isCrouching = if (clearPosture) false else cur.isCrouching,
                 isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
             )
         }
         if (_state.value == ConnectionState.CONNECTED) {
