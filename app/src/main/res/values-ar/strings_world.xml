@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>
+    <string name="outfits_remove_folder_failed_fallback">تعذرت إزالة %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">تمت إزالة %1$s</string>
     <string name="planet_action_backward_cd">التحرك للخلف</string>
     <string name="planet_action_fly">طيران</string>
     <string name="planet_action_fly_active">طيران ✓</string>
@@ -653,6 +655,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">تثبيت الزي</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">تحديث الصورة المصغرة</string>
+    <string name="world_outfit_lookbook_remove">إزالة</string>
     <string name="world_outfit_lookbook_search_cd">البحث في الأزياء</string>
     <string name="world_outfit_lookbook_thumb_unavailable">لا توجد لقطة متاحة من المشهد لالتقاط صورة مصغرة.</string>
     <string name="world_outfit_lookbook_thumb_updated">تم تحديث الصورة المصغرة لـ "%1$s"</string>

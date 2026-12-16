@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
+    <string name="outfits_remove_folder_failed_fallback">%1$s을(를) 제거할 수 없습니다</string>
+    <string name="outfits_remove_folder_success_fallback">%1$s 제거됨</string>
     <string name="planet_action_backward_cd">뒤로 이동</string>
     <string name="planet_action_fly">비행</string>
     <string name="planet_action_fly_active">비행 ✓</string>
@@ -603,6 +605,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">의상 고정</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">썸네일 업데이트</string>
+    <string name="world_outfit_lookbook_remove">제거</string>
     <string name="world_outfit_lookbook_search_cd">의상 검색</string>
     <string name="world_outfit_lookbook_thumb_unavailable">썸네일을 캡처할 뷰포트 스냅샷이 없습니다.</string>
     <string name="world_outfit_lookbook_thumb_updated">"%1$s" 썸네일을 업데이트했습니다</string>

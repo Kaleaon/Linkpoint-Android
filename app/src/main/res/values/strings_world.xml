@@ -96,6 +96,8 @@
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
+    <string name="outfits_remove_folder_failed_fallback">Could not remove %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">Removed %1$s</string>
     <string name="planet_action_backward_cd">Move backward</string>
     <string name="planet_action_fly">Fly</string>
     <string name="planet_action_fly_active">Fly ✓</string>
@@ -614,6 +616,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Pin outfit</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Update thumbnail</string>
+    <string name="world_outfit_lookbook_remove">Remove</string>
     <string name="world_outfit_lookbook_search_cd">Search outfits</string>
     <string name="world_outfit_lookbook_thumb_unavailable">No viewport snapshot available to capture a thumbnail.</string>
     <string name="world_outfit_lookbook_thumb_updated">Updated thumbnail for "%1$s"</string>

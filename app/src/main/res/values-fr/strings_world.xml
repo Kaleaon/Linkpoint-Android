@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
     <string name="outfits_avatar_health_open_button">Ouvrir</string>
+    <string name="outfits_remove_folder_failed_fallback">Impossible de retirer %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">%1$s retiré</string>
     <string name="planet_action_backward_cd">Reculer</string>
     <string name="planet_action_fly">Voler</string>
     <string name="planet_action_fly_active">Voler ✓</string>
@@ -623,6 +625,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Épingler la tenue</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Mettre à jour la miniature</string>
+    <string name="world_outfit_lookbook_remove">Retirer</string>
     <string name="world_outfit_lookbook_search_cd">Rechercher des tenues</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Aucune capture de la vue disponible pour créer une miniature.</string>
     <string name="world_outfit_lookbook_thumb_updated">Miniature mise à jour pour "%1$s"</string>

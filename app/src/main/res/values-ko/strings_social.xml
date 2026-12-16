@@ -258,6 +258,7 @@
     <string name="social_info_filter_all">의 모든 것</string>
     <string name="social_info_filter_destination_folders">필터 대상 폴더</string>
     <string name="social_info_filter_destination_folders_2">필터 대상 폴더 …</string>
+    <string name="social_info_folder_fallback">폴더</string>
     <string name="social_info_folder_name">Folder 이름</string>
     <string name="social_info_group_notices_count">그룹 공지 (%1$d)</string>
     <string name="social_info_has_attachment_suffix">\" · 첨부 파일이 있습니다\"</string>
@@ -288,6 +289,11 @@
     <string name="social_info_protected_system_folders">보호된 시스템 폴더는 이름, 이동, 또는 삭제할 수 없습니다.</string>
     <string name="social_info_read">읽기</string>
     <string name="social_info_read_notecard">Notecard를 읽으십시오</string>
+    <string name="social_info_remove_folder_chip">제거</string>
+    <string name="social_info_remove_folder_failed_fallback">\"%1$s\"에서 항목을 제거할 수 없습니다.</string>
+    <string name="social_info_remove_folder_success_fallback">\"%2$s\"에서 %1$d개 항목을 제거했습니다.</string>
+    <string name="social_info_remove_from_current_outfit">현재 의상에서 제거</string>
+    <string name="social_info_remove_from_current_outfit_desc">이 폴더에서 착용 중인 의상, 부착물, 제스처를 해제합니다</string>
     <string name="social_info_remove_from_layer">%1$s에서 제거</string>
     <string name="social_info_rename">이름 *</string>
     <string name="social_info_required_body_part_cannot_be">필수 신체 부위는 교체없이 제거 할 수 없습니다.</string>

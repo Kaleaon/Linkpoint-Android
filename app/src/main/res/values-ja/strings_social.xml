@@ -258,6 +258,7 @@
     <string name="social_info_filter_all">すべて すべて</string>
     <string name="social_info_filter_destination_folders">フィルター先のフォルダ</string>
     <string name="social_info_filter_destination_folders_2">フィルター先フォルダ…</string>
+    <string name="social_info_folder_fallback">フォルダ</string>
     <string name="social_info_folder_name">フォルダ名</string>
     <string name="social_info_group_notices_count">グループ通知(%1$d)</string>
     <string name="social_info_has_attachment_suffix">「・添付ファイルがある」</string>
@@ -288,6 +289,11 @@
     <string name="social_info_protected_system_folders">保護されたシステムフォルダの名前を変更、移動、削除することはできません。</string>
     <string name="social_info_read">フィードバック</string>
     <string name="social_info_read_notecard">ノートカードを読んで下さい</string>
+    <string name="social_info_remove_folder_chip">外す</string>
+    <string name="social_info_remove_folder_failed_fallback">「%1$s」からアイテムを外せませんでした。</string>
+    <string name="social_info_remove_folder_success_fallback">「%2$s」から%1$d件を外しました。</string>
+    <string name="social_info_remove_from_current_outfit">現在のアウトフィットから外す</string>
+    <string name="social_info_remove_from_current_outfit_desc">このフォルダから着用中の服・アタッチメント・ジェスチャーを外します</string>
     <string name="social_info_remove_from_layer">%1$sから削除する</string>
     <string name="social_info_rename">お名前 (必須)</string>
     <string name="social_info_required_body_part_cannot_be">交換不要で体部が取り外せない</string>

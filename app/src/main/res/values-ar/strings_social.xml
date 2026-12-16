@@ -318,6 +318,7 @@
     <string name="social_info_filter_all">كل شيء</string>
     <string name="social_info_filter_destination_folders">ملفات المقصد المصور</string>
     <string name="social_info_filter_destination_folders_2">ملفات الوجهة…</string>
+    <string name="social_info_folder_fallback">المجلد</string>
     <string name="social_info_folder_name">اسم الجندي</string>
     <string name="social_info_group_notices_count">(%1$d)</string>
     <string name="social_info_has_attachment_suffix">ملحقة</string>
@@ -353,6 +354,11 @@
     <string name="social_info_protected_system_folders">ولا يمكن إعادة تسمية ملفات النظام المحمية أو نقلها أو حذفها.</string>
     <string name="social_info_read">اقرأ</string>
     <string name="social_info_read_notecard">ملاحظــة</string>
+    <string name="social_info_remove_folder_chip">إزالة</string>
+    <string name="social_info_remove_folder_failed_fallback">تعذرت إزالة العناصر من \"%1$s\".</string>
+    <string name="social_info_remove_folder_success_fallback">تمت إزالة %1$d عناصر من \"%2$s\".</string>
+    <string name="social_info_remove_from_current_outfit">إزالة من الزي الحالي</string>
+    <string name="social_info_remove_from_current_outfit_desc">يزيل الملابس والملحقات والإيماءات المرتداة من هذا المجلد</string>
     <string name="social_info_remove_from_layer">إزالة من %1$s</string>
     <string name="social_info_rename">الاسم</string>
     <string name="social_info_required_body_part_cannot_be">جزء الجسم المطلوب لا يمكن إزالته بدون استبدال</string>
