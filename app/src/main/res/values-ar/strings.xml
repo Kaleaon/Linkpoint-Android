@@ -294,6 +294,8 @@
     <string name="inbound_share_sheet_title">المشاركة إلى Linkpoint</string>
     <string name="inbound_share_text_banner">نص مشترك · جاهز كبطاقة ملاحظات (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">نسخ إلى مخزوني…</string>
+    <string name="inventory_action_find_original">العثور على الأصل</string>
+    <string name="inventory_action_find_original_subtitle">الانتقال إلى العنصر أو المجلد الأصلي في المخزون</string>
     <string name="inventory_action_properties">الممتلكات</string>
     <string name="inventory_action_properties_subtitle">الأذون والمبدعين ومواقع البيع</string>
     <string name="inventory_action_share">شاير…</string>
@@ -385,6 +387,8 @@
     <string name="inventory_filter_settings">إعدادات البيئة</string>
     <string name="inventory_filter_textures">النصوص</string>
     <string name="inventory_filter_transfer">التحويل</string>
+    <string name="inventory_find_original_broken">تعذر العثور على العنصر الأصلي — قد يكون الرابط معطلاً أو محذوفاً.</string>
+    <string name="inventory_find_original_not_loaded">لا يزال العنصر الأصلي قيد التحميل من المخزون. حاول مرة أخرى بعد انتهاء مزامنة المجلدات.</string>
     <string name="inventory_folder_empty">هذا الملف فارغ</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="zero">لا توجد عناصر (%1$d)</item>

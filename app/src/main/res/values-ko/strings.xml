@@ -264,6 +264,8 @@
     <string name="inbound_share_sheet_title">Linkpoint로 공유</string>
     <string name="inbound_share_text_banner">공유된 텍스트 · 노트카드 (.txt) 준비 완료</string>
     <string name="inventory_action_copy_to_my_inventory">내 인벤토리로 복사…</string>
+    <string name="inventory_action_find_original">원본 찾기</string>
+    <string name="inventory_action_find_original_subtitle">인벤토리의 원본 항목 또는 폴더로 이동</string>
     <string name="inventory_action_properties">의 특징</string>
     <string name="inventory_action_properties_subtitle">권한, 제작자 및 판매 설정</string>
     <string name="inventory_action_share">공유하기 …</string>
@@ -330,6 +332,8 @@
     <string name="inventory_filter_settings">환경 설정</string>
     <string name="inventory_filter_textures">관련 기사</string>
     <string name="inventory_filter_transfer">전송</string>
+    <string name="inventory_find_original_broken">원본 항목을 찾을 수 없습니다 — 링크가 손상되었거나 삭제되었을 수 있습니다.</string>
+    <string name="inventory_find_original_not_loaded">원본 항목을 인벤토리에서 불러오는 중입니다. 폴더 동기화가 완료된 후 다시 시도하세요.</string>
     <string name="inventory_folder_empty">이 폴더는 비어 있습니다.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="other">%1$d 항목</item>
