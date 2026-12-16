@@ -202,6 +202,12 @@ object Msg {
 
     /** AvatarAppearance: Low 158, Trusted, Zerocoded (message_template.msg). Baked TextureEntry, visual shape params, and hover offset for an avatar. */
     val AvatarAppearance = low(158)
+
+    /** SetFollowCamProperties: Low 159, Trusted, Unencoded (message_template.msg). Scripted follow-camera property patch from an object. */
+    val SetFollowCamProperties = low(159)
+
+    /** ClearFollowCamProperties: Low 160, Trusted, Unencoded (message_template.msg). Clears scripted follow-camera overrides for an object. */
+    val ClearFollowCamProperties = low(160)
     val RequestPayPrice = low(161)
     val PayPriceReply = low(162)
     val KickUser = low(163)
@@ -370,6 +376,12 @@ object Msg {
     val MapItemReply = low(411)
     val ParcelMediaCommandMessage = low(419)
     val ParcelMediaUpdate = low(420)
+
+    /** LandStatRequest: Low 421, NotTrusted, Unencoded (message_template.msg). Request Top Scripts (0) or Top Colliders (1) report. */
+    val LandStatRequest = low(421)
+
+    /** LandStatReply: Low 422, Trusted, Unencoded (message_template.msg). Paginated Top Scripts / Top Colliders report rows. */
+    val LandStatReply = low(422)
     val LinkInventoryItem = low(429)
 
     /** ScriptDialog: Low 190, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. Low 430 is LargeGenericMessage, not this. */

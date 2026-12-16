@@ -236,6 +236,8 @@ class McpSessionBridgeImpl(
                 }
             }
 
+            "select_ao_set" -> selectAoSetTool(arguments)
+
             // ---- Weather & Cinematic Photography ----
             "set_weather" -> {
                 val presetKey = arguments["preset"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -254,6 +256,8 @@ class McpSessionBridgeImpl(
                 host.updateWeatherSettings(next)
                 McpExecutionResult(text = "Dynamic weather set to '${preset.label}' (intensity ${(next.intensity * 100).toInt()}%).")
             }
+
+            "set_eep_environment" -> setEepEnvironmentTool(arguments)
 
             "set_cinematic_look" -> {
                 var current = host.cinematicLook.value
@@ -997,6 +1001,117 @@ class McpSessionBridgeImpl(
             }
 
             else -> McpExecutionResult(isError = true, text = "Unsupported action '$action'. Use wear_item, detach_item, or wear_outfit.")
+        }
+    }
+
+    private fun selectAoSetTool(arguments: JsonObject): McpExecutionResult {
+        val setIdArg = arguments["setId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val setNameArg = arguments["setName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val enabledArg = arguments["enabled"]?.jsonPrimitive?.booleanOrNull
+
+        val profile = host.aoProfile.value
+        val matchedSet = when {
+            setIdArg.isNotEmpty() -> profile.sets.firstOrNull { it.id == setIdArg }
+
+            setNameArg.isNotEmpty() -> profile.sets.firstOrNull {
+                it.name.equals(setNameArg, ignoreCase = true)
+            } ?: profile.sets.firstOrNull {
+                it.name.contains(setNameArg, ignoreCase = true)
+            }
+
+            else -> null
+        }
+
+        if ((setIdArg.isNotEmpty() || setNameArg.isNotEmpty()) && matchedSet == null) {
+            return McpExecutionResult(
+                isError = true,
+                text = "AO set '${setNameArg.ifEmpty { setIdArg }}' not found.",
+            )
+        }
+
+        if (matchedSet != null) {
+            host.selectAoSet(matchedSet.id)
+        }
+        if (enabledArg != null) {
+            host.setAoEnabled(enabledArg)
+        }
+        val activeName = host.aoProfile.value.activeSet().name
+        val activeEnabled = host.aoProfile.value.enabled
+        return McpExecutionResult(
+            text = "AO set '$activeName' selected (enabled=$activeEnabled).",
+        )
+    }
+
+    private suspend fun setEepEnvironmentTool(arguments: JsonObject): McpExecutionResult {
+        val session = host.session
+        if (!session.rlva.canSetEnvironment()) {
+            return McpExecutionResult(
+                isError = true,
+                text = "EEP environment change blocked by active RLVa @setenv restriction.",
+            )
+        }
+
+        val mode = arguments["mode"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
+            .ifEmpty { "preset" }
+        val presetArg = arguments["preset"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val itemUuidArg = arguments["itemUuid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+
+        return when (mode) {
+            "shared", "region" -> {
+                host.useSharedEnvironment()
+                McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+            }
+
+            "inventory" -> {
+                val tree = session.inventory.value
+                val targetItem = if (itemUuidArg.isNotEmpty()) {
+                    runCatching { UUID.fromString(itemUuidArg) }.getOrNull()?.let { tree.findItem(it) }
+                } else if (presetArg.isNotEmpty()) {
+                    tree.items.values.asSequence().flatten().firstOrNull { item ->
+                        item.assetType == 56 &&
+                            item.name.contains(presetArg, ignoreCase = true)
+                    }
+                } else {
+                    null
+                }
+                if (targetItem == null) {
+                    return McpExecutionResult(
+                        isError = true,
+                        text = "EEP settings item '${presetArg.ifEmpty { itemUuidArg }}' not found in loaded inventory.",
+                    )
+                }
+                val parsed = runCatching { host.applyInventorySettingsLocally(targetItem) }.getOrNull()
+                if (parsed != null) {
+                    McpExecutionResult(text = "Applied inventory EEP environment '${targetItem.name}'.")
+                } else {
+                    McpExecutionResult(
+                        isError = true,
+                        text = "Could not apply inventory EEP settings '${targetItem.name}'.",
+                    )
+                }
+            }
+
+            else -> {
+                val skyName = presetArg.ifEmpty { "Midday" }
+                if (skyName.equals("region", ignoreCase = true) || skyName.equals("shared", ignoreCase = true)) {
+                    host.useSharedEnvironment()
+                    return McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+                }
+                val (azDeg, elDeg) = when (skyName.lowercase()) {
+                    "sunrise" -> 90f to 8f
+                    "midday", "noon" -> 180f to 62f
+                    "sunset" -> 270f to 8f
+                    "midnight", "night" -> 0f to -30f
+                    else -> null to null
+                }
+                host.setPhototoolsSkyPreset(
+                    preset = skyName,
+                    azimuthDeg = azDeg,
+                    elevationDeg = elDeg,
+                    activeAssetId = null,
+                )
+                McpExecutionResult(text = "Applied local EEP sky preset '$skyName'.")
+            }
         }
     }
 

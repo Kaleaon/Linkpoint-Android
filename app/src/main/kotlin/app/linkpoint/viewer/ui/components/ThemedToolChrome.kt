@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -359,12 +361,8 @@ internal fun panelChromeStyle(
 
         else -> colorScheme.onSurfaceVariant
     }
-    val bodyPad = when (look.card) {
-        CardStyle.BOX -> 10.dp
-        CardStyle.CAP, CardStyle.RULE, CardStyle.CHAMFER -> 12.dp
-        CardStyle.FLAT, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> 14.dp
-    }
-    val bodyGap = resolved.look.gap.coerceIn(8.dp, 10.dp)
+    val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
+    val bodyGap = resolved.look.gap.coerceIn(6.dp, 14.dp)
 
     return PanelChromeStyle(
         shape = shape,
@@ -855,56 +853,61 @@ fun ThemedToolPanel(
                 collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = headerActions,
             )
+            val maxMeasure = resolvedLook.measure
             if (collapsible && !fillHeight) {
                 AnimatedVisibility(
                     visible = effectiveShowBody,
                     enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
                     exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(),
                 ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                                .fillMaxWidth()
+                                .then(
+                                    if (scrollableBody) {
+                                        Modifier.verticalScroll(rememberScrollState())
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(bodyPaddingOverride ?: style.bodyPadding),
+                            verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
+                        ) {
+                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                                content()
+                            }
+                        }
+                    }
+                }
+            } else if (effectiveShowBody) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            when {
+                                fillHeight -> Modifier.weight(1f)
+                                scrollableBody -> Modifier.weight(1f, fill = false)
+                                else -> Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
                     Column(
                         modifier = Modifier
+                            .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                             .fillMaxWidth()
-                            .then(
-                                if (scrollableBody) {
-                                    Modifier.verticalScroll(rememberScrollState())
-                                } else {
-                                    Modifier
-                                },
-                            )
+                            .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                             .padding(bodyPaddingOverride ?: style.bodyPadding),
                         verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
                     ) {
                         CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
                             content()
                         }
-                    }
-                }
-            } else if (effectiveShowBody) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            when {
-                                fillHeight && scrollableBody ->
-                                    Modifier
-                                        .weight(1f)
-                                        .verticalScroll(rememberScrollState())
-
-                                fillHeight -> Modifier.weight(1f)
-
-                                scrollableBody ->
-                                    Modifier
-                                        .weight(1f, fill = false)
-                                        .verticalScroll(rememberScrollState())
-
-                                else -> Modifier
-                            },
-                        )
-                        .padding(bodyPaddingOverride ?: style.bodyPadding),
-                    verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
-                ) {
-                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                        content()
                     }
                 }
             }
@@ -1077,6 +1080,32 @@ internal fun PanelChromeHeader(
                 modifier = Modifier.padding(style.subtitleBelowPadding),
             )
         }
+    }
+}
+
+@Composable
+fun ThemedToolPanelCollapseButton(
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onToggle,
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag(testTag),
+    ) {
+        Icon(
+            imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = stringResource(
+                if (collapsed) {
+                    R.string.world_tool_dock_expand
+                } else {
+                    R.string.world_tool_dock_collapse
+                },
+            ),
+        )
     }
 }
 

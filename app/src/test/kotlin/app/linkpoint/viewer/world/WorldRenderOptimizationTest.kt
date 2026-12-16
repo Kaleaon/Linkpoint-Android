@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.DeviceTierThresholds
+import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
@@ -1893,119 +1896,96 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `DeviceCapabilityProbe classifies low-RAM, budget, mid-range, and high-end devices`() {
-        val gib = DeviceCapabilityProbe.BYTES_PER_GIB
+    fun `canonical classifyDeviceTier maps constrained, standard, and high-end profiles to matching recommended presets`() {
+        val gib = DeviceTierThresholds.BYTES_PER_GIB
 
-        // Explicit Android Go / low-RAM flag -> LOW_RAM -> GraphicsPreset.LOW
-        val lowRamFlag = DeviceCapabilityProbe.classify(
-            isLowRamDevice = true,
-            totalRamBytes = 4L * gib,
-            memoryClassMb = 256,
-            cpuCores = 8,
-            glesMajor = 3,
-            glesMinor = 2,
-            vulkan11Supported = true,
-            vulkanDriverDenylisted = false,
+        // Explicit Android Go / low-RAM flag -> CONSTRAINED -> GraphicsPreset.LOW
+        val lowRamTier = classifyDeviceTier(
+            DeviceHardwareProfile(
+                isLowRamDevice = true,
+                totalRamBytes = 4L * gib,
+                memoryClassMb = 256,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+            ),
         )
-        assertEquals(DevicePerformanceTier.LOW_RAM, lowRamFlag.tier)
-        assertEquals(GraphicsPreset.LOW, lowRamFlag.recommendedPreset)
+        assertEquals(DeviceTier.CONSTRAINED, lowRamTier)
+        assertEquals(GraphicsPreset.LOW, GraphicsPreset.byKey(DeviceTierDefaults.forTier(lowRamTier).recommendedGraphicsPresetKey))
 
-        // 2 GB and 3 GB physical RAM -> LOW_RAM -> GraphicsPreset.LOW
-        val phone3Gb = DeviceCapabilityProbe.classify(
-            isLowRamDevice = false,
-            totalRamBytes = 3L * gib,
-            memoryClassMb = 192,
-            cpuCores = 8,
-            glesMajor = 3,
-            glesMinor = 2,
-            vulkan11Supported = false,
-            vulkanDriverDenylisted = false,
+        // 4 GB budget phone -> CONSTRAINED -> GraphicsPreset.LOW
+        val budget4GbTier = classifyDeviceTier(
+            DeviceHardwareProfile(
+                isLowRamDevice = false,
+                totalRamBytes = 4L * gib,
+                memoryClassMb = 256,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+            ),
         )
-        assertEquals(DevicePerformanceTier.LOW_RAM, phone3Gb.tier)
-        assertEquals(GraphicsPreset.LOW, phone3Gb.recommendedPreset)
+        assertEquals(DeviceTier.CONSTRAINED, budget4GbTier)
+        assertEquals(GraphicsPreset.LOW, GraphicsPreset.byKey(DeviceTierDefaults.forTier(budget4GbTier).recommendedGraphicsPresetKey))
 
-        // OpenGL ES 2.0-only device -> LOW_RAM
-        val gles2 = DeviceCapabilityProbe.classify(
-            isLowRamDevice = false,
-            totalRamBytes = 6L * gib,
-            memoryClassMb = 256,
-            cpuCores = 8,
-            glesMajor = 2,
-            glesMinor = 0,
-            vulkan11Supported = false,
-            vulkanDriverDenylisted = false,
+        // Weak GPU on 6 GB phone -> CONSTRAINED -> GraphicsPreset.LOW
+        val weakGpuTier = classifyDeviceTier(
+            DeviceHardwareProfile(
+                isLowRamDevice = false,
+                totalRamBytes = 6L * gib,
+                memoryClassMb = 256,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+                gpuRenderer = "PowerVR Rogue GE8320",
+            ),
         )
-        assertEquals(DevicePerformanceTier.LOW_RAM, gles2.tier)
+        assertEquals(DeviceTier.CONSTRAINED, weakGpuTier)
+        assertEquals(GraphicsPreset.LOW, GraphicsPreset.byKey(DeviceTierDefaults.forTier(weakGpuTier).recommendedGraphicsPresetKey))
 
-        // 4 GB budget phone -> BUDGET -> GraphicsPreset.LOW_MID
-        val budget4Gb = DeviceCapabilityProbe.classify(
-            isLowRamDevice = false,
-            totalRamBytes = 4L * gib,
-            memoryClassMb = 256,
-            cpuCores = 8,
-            glesMajor = 3,
-            glesMinor = 2,
-            vulkan11Supported = true,
-            vulkanDriverDenylisted = false,
+        // 6 GB mid-range phone -> STANDARD -> GraphicsPreset.MID
+        val midRange6GbTier = classifyDeviceTier(
+            DeviceHardwareProfile(
+                isLowRamDevice = false,
+                totalRamBytes = 6L * gib,
+                memoryClassMb = 256,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+                gpuRenderer = "Adreno (TM) 642L",
+            ),
         )
-        assertEquals(DevicePerformanceTier.BUDGET, budget4Gb.tier)
-        assertEquals(GraphicsPreset.LOW_MID, budget4Gb.recommendedPreset)
+        assertEquals(DeviceTier.STANDARD, midRange6GbTier)
+        assertEquals(GraphicsPreset.MID, GraphicsPreset.byKey(DeviceTierDefaults.forTier(midRange6GbTier).recommendedGraphicsPresetKey))
 
-        // Denylisted Vulkan driver on 6 GB phone -> BUDGET
-        val denylistedGpu = DeviceCapabilityProbe.classify(
-            isLowRamDevice = false,
-            totalRamBytes = 6L * gib,
-            memoryClassMb = 256,
-            cpuCores = 8,
-            glesMajor = 3,
-            glesMinor = 2,
-            vulkan11Supported = true,
-            vulkanDriverDenylisted = true,
+        // 8+ GB flagship -> HIGH_END -> GraphicsPreset.HIGH
+        val highEnd8GbTier = classifyDeviceTier(
+            DeviceHardwareProfile(
+                isLowRamDevice = false,
+                totalRamBytes = 8L * gib,
+                memoryClassMb = 512,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 3,
+                gpuRenderer = "Adreno (TM) 740",
+            ),
         )
-        assertEquals(DevicePerformanceTier.BUDGET, denylistedGpu.tier)
-        assertEquals(GraphicsPreset.LOW_MID, denylistedGpu.recommendedPreset)
+        assertEquals(DeviceTier.HIGH_END, highEnd8GbTier)
+        assertEquals(GraphicsPreset.HIGH, GraphicsPreset.byKey(DeviceTierDefaults.forTier(highEnd8GbTier).recommendedGraphicsPresetKey))
 
-        // 6 GB mid-range phone -> MID_RANGE -> GraphicsPreset.MID
-        val midRange6Gb = DeviceCapabilityProbe.classify(
-            isLowRamDevice = false,
-            totalRamBytes = 6L * gib,
-            memoryClassMb = 256,
-            cpuCores = 8,
-            glesMajor = 3,
-            glesMinor = 2,
-            vulkan11Supported = true,
-            vulkanDriverDenylisted = false,
-        )
-        assertEquals(DevicePerformanceTier.MID_RANGE, midRange6Gb.tier)
-        assertEquals(GraphicsPreset.MID, midRange6Gb.recommendedPreset)
-
-        // 8+ GB flagship with 8 cores + Vulkan 1.1 -> HIGH_END -> GraphicsPreset.MID_HIGH
-        val highEnd8Gb = DeviceCapabilityProbe.classify(
-            isLowRamDevice = false,
-            totalRamBytes = 8L * gib,
-            memoryClassMb = 512,
-            cpuCores = 8,
-            glesMajor = 3,
-            glesMinor = 2,
-            vulkan11Supported = true,
-            vulkanDriverDenylisted = false,
-        )
-        assertEquals(DevicePerformanceTier.HIGH_END, highEnd8Gb.tier)
-        assertEquals(GraphicsPreset.MID_HIGH, highEnd8Gb.recommendedPreset)
-
-        // Unknown/zero hardware metrics fall back safely to MID_RANGE
-        val unknown = DeviceCapabilityProbe.classify(
-            isLowRamDevice = false,
-            totalRamBytes = 0L,
-            memoryClassMb = 0,
-            cpuCores = 0,
-            glesMajor = 0,
-            glesMinor = 0,
-            vulkan11Supported = false,
-            vulkanDriverDenylisted = false,
-        )
-        assertEquals(DevicePerformanceTier.MID_RANGE, unknown.tier)
-        assertEquals(GraphicsPreset.MID, unknown.recommendedPreset)
+        // Unknown/zero hardware metrics fall back safely to STANDARD -> GraphicsPreset.MID
+        val unknownTier = classifyDeviceTier(DeviceHardwareProfile())
+        assertEquals(DeviceTier.STANDARD, unknownTier)
+        assertEquals(GraphicsPreset.MID, GraphicsPreset.byKey(DeviceTierDefaults.forTier(unknownTier).recommendedGraphicsPresetKey))
     }
 
     @Test
@@ -2116,87 +2096,30 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `bootstrapFirstLaunchGraphicsPreset applies detected tier once and never overwrites existing preferences`() {
-        fun inMemoryPrefs(): app.linkpoint.viewer.data.Prefs {
-            val map = LinkedHashMap<String, Any?>()
-            val sp = object : android.content.SharedPreferences {
-                override fun getAll(): MutableMap<String, *> = LinkedHashMap(map)
-                override fun getString(key: String?, defValue: String?): String? = (map[key] as? String) ?: defValue
-
-                @Suppress("UNCHECKED_CAST")
-                override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (map[key] as? Set<String>)?.toMutableSet() ?: defValues
-                override fun getInt(key: String?, defValue: Int): Int = (map[key] as? Int) ?: defValue
-                override fun getLong(key: String?, defValue: Long): Long = (map[key] as? Long) ?: defValue
-                override fun getFloat(key: String?, defValue: Float): Float = (map[key] as? Float) ?: defValue
-                override fun getBoolean(key: String?, defValue: Boolean): Boolean = (map[key] as? Boolean) ?: defValue
-                override fun contains(key: String?): Boolean = map.containsKey(key)
-                override fun registerOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-                override fun unregisterOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-                override fun edit(): android.content.SharedPreferences.Editor = object : android.content.SharedPreferences.Editor {
-                    private val staged = LinkedHashMap<String, Any?>()
-                    private val removals = HashSet<String>()
-                    private var clearAll = false
-                    override fun putString(key: String, value: String?) = apply { if (value == null) removals += key else staged[key] = value }
-                    override fun putStringSet(key: String, values: MutableSet<String>?) = apply { if (values == null) removals += key else staged[key] = values.toSet() }
-                    override fun putInt(key: String, value: Int) = apply { staged[key] = value }
-                    override fun putLong(key: String, value: Long) = apply { staged[key] = value }
-                    override fun putFloat(key: String, value: Float) = apply { staged[key] = value }
-                    override fun putBoolean(key: String, value: Boolean) = apply { staged[key] = value }
-                    override fun remove(key: String) = apply { removals += key }
-                    override fun clear() = apply { clearAll = true }
-                    override fun commit(): Boolean {
-                        apply()
-                        return true
-                    }
-
-                    override fun apply() {
-                        if (clearAll) map.clear()
-                        removals.forEach { map.remove(it) }
-                        map.putAll(staged)
-                    }
-                }
-            }
-            return app.linkpoint.viewer.data.Prefs(sp)
-        }
-
-        // 1. Clean install on a LOW_RAM device applies GraphicsPreset.LOW once
-        val cleanPrefs = inMemoryPrefs()
-        assertFalse(cleanPrefs.graphicsAutoTierApplied)
-        assertTrue(
-            app.linkpoint.viewer.data
-                .bootstrapFirstLaunchGraphicsPreset(cleanPrefs, GraphicsPreset.LOW),
-        )
-        assertTrue(cleanPrefs.graphicsAutoTierApplied)
-        assertEquals(64f, cleanPrefs.drawDistanceMeters, 0.001f)
-        assertEquals(350, cleanPrefs.maxDrawnObjects)
-        assertEquals(64, cleanPrefs.vramBudgetMb)
-        assertEquals(35_000, cleanPrefs.maxAvatarComplexity)
-        assertEquals(AntiAliasingMode.NONE, cleanPrefs.antiAliasingMode)
-        assertFalse(cleanPrefs.keepWorldSceneInBackground)
-        assertFalse(cleanPrefs.predictiveTexturePreloading)
-        assertFalse(cleanPrefs.auroraGodRaysEnabled)
-        assertFalse(cleanPrefs.auroraSkyEnabled)
-
-        // 2. Subsequent launch skips bootstrap even if user later customizes settings
-        cleanPrefs.drawDistanceMeters = 192f
-        assertFalse(
-            app.linkpoint.viewer.data
-                .bootstrapFirstLaunchGraphicsPreset(cleanPrefs, GraphicsPreset.LOW),
-        )
-        assertEquals(192f, cleanPrefs.drawDistanceMeters, 0.001f)
-
-        // 3. Existing user upgrading with persisted custom graphics keys is never overwritten
-        val upgradePrefs = inMemoryPrefs()
-        upgradePrefs.drawDistanceMeters = 256f
-        upgradePrefs.shadowDetail = 2
-        assertFalse(upgradePrefs.graphicsAutoTierApplied)
-        assertFalse(
-            app.linkpoint.viewer.data
-                .bootstrapFirstLaunchGraphicsPreset(upgradePrefs, GraphicsPreset.LOW),
-        )
-        assertTrue(upgradePrefs.graphicsAutoTierApplied)
-        assertEquals(256f, upgradePrefs.drawDistanceMeters, 0.001f)
-        assertEquals(2, upgradePrefs.shadowDetail)
+    fun `DeviceTierDefaults CONSTRAINED matches GraphicsPreset LOW budgets without persisting keys`() {
+        val constrained = DeviceTierDefaults.CONSTRAINED
+        val low = GraphicsPreset.LOW
+        assertEquals(low.key, constrained.recommendedGraphicsPresetKey)
+        assertEquals(low.drawDistanceMeters, constrained.drawDistanceMeters, 0.001f)
+        assertEquals(low.maxDrawnObjects, constrained.maxDrawnObjects)
+        assertEquals(low.lodFactor, constrained.lodFactor, 0.001f)
+        assertEquals(low.shadowDetail, constrained.shadowDetail)
+        assertEquals(low.shadowResolutionScale, constrained.shadowResolutionScale, 0.001f)
+        assertEquals(low.glowOn, constrained.glowOn)
+        assertEquals(low.dynamicSkyIbl, constrained.dynamicSkyIbl)
+        assertEquals(low.vramBudgetMb, constrained.vramBudgetMb)
+        assertEquals(low.maxTextureDimension, constrained.maxTextureDimension)
+        assertEquals(low.maxAvatarComplexity, constrained.maxAvatarComplexity)
+        assertEquals(low.antiAliasingMode.key, constrained.antiAliasingModeKey)
+        assertEquals(low.ssaoQuality.key, constrained.ssaoQualityKey)
+        assertEquals(low.maxFilamentLocalLights, constrained.maxFilamentLocalLights)
+        assertEquals(low.maxGlesLocalLights, constrained.maxGlesLocalLights)
+        assertEquals(low.maxParticles, constrained.maxParticles)
+        assertEquals(low.maxWeatherDrops, constrained.maxWeatherDrops)
+        assertEquals(low.keepWorldSceneInBackground, constrained.keepWorldSceneInBackground)
+        assertEquals(low.predictiveTexturePreloading, constrained.predictiveTexturePreloading)
+        assertEquals(low.auroraGodRaysEnabled, constrained.auroraGodRaysEnabled)
+        assertEquals(low.auroraSkyEnabled, constrained.auroraSkyEnabled)
     }
 
     @Test

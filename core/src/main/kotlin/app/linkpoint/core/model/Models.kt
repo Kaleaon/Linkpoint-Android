@@ -2194,6 +2194,51 @@ data class EstateCovenantInfo(
     val estateOwnerId: UUID,
 )
 
+/** Report type for Second Life `LandStatRequest` / `LandStatReply` (`Low 421` / `Low 422`). */
+enum class LandStatReportType(val code: Long) {
+    TOP_SCRIPTS(0L),
+    TOP_COLLIDERS(1L),
+    ;
+
+    companion object {
+        fun fromCode(code: Long): LandStatReportType = entries.firstOrNull { it.code == code } ?: TOP_SCRIPTS
+    }
+}
+
+/** Request flag bitmask constants for `LandStatRequest` (`Low 421`). */
+object LandStatRequestFlags {
+    const val NONE: Long = 0L
+    const val FILTER_BY_PARCEL: Long = 1L
+    const val FILTER_BY_OWNER: Long = 2L
+    const val FILTER_BY_OBJECT: Long = 4L
+    const val FILTER_BY_PARCEL_NAME: Long = 8L
+}
+
+/** One scripted or colliding object row returned by `LandStatReply` (`Low 422`). */
+data class LandStatEntry(
+    val taskLocalId: Long,
+    val taskId: UUID,
+    val locationX: Float,
+    val locationY: Float,
+    val locationZ: Float,
+    val score: Float,
+    val taskName: String,
+    val ownerName: String,
+    val timeStamp: Float? = null,
+    val monoScore: Float? = null,
+    val publicUrls: Int? = null,
+)
+
+/** Reactive state for the active estate Top Scripts / Top Colliders inspection in [ViewerSession]. */
+data class LandStatReportState(
+    val reportType: LandStatReportType = LandStatReportType.TOP_SCRIPTS,
+    val requestFlags: Long = LandStatRequestFlags.NONE,
+    val entries: List<LandStatEntry> = emptyList(),
+    val totalObjectCount: Int = 0,
+    val isLoading: Boolean = false,
+    val hasReceivedReply: Boolean = false,
+)
+
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
     abstract val id: UUID

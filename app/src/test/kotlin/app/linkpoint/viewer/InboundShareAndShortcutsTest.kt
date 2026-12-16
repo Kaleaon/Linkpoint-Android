@@ -402,6 +402,7 @@ class InboundShareAndShortcutsTest {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
         val activities = doc.getElementsByTagName("activity")
         var foundImageSend = false
+        var foundImageSendMultiple = false
         var foundTextSend = false
         var foundShortcutsMeta = false
 
@@ -414,14 +415,16 @@ class InboundShareAndShortcutsTest {
                 when (child.nodeName) {
                     "intent-filter" -> {
                         var hasSend = false
+                        var hasSendMultiple = false
                         var hasDefault = false
                         val mimeTypes = mutableSetOf<String>()
                         for (k in 0 until child.childNodes.length) {
                             val node = child.childNodes.item(k)
                             val attrs = node.attributes ?: continue
                             when (node.nodeName) {
-                                "action" -> if (attrs.getNamedItem("android:name")?.nodeValue == "android.intent.action.SEND") {
-                                    hasSend = true
+                                "action" -> when (attrs.getNamedItem("android:name")?.nodeValue) {
+                                    "android.intent.action.SEND" -> hasSend = true
+                                    "android.intent.action.SEND_MULTIPLE" -> hasSendMultiple = true
                                 }
 
                                 "category" -> if (attrs.getNamedItem("android:name")?.nodeValue == "android.intent.category.DEFAULT") {
@@ -434,6 +437,9 @@ class InboundShareAndShortcutsTest {
                         if (hasSend && hasDefault) {
                             if ("image/*" in mimeTypes) foundImageSend = true
                             if ("text/plain" in mimeTypes) foundTextSend = true
+                        }
+                        if (hasSendMultiple && hasDefault) {
+                            if ("image/*" in mimeTypes) foundImageSendMultiple = true
                         }
                     }
 
@@ -450,6 +456,7 @@ class InboundShareAndShortcutsTest {
         }
 
         assertTrue("ACTION_SEND image/* filter must be declared", foundImageSend)
+        assertTrue("ACTION_SEND_MULTIPLE image/* filter must be declared", foundImageSendMultiple)
         assertTrue("ACTION_SEND text/plain filter must be declared", foundTextSend)
         assertTrue("android.app.shortcuts meta-data must reference @xml/shortcuts", foundShortcutsMeta)
 
@@ -464,5 +471,158 @@ class InboundShareAndShortcutsTest {
         assertNotNull(ids)
         assertTrue(LauncherShortcutActions.ID_STATIC_TELEPORT_HOME in ids)
         assertTrue(LauncherShortcutActions.ID_STATIC_UPLOAD_TEXTURE in ids)
+
+        val shareTargetNodes = shortcutsDoc.getElementsByTagName("share-target")
+        assertEquals("shortcuts.xml must declare a share-target for Direct Share", 1, shareTargetNodes.length)
+        val targetNode = shareTargetNodes.item(0)
+        assertEquals(
+            "app.linkpoint.viewer.MainActivity",
+            targetNode.attributes?.getNamedItem("android:targetClass")?.nodeValue,
+        )
+        var foundPlainTextMime = false
+        var foundConversationCategory = false
+        for (idx in 0 until targetNode.childNodes.length) {
+            val child = targetNode.childNodes.item(idx)
+            val attrs = child.attributes ?: continue
+            when (child.nodeName) {
+                "data" -> if (attrs.getNamedItem("android:mimeType")?.nodeValue == "text/plain") {
+                    foundPlainTextMime = true
+                }
+
+                "category" -> if (attrs.getNamedItem("android:name")?.nodeValue == ConversationBubblePolicy.CATEGORY_CONVERSATION) {
+                    foundConversationCategory = true
+                }
+            }
+        }
+        assertTrue("share-target must declare text/plain MIME type", foundPlainTextMime)
+        assertTrue("share-target must match android.shortcut.conversation category", foundConversationCategory)
+    }
+
+    // ---- Direct Share shortcut ID parsing ------------------------------------------------------
+
+    @Test
+    fun parsesDirectShareConversationShortcutIdsAndRoutesSlurlToTargetChat() {
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        assertEquals(
+            DirectShareTarget.PrivateIm(peerId),
+            InboundShareParser.parseDirectShareShortcutId("conv_im_$peerId"),
+        )
+        assertEquals(
+            DirectShareTarget.GroupChat(groupId),
+            InboundShareParser.parseDirectShareShortcutId("conv_group_$groupId"),
+        )
+        assertNull(InboundShareParser.parseDirectShareShortcutId("conv_im_not-a-uuid"))
+        assertNull(InboundShareParser.parseDirectShareShortcutId("conv_group_"))
+        assertNull(InboundShareParser.parseDirectShareShortcutId("dynamic_saved_account"))
+        assertNull(InboundShareParser.parseDirectShareShortcutId(null))
+
+        val directImResult = InboundShareParser.parseSend(
+            mimeType = "text/plain",
+            streamUriString = null,
+            sharedText = "Meet at secondlife://Ahern/128/128/30!",
+            shortcutId = "conv_im_$peerId",
+        )
+        assertTrue(directImResult is InboundShareResult.SharedText)
+        val directShared = directImResult as InboundShareResult.SharedText
+        assertEquals(DirectShareTarget.PrivateIm(peerId), directShared.directShareTarget)
+        assertEquals("conv_im_$peerId", directShared.shortcutId)
+        assertEquals("Meet at secondlife://Ahern/128/128/30!", directShared.text)
+    }
+
+    // ---- Multi-image ACTION_SEND_MULTIPLE parsing & batch staging cleanup ----------------------
+
+    @Test
+    fun parsesMultiImageBatchesFiltersInvalidSchemesAndCapsAtTen() {
+        val mixedUris = listOf(
+            "content://media/external/images/media/1",
+            "https://evil.example/image.png",
+            "file:///storage/emulated/0/DCIM/2.jpg",
+            "javascript:alert(1)",
+            "   ",
+            "content://media/external/images/media/3",
+        )
+        val mixedResult = InboundShareParser.parseSendMultiple("image/*", mixedUris)
+        assertTrue(mixedResult is InboundShareResult.SharedImageBatch)
+        val batch = mixedResult as InboundShareResult.SharedImageBatch
+        assertEquals(3, batch.uriStrings.size)
+        assertEquals(3, batch.skippedInvalidCount)
+        assertEquals(0, batch.truncatedCount)
+
+        val twelveValidUris = (1..12).map { idx -> "content://media/external/images/media/$idx" }
+        val cappedResult = InboundShareParser.parseSendMultiple("image/jpeg", twelveValidUris)
+        assertTrue(cappedResult is InboundShareResult.SharedImageBatch)
+        val capped = cappedResult as InboundShareResult.SharedImageBatch
+        assertEquals(InboundShareParser.MAX_SHARED_IMAGE_BATCH_COUNT, capped.uriStrings.size)
+        assertEquals(2, capped.truncatedCount)
+        assertEquals(0, capped.skippedInvalidCount)
+
+        val allInvalid = InboundShareParser.parseSendMultiple("image/*", listOf("https://example.com/a.jpg", ""))
+        assertTrue(allInvalid is InboundShareResult.InvalidUri)
+
+        val wrongMime = InboundShareParser.parseSendMultiple("text/plain", listOf("content://media/1"))
+        assertTrue(wrongMime is InboundShareResult.Unsupported)
+    }
+
+    @Test
+    fun cleanupStaleFilesPreservesActiveBatchDirectoryAndDeletesStaleBatches() {
+        val cacheDir = tempFolder.newFolder("inbound_batch_cache")
+        val stagingRoot = File(cacheDir, "inbound_shares").apply { val _ = mkdirs() }
+        val staleBatch = File(stagingRoot, "batch_old").apply { val _ = mkdirs() }
+        val staleFile = File(staleBatch, "item_0.jpg").apply { writeBytes(ByteArray(32) { 1 }) }
+        val activeBatch = File(stagingRoot, "batch_active").apply { val _ = mkdirs() }
+        val activeFile = File(activeBatch, "item_0.png").apply { writeBytes(ByteArray(64) { 2 }) }
+
+        val deleted = InboundShareStager.cleanupStaleFiles(
+            cacheDir = cacheDir,
+            keepDirPath = activeBatch.absolutePath,
+        )
+        assertEquals(1, deleted)
+        assertFalse("Stale batch file must be deleted", staleFile.exists())
+        assertFalse("Stale batch directory must be deleted", staleBatch.exists())
+        assertTrue("Active batch directory must be preserved", activeBatch.exists())
+        assertTrue("Active batch file must be preserved", activeFile.exists())
+
+        assertTrue(InboundShareStager.deleteBatchDirectory(activeBatch.absolutePath))
+        assertFalse("Deleted batch directory must no longer exist", activeBatch.exists())
+    }
+
+    // ---- LauncherShortcutPublisher: non-destructive updates preserve conversation shortcuts ----
+
+    @Test
+    fun nonDestructiveLauncherShortcutUpdatePreservesConversationShortcuts() {
+        val dynamicStore = linkedMapOf(
+            "conv_im_${UUID.randomUUID()}" to "Aria Vance",
+            "conv_group_${UUID.randomUUID()}" to "Builders Brewery",
+            LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT to "Old Account",
+            LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK to "Old Landmark",
+        )
+        val initialConvIds = dynamicStore.keys.filter { it.startsWith("conv_") }.toSet()
+
+        // Update with only saved account (landmark removed)
+        LauncherShortcutPublisher.applyManagedDynamicShortcutUpdate(
+            desiredIds = setOf(LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT),
+            shortcuts = listOf(LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT to "New Account"),
+            removeDynamicShortcuts = { ids -> ids.forEach { dynamicStore.remove(it) } },
+            addDynamicShortcuts = { items -> items.forEach { (id, label) -> dynamicStore[id] = label } },
+        )
+
+        assertTrue("Conversation shortcuts must remain intact", dynamicStore.keys.containsAll(initialConvIds))
+        assertEquals("New Account", dynamicStore[LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT])
+        assertFalse(
+            "Stale favorite landmark shortcut should be removed",
+            LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK in dynamicStore,
+        )
+
+        // Update with zero launcher shortcuts (both launcher IDs removed, conversation shortcuts still intact)
+        LauncherShortcutPublisher.applyManagedDynamicShortcutUpdate(
+            desiredIds = emptySet(),
+            shortcuts = emptyList<Pair<String, String>>(),
+            removeDynamicShortcuts = { ids -> ids.forEach { dynamicStore.remove(it) } },
+            addDynamicShortcuts = { items -> items.forEach { (id, label) -> dynamicStore[id] = label } },
+        )
+
+        assertEquals(initialConvIds, dynamicStore.keys)
     }
 }

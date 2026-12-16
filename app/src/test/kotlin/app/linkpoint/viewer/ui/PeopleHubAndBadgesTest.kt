@@ -110,7 +110,7 @@ class PeopleHubAndBadgesTest {
         assertTrue(SplitCockpitPane.entries.any { it.name == "PEOPLE" })
         assertFalse(SplitCockpitPane.entries.any { it.name == "RADAR" })
         val moreSrc = File(uiDir(), "ui/MoreScreens.kt").readText()
-        assertFalse(moreSrc.contains("MoreScreen.GROUPS"))
+        assertTrue(moreSrc.contains("MoreScreen.GROUPS"))
         assertFalse(moreSrc.contains("MoreScreen.CONTACTS"))
     }
 

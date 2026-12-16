@@ -391,6 +391,9 @@ class ReconnectContinuityAndClassifierTest {
 
             // Also verify BUSY_ANIM_ID replay on a subsequent transient reconnect without ChatSessionRequest (UDP fallback).
             session.setPresence(PresenceStatus.BUSY)
+            sim.signal.awaitCondition(what = "BUSY_ANIM_ID received before transient disconnect") {
+                sim.animationsReceived.any { it == (PresenceStatus.BUSY_ANIM_ID to true) }
+            }
             session.triggerTransientDisconnectForTesting()
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
             assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
@@ -473,6 +476,9 @@ class ReconnectContinuityAndClassifierTest {
 
             // 4. Transient disconnect followed by different gridKey discards snapshot without leaking.
             session.setPresence(PresenceStatus.BUSY)
+            simB.signal.awaitCondition(what = "Agni BUSY animation received before disconnect") {
+                simB.animationsReceived.any { it == (PresenceStatus.BUSY_ANIM_ID to true) }
+            }
             session.startGroupSession(g1)
             simB.sendGroupChat(g1, peer, "Bob", "Agni group chat")
             val _ = session.groupChat.awaitState(what = "msg on Agni") { it[g1]?.size == 1 }
