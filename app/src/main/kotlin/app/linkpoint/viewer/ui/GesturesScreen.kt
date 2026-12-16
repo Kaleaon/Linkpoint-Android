@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.Dispatchers
@@ -130,13 +132,13 @@ fun GesturesScreen(host: ViewerHost) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                FilledTonalIconButton(
+                                ThemedFilledTonalIconButton(
                                     onClick = { host.session.playGesture(g) },
                                     modifier = Modifier.testTag("gesture_play_${g.itemId}").minimumInteractiveComponentSize(),
                                 ) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = "Play $gestureName")
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = { host.session.deactivateGesture(g.itemId) },
                                     modifier = Modifier.testTag("gesture_deactivate_${g.itemId}").minimumInteractiveComponentSize(),
                                 ) {
@@ -183,13 +185,13 @@ fun GesturesScreen(host: ViewerHost) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = { host.session.playGestureItem(item) },
                                     modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = "Play $itemName")
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         if (isActive) {
                                             host.session.deactivateGesture(item.id)

@@ -26,7 +26,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -193,7 +193,7 @@ fun RoutinesAndRulesContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = onBack,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -757,7 +757,7 @@ private fun RoutineManageCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!routine.isBuiltIn) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = onMoveUp,
                         enabled = canMoveUp,
                         modifier = Modifier
@@ -769,7 +769,7 @@ private fun RoutineManageCard(
                             contentDescription = stringResource(R.string.automation_move_up_cd),
                         )
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = onMoveDown,
                         enabled = canMoveDown,
                         modifier = Modifier
@@ -1162,7 +1162,7 @@ private fun RoutineBuilderSheet(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = {
                                     if (idx > 0) {
                                         val mutable = steps.toMutableList()
@@ -1179,7 +1179,7 @@ private fun RoutineBuilderSheet(
                                     contentDescription = stringResource(R.string.automation_move_up_cd),
                                 )
                             }
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = {
                                     if (idx < steps.lastIndex) {
                                         val mutable = steps.toMutableList()
@@ -1196,7 +1196,7 @@ private fun RoutineBuilderSheet(
                                     contentDescription = stringResource(R.string.automation_move_down_cd),
                                 )
                             }
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { steps = steps.filterIndexed { i, _ -> i != idx } },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {

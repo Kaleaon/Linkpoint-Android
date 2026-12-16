@@ -900,7 +900,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         wf_path = fixture / ".github/workflows/ruleset-drift-check.yml"
         content = wf_path.read_text(encoding="utf-8")
         content = content.replace("  schedule:\n    - cron: '0 */6 * * *'\n", "", 1)
-        content = content.replace("--verify", "--dry-run", 1)
+        content = content.replace("--verify", "--dry-run")
         wf_path.write_text(content, encoding="utf-8")
 
         result = self._run_guardrails(fixture)

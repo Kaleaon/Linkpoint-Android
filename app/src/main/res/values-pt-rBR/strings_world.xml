@@ -310,8 +310,10 @@
     <string name="world_build_studio_features_section_light">Luz pontual</string>
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Projetor de luz</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">Corrija os campos numéricos inválidos antes de aplicar</string>
     <string name="world_build_studio_hide_uuid">Esconda o UUID.</string>
     <string name="world_build_studio_inspect">Inspecionar</string>
+    <string name="world_build_studio_invalid_number_error">Número inválido</string>
     <string name="world_build_studio_invalid_uuid_error">Introduza um válido 36 caracteres UUID ou escolha no Inventário.</string>
     <string name="world_build_studio_link">Vincular</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Carregando o conteúdo do objeto do simulador…</string>
@@ -553,6 +555,7 @@
     <string name="world_map_go">Vá.</string>
     <string name="world_map_ground_default_hint">Solo padrão (%1$d m)</string>
     <string name="world_map_hud_coords">Grade %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">Número inválido</string>
     <string name="world_map_jump_dialog_title">Ir para coordenadas do grid</string>
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Grade X (0–65535)</string>
@@ -582,7 +585,7 @@
     <string name="world_map_offline_water">Offline / Água</string>
     <string name="world_map_places">Lugares</string>
     <string name="world_map_refresh">Atualizar mapa</string>
-    <string name="world_map_region_128_128_30_or">Região/128/128/30 ou segunda vida…</string>
+    <string name="world_map_region_128_128_30_or">Região/128/128/30 ou secondlife://…</string>
     <string name="world_map_same_region_altitude_hint">Altitude atual (%1$d m)</string>
     <string name="world_map_searching_regions">Buscando regiões…</string>
     <string name="world_map_set_home">Preparar para casa.</string>
