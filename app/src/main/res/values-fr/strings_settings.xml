@@ -785,6 +785,8 @@
     <string name="sound_notif_channel_private_im_desc">MI directs et d\'objets</string>
     <string name="sound_notif_channel_private_im_title">MI privés</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Son : %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">Sonnerie d’appel vocal entrant (dans l’application et en arrière-plan)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">Appels vocaux entrants</string>
     <string name="sound_notif_channel_world_alerts_desc">Invitations, demandes d\'ami, dialogues</string>
     <string name="sound_notif_channel_world_alerts_title">Alertes du monde</string>
     <string name="sound_notif_choose_tone">Choisir un son</string>

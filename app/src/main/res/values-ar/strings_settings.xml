@@ -827,6 +827,8 @@
     <string name="sound_notif_channel_private_im_desc">الرسائل المباشرة ورسائل الكائنات</string>
     <string name="sound_notif_channel_private_im_title">الرسائل الخاصة</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · النغمة: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">نغمة رنين المكالمات الصوتية الواردة (داخل التطبيق وفي الخلفية)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">المكالمات الصوتية الواردة</string>
     <string name="sound_notif_channel_world_alerts_desc">الدعوات وطلبات الصداقة ومربعات الحوار</string>
     <string name="sound_notif_channel_world_alerts_title">تنبيهات العالم</string>
     <string name="sound_notif_choose_tone">اختر نغمة</string>

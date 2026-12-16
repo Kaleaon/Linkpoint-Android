@@ -1272,6 +1272,7 @@ class ViewerHost(
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
+        scriptTeleportRequests = session.scriptTeleportRequests,
         isGroupMuted = { isGroupMuted(it) },
     )
 
@@ -1741,11 +1742,23 @@ class ViewerHost(
     /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
 
-    /** Loops the user's device ringtone for foreground incoming voice calls while ducking parcel media. */
+    val incomingVoiceCallRingtoneUri = MutableStateFlow(
+        normalizeNotificationToneUri(
+            toneUri = prefs.incomingVoiceCallRingtoneUri,
+            systemDefaultUri = runCatching {
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
+            }.getOrNull(),
+        ),
+    )
+
+    val incomingVoiceCallChannelRevision = MutableStateFlow(prefs.incomingVoiceCallChannelRevision)
+
+    /** Loops the user's configured ringtone for foreground incoming voice calls while ducking parcel media. */
     val incomingCallRingtone = IncomingCallRingtoneController(
         context = app,
         audioFocusCoordinator = audioFocusCoordinator,
         policyGate = systemAudioPolicyGate,
+        ringtoneUriProvider = { incomingVoiceCallRingtoneUri.value },
     )
 
     /** True while the foreground incoming-call ringtone is actively playing. */
@@ -1772,6 +1785,12 @@ class ViewerHost(
 
     /** Previews the configured notification tone for [channel] under OS policy and focus arbitration. */
     fun previewNotificationTone(channel: BackgroundNotificationChannel): Boolean = notificationTonePreview.preview(notificationToneUris.value[channel])
+
+    /** Previews the configured incoming voice call ringtone under OS policy and focus arbitration. */
+    fun previewIncomingVoiceCallRingtone(): Boolean = notificationTonePreview.preview(
+        uriString = incomingVoiceCallRingtoneUri.value,
+        ringtoneType = android.media.RingtoneManager.TYPE_RINGTONE,
+    )
 
     /** Stops any active notification tone preview and releases its transient focus lease. */
     fun stopNotificationTonePreview() = notificationTonePreview.stop()
@@ -3497,7 +3516,12 @@ class ViewerHost(
                         IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
                             incomingCallRingtone.stop()
                             if (incoming != null) {
-                                val posted = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                val posted = VoiceCallNotifications.showIncomingCall(
+                                    context = app,
+                                    call = incoming,
+                                    channelRevision = incomingVoiceCallChannelRevision.value,
+                                    toneUri = incomingVoiceCallRingtoneUri.value,
+                                )
                                 if (!posted) {
                                     bugReporter.recordBreadcrumb(
                                         "voice",
@@ -3726,7 +3750,13 @@ class ViewerHost(
         val _ = session.recordMissedVoiceCall(call)
         withContext(Dispatchers.Main) {
             VoiceCallNotifications.dismissIncomingCall(app)
-            if (shouldPostMissedVoiceCallNotification(session.doNotDisturb.value)) {
+            if (
+                shouldPostMissedVoiceCallNotification(
+                    doNotDisturb = session.doNotDisturb.value,
+                    notifyIncomingVoiceCalls = notifyIncomingVoiceCalls.value,
+                    appInForeground = appInForeground.value,
+                )
+            ) {
                 val _ = VoiceCallNotifications.showMissedCall(app, call)
             }
         }
@@ -6198,6 +6228,45 @@ class ViewerHost(
         )
     }
 
+    /**
+     * Persists [toneUri] for incoming voice calls, increments the device-local incoming call
+     * channel revision counter, creates the new `voice_incoming_call_v<revision>` channel with
+     * `USAGE_NOTIFICATION_RINGTONE`, and deletes the superseded channel ID.
+     */
+    fun setIncomingVoiceCallRingtone(toneUri: String?) {
+        val defaultRingtoneUri = runCatching {
+            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
+        }.getOrNull()
+        val cleanUri = normalizeNotificationToneUri(toneUri, systemDefaultUri = defaultRingtoneUri)
+        val currentUri = normalizeNotificationToneUri(
+            toneUri = incomingVoiceCallRingtoneUri.value,
+            systemDefaultUri = defaultRingtoneUri,
+        )
+        val previousRevision = incomingVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        if (
+            cleanUri == currentUri &&
+            VoiceCallNotifications.currentIncomingCallChannelSoundMatches(
+                context = app,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
+        val nextRevision = previousRevision + 1
+        prefs.incomingVoiceCallRingtoneUri = cleanUri
+        prefs.incomingVoiceCallChannelRevision = nextRevision
+        incomingVoiceCallRingtoneUri.value = cleanUri
+        incomingVoiceCallChannelRevision.value = nextRevision
+        val _ = VoiceCallNotifications.rotateIncomingCallChannel(
+            context = app,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
+    }
+
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
         auroraSettings.update { it.copy(godRaysEnabled = enabled).normalized() }
@@ -8468,8 +8537,15 @@ internal fun shouldShowIncomingVoiceCallNotification(
     doNotDisturb: Boolean,
 ): Boolean = incoming != null && !doNotDisturb
 
-/** Returns true when a missed voice call may post an Android notification (DND off). */
-internal fun shouldPostMissedVoiceCallNotification(doNotDisturb: Boolean): Boolean = !doNotDisturb
+/**
+ * Returns true when a missed voice call may post an Android notification:
+ * Do Not Disturb is off, incoming voice call alerts are enabled, and the app is backgrounded.
+ */
+internal fun shouldPostMissedVoiceCallNotification(
+    doNotDisturb: Boolean,
+    notifyIncomingVoiceCalls: Boolean,
+    appInForeground: Boolean,
+): Boolean = !doNotDisturb && notifyIncomingVoiceCalls && !appInForeground
 
 /** Returns true only when [requestedCallId] is non-blank and matches the pending incoming [pendingCallId]. */
 internal fun matchesIncomingCallForAccept(

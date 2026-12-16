@@ -785,6 +785,8 @@
     <string name="sound_notif_channel_private_im_desc">MI diretas e de objetos</string>
     <string name="sound_notif_channel_private_im_title">MI privadas</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Toque: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">Toque de chamada de voz recebida (no aplicativo e em segundo plano)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">Chamadas de voz recebidas</string>
     <string name="sound_notif_channel_world_alerts_desc">Convites, pedidos de amizade e diálogos</string>
     <string name="sound_notif_channel_world_alerts_title">Alertas do mundo</string>
     <string name="sound_notif_choose_tone">Escolher toque</string>

@@ -757,6 +757,8 @@
     <string name="sound_notif_channel_private_im_desc">ダイレクトIMとオブジェクトIM</string>
     <string name="sound_notif_channel_private_im_title">プライベートIM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 通知音: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">着信音声通話の着信音（アプリ内およびバックグラウンド）</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">着信音声通話</string>
     <string name="sound_notif_channel_world_alerts_desc">テレポート招待、フレンド申請、ダイアログ</string>
     <string name="sound_notif_channel_world_alerts_title">ワールドアラート</string>
     <string name="sound_notif_choose_tone">通知音を選択</string>

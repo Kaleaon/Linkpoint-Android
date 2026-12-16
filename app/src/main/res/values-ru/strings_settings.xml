@@ -799,6 +799,8 @@
     <string name="sound_notif_channel_private_im_desc">Личные и объектные ЛС</string>
     <string name="sound_notif_channel_private_im_title">Личные сообщения</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Звук: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">Мелодия входящего голосового звонка (в приложении и в фоне)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">Входящие голосовые звонки</string>
     <string name="sound_notif_channel_world_alerts_desc">Приглашения, дружба, диалоги</string>
     <string name="sound_notif_channel_world_alerts_title">Оповещения мира</string>
     <string name="sound_notif_choose_tone">Выбрать звук</string>

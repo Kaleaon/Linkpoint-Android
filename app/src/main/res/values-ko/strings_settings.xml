@@ -757,6 +757,8 @@
     <string name="sound_notif_channel_private_im_desc">직접 IM 및 오브젝트 IM</string>
     <string name="sound_notif_channel_private_im_title">비공개 IM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 알림음: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">수신 음성 통화 벨소리(앱 내 및 백그라운드)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">수신 음성 통화</string>
     <string name="sound_notif_channel_world_alerts_desc">텔레포트 초대, 친구 요청, 대화 상자</string>
     <string name="sound_notif_channel_world_alerts_title">월드 알림</string>
     <string name="sound_notif_choose_tone">알림음 선택</string>
