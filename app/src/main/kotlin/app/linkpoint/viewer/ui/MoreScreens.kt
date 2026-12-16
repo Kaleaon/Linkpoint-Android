@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storage
@@ -350,6 +351,12 @@ private enum class MoreScreen(
         labelRes = R.string.more_blocked_label,
         subtitleRes = R.string.more_blocked_subtitle,
         icon = Icons.Filled.Block,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    EXPERIENCES(
+        labelRes = R.string.more_experiences_label,
+        subtitleRes = R.string.more_experiences_subtitle,
+        icon = Icons.Filled.Security,
         section = MoreSection.WORLD_SOCIAL,
     ),
     ASSET_BLACKLIST(
@@ -1059,6 +1066,8 @@ fun MoreScreen(
                 MoreScreen.SOUND -> SoundScreen(host)
 
                 MoreScreen.BLOCKED -> BlockedListScreen(host)
+
+                MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
 
                 MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 

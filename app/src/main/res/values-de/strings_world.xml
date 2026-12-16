@@ -253,6 +253,8 @@
         <item quantity="other">Erfasste Steuerungen</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Avatar-Status schließen</string>
+    <string name="world_avatar_health_experiences_subtitle">Erlaubte Erlebnisse prüfen oder widerrufen, die deinen Avatar animieren oder teleportieren</string>
+    <string name="world_avatar_health_experiences_title">Erlebnisse verwalten</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes-on-Mesh-Ebenen und klassische Kleidung neu backen</string>
     <string name="world_avatar_health_force_appearance_title">Aussehen neu laden</string>
     <string name="world_avatar_health_full_reset_button">Vollständiger Avatar-Reset</string>

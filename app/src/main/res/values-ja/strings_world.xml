@@ -248,6 +248,8 @@
         <item quantity="other">取得済みコントロール</item>
     </plurals>
     <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
+    <string name="world_avatar_health_experiences_subtitle">アバターをアニメーションまたはテレポートさせる許可済みエクスペリエンスを確認・取り消し</string>
+    <string name="world_avatar_health_experiences_title">エクスペリエンスを管理</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh レイヤーとクラシックウェアラブルを再ベイクします</string>
     <string name="world_avatar_health_force_appearance_title">外観を強制更新</string>
     <string name="world_avatar_health_full_reset_button">アバターを完全リセット</string>

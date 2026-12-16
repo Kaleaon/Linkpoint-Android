@@ -248,6 +248,8 @@
         <item quantity="other">제어 중인 입력</item>
     </plurals>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
+    <string name="world_avatar_health_experiences_subtitle">아바타를 애니메이션하거나 텔레포트하는 허용된 익스피리언스를 확인하거나 취소합니다</string>
+    <string name="world_avatar_health_experiences_title">익스피리언스 관리</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh 레이어와 클래식 웨어러블 다시 베이크</string>
     <string name="world_avatar_health_force_appearance_title">외형 강제 업데이트</string>
     <string name="world_avatar_health_full_reset_button">아바타 전체 초기화</string>

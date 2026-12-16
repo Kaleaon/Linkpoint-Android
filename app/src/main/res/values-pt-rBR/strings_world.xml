@@ -258,6 +258,8 @@
         <item quantity="other">Controles capturados</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Fechar Saúde do avatar</string>
+    <string name="world_avatar_health_experiences_subtitle">Revise ou revogue Experiências permitidas que animam ou teleportam seu avatar</string>
+    <string name="world_avatar_health_experiences_title">Gerenciar Experiências</string>
     <string name="world_avatar_health_force_appearance_subtitle">Reprocessa camadas Bakes on Mesh e vestíveis clássicos</string>
     <string name="world_avatar_health_force_appearance_title">Forçar atualização de aparência</string>
     <string name="world_avatar_health_full_reset_button">Redefinição completa do avatar</string>
