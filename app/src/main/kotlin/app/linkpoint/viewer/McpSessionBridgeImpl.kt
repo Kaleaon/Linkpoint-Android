@@ -1143,7 +1143,7 @@ class McpSessionBridgeImpl(
             put("mcpAccessScope", host.mcpAccessScope.value.name)
             put("mcpRelayConnected", relay.connected)
             put("mcpRelayStatus", relay.statusText)
-            put("localGridStatus", localGrid::class.simpleName ?: "Stopped")
+            put("localGridStatus", localGrid.wireName)
         }.toString()
     }
 
@@ -1307,7 +1307,7 @@ class McpSessionBridgeImpl(
             put(
                 "localGrid",
                 buildJsonObject {
-                    put("status", localStatus::class.simpleName ?: "Stopped")
+                    put("status", localStatus.wireName)
                     if (localStatus is LocalGridStatus.Hosting) {
                         put("loginUrl", localStatus.loginUrl)
                         put("shareable", localStatus.shareable)

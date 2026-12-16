@@ -37,6 +37,13 @@ _sensitive_paths = sensitive_paths
 
 COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
 
+DEFAULT_BOT_AUTHOR_LOGINS: frozenset[str] = frozenset(
+    {
+        "github-actions",
+        "github-actions[bot]",
+    }
+)
+
 LABEL_MERGE_CONFLICT = "merge-conflict"
 LABEL_STALE_BRANCH = "stale-branch"
 LABEL_AUTO_MERGE_EXCLUDED = "auto-merge-excluded"
@@ -809,6 +816,7 @@ def classify_pr(
 
     should_enable_auto_merge = (
         classification == "queue-eligible"
+        and merge_state != "CLEAN"
         and not pr.auto_merge_enabled
         and not pr.in_merge_queue
     )
@@ -895,13 +903,62 @@ def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> s
             lines.append(
                 "All required checks passed with zero unresolved review threads and no blocking reviews; auto-merge is enabled for Merge Queue."
             )
+        elif pr.merge_state_status.upper() == "CLEAN":
+            lines.append(
+                "All required checks passed with zero unresolved review threads and no blocking reviews; this PR is already in `CLEAN` status and ready for direct merge without auto-merge enrollment."
+            )
 
     return "\n".join(lines) + "\n"
+
+
+def _normalize_allowed_bot_logins(
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> frozenset[str]:
+    """Normalize allowed bot logins to match both GraphQL (`name`) and REST (`name[bot]`) forms."""
+    raw_logins = DEFAULT_BOT_AUTHOR_LOGINS if allowed_bot_logins is None else allowed_bot_logins
+    normalized: set[str] = set()
+    for login in raw_logins:
+        cleaned = str(login).strip().lower()
+        if not cleaned:
+            continue
+        normalized.add(cleaned)
+        if cleaned.endswith("[bot]"):
+            base = cleaned[:-5]
+            if base:
+                normalized.add(base)
+        else:
+            normalized.add(f"{cleaned}[bot]")
+    return frozenset(normalized)
+
+
+def is_allowed_bot_author(
+    author_login: str,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> bool:
+    """Return True only when author_login matches an allowed audit bot login."""
+    cleaned = str(author_login or "").strip().lower()
+    if not cleaned:
+        return False
+    return cleaned in _normalize_allowed_bot_logins(allowed_bot_logins)
+
+
+def _extract_http_status_code(exc: Exception) -> int | None:
+    """Extract an HTTP status code from urllib HTTPError or GitHubClient RuntimeError."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return int(exc.code)
+    message = str(exc)
+    lowered = message.lower()
+    for code in (403, 404):
+        if f"({code})" in message or f"http {code}" in lowered:
+            return code
+    return None
 
 
 def plan_actions(
     pr: PullRequestSnapshot,
     decision: AuditDecision,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
 ) -> AuditActionPlan:
     """Compute idempotent label, comment, and auto-merge mutations for a PR."""
     current_labels = set(pr.labels)
@@ -913,7 +970,10 @@ def plan_actions(
     )
 
     existing_bot_comments = [
-        c for c in pr.comments if COMMENT_MARKER in c.body
+        c
+        for c in pr.comments
+        if COMMENT_MARKER in c.body
+        and is_allowed_bot_author(c.author_login, allowed_bot_logins=allowed_bot_logins)
     ]
     needs_triage_comment = (
         decision.is_conflicting
@@ -947,6 +1007,23 @@ def plan_actions(
         enable_auto_merge=decision.should_enable_auto_merge,
         disable_auto_merge=decision.should_disable_auto_merge,
     )
+
+
+class GitHubGraphQLError(RuntimeError):
+    """Raised when the GitHub GraphQL API returns an ``errors`` payload."""
+
+    def __init__(self, errors: Sequence[Any]) -> None:
+        errors_list = list(errors) if isinstance(errors, (list, tuple)) else [errors]
+        self.errors: tuple[Any, ...] = tuple(errors_list)
+        self.error_types: frozenset[str] = frozenset(
+            str(err.get("type") or "").upper()
+            for err in self.errors
+            if isinstance(err, dict) and err.get("type")
+        )
+        super().__init__(f"GitHub GraphQL error: {errors_list}")
+
+    def has_error_type(self, error_type: str) -> bool:
+        return error_type.upper() in self.error_types
 
 
 class GitHubClient:
@@ -994,7 +1071,7 @@ class GitHubClient:
             {"query": query, "variables": variables},
         )
         if isinstance(result, dict) and result.get("errors"):
-            raise RuntimeError(f"GitHub GraphQL error: {result['errors']}")
+            raise GitHubGraphQLError(result["errors"])
         return result.get("data") or {}
 
     def _paginate_pr_connection(
@@ -1301,8 +1378,25 @@ def apply_actions(
         and plan.comment_body is not None
     ):
         if not dry_run:
-            client.update_comment(plan.comment_id, plan.comment_body)
-        executed.append(f"{prefix}update triage comment #{plan.comment_id}")
+            try:
+                client.update_comment(plan.comment_id, plan.comment_body)
+            except (RuntimeError, urllib.error.HTTPError) as exc:
+                status_code = _extract_http_status_code(exc)
+                if status_code in (403, 404):
+                    print(
+                        f"[audit_open_prs] warning: failed to update triage comment #{plan.comment_id} "
+                        f"on PR #{pr.number} (HTTP {status_code}): {exc}",
+                        file=sys.stderr,
+                    )
+                    executed.append(
+                        f"warning: failed to update triage comment #{plan.comment_id} (HTTP {status_code})"
+                    )
+                else:
+                    raise
+            else:
+                executed.append(f"{prefix}update triage comment #{plan.comment_id}")
+        else:
+            executed.append(f"{prefix}update triage comment #{plan.comment_id}")
 
     if plan.disable_auto_merge:
         if not dry_run:
@@ -1311,8 +1405,24 @@ def apply_actions(
 
     if plan.enable_auto_merge:
         if not dry_run:
-            client.enable_auto_merge(pr.node_id, merge_method)
-        executed.append(f"{prefix}enable auto-merge ({merge_method})")
+            try:
+                client.enable_auto_merge(pr.node_id, merge_method)
+            except GitHubGraphQLError as exc:
+                if exc.error_types == frozenset({"UNPROCESSABLE"}):
+                    print(
+                        f"[audit_open_prs] warning: skipping auto-merge for PR #{pr.number} "
+                        f"(GraphQL UNPROCESSABLE): {exc}",
+                        file=sys.stderr,
+                    )
+                    executed.append(
+                        f"{prefix}skip auto-merge ({merge_method}): GraphQL UNPROCESSABLE"
+                    )
+                else:
+                    raise
+            else:
+                executed.append(f"{prefix}enable auto-merge ({merge_method})")
+        else:
+            executed.append(f"{prefix}enable auto-merge ({merge_method})")
 
     return executed
 
@@ -1328,6 +1438,7 @@ def audit_pull_requests(
     sensitive_policy: dict[str, list[str]] | None = None,
     policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
+    allowed_bot_logins: Iterable[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
     resolved_policy = sensitive_policy
@@ -1375,15 +1486,33 @@ def audit_pull_requests(
             sensitive_policy=resolved_policy,
             policy_error=policy_error,
         )
-        plan = plan_actions(enriched, decision)
-        actions = apply_actions(
-            client=client,
-            pr=enriched,
-            plan=plan,
-            merge_method=merge_method,
-            dry_run=dry_run,
+        plan = plan_actions(
+            enriched,
+            decision,
+            allowed_bot_logins=allowed_bot_logins,
         )
-        if plan.enable_auto_merge:
+        error_message: str | None = None
+        try:
+            actions = apply_actions(
+                client=client,
+                pr=enriched,
+                plan=plan,
+                merge_method=merge_method,
+                dry_run=dry_run,
+            )
+        except Exception as exc:
+            error_message = str(exc) or exc.__class__.__name__
+            print(
+                f"[audit_open_prs] error: failed to apply actions for PR #{enriched.number}: {error_message}",
+                file=sys.stderr,
+            )
+            actions = [f"error: {error_message}"]
+        auto_merge_skipped = any(
+            action.startswith("skip auto-merge") for action in actions
+        )
+        if auto_merge_skipped:
+            auto_merge_action = "skip"
+        elif plan.enable_auto_merge:
             auto_merge_action = "enable"
         elif plan.disable_auto_merge:
             auto_merge_action = "disable"
@@ -1406,23 +1535,35 @@ def audit_pull_requests(
                 "changes_requested_by": list(decision.changes_requested_by),
                 "waiting_reasons": list(decision.waiting_reasons),
                 "auto_merge_action": auto_merge_action,
-                "enable_auto_merge": plan.enable_auto_merge,
+                "enable_auto_merge": plan.enable_auto_merge and not auto_merge_skipped,
                 "disable_auto_merge": plan.disable_auto_merge,
                 "actions": actions,
+                "error": error_message,
             }
         )
     return results
 
 
+def _sanitize_markdown_cell(text: str) -> str:
+    """Escape pipe characters and collapse newlines for Markdown table cells."""
+    return " ".join(text.splitlines()).replace("|", "\\|").strip()
+
+
 def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str:
     """Format a deterministic Markdown table for GITHUB_STEP_SUMMARY."""
     mode = "Dry-Run" if dry_run else "Live"
+    error_count = sum(1 for item in results if item.get("error"))
     lines = [
         f"## PR Conflict & Merge Queue Audit ({mode})",
         "",
         f"Audited **{len(results)}** open non-draft pull request(s).",
         "",
     ]
+    if error_count:
+        lines.append(
+            f"Encountered errors on **{error_count}** pull request(s); remaining pull requests were still audited."
+        )
+        lines.append("")
     if not results:
         lines.append("No open non-draft pull requests found.")
         return "\n".join(lines) + "\n"
@@ -1436,9 +1577,16 @@ def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str
     for item in results:
         behind = "—" if item["behind_by"] is None else str(item["behind_by"])
         auto_merge_raw = item.get("auto_merge_action", "none")
-        auto_merge = f"`{auto_merge_raw}`" if auto_merge_raw in ("enable", "disable") else "—"
+        auto_merge = (
+            f"`{auto_merge_raw}`"
+            if auto_merge_raw in ("enable", "disable", "skip")
+            else "—"
+        )
         labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
-        actions = "; ".join(item["actions"]) or "no changes"
+        actions = (
+            "; ".join(_sanitize_markdown_cell(str(action)) for action in item["actions"])
+            or "no changes"
+        )
         lines.append(
             f"| #{item['number']} | `{item['classification']}` | {behind} | {auto_merge} | {labels} | {actions} |"
         )
@@ -1485,6 +1633,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--repo-root",
         default=".",
         help="Local git checkout path used for read-only conflict file detection.",
+    )
+    parser.add_argument(
+        "--bot-login",
+        default=None,
+        help="Optional bot author login override allowed for triage comment updates (defaults to github-actions / github-actions[bot]).",
     )
     parser.add_argument(
         "--dry-run",
@@ -1536,6 +1689,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         base_branch=args.base_branch,
         pr_number=args.pr_number,
     )
+    allowed_bot_logins = (args.bot_login,) if args.bot_login else None
     results = audit_pull_requests(
         client=client,
         pull_requests=open_prs,
@@ -1545,6 +1699,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         dry_run=args.dry_run,
         repo_root=args.repo_root,
         sensitive_policy=sensitive_policy,
+        allowed_bot_logins=allowed_bot_logins,
     )
 
     if args.json:

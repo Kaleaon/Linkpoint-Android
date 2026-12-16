@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -294,7 +294,7 @@ fun WorldAoDrawer(
                     modifier = Modifier.testTag("ao_import_notecard_button"),
                 )
                 if (profile.sets.size > 1) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { showDeleteSetConfirm = true },
                         modifier =
                         Modifier
@@ -466,7 +466,7 @@ fun WorldAoDrawer(
                                         )
                                     }
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = { host.removeAnimationFromAo(selectedSlot, entry.assetId) },
                                     modifier =
                                     Modifier

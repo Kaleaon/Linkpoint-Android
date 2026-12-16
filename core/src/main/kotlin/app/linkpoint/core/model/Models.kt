@@ -1780,6 +1780,9 @@ object GroupPowers {
 
     /** Set parcel sale price and authorized buyer for group-owned land (`GP_LAND_SET_SALE_INFO = 0x1 << 14`). */
     const val GP_LAND_SET_SALE_INFO: Long = 1L shl 14
+
+    /** View group L$ accounting summary, details, and sales/transaction logs (`GP_ACCOUNTING_ACCOUNTABLE = 0x1 << 40`). */
+    const val GP_ACCOUNTING_ACCOUNTABLE: Long = 1L shl 40
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
 
@@ -4365,6 +4368,141 @@ data class GroupProfile(
     val ownerRole: UUID = UUID(0L, 0L),
     val allowPublish: Boolean = true,
     val maturePublish: Boolean = false,
+    val money: Int = 0,
+)
+
+/** Group-owned parcel entry returned by `PlacesReply` (Low 30). */
+data class GroupParcelInfo(
+    val ownerId: UUID,
+    val name: String,
+    val description: String = "",
+    val actualArea: Int = 0,
+    val billableArea: Int = 0,
+    val flags: Int = 0,
+    val globalX: Float = 0f,
+    val globalY: Float = 0f,
+    val globalZ: Float = 0f,
+    val simName: String = "",
+    val snapshotId: UUID = UUID(0L, 0L),
+    val dwell: Float = 0f,
+    val price: Int = 0,
+    val parcelId: UUID = UUID(0L, 0L),
+) {
+    /** 64-bit simulator region handle derived from [globalX] and [globalY], or `0L` when unknown. */
+    val regionHandle: Long
+        get() {
+            if (globalX <= 0f && globalY <= 0f) return 0L
+            val gx = (globalX.toLong() / 256L) * 256L
+            val gy = (globalY.toLong() / 256L) * 256L
+            return (gx shl 32) or (gy and 0xFFFFFFFFL)
+        }
+
+    val localX: Float get() = if (globalX > 0f) globalX % 256f else 128f
+    val localY: Float get() = if (globalY > 0f) globalY % 256f else 128f
+    val localZ: Float get() = globalZ
+}
+
+/** Per-group parcel listing state assembled from `PlacesQuery` / `PlacesReply` (Low 29/30). */
+data class GroupParcelsState(
+    val groupId: UUID,
+    val parcels: List<GroupParcelInfo> = emptyList(),
+    val totalLandInUse: Int = 0,
+    val loading: Boolean = false,
+    val complete: Boolean = false,
+    val hasReceivedReply: Boolean = false,
+    val error: String? = null,
+)
+
+/** Sub-views inside the Group L$ Accounting section. */
+enum class GroupAccountingSubView {
+    PLANNING,
+    DETAILS,
+    SALES,
+}
+
+/** Weekly planning summary returned by `GroupAccountSummaryReply` (Low 354). */
+data class GroupAccountSummary(
+    val groupId: UUID,
+    val requestId: UUID,
+    val intervalDays: Int,
+    val currentInterval: Int,
+    val startDate: String,
+    val balance: Int,
+    val totalCredits: Int,
+    val totalDebits: Int,
+    val objectTaxCurrent: Int = 0,
+    val lightTaxCurrent: Int = 0,
+    val landTaxCurrent: Int = 0,
+    val groupTaxCurrent: Int = 0,
+    val parcelDirFeeCurrent: Int = 0,
+    val objectTaxEstimate: Int = 0,
+    val lightTaxEstimate: Int = 0,
+    val landTaxEstimate: Int = 0,
+    val groupTaxEstimate: Int = 0,
+    val parcelDirFeeEstimate: Int = 0,
+    val nonExemptMembers: Int = 0,
+    val lastTaxDate: String = "",
+    val taxDate: String = "",
+) {
+    /** Combined land tax and parcel directory listing fees for the current interval. */
+    val landAndDirectoryFeesCurrent: Int get() = landTaxCurrent + parcelDirFeeCurrent
+
+    /** Total estimated liabilities for the upcoming tax date. */
+    val totalEstimatedLiabilities: Int
+        get() = objectTaxEstimate + lightTaxEstimate + landTaxEstimate + groupTaxEstimate + parcelDirFeeEstimate
+
+    /** Projected L$ stipend per non-exempt member, or `null` when [nonExemptMembers] is not positive. */
+    val projectedStipendPerMember: Int?
+        get() = if (nonExemptMembers > 0) (balance - totalEstimatedLiabilities) / nonExemptMembers else null
+}
+
+/** Single line item in `GroupAccountDetailsReply` (Low 356). */
+data class GroupAccountDetailEntry(
+    val description: String,
+    val amount: Int,
+)
+
+/** Itemized accounting breakdown returned by `GroupAccountDetailsReply` (Low 356). */
+data class GroupAccountDetails(
+    val groupId: UUID,
+    val requestId: UUID,
+    val intervalDays: Int,
+    val currentInterval: Int,
+    val startDate: String,
+    val items: List<GroupAccountDetailEntry> = emptyList(),
+)
+
+/** Single transaction entry in `GroupAccountTransactionsReply` (Low 358). */
+data class GroupAccountTransaction(
+    val time: String,
+    val user: String,
+    val type: Int,
+    val item: String,
+    val amount: Int,
+)
+
+/** Group sales/payout transaction log returned by `GroupAccountTransactionsReply` (Low 358). */
+data class GroupAccountTransactions(
+    val groupId: UUID,
+    val requestId: UUID,
+    val intervalDays: Int,
+    val currentInterval: Int,
+    val startDate: String,
+    val items: List<GroupAccountTransaction> = emptyList(),
+)
+
+/** Per-group L$ accounting state managed by `GroupLandAccountingController`. */
+data class GroupAccountingState(
+    val groupId: UUID,
+    val intervalDays: Int = 7,
+    val currentInterval: Int = 0,
+    val summary: GroupAccountSummary? = null,
+    val details: GroupAccountDetails? = null,
+    val transactions: GroupAccountTransactions? = null,
+    val loadingSummary: Boolean = false,
+    val loadingDetails: Boolean = false,
+    val loadingTransactions: Boolean = false,
+    val error: String? = null,
 )
 
 /** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */

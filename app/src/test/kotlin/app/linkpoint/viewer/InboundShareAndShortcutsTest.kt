@@ -101,11 +101,12 @@ class InboundShareAndShortcutsTest {
     // ---- InboundShareParser: Image URI validation ----------------------------------------------
 
     @Test
-    fun acceptsContentAndFileImageUris() {
+    fun acceptsExternalContentImageUrisAndRejectsFileUris() {
         val contentResult = InboundShareParser.parseSend(
             mimeType = "image/jpeg",
             streamUriString = "content://media/external/images/media/42",
             sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
         )
         assertTrue(contentResult is InboundShareResult.SharedImage)
         assertEquals(
@@ -113,12 +114,37 @@ class InboundShareAndShortcutsTest {
             (contentResult as InboundShareResult.SharedImage).uriString,
         )
 
+        val upperSchemeResult = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "CONTENT://com.google.android.apps.photos.contentprovider/0/1/content",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(upperSchemeResult is InboundShareResult.SharedImage)
+
+        val similarPrefixExternalResult = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content://app.linkpoint.viewer2.files/shared/photo.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(similarPrefixExternalResult is InboundShareResult.SharedImage)
+
         val fileResult = InboundShareParser.parseSend(
             mimeType = "image/png",
             streamUriString = "file:///storage/emulated/0/Pictures/sunset.png",
             sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
         )
-        assertTrue(fileResult is InboundShareResult.SharedImage)
+        assertTrue(fileResult is InboundShareResult.InvalidUri)
+
+        val upperFileResult = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "FILE:///data/data/app.linkpoint.viewer/files/secret.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(upperFileResult is InboundShareResult.InvalidUri)
     }
 
     @Test
@@ -150,6 +176,62 @@ class InboundShareAndShortcutsTest {
             sharedText = null,
         )
         assertTrue(jsUri is InboundShareResult.InvalidUri)
+
+        val missingAuthority = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content:///data/data/app.linkpoint.viewer/files/secret.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(missingAuthority is InboundShareResult.InvalidUri)
+
+        val blankAuthority = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content://   /secret.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(blankAuthority is InboundShareResult.InvalidUri)
+
+        val userInfoOnlyAuthority = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content://0@/secret.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(userInfoOnlyAuthority is InboundShareResult.InvalidUri)
+
+        val ownFileProvider = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content://app.linkpoint.viewer.files/shared/secret.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(ownFileProvider is InboundShareResult.InvalidUri)
+
+        val ownFileProviderUpper = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content://APP.LINKPOINT.VIEWER.FILES/shared/secret.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(ownFileProviderUpper is InboundShareResult.InvalidUri)
+
+        val ownFileProviderWithUserId = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content://0@app.linkpoint.viewer.files/shared/secret.png",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(ownFileProviderWithUserId is InboundShareResult.InvalidUri)
+
+        val ownPackageExactAuthority = InboundShareParser.parseSend(
+            mimeType = "image/png",
+            streamUriString = "content://app.linkpoint.viewer/private/file",
+            sharedText = null,
+            ownPackageName = "app.linkpoint.viewer",
+        )
+        assertTrue(ownPackageExactAuthority is InboundShareResult.InvalidUri)
     }
 
     // ---- InboundShareStager: copy & size limit -------------------------------------------------
@@ -471,6 +553,34 @@ class InboundShareAndShortcutsTest {
         assertNotNull(ids)
         assertTrue(LauncherShortcutActions.ID_STATIC_TELEPORT_HOME in ids)
         assertTrue(LauncherShortcutActions.ID_STATIC_UPLOAD_TEXTURE in ids)
+        for (idx in 0 until shortcutNodes.length) {
+            val shortcutNode = shortcutNodes.item(idx)
+            var foundTrampolineTarget = false
+            for (childIdx in 0 until shortcutNode.childNodes.length) {
+                val child = shortcutNode.childNodes.item(childIdx)
+                if (child.nodeName == "intent") {
+                    assertEquals(
+                        "Static shortcuts must target non-exported LauncherShortcutActivity",
+                        "app.linkpoint.viewer.LauncherShortcutActivity",
+                        child.attributes?.getNamedItem("android:targetClass")?.nodeValue,
+                    )
+                    foundTrampolineTarget = true
+                }
+            }
+            assertTrue("Each static shortcut must declare a target intent", foundTrampolineTarget)
+        }
+
+        var shortcutTrampolineFound = false
+        var shortcutTrampolineExported: String? = null
+        for (idx in 0 until activities.length) {
+            val attrs = activities.item(idx).attributes
+            if (attrs?.getNamedItem("android:name")?.nodeValue == ".LauncherShortcutActivity") {
+                shortcutTrampolineFound = true
+                shortcutTrampolineExported = attrs.getNamedItem("android:exported")?.nodeValue
+            }
+        }
+        assertTrue("LauncherShortcutActivity must be declared in AndroidManifest.xml", shortcutTrampolineFound)
+        assertEquals("false", shortcutTrampolineExported)
 
         val shareTargetNodes = shortcutsDoc.getElementsByTagName("share-target")
         assertEquals("shortcuts.xml must declare a share-target for Direct Share", 1, shareTargetNodes.length)
@@ -539,26 +649,51 @@ class InboundShareAndShortcutsTest {
             "content://media/external/images/media/1",
             "https://evil.example/image.png",
             "file:///storage/emulated/0/DCIM/2.jpg",
+            "content://app.linkpoint.viewer.files/shared/secret.png",
+            "content:///missing/authority.png",
             "javascript:alert(1)",
             "   ",
             "content://media/external/images/media/3",
         )
-        val mixedResult = InboundShareParser.parseSendMultiple("image/*", mixedUris)
+        val mixedResult = InboundShareParser.parseSendMultiple(
+            mimeType = "image/*",
+            streamUriStrings = mixedUris,
+            ownPackageName = "app.linkpoint.viewer",
+        )
         assertTrue(mixedResult is InboundShareResult.SharedImageBatch)
         val batch = mixedResult as InboundShareResult.SharedImageBatch
-        assertEquals(3, batch.uriStrings.size)
-        assertEquals(3, batch.skippedInvalidCount)
+        assertEquals(
+            listOf(
+                "content://media/external/images/media/1",
+                "content://media/external/images/media/3",
+            ),
+            batch.uriStrings,
+        )
+        assertEquals(6, batch.skippedInvalidCount)
         assertEquals(0, batch.truncatedCount)
 
         val twelveValidUris = (1..12).map { idx -> "content://media/external/images/media/$idx" }
-        val cappedResult = InboundShareParser.parseSendMultiple("image/jpeg", twelveValidUris)
+        val cappedResult = InboundShareParser.parseSendMultiple(
+            mimeType = "image/jpeg",
+            streamUriStrings = twelveValidUris,
+            ownPackageName = "app.linkpoint.viewer",
+        )
         assertTrue(cappedResult is InboundShareResult.SharedImageBatch)
         val capped = cappedResult as InboundShareResult.SharedImageBatch
         assertEquals(InboundShareParser.MAX_SHARED_IMAGE_BATCH_COUNT, capped.uriStrings.size)
         assertEquals(2, capped.truncatedCount)
         assertEquals(0, capped.skippedInvalidCount)
 
-        val allInvalid = InboundShareParser.parseSendMultiple("image/*", listOf("https://example.com/a.jpg", ""))
+        val allInvalid = InboundShareParser.parseSendMultiple(
+            mimeType = "image/*",
+            streamUriStrings = listOf(
+                "https://example.com/a.jpg",
+                "file:///storage/emulated/0/DCIM/2.jpg",
+                "content://app.linkpoint.viewer.files/shared/secret.png",
+                "",
+            ),
+            ownPackageName = "app.linkpoint.viewer",
+        )
         assertTrue(allInvalid is InboundShareResult.InvalidUri)
 
         val wrongMime = InboundShareParser.parseSendMultiple("text/plain", listOf("content://media/1"))

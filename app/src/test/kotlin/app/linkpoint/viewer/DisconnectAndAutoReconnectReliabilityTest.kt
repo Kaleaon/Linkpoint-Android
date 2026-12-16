@@ -473,4 +473,172 @@ class DisconnectAndAutoReconnectReliabilityTest {
             .substringBefore("fun logout()")
         assertTrue(clearTransientFn.contains("clearSessionNotifications()"))
     }
+
+    @Test
+    fun wifiLockStaysHeldContinuouslyAcrossDisconnectAutoReconnectAndLoginHandshake() {
+        var held = false
+        var acquireCount = 0
+        var releaseCount = 0
+        val lockManager = PowerAndWifiLockManager(
+            wifiLockFactory = {
+                object : WifiLockHandle {
+                    override val isHeld: Boolean get() = held
+                    override fun acquire() {
+                        held = true
+                        acquireCount++
+                    }
+
+                    override fun release() {
+                        held = false
+                        releaseCount++
+                    }
+                }
+            },
+            wakeLockFactory = { null },
+        )
+
+        fun sync(
+            state: ConnectionState,
+            loginInProgress: Boolean = false,
+            autoReconnectActive: Boolean = false,
+            keepWifiOn: Boolean = true,
+            voiceContinuityActive: Boolean = false,
+        ) {
+            lockManager.syncWifiLock(
+                keepWifiOn = keepWifiOn,
+                sessionActive = isEffectiveSessionActive(
+                    connectionState = state,
+                    loginInProgress = loginInProgress,
+                    autoReconnectActive = autoReconnectActive,
+                ),
+                voiceContinuityActive = voiceContinuityActive,
+            )
+        }
+
+        // 1. Connected session acquires the Wi-Fi lock.
+        sync(state = ConnectionState.CONNECTED)
+        assertTrue(lockManager.isWifiLockHeld)
+        assertEquals(1, acquireCount)
+        assertEquals(0, releaseCount)
+
+        // 2. Unexpected disconnect with willAutoReconnect = true keeps lock held without release.
+        sync(state = ConnectionState.DISCONNECTED, autoReconnectActive = true)
+        assertTrue(lockManager.isWifiLockHeld)
+        assertEquals(0, releaseCount)
+
+        // 3. WaitingForNetwork, Scheduled, and Attempting all keep lock held continuously.
+        for (reconnectState in listOf(
+            AutoReconnectState.WaitingForNetwork(attempt = 1, maxAttempts = 10),
+            AutoReconnectState.Scheduled(attempt = 1, maxAttempts = 10, delayMs = 2_000L),
+            AutoReconnectState.Attempting(attempt = 1, maxAttempts = 10),
+        )) {
+            assertTrue("Expected active auto-reconnect for $reconnectState", isAutoReconnectStateActive(reconnectState))
+            val duringLogin = reconnectState is AutoReconnectState.Attempting
+            sync(
+                state = ConnectionState.DISCONNECTED,
+                loginInProgress = duringLogin,
+                autoReconnectActive = isAutoReconnectStateActive(reconnectState),
+            )
+            assertTrue("Wi-Fi lock must remain held during $reconnectState", lockManager.isWifiLockHeld)
+            assertEquals("Wi-Fi lock must never be released during $reconnectState", 0, releaseCount)
+        }
+
+        // 4. Transport enters CONNECTING then CONNECTED; lock remains held with zero releases.
+        sync(state = ConnectionState.CONNECTING, loginInProgress = true, autoReconnectActive = true)
+        sync(state = ConnectionState.CONNECTED, loginInProgress = false, autoReconnectActive = false)
+        assertTrue(lockManager.isWifiLockHeld)
+        assertEquals(1, acquireCount)
+        assertEquals(0, releaseCount)
+    }
+
+    @Test
+    fun wifiLockHeldDuringLoginWorkingAndReleasedOnTerminalStates() {
+        var held = false
+        var releaseCount = 0
+        val lockManager = PowerAndWifiLockManager(
+            wifiLockFactory = {
+                object : WifiLockHandle {
+                    override val isHeld: Boolean get() = held
+                    override fun acquire() {
+                        held = true
+                    }
+
+                    override fun release() {
+                        held = false
+                        releaseCount++
+                    }
+                }
+            },
+            wakeLockFactory = { null },
+        )
+
+        // Interactive login starts (LoginUi.Working while session.state == DISCONNECTED).
+        lockManager.syncWifiLock(
+            keepWifiOn = true,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                loginInProgress = true,
+                autoReconnectActive = false,
+            ),
+        )
+        assertTrue("Wi-Fi lock must be held while LoginUi.Working is active", lockManager.isWifiLockHeld)
+
+        // Login fails/cancels without auto-reconnect -> released immediately.
+        lockManager.syncWifiLock(
+            keepWifiOn = true,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                loginInProgress = false,
+                autoReconnectActive = false,
+            ),
+        )
+        assertFalse("Wi-Fi lock must be released when login fails/cancels", lockManager.isWifiLockHeld)
+        assertEquals(1, releaseCount)
+
+        // Auto-reconnect Exhausted and Idle are inactive -> release lock immediately.
+        assertFalse(isAutoReconnectStateActive(AutoReconnectState.Idle))
+        assertFalse(isAutoReconnectStateActive(AutoReconnectState.Exhausted(attempts = 10)))
+
+        // Re-acquire during auto-reconnect, then verify LOGGING_OUT releases immediately.
+        lockManager.syncWifiLock(
+            keepWifiOn = true,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = true,
+            ),
+        )
+        assertTrue(lockManager.isWifiLockHeld)
+        lockManager.syncWifiLock(
+            keepWifiOn = true,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.LOGGING_OUT,
+                loginInProgress = false,
+                autoReconnectActive = false,
+            ),
+        )
+        assertFalse("Explicit logout (LOGGING_OUT) must release Wi-Fi lock", lockManager.isWifiLockHeld)
+        assertEquals(2, releaseCount)
+
+        // Voice continuity alone also keeps lock held during auto-reconnect when keep_wifi_on is false.
+        lockManager.syncWifiLock(
+            keepWifiOn = false,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = true,
+            ),
+            voiceContinuityActive = true,
+        )
+        assertTrue("Voice continuity must keep Wi-Fi lock held during auto-reconnect", lockManager.isWifiLockHeld)
+
+        // Exhausted releases lock even when voiceContinuityActive is true.
+        lockManager.syncWifiLock(
+            keepWifiOn = false,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = isAutoReconnectStateActive(AutoReconnectState.Exhausted(attempts = 10)),
+            ),
+            voiceContinuityActive = true,
+        )
+        assertFalse("AutoReconnectState.Exhausted must release Wi-Fi lock", lockManager.isWifiLockHeld)
+    }
 }

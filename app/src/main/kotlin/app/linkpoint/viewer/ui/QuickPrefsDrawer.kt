@@ -38,6 +38,7 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -109,6 +110,7 @@ fun QuickPrefsDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        playCloseSound = false,
         modifier = modifier.testTag("world_quick_prefs_drawer"),
     ) {
         Column(
@@ -199,6 +201,7 @@ fun QuickPrefsDrawer(
                 title = stringResource(R.string.world_quick_prefs_audio_master_mute),
                 checked = audioCfg.masterMuted,
                 onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
+                invertAudioCue = true,
                 modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
             )
             ThemedSwitchRow(
@@ -206,6 +209,14 @@ fun QuickPrefsDrawer(
                 checked = audioCfg.uiSoundsOn,
                 onCheckedChange = { enabled -> host.setAudio { it.copy(uiSoundsOn = enabled) } },
                 modifier = Modifier.testTag("quick_prefs_audio_ui_chimes"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.sound_ui_interaction_cues_title),
+                summary = stringResource(R.string.sound_ui_interaction_cues_summary),
+                checked = audioCfg.uiInteractionSoundsOn,
+                enabled = audioCfg.effectiveUiOn,
+                onCheckedChange = { enabled -> host.setAudio { it.copy(uiInteractionSoundsOn = enabled) } },
+                modifier = Modifier.testTag("quick_prefs_audio_ui_interaction"),
             )
             Row(
                 modifier = Modifier

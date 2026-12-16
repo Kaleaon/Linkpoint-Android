@@ -13,9 +13,15 @@ import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.EventDirectoryInfo
+import app.linkpoint.core.model.GroupAccountDetailEntry
+import app.linkpoint.core.model.GroupAccountDetails
+import app.linkpoint.core.model.GroupAccountSummary
+import app.linkpoint.core.model.GroupAccountTransaction
+import app.linkpoint.core.model.GroupAccountTransactions
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupNoticeSummary
+import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.GroupRoleChange
 import app.linkpoint.core.model.GroupRoleData
@@ -545,6 +551,15 @@ sealed class Incoming {
     data class ImageNotInDatabase(val imageId: UUID) : Incoming()
     data class ObjectProperties(val items: List<ObjectInspectInfo>) : Incoming()
     data class GroupProfileReply(val profile: GroupProfile) : Incoming()
+    data class PlacesReply(
+        val queryId: UUID,
+        val transactionId: UUID,
+        val parcels: List<GroupParcelInfo>,
+        val hasMore: Boolean = false,
+    ) : Incoming()
+    data class GroupAccountSummaryReply(val summary: GroupAccountSummary) : Incoming()
+    data class GroupAccountDetailsReply(val details: GroupAccountDetails) : Incoming()
+    data class GroupAccountTransactionsReply(val transactions: GroupAccountTransactions) : Incoming()
     data class GroupNoticesListReply(val groupId: UUID, val notices: List<GroupNoticeSummary>) : Incoming()
     data class JoinGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class LeaveGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
@@ -2271,6 +2286,37 @@ object Messages {
 
     // ---- Grid Directory Search (Dir*Query Low 33..42) ----
 
+    /** Directory query flag requesting group-owned parcels in `PlacesQuery` (Low 29). */
+    const val DFQ_GROUP_OWNED: Long = 0x10L
+
+    /**
+     * Query parcels owned by an agent or group (`PlacesQuery`, Low 29, Zerocoded).
+     * When [queryFlags] includes [DFQ_GROUP_OWNED], pass the target group UUID as [queryId]
+     * and a unique correlation UUID as [transactionId].
+     */
+    fun placesQuery(
+        agentId: UUID,
+        sessionId: UUID,
+        queryId: UUID,
+        transactionId: UUID = UUID.randomUUID(),
+        queryText: String = "",
+        queryFlags: Long = DFQ_GROUP_OWNED,
+        category: Int = -1,
+        simName: String = "",
+    ): Outgoing = Outgoing(
+        Msg.PlacesQuery,
+        agentData(agentId, sessionId)
+            .uuid(queryId)
+            .uuid(transactionId)
+            .str1(queryText.take(254))
+            .u32(queryFlags)
+            .u8(category and 0xFF)
+            .str1(simName.take(254))
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
     fun dirPlacesQuery(
         agentId: UUID,
         sessionId: UUID,
@@ -3515,6 +3561,82 @@ object Messages {
         true,
     )
 
+    /** Update the resident's square-meter land tier contribution to [groupId] (`SetGroupContribution`, Low 369). */
+    fun setGroupContribution(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        contribution: Int,
+    ): Outgoing = Outgoing(
+        Msg.SetGroupContribution,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .s32(contribution.coerceAtLeast(0))
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = false,
+    )
+
+    /** Request weekly group L$ planning summary (`GroupAccountSummaryRequest`, Low 353). */
+    fun groupAccountSummaryRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+    ): Outgoing = Outgoing(
+        Msg.GroupAccountSummaryRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .s32(intervalDays)
+            .s32(currentInterval)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
+    /** Request itemized group L$ accounting details (`GroupAccountDetailsRequest`, Low 355). */
+    fun groupAccountDetailsRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+    ): Outgoing = Outgoing(
+        Msg.GroupAccountDetailsRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .s32(intervalDays)
+            .s32(currentInterval)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
+    /** Request group L$ sales and payout transactions (`GroupAccountTransactionsRequest`, Low 357). */
+    fun groupAccountTransactionsRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+    ): Outgoing = Outgoing(
+        Msg.GroupAccountTransactionsRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .s32(intervalDays)
+            .s32(currentInterval)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
     /** Update whether the resident receives group notices and lists this group in their profile (`SetGroupAcceptNotices`, Low 370). */
     fun setGroupAcceptNotices(
         agentId: UUID,
@@ -4298,6 +4420,56 @@ object Messages {
 
             Msg.GenericStreamingMessage -> Incoming.GenericStreaming(r.u16(), r.bin2())
 
+            Msg.PlacesReply -> {
+                r.uuid() // AgentID
+                val queryId = r.uuid()
+                val transactionId = r.uuid()
+                val n = if (r.remaining >= 1) r.u8() else 0
+                val parcels = ArrayList<GroupParcelInfo>(n)
+                var hasMore = false
+                repeat(n) {
+                    if (r.remaining < 16) return@repeat
+                    val ownerId = r.uuid()
+                    val name = r.str1()
+                    val desc = r.str1()
+                    val actualArea = r.s32()
+                    val billableArea = r.s32()
+                    val flags = r.u8()
+                    val globalX = r.f32()
+                    val globalY = r.f32()
+                    val globalZ = r.f32()
+                    val simName = r.str1()
+                    val snapshotId = r.uuid()
+                    val dwell = r.f32()
+                    val price = r.s32()
+                    if (ownerId == NULL_UUID && name.isBlank() && actualArea == 0) {
+                        if (parcels.isNotEmpty()) hasMore = true
+                    } else {
+                        parcels += GroupParcelInfo(
+                            ownerId = ownerId,
+                            name = name,
+                            description = desc,
+                            actualArea = actualArea,
+                            billableArea = billableArea,
+                            flags = flags,
+                            globalX = globalX,
+                            globalY = globalY,
+                            globalZ = globalZ,
+                            simName = simName,
+                            snapshotId = snapshotId,
+                            dwell = dwell,
+                            price = price,
+                        )
+                    }
+                }
+                Incoming.PlacesReply(
+                    queryId = queryId,
+                    transactionId = transactionId,
+                    parcels = parcels,
+                    hasMore = hasMore,
+                )
+            }
+
             Msg.DirPlacesReply -> {
                 r.uuid() // AgentID
                 val qCount = r.u8()
@@ -4573,7 +4745,7 @@ object Messages {
                 val founderId = r.uuid()
                 val membershipFee = r.s32()
                 val openEnrollment = r.bool()
-                r.s32() // Money
+                val money = r.s32()
                 val memberCount = r.s32()
                 val roleCount = r.s32()
                 val allowPublish = r.bool()
@@ -4596,6 +4768,124 @@ object Messages {
                         ownerRole = ownerRole,
                         allowPublish = allowPublish,
                         maturePublish = maturePublish,
+                        money = money,
+                    ),
+                )
+            }
+
+            Msg.GroupAccountSummaryReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val requestId = r.uuid()
+                val intervalDays = r.s32()
+                val currentInterval = r.s32()
+                val startDate = r.str1()
+                val balance = r.s32()
+                val totalCredits = r.s32()
+                val totalDebits = r.s32()
+                val objectTaxCurrent = r.s32()
+                val lightTaxCurrent = r.s32()
+                val landTaxCurrent = r.s32()
+                val groupTaxCurrent = r.s32()
+                val parcelDirFeeCurrent = r.s32()
+                val objectTaxEstimate = r.s32()
+                val lightTaxEstimate = r.s32()
+                val landTaxEstimate = r.s32()
+                val groupTaxEstimate = r.s32()
+                val parcelDirFeeEstimate = r.s32()
+                val nonExemptMembers = r.s32()
+                val lastTaxDate = if (r.remaining >= 1) r.str1() else ""
+                val taxDate = if (r.remaining >= 1) r.str1() else ""
+                Incoming.GroupAccountSummaryReply(
+                    GroupAccountSummary(
+                        groupId = gid,
+                        requestId = requestId,
+                        intervalDays = intervalDays,
+                        currentInterval = currentInterval,
+                        startDate = startDate,
+                        balance = balance,
+                        totalCredits = totalCredits,
+                        totalDebits = totalDebits,
+                        objectTaxCurrent = objectTaxCurrent,
+                        lightTaxCurrent = lightTaxCurrent,
+                        landTaxCurrent = landTaxCurrent,
+                        groupTaxCurrent = groupTaxCurrent,
+                        parcelDirFeeCurrent = parcelDirFeeCurrent,
+                        objectTaxEstimate = objectTaxEstimate,
+                        lightTaxEstimate = lightTaxEstimate,
+                        landTaxEstimate = landTaxEstimate,
+                        groupTaxEstimate = groupTaxEstimate,
+                        parcelDirFeeEstimate = parcelDirFeeEstimate,
+                        nonExemptMembers = nonExemptMembers,
+                        lastTaxDate = lastTaxDate,
+                        taxDate = taxDate,
+                    ),
+                )
+            }
+
+            Msg.GroupAccountDetailsReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val requestId = r.uuid()
+                val intervalDays = r.s32()
+                val currentInterval = r.s32()
+                val startDate = r.str1()
+                val n = if (r.remaining >= 1) r.u8() else 0
+                val items = ArrayList<GroupAccountDetailEntry>(n)
+                repeat(n) {
+                    if (r.remaining < 5) return@repeat
+                    val description = r.str1()
+                    val amount = r.s32()
+                    if (description.isNotBlank() || amount != 0) {
+                        items += GroupAccountDetailEntry(description = description, amount = amount)
+                    }
+                }
+                Incoming.GroupAccountDetailsReply(
+                    GroupAccountDetails(
+                        groupId = gid,
+                        requestId = requestId,
+                        intervalDays = intervalDays,
+                        currentInterval = currentInterval,
+                        startDate = startDate,
+                        items = items,
+                    ),
+                )
+            }
+
+            Msg.GroupAccountTransactionsReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val requestId = r.uuid()
+                val intervalDays = r.s32()
+                val currentInterval = r.s32()
+                val startDate = r.str1()
+                val n = if (r.remaining >= 1) r.u8() else 0
+                val items = ArrayList<GroupAccountTransaction>(n)
+                repeat(n) {
+                    if (r.remaining < 10) return@repeat
+                    val time = r.str1()
+                    val user = r.str1()
+                    val type = r.s32()
+                    val item = r.str1()
+                    val amount = r.s32()
+                    if (time.isNotBlank() || user.isNotBlank() || item.isNotBlank() || amount != 0) {
+                        items += GroupAccountTransaction(
+                            time = time,
+                            user = user,
+                            type = type,
+                            item = item,
+                            amount = amount,
+                        )
+                    }
+                }
+                Incoming.GroupAccountTransactionsReply(
+                    GroupAccountTransactions(
+                        groupId = gid,
+                        requestId = requestId,
+                        intervalDays = intervalDays,
+                        currentInterval = currentInterval,
+                        startDate = startDate,
+                        items = items,
                     ),
                 )
             }
