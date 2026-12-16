@@ -1,16 +1,23 @@
 package app.linkpoint.core.model
 
+import java.util.UUID
+
 /**
  * Pure JVM Second Life object permission constants and mask sanitization rules,
  * matching `llpermissionsflags.h` and `llpanelpermissions.cpp`.
  */
 object ObjectPermissionsLogic {
+    private val ZERO_UUID = UUID(0L, 0L)
+
     // Permission bitmasks (U32)
     const val PERM_TRANSFER: Long = 0x00002000L
     const val PERM_MODIFY: Long = 0x00004000L
     const val PERM_COPY: Long = 0x00008000L
     const val PERM_MOVE: Long = 0x00080000L
     const val PERM_ALL: Long = 0x7FFFFFFFL
+
+    // Owner lock bitmask (revoked on lock, restored on unlock subject to baseMask)
+    const val LOCK_MASK: Long = PERM_MOVE or PERM_MODIFY
 
     // ObjectPermissions message Field values (U8)
     const val FIELD_BASE: Int = 0x01
@@ -21,6 +28,88 @@ object ObjectPermissionsLogic {
 
     // Standard Group Share mask in Second Life (Move + Modify + Copy)
     const val GROUP_SHARE_MASK: Long = PERM_MOVE or PERM_MODIFY or PERM_COPY
+
+    /** Eligibility outcome for deeding an in-world object to its assigned group. */
+    enum class DeedEligibility {
+        ELIGIBLE,
+        NO_GROUP_ASSIGNED,
+        ALREADY_GROUP_OWNED,
+        MISSING_GROUP_DEED_POWER,
+        NOT_SHARED_WITH_GROUP,
+        NO_TRANSFER_PERMISSION,
+    }
+
+    /**
+     * Derive whether an object is locked from its [ownerMask].
+     * When [ownerMask] is 0 (properties not yet loaded), returns `false`.
+     */
+    fun isObjectLocked(ownerMask: Long): Boolean = ownerMask != 0L && (ownerMask and PERM_MOVE) == 0L
+
+    /**
+     * Compute the target [FIELD_OWNER] permission mask when locking or unlocking an object.
+     * Locking clears [PERM_MOVE] and [PERM_MODIFY]; unlocking restores [PERM_MOVE] and
+     * restores [PERM_MODIFY] when permitted by [baseMask] (or when [baseMask] is unknown/0).
+     */
+    fun computeLockOwnerMask(
+        ownerMask: Long,
+        baseMask: Long,
+        locked: Boolean,
+    ): Long {
+        val current = if (ownerMask == 0L) PERM_ALL else ownerMask
+        if (locked) {
+            return current and LOCK_MASK.inv()
+        }
+        val restoreBits = if (baseMask != 0L) {
+            PERM_MOVE or (baseMask and PERM_MODIFY)
+        } else {
+            LOCK_MASK
+        }
+        return current or restoreBits
+    }
+
+    /** True when the object has any standard group-share bit set in [groupMask]. */
+    fun isSharedWithGroup(groupMask: Long): Boolean = (groupMask and GROUP_SHARE_MASK) != 0L
+
+    /** True when [inspectInfo] represents a group-owned object (no individual owner, non-null group). */
+    fun isGroupOwned(inspectInfo: ObjectInspectInfo?): Boolean {
+        if (inspectInfo == null) return false
+        val hasGroup = inspectInfo.groupId != null && inspectInfo.groupId != ZERO_UUID
+        val hasOwner = inspectInfo.ownerId != null && inspectInfo.ownerId != ZERO_UUID
+        return hasGroup && !hasOwner
+    }
+
+    /**
+     * Evaluate whether the resident can deed the object described by [inspectInfo] to its assigned
+     * group using their active [groups] memberships and powers (`GP_OBJECT_DEED`).
+     */
+    fun evaluateDeedEligibility(
+        inspectInfo: ObjectInspectInfo?,
+        groups: List<GroupInfo>,
+    ): DeedEligibility {
+        val groupId = inspectInfo?.groupId?.takeIf { it != ZERO_UUID }
+            ?: return DeedEligibility.NO_GROUP_ASSIGNED
+        if (isGroupOwned(inspectInfo)) {
+            return DeedEligibility.ALREADY_GROUP_OWNED
+        }
+        val assignedGroup = groups.firstOrNull { it.id == groupId }
+        if (assignedGroup == null || !assignedGroup.canDeedObjectsToGroup) {
+            return DeedEligibility.MISSING_GROUP_DEED_POWER
+        }
+        val effectiveOwner = if (inspectInfo.ownerMask == 0L) PERM_ALL else inspectInfo.ownerMask
+        if ((effectiveOwner and PERM_TRANSFER) == 0L) {
+            return DeedEligibility.NO_TRANSFER_PERMISSION
+        }
+        if (!isSharedWithGroup(inspectInfo.groupMask)) {
+            return DeedEligibility.NOT_SHARED_WITH_GROUP
+        }
+        return DeedEligibility.ELIGIBLE
+    }
+
+    /** Convenience check returning `true` only when [evaluateDeedEligibility] is [DeedEligibility.ELIGIBLE]. */
+    fun canDeedObjectToGroup(
+        inspectInfo: ObjectInspectInfo?,
+        groups: List<GroupInfo>,
+    ): Boolean = evaluateDeedEligibility(inspectInfo, groups) == DeedEligibility.ELIGIBLE
 
     /**
      * Enforce Second Life Next Owner permission rules:

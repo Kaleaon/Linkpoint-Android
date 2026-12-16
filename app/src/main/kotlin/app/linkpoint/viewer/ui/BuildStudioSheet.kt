@@ -87,8 +87,10 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.ScriptRunStatus
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialEdit
@@ -308,6 +310,8 @@ fun BuildStudioSheet(
     val undoAppliedMsg = stringResource(R.string.world_build_undo_applied)
     val redoAppliedMsg = stringResource(R.string.world_build_redo_applied)
     val propsMap by session.objectProperties.collectAsState()
+    val groups by session.groups.collectAsState()
+    val knownNames by session.knownNames.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
     val taskInventoryStates by session.taskInventoryStates.collectAsState()
     val scriptStatusMap by session.scriptRunningStates.collectAsState()
@@ -331,7 +335,10 @@ fun BuildStudioSheet(
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
+    val isObjectLocked = ObjectPermissionsLogic.isObjectLocked(inspectInfo?.ownerMask ?: 0L)
     var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
+    var showGroupPicker by remember(selectedObject?.localId) { mutableStateOf(false) }
+    var showDeedConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
 
     val availableTabs =
         if (selectedObject == null) {
@@ -1032,6 +1039,18 @@ fun BuildStudioSheet(
                         val pastedSizeStatus = stringResource(R.string.world_build_studio_size_pasted)
                         val copiedRotStatus = stringResource(R.string.world_build_studio_rotation_copied)
                         val pastedRotStatus = stringResource(R.string.world_build_studio_rotation_pasted)
+                        val lockedNoticeMsg = stringResource(R.string.world_build_studio_locked_notice)
+                        val lockedStatusMsg = stringResource(R.string.world_build_studio_locked_status)
+                        val unlockedStatusMsg = stringResource(R.string.world_build_studio_unlocked_status)
+
+                        if (isObjectLocked) {
+                            Text(
+                                text = lockedNoticeMsg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                                modifier = Modifier.testTag("build_locked_notice"),
+                            )
+                        }
 
                         TransformSectionHeader(
                             title =
@@ -1044,7 +1063,7 @@ fun BuildStudioSheet(
                             ),
                             copyContentDescription = stringResource(R.string.world_build_studio_copy_position_cd),
                             pasteContentDescription = stringResource(R.string.world_build_studio_paste_position_cd),
-                            pasteEnabled = transformClipboard.position != null,
+                            pasteEnabled = !isObjectLocked && transformClipboard.position != null,
                             copyTag = "build_copy_pos",
                             pasteTag = "build_paste_pos",
                             onCopy = {
@@ -1104,12 +1123,13 @@ fun BuildStudioSheet(
                             stepOptions = POSITION_SIZE_STEPS,
                             decimals = 3,
                             stepTagPrefix = "build_pos",
+                            enabled = !isObjectLocked,
                         )
                         TransformSectionHeader(
                             title = stringResource(R.string.world_build_studio_size_section),
                             copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
                             pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
-                            pasteEnabled = transformClipboard.size != null,
+                            pasteEnabled = !isObjectLocked && transformClipboard.size != null,
                             copyTag = "build_copy_size",
                             pasteTag = "build_paste_size",
                             onCopy = {
@@ -1170,12 +1190,13 @@ fun BuildStudioSheet(
                             decimals = 3,
                             valueRange = 0.01f..64f,
                             stepTagPrefix = "build_size",
+                            enabled = !isObjectLocked,
                         )
                         TransformSectionHeader(
                             title = stringResource(R.string.world_build_studio_rotation_section),
                             copyContentDescription = stringResource(R.string.world_build_studio_copy_rotation_cd),
                             pasteContentDescription = stringResource(R.string.world_build_studio_paste_rotation_cd),
-                            pasteEnabled = transformClipboard.rotationDegrees != null,
+                            pasteEnabled = !isObjectLocked && transformClipboard.rotationDegrees != null,
                             copyTag = "build_copy_rot",
                             pasteTag = "build_paste_rot",
                             onCopy = {
@@ -1235,10 +1256,15 @@ fun BuildStudioSheet(
                             stepOptions = ROTATION_STEPS,
                             decimals = 1,
                             stepTagPrefix = "build_rot",
+                            enabled = !isObjectLocked,
                         )
                         ThemedButton(
-                            enabled = isConnected,
+                            enabled = isConnected && !isObjectLocked,
                             onClick = {
+                                if (isObjectLocked) {
+                                    setStatus(lockedNoticeMsg, isError = true)
+                                    return@ThemedButton
+                                }
                                 val parsedPx = LocaleFormatters.parseDecimalFloat(px)
                                 val parsedPy = LocaleFormatters.parseDecimalFloat(py)
                                 val parsedPz = LocaleFormatters.parseDecimalFloat(pz)
@@ -1491,6 +1517,79 @@ fun BuildStudioSheet(
                                     castShadows = next
                                 }
                             }
+                            FlagToggle(
+                                label = stringResource(R.string.world_build_studio_flag_locked),
+                                checked = isObjectLocked,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_locked"),
+                            ) { nextLocked ->
+                                val previousMask =
+                                    inspectInfo?.ownerMask?.takeIf { it != 0L } ?: ObjectPermissionsLogic.PERM_ALL
+                                val newMask =
+                                    ObjectPermissionsLogic.computeLockOwnerMask(
+                                        ownerMask = previousMask,
+                                        baseMask = inspectInfo?.baseMask ?: 0L,
+                                        locked = nextLocked,
+                                    )
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.setObjectPermissionMask(
+                                            localId = selectedObject.localId,
+                                            field = ObjectPermissionsLogic.FIELD_OWNER,
+                                            newMask = newMask,
+                                            previousMask = previousMask,
+                                        )
+                                    }
+                                ) {
+                                    setStatus(if (nextLocked) lockedStatusMsg else unlockedStatusMsg)
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        ThemedSectionTitle(stringResource(R.string.world_build_studio_click_action_section))
+                        val currentClickAction = liveSelectedObject?.clickAction ?: selectedObject.clickAction
+                        val clickActionOptions = listOf(
+                            Triple(ClickAction.TOUCH, stringResource(R.string.world_build_studio_click_action_touch), "build_click_action_touch"),
+                            Triple(ClickAction.SIT, stringResource(R.string.world_build_studio_click_action_sit), "build_click_action_sit"),
+                            Triple(ClickAction.BUY, stringResource(R.string.world_build_studio_click_action_buy), "build_click_action_buy"),
+                            Triple(ClickAction.PAY, stringResource(R.string.world_build_studio_click_action_pay), "build_click_action_pay"),
+                            Triple(ClickAction.OPEN, stringResource(R.string.world_build_studio_click_action_open), "build_click_action_open"),
+                            Triple(ClickAction.PLAY, stringResource(R.string.world_build_studio_click_action_play_media), "build_click_action_play"),
+                            Triple(ClickAction.OPEN_MEDIA, stringResource(R.string.world_build_studio_click_action_open_media), "build_click_action_open_media"),
+                            Triple(ClickAction.ZOOM, stringResource(R.string.world_build_studio_click_action_zoom), "build_click_action_zoom"),
+                            Triple(ClickAction.DISABLED, stringResource(R.string.world_build_studio_click_action_none), "build_click_action_none"),
+                            Triple(ClickAction.IGNORE, stringResource(R.string.world_build_studio_click_action_ignore), "build_click_action_ignore"),
+                        )
+                        val clickActionUpdatedTemplate =
+                            stringResource(R.string.world_build_studio_click_action_updated, "%1\$s")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            clickActionOptions.forEach { (actionCode, actionLabel, tag) ->
+                                ThemedChip(
+                                    selected = currentClickAction == actionCode,
+                                    enabled = isConnected,
+                                    onClick = {
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { setStatus(it, isError = true) },
+                                            ) {
+                                                session.updateObjectClickAction(selectedObject.localId, actionCode)
+                                            }
+                                        ) {
+                                            setStatus(clickActionUpdatedTemplate.replace("%1\$s", actionLabel))
+                                        }
+                                    },
+                                    label = { Text(actionLabel) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(tag),
+                                )
+                            }
                         }
 
                         ThemedSectionTitle("For Sale")
@@ -1578,6 +1677,68 @@ fun BuildStudioSheet(
 
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                         ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_group))
+                        val assignedGroupId = inspectInfo?.groupId?.takeIf { it != Messages.NULL_UUID }
+                        val assignedGroupName =
+                            assignedGroupId?.let { gid ->
+                                groups.firstOrNull { it.id == gid }?.name ?: knownNames[gid] ?: "—"
+                            } ?: stringResource(R.string.world_build_studio_perms_group_none)
+                        val deedEligibility = ObjectPermissionsLogic.evaluateDeedEligibility(inspectInfo, groups)
+                        val canDeed =
+                            isConnected && deedEligibility == ObjectPermissionsLogic.DeedEligibility.ELIGIBLE
+                        Text(
+                            text = stringResource(R.string.world_build_studio_perms_group_assigned, assignedGroupName),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                            modifier = Modifier.testTag("build_perm_group_name"),
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedButton(
+                                enabled = isConnected,
+                                onClick = { showGroupPicker = true },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_perm_group_select"),
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_perms_group_set))
+                            }
+                            ThemedButton(
+                                enabled = canDeed,
+                                onClick = { showDeedConfirm = true },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_perm_deed"),
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_perms_deed))
+                            }
+                        }
+                        if (deedEligibility != ObjectPermissionsLogic.DeedEligibility.ELIGIBLE) {
+                            val deedHintRes = when (deedEligibility) {
+                                ObjectPermissionsLogic.DeedEligibility.NO_GROUP_ASSIGNED ->
+                                    R.string.world_build_studio_perms_deed_hint_no_group
+
+                                ObjectPermissionsLogic.DeedEligibility.ALREADY_GROUP_OWNED ->
+                                    R.string.world_build_studio_perms_deed_hint_already_owned
+
+                                ObjectPermissionsLogic.DeedEligibility.MISSING_GROUP_DEED_POWER ->
+                                    R.string.world_build_studio_perms_deed_hint_no_power
+
+                                ObjectPermissionsLogic.DeedEligibility.NOT_SHARED_WITH_GROUP ->
+                                    R.string.world_build_studio_perms_deed_hint_not_shared
+
+                                ObjectPermissionsLogic.DeedEligibility.NO_TRANSFER_PERMISSION ->
+                                    R.string.world_build_studio_perms_deed_hint_no_transfer
+
+                                ObjectPermissionsLogic.DeedEligibility.ELIGIBLE ->
+                                    R.string.world_build_studio_perms_deed_hint_no_group
+                            }
+                            Text(
+                                text = stringResource(deedHintRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("build_perm_deed_hint"),
+                            )
+                        }
                         PermissionSwitchRow(
                             label = stringResource(R.string.world_build_studio_perms_share_group),
                             checked = shareWithGroup,
@@ -2303,8 +2464,21 @@ fun BuildStudioSheet(
     if (showDeleteConfirm && selectedObject != null) {
         val objectLabel = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "Object #${selectedObject.localId}"
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_confirm_delete_object_title),
-            message = stringResource(R.string.world_confirm_delete_object_message, objectLabel),
+            title = stringResource(
+                if (isObjectLocked) {
+                    R.string.world_confirm_delete_locked_object_title
+                } else {
+                    R.string.world_confirm_delete_object_title
+                },
+            ),
+            message = stringResource(
+                if (isObjectLocked) {
+                    R.string.world_confirm_delete_locked_object_message
+                } else {
+                    R.string.world_confirm_delete_object_message
+                },
+                objectLabel,
+            ),
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 showDeleteConfirm = false
@@ -2322,6 +2496,122 @@ fun BuildStudioSheet(
             onDismiss = { showDeleteConfirm = false },
             confirmTestTag = "build_delete_confirm",
         )
+    }
+
+    if (showGroupPicker && selectedObject != null) {
+        val groupClearedMsg = stringResource(R.string.world_build_studio_perms_group_cleared)
+        val groupUpdatedTemplate = stringResource(R.string.world_build_studio_perms_group_updated, "%1\$s")
+        ThemedDialog(
+            title = stringResource(R.string.world_build_studio_perms_group_picker_title),
+            onDismissRequest = { showGroupPicker = false },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showGroupPicker = false },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_group_picker_cancel"),
+                ) {
+                    Text(stringResource(R.string.settings_cache_settings_cancel))
+                }
+            },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = {
+                        showGroupPicker = false
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { setStatus(it, isError = true) },
+                            ) {
+                                session.setObjectGroup(selectedObject.localId, Messages.NULL_UUID)
+                            }
+                        ) {
+                            setStatus(groupClearedMsg)
+                        }
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("build_group_option_none"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_perms_group_clear))
+                }
+                if (groups.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_perms_group_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    groups.forEach { group ->
+                        ThemedButton(
+                            enabled = isConnected,
+                            onClick = {
+                                showGroupPicker = false
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.setObjectGroup(selectedObject.localId, group.id)
+                                    }
+                                ) {
+                                    setStatus(groupUpdatedTemplate.replace("%1\$s", group.name))
+                                }
+                            },
+                            variant = if (inspectInfo?.groupId == group.id) {
+                                ThemedButtonVariant.PRIMARY
+                            } else {
+                                ThemedButtonVariant.OUTLINED
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_group_option_${group.id}"),
+                        ) {
+                            Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDeedConfirm && selectedObject != null) {
+        val targetGroupId = inspectInfo?.groupId?.takeIf { it != Messages.NULL_UUID }
+        if (targetGroupId != null) {
+            val objectLabel = inspectInfo.name.takeIf { it.isNotBlank() } ?: "Object #${selectedObject.localId}"
+            val targetGroupName =
+                groups.firstOrNull { it.id == targetGroupId }?.name ?: knownNames[targetGroupId] ?: "—"
+            val deededStatusMsg = stringResource(R.string.world_build_studio_perms_deed_status, targetGroupName)
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.world_build_studio_perms_deed_confirm_title),
+                message = stringResource(
+                    R.string.world_build_studio_perms_deed_confirm_message,
+                    objectLabel,
+                    targetGroupName,
+                ),
+                confirmLabel = stringResource(R.string.world_build_studio_perms_deed_confirm_action),
+                onConfirm = {
+                    showDeedConfirm = false
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { setStatus(it, isError = true) },
+                        ) {
+                            session.deedObjectToGroup(selectedObject.localId, targetGroupId)
+                        }
+                    ) {
+                        setStatus(deededStatusMsg)
+                    }
+                },
+                onDismiss = { showDeedConfirm = false },
+                confirmTestTag = "build_deed_confirm",
+                dismissTestTag = "build_deed_dismiss",
+            )
+        }
     }
 
     val pickerReq = activeAssetPicker
@@ -2581,6 +2871,7 @@ private fun ResponsiveAxisTripleRow(
     decimals: Int = 3,
     valueRange: ClosedFloatingPointRange<Float>? = null,
     stepTagPrefix: String? = null,
+    enabled: Boolean = true,
 ) {
     val performHaptic = rememberHapticPerformer()
     var selectedStepIndex by remember(stepOptions) { mutableIntStateOf(0) }
@@ -2607,6 +2898,7 @@ private fun ResponsiveAxisTripleRow(
             stepOptions.forEachIndexed { index, option ->
                 ThemedChip(
                     selected = selectedStepIndex == index,
+                    enabled = enabled,
                     onClick = {
                         selectedStepIndex = index
                         performHaptic(HapticEffect.SELECTION_TICK)
@@ -2638,11 +2930,13 @@ private fun ResponsiveAxisTripleRow(
                         decimals = decimals,
                         valueRange = valueRange,
                         nudgeTagPrefix = stepTagPrefix?.let { "${it}_x" },
+                        enabled = enabled,
                     ) { fieldModifier ->
                         ThemedTextField(
                             value = firstValue,
                             onValueChange = onFirstChange,
                             label = { Text(firstLabel) },
+                            enabled = enabled,
                             isError = firstError != null,
                             errorMessage = firstError,
                             singleLine = true,
@@ -2660,11 +2954,13 @@ private fun ResponsiveAxisTripleRow(
                         decimals = decimals,
                         valueRange = valueRange,
                         nudgeTagPrefix = stepTagPrefix?.let { "${it}_y" },
+                        enabled = enabled,
                     ) { fieldModifier ->
                         ThemedTextField(
                             value = secondValue,
                             onValueChange = onSecondChange,
                             label = { Text(secondLabel) },
+                            enabled = enabled,
                             isError = secondError != null,
                             errorMessage = secondError,
                             singleLine = true,
@@ -2682,11 +2978,13 @@ private fun ResponsiveAxisTripleRow(
                         decimals = decimals,
                         valueRange = valueRange,
                         nudgeTagPrefix = stepTagPrefix?.let { "${it}_z" },
+                        enabled = enabled,
                     ) { fieldModifier ->
                         ThemedTextField(
                             value = thirdValue,
                             onValueChange = onThirdChange,
                             label = { Text(thirdLabel) },
+                            enabled = enabled,
                             isError = thirdError != null,
                             errorMessage = thirdError,
                             singleLine = true,
@@ -2710,11 +3008,13 @@ private fun ResponsiveAxisTripleRow(
                         decimals = decimals,
                         valueRange = valueRange,
                         nudgeTagPrefix = stepTagPrefix?.let { "${it}_x" },
+                        enabled = enabled,
                     ) {
                         ThemedTextField(
                             value = firstValue,
                             onValueChange = onFirstChange,
                             label = { Text(firstLabel) },
+                            enabled = enabled,
                             isError = firstError != null,
                             errorMessage = firstError,
                             singleLine = true,
@@ -2733,11 +3033,13 @@ private fun ResponsiveAxisTripleRow(
                         decimals = decimals,
                         valueRange = valueRange,
                         nudgeTagPrefix = stepTagPrefix?.let { "${it}_y" },
+                        enabled = enabled,
                     ) {
                         ThemedTextField(
                             value = secondValue,
                             onValueChange = onSecondChange,
                             label = { Text(secondLabel) },
+                            enabled = enabled,
                             isError = secondError != null,
                             errorMessage = secondError,
                             singleLine = true,
@@ -2756,11 +3058,13 @@ private fun ResponsiveAxisTripleRow(
                         decimals = decimals,
                         valueRange = valueRange,
                         nudgeTagPrefix = stepTagPrefix?.let { "${it}_z" },
+                        enabled = enabled,
                     ) {
                         ThemedTextField(
                             value = thirdValue,
                             onValueChange = onThirdChange,
                             label = { Text(thirdLabel) },
+                            enabled = enabled,
                             isError = thirdError != null,
                             errorMessage = thirdError,
                             singleLine = true,
@@ -2786,6 +3090,7 @@ private fun AxisNudgeRowChrome(
     decimals: Int,
     valueRange: ClosedFloatingPointRange<Float>?,
     nudgeTagPrefix: String?,
+    enabled: Boolean = true,
     fieldContent: @Composable (Modifier) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2806,6 +3111,7 @@ private fun AxisNudgeRowChrome(
             border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
             ThemedIconButton(
+                enabled = enabled,
                 onClick = {
                     performHaptic(HapticEffect.SLIDER_STEP)
                     onValueChange(nudgeAxisDecimal(value, -stepOption.step, decimals, valueRange))
@@ -2828,6 +3134,7 @@ private fun AxisNudgeRowChrome(
             border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
             ThemedIconButton(
+                enabled = enabled,
                 onClick = {
                     performHaptic(HapticEffect.SLIDER_STEP)
                     onValueChange(nudgeAxisDecimal(value, stepOption.step, decimals, valueRange))
@@ -2855,6 +3162,7 @@ private fun AxisNudgeStackedChrome(
     decimals: Int,
     valueRange: ClosedFloatingPointRange<Float>?,
     nudgeTagPrefix: String?,
+    enabled: Boolean = true,
     fieldContent: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2880,6 +3188,7 @@ private fun AxisNudgeStackedChrome(
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
+                    enabled = enabled,
                     onClick = {
                         performHaptic(HapticEffect.SLIDER_STEP)
                         onValueChange(nudgeAxisDecimal(value, -stepOption.step, decimals, valueRange))
@@ -2903,6 +3212,7 @@ private fun AxisNudgeStackedChrome(
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
+                    enabled = enabled,
                     onClick = {
                         performHaptic(HapticEffect.SLIDER_STEP)
                         onValueChange(nudgeAxisDecimal(value, stepOption.step, decimals, valueRange))
@@ -2927,6 +3237,7 @@ private fun AxisNudgeStackedChrome(
 private fun FlagToggle(
     label: String,
     checked: Boolean,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -2935,6 +3246,7 @@ private fun FlagToggle(
         checked = checked,
         enabled = enabled,
         onCheckedChange = onCheckedChange,
+        modifier = modifier,
     )
 }
 
