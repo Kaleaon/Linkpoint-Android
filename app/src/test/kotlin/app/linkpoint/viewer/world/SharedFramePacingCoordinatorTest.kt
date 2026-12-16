@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import app.linkpoint.viewer.world.gles.shouldRenderGlesSunShadowMap
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
@@ -387,5 +389,164 @@ class SharedFramePacingCoordinatorTest {
                 gpuOverloaded = false,
             ),
         )
+    }
+
+    @Test
+    fun `ADPF timing fields capture CPU work, GLES swap wait, GPU backpressure inflation, and skipped frames`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val target60Ns = 16_666_666L
+
+        // 1. Healthy Filament frame: no GPU backpressure inflation.
+        var nowNs = 1_000_000_000L
+        val baseline = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+        )
+        assertEquals(5_000_000L, baseline.adpfCpuDurationNanos)
+        assertEquals(0L, baseline.adpfGpuDurationNanos)
+        assertEquals(5_000_000L, baseline.adpfTotalDurationNanos)
+
+        // 2. Healthy GLES frame with swapBuffers wait reports separate CPU and GPU wait durations.
+        nowNs += 16_666_667L
+        val glesSwapWait = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 4_500_000L,
+            gpuWaitNanos = 3_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertFalse(glesSwapWait.deadlineMissed)
+        assertEquals(4_500_000L, glesSwapWait.adpfCpuDurationNanos)
+        assertEquals(3_000_000L, glesSwapWait.adpfGpuDurationNanos)
+        assertEquals(7_500_000L, glesSwapWait.adpfTotalDurationNanos)
+
+        // 3. Filament explicitGpuFallenBehind inflates ADPF total and GPU durations past target interval.
+        nowNs += 16_666_667L
+        val gpuBehind = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 4_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = true,
+        )
+        assertEquals(4_000_000L, gpuBehind.adpfCpuDurationNanos)
+        assertTrue(
+            "GPU-behind frame must inflate ADPF total duration above 60 Hz target",
+            gpuBehind.adpfTotalDurationNanos > target60Ns,
+        )
+        assertEquals(
+            gpuBehind.adpfTotalDurationNanos - gpuBehind.adpfCpuDurationNanos,
+            gpuBehind.adpfGpuDurationNanos,
+        )
+        assertTrue(gpuBehind.adpfGpuDurationNanos > 0L)
+
+        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval.
+        nowNs += 33_333_333L
+        val missed = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            gpuWaitNanos = 8_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertTrue(missed.deadlineMissed)
+        assertEquals(5_000_000L, missed.adpfCpuDurationNanos)
+        assertEquals(33_333_333L, missed.adpfTotalDurationNanos)
+        assertEquals(28_333_333L, missed.adpfGpuDurationNanos)
+
+        // 5. Skipped beginFrame emits inflated ADPF overrun duration while keeping effectiveFrameDurationNanos == 0.
+        val skipped = coordinator.recordSkippedFrame(
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            workNanos = 500_000L,
+        )
+        assertEquals(0L, skipped.effectiveFrameDurationNanos)
+        assertEquals(500_000L, skipped.adpfCpuDurationNanos)
+        assertTrue(
+            "Skipped frame must report overrun ADPF total duration above 60 Hz target",
+            skipped.adpfTotalDurationNanos > target60Ns,
+        )
+        assertEquals(
+            skipped.adpfTotalDurationNanos - skipped.adpfCpuDurationNanos,
+            skipped.adpfGpuDurationNanos,
+        )
+        assertTrue(skipped.adpfGpuDurationNanos > 0L)
+    }
+
+    @Test
+    fun `GLES sun shadow map size enforces device tier, detail, overload, and battery caps`() {
+        val constrainedCap = RenderTierPolicy.CONSTRAINED_MAX_SHADOW_MAP_SIZE
+        assertEquals(1024, constrainedCap)
+
+        // DeviceTier.CONSTRAINED never exceeds 1024px on 1080p viewports regardless of detail or scale.
+        for ((w, h) in listOf(1920 to 1080, 1080 to 1920)) {
+            for (detail in 1..3) {
+                for (scale in listOf(0.5f, 1.0f, 1.5f)) {
+                    val size = resolveGlesSunShadowMapSize(
+                        viewportWidth = w,
+                        viewportHeight = h,
+                        shadowDetail = detail,
+                        shadowResolutionScale = scale,
+                        deviceTier = DeviceTier.CONSTRAINED,
+                    )
+                    assertTrue(
+                        "CONSTRAINED shadow map ($w x $h, detail=$detail, scale=$scale) was $size",
+                        size in 256..constrainedCap,
+                    )
+                }
+                assertEquals(
+                    528,
+                    resolveGlesSunShadowMapSize(w, h, detail, 0.5f, deviceTier = DeviceTier.CONSTRAINED),
+                )
+                assertEquals(
+                    1024,
+                    resolveGlesSunShadowMapSize(w, h, detail, 1.0f, deviceTier = DeviceTier.CONSTRAINED),
+                )
+                assertEquals(
+                    1024,
+                    resolveGlesSunShadowMapSize(w, h, detail, 1.5f, deviceTier = DeviceTier.CONSTRAINED),
+                )
+            }
+        }
+
+        // STANDARD and HIGH_END match Filament's detail-scaled ceilings (1024 / 1536 / 2048).
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(528, resolveGlesSunShadowMapSize(1920, 1080, 1, 0.5f, deviceTier = tier))
+            assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.0f, deviceTier = tier))
+            assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.5f, deviceTier = tier))
+
+            assertEquals(784, resolveGlesSunShadowMapSize(1920, 1080, 2, 0.5f, deviceTier = tier))
+            assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = tier))
+            assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.5f, deviceTier = tier))
+
+            assertEquals(976, resolveGlesSunShadowMapSize(1920, 1080, 3, 0.5f, deviceTier = tier))
+            assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.0f, deviceTier = tier))
+            assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = tier))
+        }
+
+        // GPU overload and battery saver cap shadow map resolution to 1024px even on HIGH_END detail 3.
+        assertEquals(
+            1024,
+            resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, gpuOverloaded = true, deviceTier = DeviceTier.HIGH_END),
+        )
+        assertEquals(
+            1024,
+            resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, batterySaverEnabled = true, deviceTier = DeviceTier.HIGH_END),
+        )
+
+        // Zero or negative viewports do not throw and remain within valid shadow target bounds.
+        assertEquals(528, resolveGlesSunShadowMapSize(0, 0, 3, 1.0f, deviceTier = DeviceTier.CONSTRAINED))
+        assertEquals(528, resolveGlesSunShadowMapSize(-1920, -1080, 3, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(256, resolveGlesSunShadowMapSize(0, 0, 1, 0.25f, deviceTier = DeviceTier.CONSTRAINED))
     }
 }

@@ -5,8 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import androidx.core.net.toUri
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,15 +28,18 @@ class IncomingCallRingtoneController internal constructor(
     private val audioFocusCoordinator: AppAudioFocusCoordinator?,
     private val bridge: RingtonePlayerBridge,
     private val policyGate: SystemAudioPolicyGate? = null,
+    private val ringtoneUriProvider: () -> String? = { null },
 ) {
     constructor(
         context: Context,
         audioFocusCoordinator: AppAudioFocusCoordinator? = null,
         policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
+        ringtoneUriProvider: () -> String? = { null },
     ) : this(
         audioFocusCoordinator = audioFocusCoordinator,
         bridge = AndroidRingtonePlayerBridge(context.applicationContext),
         policyGate = policyGate,
+        ringtoneUriProvider = ringtoneUriProvider,
     )
 
     private val lock = Any()
@@ -53,6 +58,11 @@ class IncomingCallRingtoneController internal constructor(
      * Start looping the device ringtone for [callId]. Idempotent if already ringing for [callId].
      */
     fun start(callId: String) {
+        val configuredUri = Prefs.normalizeNotificationToneUri(ringtoneUriProvider())
+        if (Prefs.isSilentNotificationTone(configuredUri)) {
+            stop()
+            return
+        }
         if (policyGate != null && !policyGate.allowsIncomingRingtone()) {
             stop()
             return
@@ -115,7 +125,7 @@ class IncomingCallRingtoneController internal constructor(
             return
         }
 
-        val started = runCatching { bridge.play(gen) }.getOrDefault(false)
+        val started = runCatching { bridge.play(gen, configuredUri) }.getOrDefault(false)
         if (!started) {
             val shouldAbandon = synchronized(lock) {
                 if (ringtoneGeneration == gen) {
@@ -203,7 +213,7 @@ class IncomingCallRingtoneController internal constructor(
     }
 
     internal interface RingtonePlayerBridge {
-        fun play(token: Long): Boolean
+        fun play(token: Long, uriString: String? = null): Boolean
         fun stop(token: Long)
     }
 
@@ -213,12 +223,12 @@ class IncomingCallRingtoneController internal constructor(
         private val bridgeLock = Any()
         private val ringtones = LinkedHashMap<Long, Ringtone>()
 
-        override fun play(token: Long): Boolean {
+        override fun play(token: Long, uriString: String?): Boolean {
             val existing = synchronized(bridgeLock) { ringtones[token] }
             val ringtone = if (existing != null) {
                 existing
             } else {
-                val created = createRingtone() ?: return false
+                val created = createRingtone(uriString) ?: return false
                 synchronized(bridgeLock) {
                     val _ = ringtones.put(token, created)
                 }
@@ -248,11 +258,21 @@ class IncomingCallRingtoneController internal constructor(
             }
         }
 
-        private fun createRingtone(): Ringtone? {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                ?: return null
-            val ringtone = RingtoneManager.getRingtone(appContext, uri) ?: return null
+        private fun createRingtone(uriString: String?): Ringtone? {
+            if (Prefs.isSilentNotificationTone(uriString)) return null
+            val requestedUri = Prefs.normalizeNotificationToneUri(uriString)?.let { raw ->
+                runCatching { raw.toUri() }.getOrNull()
+            }
+            val defaultUri = runCatching {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            }.getOrNull() ?: runCatching {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            }.getOrNull()
+            val ringtone = runCatching {
+                requestedUri?.let { RingtoneManager.getRingtone(appContext, it) }
+            }.getOrNull() ?: runCatching {
+                defaultUri?.let { RingtoneManager.getRingtone(appContext, it) }
+            }.getOrNull() ?: return null
             ringtone.audioAttributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

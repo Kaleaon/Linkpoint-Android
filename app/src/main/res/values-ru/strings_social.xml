@@ -76,6 +76,12 @@
     <string name="inventory_preview_status_playing_world_sound">Запущено в мире</string>
     <string name="inventory_preview_status_sound_muted">Звук отключён в настройках аудио</string>
     <string name="inventory_preview_stop">Остановить</string>
+    <string name="mic_permission_recovery_cancel">Отмена</string>
+    <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
+    <string name="mic_permission_recovery_dictation_title">Доступ к микрофону для диктовки</string>
+    <string name="mic_permission_recovery_open_settings">Открыть настройки</string>
+    <string name="mic_permission_recovery_voice_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы говорить в голосовом чате и звонках.</string>
+    <string name="mic_permission_recovery_voice_title">Доступ к микрофону для голоса</string>
     <string name="notif_action_reply">Ответить</string>
     <string name="notif_channel_group_chat_desc">Входящие сообщения группового чата и объявления, когда Linkpoint в фоне</string>
     <string name="notif_channel_group_chat_name">Чат и объявления групп</string>
@@ -330,7 +336,12 @@
     <string name="social_info_read_notecard">Читать заметку</string>
     <string name="social_info_remove_folder_chip">Снять</string>
     <string name="social_info_remove_folder_failed_fallback">Не удалось снять предметы из «%1$s».</string>
-    <string name="social_info_remove_folder_success_fallback">Снято предметов (%1$d) из «%2$s».</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="one">Снят %1$d предмет из «%2$s».</item>
+        <item quantity="few">Снято %1$d предмета из «%2$s».</item>
+        <item quantity="many">Снято %1$d предметов из «%2$s».</item>
+        <item quantity="other">Снято %1$d предметов из «%2$s».</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">Снять из текущего наряда</string>
     <string name="social_info_remove_from_current_outfit_desc">Снимает надетую одежду, вложения и жесты из этой папки</string>
     <string name="social_info_remove_from_layer">Снять со слоя %1$s</string>
@@ -507,6 +518,10 @@
     <string name="social_voice_captions_copy_action">Копировать стенограмму</string>
     <string name="social_voice_captions_copy_cd">Копировать голосовую стенограмму</string>
     <string name="social_voice_captions_drag_cd">Перетащить окно живых субтитров</string>
+    <string name="social_voice_captions_error_audio_interrupted">Аудиопоток голосовых субтитров прерван.</string>
+    <string name="social_voice_captions_error_language_unavailable">Языковой пакет распознавания речи на устройстве недоступен.</string>
+    <string name="social_voice_captions_error_recognizer_busy">Распознавание речи на устройстве занято.</string>
+    <string name="social_voice_captions_error_unavailable">Живые субтитры временно недоступны.</string>
     <string name="social_voice_captions_hide_cd">Скрыть живые субтитры</string>
     <string name="social_voice_captions_listening">Прослушивание входящего голоса…</string>
     <string name="social_voice_captions_reset_position">Сбросить положение субтитров</string>

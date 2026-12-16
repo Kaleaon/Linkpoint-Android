@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">このグループへの参加・再参加がブロックされている住人</string>
     <string name="group_bans_panel_title">追放された住人</string>
     <string name="group_charter_section">カレンダー</string>
+    <string name="group_chat_muted_cd">グループチャットはミュート中</string>
     <string name="group_create_charter_label">規約</string>
     <string name="group_create_confirm_action">L$100 を支払って作成</string>
     <string name="group_create_confirm_body">\"%1$s\" の作成を確認してください。Second Life によりグループ作成料 L$100 が請求されます。</string>
@@ -204,6 +205,18 @@
     <string name="group_members_loading">ロードメンバーのロスター…</string>
     <string name="group_membership_default_title">グループ会員</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">グループチャットをミュートまたはスヌーズ</string>
+    <string name="group_mute_chip_label">ミュート</string>
+    <string name="group_mute_option_15m">15分間スヌーズ</string>
+    <string name="group_mute_option_1h">1時間スヌーズ</string>
+    <string name="group_mute_option_indefinite">無期限にミュート</string>
+    <string name="group_mute_option_unmute">ミュート解除</string>
+    <string name="group_mute_option_until_relog">再ログインまでミュート</string>
+    <string name="group_mute_status_indefinite">ミュート中</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="other">スヌーズ中 %1$d分</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">再ログインまで</string>
     <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
     <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_body">新着情報</string>
@@ -214,6 +227,14 @@
     <string name="group_post_notice_send">送信通知</string>
     <string name="group_post_notice_subject">演題名:</string>
     <string name="group_post_notice_title">投稿グループ 通知</string>
+    <string name="group_pref_mute_chat">グループチャットをミュート</string>
+    <string name="group_pref_mute_chat_cd">%1$s のグループチャットをミュートまたはスヌーズ</string>
+    <string name="group_pref_mute_status_active">通知オン</string>
+    <string name="group_pref_mute_status_indefinite">無期限にミュート中</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="other">スヌーズ中（残り%1$d分）</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">再ログインまでスヌーズ中</string>
     <string name="group_pref_receive_notices">グループ通知を受け取る</string>
     <string name="group_pref_receive_notices_desc">このグループから着信通知や添付ファイルを提供</string>
     <string name="group_pref_show_in_profile">プロフィールを表示</string>
@@ -300,6 +321,8 @@
     <string name="inbound_share_sheet_title">Linkpointへ共有</string>
     <string name="inbound_share_text_banner">共有テキスト · ノートカード (.txt) 準備完了</string>
     <string name="inventory_action_copy_to_my_inventory">マイインベントリにコピー…</string>
+    <string name="inventory_action_find_original">オリジナルを検索</string>
+    <string name="inventory_action_find_original_subtitle">インベントリ内の元のアイテムまたはフォルダへ移動</string>
     <string name="inventory_action_properties">プロパティ</string>
     <string name="inventory_action_properties_subtitle">許可、作成者、販売設定</string>
     <string name="inventory_action_share">シェア…</string>
@@ -366,6 +389,8 @@
     <string name="inventory_filter_settings">環境設定</string>
     <string name="inventory_filter_textures">テクスチャ</string>
     <string name="inventory_filter_transfer">トランスファー</string>
+    <string name="inventory_find_original_broken">元のアイテムが見つかりませんでした — リンクが壊れているか削除された可能性があります。</string>
+    <string name="inventory_find_original_not_loaded">元のアイテムをインベントリから読み込み中です。フォルダ同期完了後に再試行してください。</string>
     <string name="inventory_folder_empty">このフォルダは空です。</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="other">%1$d アイテム</item>
