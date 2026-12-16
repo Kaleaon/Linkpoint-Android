@@ -46,11 +46,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -122,7 +118,7 @@ private data class PlanetReadoutSnapshot(
 
 /**
  * Thread-safe merger for [PlanetScreen] touch [PlanetHoldAction] state, one-shot jump latch,
- * Compose keyboard shortcuts, and hardware [InputAxesState] from `host.worldInput`.
+ * and hardware [InputAxesState] from `host.worldInput`.
  */
 internal class PlanetInputController(
     val inputRef: AtomicReference<MoveInput> = AtomicReference(MoveInput.NONE),
@@ -140,7 +136,6 @@ internal class PlanetInputController(
     private var descendHeld = false
     private var pendingJump = false
     private var flyEnabled = false
-    private var keyboardInput = MoveInput.NONE
     private var hardwareAxes = InputAxesState()
     private var inputConfig = InputConfig.DEFAULT
 
@@ -160,23 +155,12 @@ internal class PlanetInputController(
         if (!enabled) {
             ascendHeld = false
             descendHeld = false
-            keyboardInput = keyboardInput.copy(fly = false, descend = false)
-        } else {
-            keyboardInput = keyboardInput.copy(fly = true)
         }
     }
 
     /** Latch a single-tick jump impulse consumed by [consumeForTick] without spawning threads. */
     fun triggerJump() = updateLocked {
         pendingJump = true
-    }
-
-    fun updateKeyboardInput(input: MoveInput) = updateLocked {
-        keyboardInput = input
-    }
-
-    fun currentKeyboardInput(): MoveInput = synchronized(lock) {
-        keyboardInput.copy(fly = flyEnabled)
     }
 
     fun updateHardwareInput(axes: InputAxesState, config: InputConfig) = updateLocked {
@@ -197,7 +181,6 @@ internal class PlanetInputController(
         ascendHeld = false
         descendHeld = false
         pendingJump = false
-        keyboardInput = PlanetScreenAccessibility.releaseHeldAxes(keyboardInput)
         hardwareAxes = InputAxesState()
     }
 
@@ -215,7 +198,6 @@ internal class PlanetInputController(
             ascendHeld = false
             descendHeld = false
             pendingJump = false
-            keyboardInput = MoveInput.NONE
             hardwareAxes = InputAxesState()
             inputRef.set(MoveInput.NONE)
         }
@@ -258,17 +240,15 @@ internal class PlanetInputController(
             ((if (lookUpHeld) 1.0 else 0.0) - (if (lookDownHeld) 1.0 else 0.0)) * PLANET_TOUCH_PITCH_RATE_RAD_PER_SEC
 
         // WorldInput.moveStrafe uses +1 = left, -1 = right; MoveInput.strafe uses +1 = right.
-        val forward = (touchForward + keyboardInput.forward + hardwareAxes.moveForward.toDouble()).coerceIn(-1.0, 1.0)
-        val strafe = (touchStrafe + keyboardInput.strafe - hardwareAxes.moveStrafe.toDouble()).coerceIn(-1.0, 1.0)
+        val forward = (touchForward + hardwareAxes.moveForward.toDouble()).coerceIn(-1.0, 1.0)
+        val strafe = (touchStrafe - hardwareAxes.moveStrafe.toDouble()).coerceIn(-1.0, 1.0)
         val yawRate = touchYawRate +
-            keyboardInput.yawRate +
             hardwareAxes.turnYaw.toDouble() * inputConfig.turnSpeedRadPerSec.toDouble() -
             hardwareAxes.lookYaw.toDouble() * PLANET_LOOK_YAW_RATE_RAD_PER_SEC
         val pitchRate = touchPitchRate +
-            keyboardInput.pitchRate +
             hardwareAxes.lookPitch.toDouble() * PLANET_LOOK_PITCH_RATE_RAD_PER_SEC
-        val jump = (includeJumpLatch && pendingJump) || ascendHeld || keyboardInput.jump || hardwareAxes.moveUp > 0.5f
-        val descend = descendHeld || keyboardInput.descend || hardwareAxes.moveUp < -0.5f
+        val jump = (includeJumpLatch && pendingJump) || ascendHeld || hardwareAxes.moveUp > 0.5f || hardwareAxes.primaryFire
+        val descend = descendHeld || hardwareAxes.moveUp < -0.5f
 
         return MoveInput(
             strafe = strafe,
@@ -301,10 +281,8 @@ fun PlanetScreen(
     val inputModeManager = LocalInputModeManager.current
     val inputController = remember(session) { PlanetInputController() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val pressedKeys = remember { mutableSetOf<Key>() }
     val windowInfo = LocalWindowInfo.current
     var fly by rememberSaveable { mutableStateOf(false) }
-    var childControlFocused by remember { mutableStateOf(false) }
     var hudControlFocused by remember { mutableStateOf(false) }
     var surfaceViewRef by remember { mutableStateOf<SurfaceView?>(null) }
     var hudTouchRestoreNonce by remember { mutableIntStateOf(0) }
@@ -390,7 +368,6 @@ fun PlanetScreen(
     }
 
     fun requestLeaveConfirm() {
-        pressedKeys.clear()
         host.worldInput.clearHeld()
         inputController.resetForPause()
         showLeaveConfirm = true
@@ -419,7 +396,6 @@ fun PlanetScreen(
     LaunchedEffect(showLeaveConfirm) {
         host.worldInput.overlayOpen = showLeaveConfirm
         if (showLeaveConfirm) {
-            pressedKeys.clear()
             host.worldInput.clearHeld()
             inputController.resetForPause()
         } else {
@@ -440,7 +416,6 @@ fun PlanetScreen(
                 }
 
                 Lifecycle.Event.ON_PAUSE -> {
-                    pressedKeys.clear()
                     host.worldInput.worldActive = false
                     host.worldInput.clearHeld()
                     inputController.resetForPause()
@@ -460,7 +435,6 @@ fun PlanetScreen(
         }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            pressedKeys.clear()
             host.worldInput.overlayOpen = false
             host.worldInput.worldActive = false
             host.worldInput.viewportFocused = true
@@ -488,21 +462,19 @@ fun PlanetScreen(
 
     LaunchedEffect(host.worldInput, inputController) {
         host.worldInput.movementPulses.collect { action ->
-            if (action == WorldAction.JUMP_FLY_UP && !fly) {
+            if ((action == WorldAction.JUMP_FLY_UP || action == WorldAction.PRIMARY_FIRE) && !fly) {
                 inputController.triggerJump()
             }
         }
     }
 
     fun releaseAllMovementAxes() {
-        pressedKeys.clear()
         host.worldInput.clearHeld()
         inputController.releaseHeldAxes()
     }
 
     DisposableEffect(session) {
         onDispose {
-            pressedKeys.clear()
             inputController.resetForPause()
         }
     }
@@ -548,27 +520,11 @@ fun PlanetScreen(
         Modifier
             .fillMaxSize()
             .onFocusChanged { focusState ->
-                childControlFocused = focusState.hasFocus && !focusState.isFocused
                 if (!focusState.hasFocus) {
                     releaseAllMovementAxes()
                 }
             }
-            .linkpointFocusable()
-            .onKeyEvent { event ->
-                PlanetScreenAccessibility.handleKeyEvent(
-                    key = event.key,
-                    type = event.type,
-                    pressedKeys = pressedKeys,
-                    currentInput = inputController.currentKeyboardInput(),
-                    childControlFocused = childControlFocused,
-                    hasSystemModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
-                    onInputUpdated = { nextInput -> inputController.updateKeyboardInput(nextInput) },
-                    onFlyToggled = { nextFly ->
-                        fly = nextFly
-                        inputController.setFly(nextFly)
-                    },
-                )
-            },
+            .linkpointFocusable(),
     ) {
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {

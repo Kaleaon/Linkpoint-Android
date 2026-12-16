@@ -19,6 +19,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -317,6 +319,157 @@ class PlanetScreenTest {
             app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W)),
         )
         val _ = app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_W))
+    }
+
+    @Test
+    fun viewportFocusedPlanetScreenRoutesSpacebarADTurnShiftADStrafeAndFlyThroughWorldInput() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = LocalWorldSession(
+            params = PlanetParams(seed = 104L, name = "Unified Input World"),
+            displayName = "Explorer",
+        )
+        app.host.worldSession.value = session
+        val inputModeManager = TestInputModeManager(InputMode.Touch)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides inputModeManager) {
+                LinkpointApp(app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Viewport should start focused", app.host.worldInput.viewportFocused)
+
+        // Spacebar is consumed as PRIMARY_FIRE by WorldInputController
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE)))
+        assertTrue("KEYCODE_SPACE must set primaryFire=true", app.host.worldInput.axes.value.primaryFire)
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE)))
+        assertFalse("Releasing KEYCODE_SPACE must clear primaryFire", app.host.worldInput.axes.value.primaryFire)
+
+        // Plain A / D turn left and right
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)))
+        assertTrue("Plain A must turn left", app.host.worldInput.axes.value.turnYaw > 0.5f)
+        assertEquals(0f, app.host.worldInput.axes.value.moveStrafe, 1e-4f)
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A)))
+
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_D)))
+        assertTrue("Plain D must turn right", app.host.worldInput.axes.value.turnYaw < -0.5f)
+        assertEquals(0f, app.host.worldInput.axes.value.moveStrafe, 1e-4f)
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_D)))
+
+        // Shift+A / Shift+D strafe left and right
+        assertTrue(
+            app.host.worldInput.onKeyEvent(
+                KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0, KeyEvent.META_SHIFT_ON),
+            ),
+        )
+        assertTrue("Shift+A must strafe left", app.host.worldInput.axes.value.moveStrafe > 0.5f)
+        assertEquals(0f, app.host.worldInput.axes.value.turnYaw, 1e-4f)
+        assertTrue(
+            app.host.worldInput.onKeyEvent(
+                KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A, 0, KeyEvent.META_SHIFT_ON),
+            ),
+        )
+
+        assertTrue(
+            app.host.worldInput.onKeyEvent(
+                KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_D, 0, KeyEvent.META_SHIFT_ON),
+            ),
+        )
+        assertTrue("Shift+D must strafe right", app.host.worldInput.axes.value.moveStrafe < -0.5f)
+        assertEquals(0f, app.host.worldInput.axes.value.turnYaw, 1e-4f)
+        assertTrue(
+            app.host.worldInput.onKeyEvent(
+                KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_D, 0, KeyEvent.META_SHIFT_ON),
+            ),
+        )
+
+        // F toggles flight state on PlanetScreen via WorldInputController
+        val _ = composeRule.onNodeWithTag("planet_fly").assertIsOff()
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F)))
+        assertTrue(app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_F)))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("planet_fly").assertIsOn()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hudFocusedPlanetScreenBlocksMovementAndFlyKeysWhileSpaceAndEnterActivateFocusedButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = LocalWorldSession(
+            params = PlanetParams(seed = 105L, name = "HUD Focus Block World"),
+            displayName = "Explorer",
+        )
+        app.host.worldSession.value = session
+        val inputModeManager = TestInputModeManager(InputMode.Keyboard)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides inputModeManager) {
+                LinkpointApp(app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("planet_fly").requestFocus()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("planet_fly").assertIsFocused().assertIsOff()
+        assertFalse("HUD focus must set viewportFocused = false", app.host.worldInput.viewportFocused)
+
+        // Hardware keys routed through WorldInputController must be declined with zero movement or fly changes
+        val blockedKeyCodes = listOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_F,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_SPACE,
+        )
+        for (keyCode in blockedKeyCodes) {
+            assertFalse(
+                "WorldInputController must decline keyCode=$keyCode while HUD control has focus",
+                app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
+            )
+            val _ = app.host.worldInput.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        }
+        assertEquals(0f, app.host.worldInput.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, app.host.worldInput.axes.value.moveStrafe, 1e-4f)
+        assertEquals(0f, app.host.worldInput.axes.value.turnYaw, 1e-4f)
+        assertFalse(app.host.worldInput.axes.value.primaryFire)
+
+        // Keys passed through to Compose must not trigger any duplicate movement or F-key flight toggle
+        val _ = composeRule.onNodeWithTag("planet_fly").performKeyInput {
+            pressKey(Key.W)
+            pressKey(Key.A)
+            pressKey(Key.S)
+            pressKey(Key.D)
+            pressKey(Key.F)
+            pressKey(Key.DirectionUp)
+            pressKey(Key.DirectionDown)
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("planet_fly").assertIsOff()
+
+        // Spacebar and Enter activate the focused HUD button instead of jumping
+        val _ = composeRule.onNodeWithTag("planet_fly").performKeyInput {
+            pressKey(Key.Spacebar)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("planet_fly").assertIsOn()
+        assertFalse("Activating focused HUD control with Spacebar must not set primaryFire", app.host.worldInput.axes.value.primaryFire)
+
+        val _ = composeRule.onNodeWithTag("planet_fly").requestFocus()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("planet_fly").assertIsFocused().performKeyInput {
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("planet_fly").assertIsOff()
     }
 
     @Test
