@@ -646,6 +646,9 @@ class WorldInputController(
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
 
+        /** Camera zoom distance change in meters per vertical mouse scroll tick (`AXIS_VSCROLL = 1.0`). */
+        const val MOUSE_SCROLL_ZOOM_METERS_PER_TICK: Float = 0.8f
+
         private fun querySystemConnectedGamepads(): List<String> {
             val names = ArrayList<String>()
             val ids = runCatching { InputDevice.getDeviceIds() }.getOrNull() ?: IntArray(0)
@@ -682,6 +685,24 @@ class WorldInputController(
      * (where ACTION_DOWN and ACTION_UP arrive between frame ticks) still register a clean step.
      */
     val movementPulses: SharedFlow<WorldAction> = _movementPulses.asSharedFlow()
+
+    private val _mouseScrollZoom = MutableSharedFlow<Float>(extraBufferCapacity = 32)
+
+    /**
+     * Camera zoom deltas in meters emitted from physical mouse `ACTION_SCROLL` (`AXIS_VSCROLL`) events.
+     * Negative values zoom in (scroll up); positive values zoom out (scroll down).
+     */
+    val mouseScrollZoom: SharedFlow<Float> = _mouseScrollZoom.asSharedFlow()
+
+    private val _windowHasFocus = MutableStateFlow(true)
+
+    /** True while the hosting activity window currently holds OS window focus. */
+    val windowHasFocus: StateFlow<Boolean> = _windowHasFocus.asStateFlow()
+
+    private val _pointerCaptured = MutableStateFlow(false)
+
+    /** True while Android hardware pointer capture is currently active on the 3D viewport. */
+    val pointerCaptured: StateFlow<Boolean> = _pointerCaptured.asStateFlow()
 
     private val _connectedGamepads = MutableStateFlow<List<String>>(emptyList())
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
@@ -798,6 +819,20 @@ class WorldInputController(
     fun updateConfig(newConfig: InputConfig) {
         _config.value = newConfig
         clearHeld()
+    }
+
+    /** Synchronize OS window focus transitions from `MainActivity.onWindowFocusChanged`. */
+    fun setWindowHasFocus(hasFocus: Boolean) {
+        _windowHasFocus.value = hasFocus
+        if (!hasFocus) {
+            _pointerCaptured.value = false
+            clearHeld()
+        }
+    }
+
+    /** Synchronize Android pointer capture state from `Window.Callback.onPointerCaptureChanged` or `WorldSurfaceView`. */
+    fun setPointerCaptured(captured: Boolean) {
+        _pointerCaptured.value = captured
     }
 
     fun refreshConnectedGamepads() {
@@ -939,8 +974,14 @@ class WorldInputController(
         return true
     }
 
-    /** Called by MainActivity.dispatchGenericMotionEvent for analog sticks, triggers, & D-pad HAT axes. */
+    /** Called by MainActivity.dispatchGenericMotionEvent for mouse scroll zoom and analog controller axes. */
     fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        val isMouse = (event.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+            (event.source and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
+        if (isMouse && event.actionMasked == MotionEvent.ACTION_SCROLL) {
+            return dispatchMouseScrollDirect(event.getAxisValue(MotionEvent.AXIS_VSCROLL))
+        }
+
         val isJoystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
             (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
         if (!isJoystick || event.action != MotionEvent.ACTION_MOVE) return false
@@ -966,6 +1007,19 @@ class WorldInputController(
             rightYRange = rightAxes?.yRange,
             hasRightStick = rightAxes != null,
         )
+    }
+
+    /**
+     * Pure-Kotlin helper used by [onGenericMotionEvent], captured-pointer scroll, and JVM unit tests
+     * to convert `AXIS_VSCROLL` into a camera zoom delta in meters.
+     */
+    fun dispatchMouseScrollDirect(vscroll: Float): Boolean {
+        if (!vscroll.isFinite() || vscroll == 0f) return false
+        if (captureListener != null) return false
+        if (!_worldActive || _textInputFocused || _overlayOpen) return false
+        val deltaMeters = -vscroll * MOUSE_SCROLL_ZOOM_METERS_PER_TICK
+        val _ = _mouseScrollZoom.tryEmit(deltaMeters)
+        return true
     }
 
     /** Pure-Kotlin helper used by unit tests & [onGenericMotionEvent] for analog sticks, triggers, & D-pad HAT axes. */

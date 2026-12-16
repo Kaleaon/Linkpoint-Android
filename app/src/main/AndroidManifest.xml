@@ -65,6 +65,7 @@
             android:theme="@style/Theme.Linkpoint.Splash"
             android:launchMode="singleTask"
             android:exported="true"
+            android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode">
