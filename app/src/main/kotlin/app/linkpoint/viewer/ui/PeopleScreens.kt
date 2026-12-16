@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -49,7 +48,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1193,7 +1191,6 @@ fun RadarScreen(host: ViewerHost) {
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
-    val terrainVersion by host.session.terrainVersion.collectAsState()
 
     var selectedAvatarId by remember { mutableStateOf<UUID?>(null) }
     var conferenceSelectMode by remember { mutableStateOf(false) }
@@ -1324,22 +1321,11 @@ fun RadarScreen(host: ViewerHost) {
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
-                            val localTerrainBitmap = remember(r.handle, terrainVersion, r.waterHeight) {
-                                if (host.session.heightmap.patchCount > 0) {
-                                    val size = 128
-                                    val pixels = MapTiles.renderTerrainTileArgb(
-                                        heights = host.session.heightmap.heights,
-                                        waterHeight = r.waterHeight ?: 20f,
-                                        size = size,
-                                    )
-                                    Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
-                                } else {
-                                    null
-                                }
-                            }
-                            if (localTerrainBitmap != null) {
+                            val localTerrainBitmap by host.terrainTileBitmap.collectAsState()
+                            val bitmap = localTerrainBitmap
+                            if (bitmap != null) {
                                 Image(
-                                    bitmap = localTerrainBitmap,
+                                    bitmap = bitmap,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),

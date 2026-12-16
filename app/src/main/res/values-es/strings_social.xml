@@ -33,6 +33,17 @@
     <string name="chat_group_session_active_preview">Sesión activa — toque para enviar un mensaje</string>
     <string name="chat_group_session_starting">Sesión de grupo inicial…</string>
     <string name="chat_group_tap_to_join_preview">Pulse para unirse al chat de grupo bajo demanda</string>
+    <string name="chat_jump_to_bottom_cd">Ir a los mensajes más recientes</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d mensaje nuevo</item>
+        <item quantity="many">%1$d mensajes nuevos</item>
+        <item quantity="other">%1$d mensajes nuevos</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d mensaje nuevo abajo. Ir a los más recientes.</item>
+        <item quantity="many">%1$d mensajes nuevos abajo. Ir a los más recientes.</item>
+        <item quantity="other">%1$d mensajes nuevos abajo. Ir a los más recientes.</item>
+    </plurals>
     <string name="chat_message_hint">Mensaje %1$s</string>
     <string name="chat_open_profile_cd">Perfil abierto</string>
     <string name="chat_previous_session_divider">Sesión anterior</string>
@@ -158,6 +169,8 @@
     <string name="social_chat_model_download_body">Traducir entre %1$s y %2$s requiere descargar un paquete de idioma sin conexión (~%3$d MB). Las traducciones se ejecutan de forma privada en tu dispositivo.</string>
     <string name="social_chat_model_download_cancel">Cancelar</string>
     <string name="social_chat_model_download_confirm">Descargar</string>
+    <string name="social_chat_model_download_low_storage_body">Traducir entre %1$s y %2$s requiere un paquete de idioma sin conexión (~%3$d MB), pero el almacenamiento libre del dispositivo está por debajo del límite de seguridad. Libera espacio o borra la caché antes de descargar.</string>
+    <string name="social_chat_model_download_low_storage_title">No hay suficiente almacenamiento para el paquete de idioma</string>
     <string name="social_chat_model_download_metered_body">Traducir entre %1$s y %2$s requiere un paquete de idioma sin conexión (~%3$d MB). Las descargas solo por Wi-Fi están activadas y estás en una conexión medida.</string>
     <string name="social_chat_model_download_title">¿Descargar paquete de idioma sin conexión?</string>
     <string name="social_chat_no_notices_received_in_during">No se recibieron avisos en %1$s durante este período de sesiones.</string>
@@ -430,11 +443,19 @@
     <string name="social_voice_active_speakers_header">Altavoces activos (%1$d)</string>
     <string name="social_voice_aec_title">Cancelación Ecológica (AEC)</string>
     <string name="social_voice_agc_title">Control automático de ganancia (AGC)</string>
+    <string name="social_voice_audio_output_title">Salida de audio</string>
     <string name="social_voice_audio_processing_title">Procesamiento de audio</string>
     <string name="social_voice_call_accept">Aceptar</string>
     <string name="social_voice_call_decline">Declin</string>
     <string name="social_voice_call_silence">Silenciar</string>
     <string name="social_voice_channel_nearby_spatial">Zonas espaciales cercanas</string>
+    <string name="social_voice_head_tracking_active">Activo en auriculares espaciales</string>
+    <string name="social_voice_head_tracking_disabled">Desactivado en ajustes de sonido</string>
+    <string name="social_voice_head_tracking_no_sensor">Conecta auriculares con seguimiento</string>
+    <string name="social_voice_head_tracking_paused_handheld">En pausa en salida del teléfono</string>
+    <string name="social_voice_head_tracking_recenter">Recentrar</string>
+    <string name="social_voice_head_tracking_requires_android_13">Requiere Android 13 o superior</string>
+    <string name="social_voice_head_tracking_title">Seguimiento de cabeza</string>
     <string name="social_voice_incoming_call_from">De %1$s</string>
     <string name="social_voice_incoming_call_title">Llamada de voz entrante</string>
     <string name="social_voice_incoming_group_call_title">Voz de grupo entrante</string>
@@ -474,6 +495,11 @@
     <string name="social_voice_ptt_tap_to_mute">Transmitir · Toca a Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Pulsa para hablar</string>
     <string name="social_voice_ptt_transmitting">Transmitiendo…</string>
+    <string name="social_voice_route_bluetooth">Auriculares Bluetooth</string>
+    <string name="social_voice_route_earpiece">Auricular</string>
+    <string name="social_voice_route_speaker">Altavoz</string>
+    <string name="social_voice_route_usb_headset">Auriculares USB</string>
+    <string name="social_voice_route_wired_headset">Auriculares con cable</string>
     <string name="social_voice_speaker_audio_level_cd">Nivel de audio %1$s</string>
     <string name="social_voice_speaker_mute_cd">Silenciar a %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Activar voz de %1$s</string>

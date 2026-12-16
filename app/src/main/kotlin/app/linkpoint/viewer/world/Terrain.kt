@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
@@ -316,7 +318,7 @@ class TerrainRenderer(
         instance.setParameter("uComposition", materials.white, clampSampler)
         for (i in 0..3) {
             instance.setParameter("uDetail$i", materials.white, materials.sampler)
-            val c = TerrainComposition.FALLBACK_COLORS[i]
+            val c = linearizeTerrainFallbackColor(TerrainComposition.FALLBACK_COLORS[i])
             instance.setParameter("uFallback$i", c[0], c[1], c[2])
         }
         instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
@@ -343,7 +345,9 @@ class TerrainRenderer(
             detailIds = detailIds,
             detailIsPreview = detailIsPreview,
             fallbackTexture = materials.white,
-            resolveTexture = { id -> textures.get(id)?.let { it.texture to it.isPreviewMip } },
+            resolveTexture = { id ->
+                textures.get(id, colorSpace = TERRAIN_DETAIL_COLOR_SPACE)?.let { it.texture to it.isPreviewMip }
+            },
             bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
             updateDetailUse = { applied ->
                 instance.setParameter(
@@ -594,6 +598,14 @@ class TerrainRenderer(
         lastStrideRebuildNanos = 0L
     }
 }
+
+internal val TERRAIN_DETAIL_COLOR_SPACE: TextureColorSpace = TextureColorSpace.SRGB
+
+internal fun linearizeTerrainFallbackColor(srgb: FloatArray): FloatArray = floatArrayOf(
+    DynamicSH.srgbToLinear(srgb[0].toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(srgb[1].toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(srgb[2].toDouble()).toFloat(),
+)
 
 internal fun <T : Any> reconcileTerrainDetailSlots(
     detailTextureIds: List<UUID>,

@@ -103,6 +103,14 @@
     <string name="filament_api_section_title">Filament Graphics API</string>
     <string name="filament_api_vulkan_name" translatable="false">Vulkan</string>
     <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
+    <string name="outfits_open_docked_switcher">3D Switcher</string>
+    <string name="outfits_open_docked_switcher_cd">Open docked outfit lookbook over 3D viewport</string>
+    <string name="outfits_save_thumbnail_preview_cd">Outfit thumbnail preview</string>
+    <string name="outfits_save_thumbnail_toggle">Save viewport thumbnail</string>
+    <string name="outfits_save_thumbnail_unavailable">No viewport snapshot available</string>
+    <string name="outfits_view_mode_grid">Grid</string>
+    <string name="outfits_view_mode_list">List</string>
+    <string name="outfits_view_mode_toggle_cd">Toggle outfit grid or list view</string>
     <string name="render_engine_filament_name" translatable="false">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name" translatable="false">OpenGL ES (Lumiya)</string>
@@ -111,6 +119,8 @@
     <string name="settings_abandon_land_message">Permanently abandon \"%1$s\" (%2$s m²)? Ownership will immediately return to Governor Linden or the estate owner. This cannot be undone.</string>
     <string name="settings_abandon_land_sent">Sent request to abandon \"%1$s\".</string>
     <string name="settings_abandon_land_title">Abandon Land?</string>
+    <string name="settings_advanced_rlva_panel_title">Advanced &amp; RLVa</string>
+    <string name="settings_appearance_panel_title">Theme &amp; Layout Studio</string>
     <string name="settings_appearance_picker_active">Active: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Structural geometry, framing, typography and navigation chrome — pairs independently with any of the %1$s colour presets.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tap any preset group below to expand</string>
@@ -125,6 +135,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">Off — lets Android sleep Wi-Fi when idle to save battery</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while logged in to reduce background drops</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
+    <string name="settings_brand_header_title">Linkpoint Settings</string>
     <string name="settings_cache_cached_grids_active_badge">Active</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -206,6 +217,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">SL Default: %1$s · Current: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Unbind</string>
     <string name="settings_controls_clear_pad_undo">Cleared all gamepad bindings</string>
+    <string name="settings_controls_panel_title">Controls &amp; Input</string>
     <string name="settings_controls_reset_defaults_undo">Reset keyboard and gamepad bindings to defaults</string>
     <string name="settings_controls_settings_bind_esc">Bind Esc</string>
     <string name="settings_controls_settings_bind_tab">Bind Tab</string>
@@ -234,6 +246,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">Open Full Bug Reports &amp; .filamat Diagnostics</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Tip: While in the 3D World view, you can close the Performance Monitor Overlay directly from its header or re-enable it anytime here.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Draw: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
+    <string name="settings_diagnostics_panel_title">Developer Settings, Diagnostics &amp; Bug Reporting</string>
     <string name="settings_estate_tools_abandon_land">Abandon Land</string>
     <string name="settings_estate_tools_broadcast">Broadcast</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Broadcast Region Notice Message</string>
@@ -264,6 +277,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
     <string name="settings_graphics_aa_summary_gles">Anti-aliasing modes require the Filament PBR engine</string>
     <string name="settings_graphics_aa_title">Anti-Aliasing</string>
+    <string name="settings_graphics_panel_title">Graphics &amp; Quality</string>
     <string name="settings_graphics_settings_detected_tier">Detected device tier: %1$s · Recommended: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Live target: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Preset name (e.g. Clubbing, Photo)</string>
@@ -319,6 +333,7 @@
     <string name="settings_large_type_summary_off">Default type scale — turn on for larger 18sp body text and 14sp small labels across all layout packs</string>
     <string name="settings_large_type_summary_on">Enabled — scales body text to 18sp and raises small labels to 14sp across all layout packs</string>
     <string name="settings_large_type_title">Large type</string>
+    <string name="settings_local_region_panel_title">Your Local Region</string>
     <string name="settings_lovense_active_objects_header">Active Scripted Objects (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Allow Session</string>
     <string name="settings_lovense_consent_deny">Deny</string>
@@ -557,6 +572,10 @@
     <string name="settings_outfits_revert_shape_undo">Reverted body shape to pre-edit state</string>
     <string name="settings_outfits_shape_discard_body">Your unsaved body shape edits have not been synced to the grid yet. Closing now will revert your preview and discard them.</string>
     <string name="settings_outfits_shape_discard_title">Discard unsaved shape changes?</string>
+    <string name="settings_panel_collapse_cd">Collapse %1$s</string>
+    <string name="settings_panel_expand_cd">Expand %1$s</string>
+    <string name="settings_panel_state_collapsed">Collapsed</string>
+    <string name="settings_panel_state_expanded">Expanded</string>
     <string name="settings_parcel_admin_add_allowed">Add Allowed</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Advanced: enter UUID</string>
     <string name="settings_parcel_admin_allowed">Allowed (%1$s)</string>
@@ -635,6 +654,11 @@
     <string name="settings_rlva_trusted_owner_invalid">Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">Trusted Owner UUID</string>
     <string name="settings_rlva_trusted_owners_header">Trusted Owner UUIDs (%1$d)</string>
+    <string name="settings_search_clear_cd">Clear search</string>
+    <string name="settings_search_empty_message">No settings panels match \"%1$s\".</string>
+    <string name="settings_search_empty_title">No matching settings</string>
+    <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>
+    <string name="settings_search_reset_action">Reset search</string>
     <string name="settings_security_biometric_account_summary_off">Off — saved accounts auto-fill and switch without biometric confirmation</string>
     <string name="settings_security_biometric_account_summary_on">Active — fingerprint, face, or device credential confirmation is required before auto-filling or signing into saved accounts</string>
     <string name="settings_security_biometric_account_title">Biometric Saved-Account Unlock</string>

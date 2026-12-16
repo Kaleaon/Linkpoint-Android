@@ -210,11 +210,12 @@ class RoutingParityAndSplitCockpitComposeTest {
         }
 
         val _ = composeRule.onNodeWithTag("profile_screen").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_2nd_life_error").assertIsDisplayed()
         composeRule.runOnUiThread {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks")
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("profile_picks_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_picks_error").assertIsDisplayed()
 
         showCache = true
         composeRule.waitForIdle()

@@ -110,12 +110,22 @@
     <string name="filament_api_opengl_es_subtitle">Принудительно использует бэкенд OpenGL ES 3.0+ для Filament</string>
     <string name="filament_api_section_title">Графический API Filament</string>
     <string name="filament_api_vulkan_subtitle">Явный бэкенд Vulkan с автоматическим откатом на OpenGL ES при сбое инициализации</string>
+    <string name="outfits_open_docked_switcher">3D-переключатель</string>
+    <string name="outfits_open_docked_switcher_cd">Открыть закреплённый каталог нарядов поверх 3D-сцены</string>
+    <string name="outfits_save_thumbnail_preview_cd">Предпросмотр миниатюры наряда</string>
+    <string name="outfits_save_thumbnail_toggle">Сохранить миниатюру сцены</string>
+    <string name="outfits_save_thumbnail_unavailable">Снимок сцены недоступен</string>
+    <string name="outfits_view_mode_grid">Сетка</string>
+    <string name="outfits_view_mode_list">Список</string>
+    <string name="outfits_view_mode_toggle_cd">Переключить отображение нарядов: сетка или список</string>
     <string name="render_engine_filament_subtitle">Физически корректные PBR-материалы, небесный IBL, каскадные солнечные тени и bloom</string>
     <string name="render_engine_gles_subtitle">Лёгкий движок GLES 3.0 (с откатом на ES 2.0) со списком отрисовки в стиле Lumiya</string>
     <string name="settings_abandon_land_confirm">Отказаться от земли</string>
     <string name="settings_abandon_land_message">Окончательно отказаться от \"%1$s\" (%2$s m²)? Право собственности немедленно вернётся к Governor Linden или владельцу поместья. Это действие нельзя отменить.</string>
     <string name="settings_abandon_land_sent">Запрос на отказ от \"%1$s\" отправлен.</string>
     <string name="settings_abandon_land_title">Отказаться от земли?</string>
+    <string name="settings_advanced_rlva_panel_title">Расширенные и RLVa</string>
+    <string name="settings_appearance_panel_title">Студия тем и макетов</string>
     <string name="settings_appearance_picker_active">Активно: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Структурная геометрия, рамки, типографика и навигация — независимо сочетается с любой из %1$s цветовых тем.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Нажмите на любую группу пресетов ниже, чтобы раскрыть</string>
@@ -130,6 +140,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">Выкл. — позволяет Android переводить Wi-Fi в спящий режим для экономии батареи</string>
     <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
+    <string name="settings_brand_header_title">Настройки Linkpoint</string>
     <string name="settings_cache_cached_grids_active_badge">Активный</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Это удалит кэшированные файлы на диске для %1$s (%2$s). Активный грид и остальные кэшированные гриды останутся нетронутыми.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -215,6 +226,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">Стандарт SL: %1$s · Текущее: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Снять назначение</string>
     <string name="settings_controls_clear_pad_undo">Все привязки геймпада очищены</string>
+    <string name="settings_controls_panel_title">Управление и ввод</string>
     <string name="settings_controls_reset_defaults_undo">Привязки клавиатуры и геймпада сброшены по умолчанию</string>
     <string name="settings_controls_settings_bind_esc">Назначить Esc</string>
     <string name="settings_controls_settings_bind_tab">Назначить Tab</string>
@@ -243,6 +255,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">Открыть полные отчёты об ошибках и диагностику .filamat</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Совет: в 3D-мире монитор производительности можно закрыть через его заголовок или снова включить здесь.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Дальность: %2$sм / %3$s объ. · Лимит VRAM: %4$sМБ</string>
+    <string name="settings_diagnostics_panel_title">Настройки разработчика, диагностика и отчёты об ошибках</string>
     <string name="settings_estate_tools_abandon_land">Отказаться от земли</string>
     <string name="settings_estate_tools_broadcast">Разослать</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Отправить оповещение по региону</string>
@@ -273,6 +286,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA и MSAA приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_aa_summary_gles">Режимы сглаживания требуют движок Filament PBR</string>
     <string name="settings_graphics_aa_title">Сглаживание</string>
+    <string name="settings_graphics_panel_title">Графика и качество</string>
     <string name="settings_graphics_settings_detected_tier">Определённый класс устройства: %1$s · Рекомендуется: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Активная цель: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Название пресета (напр., Клуб, Фото)</string>
@@ -328,6 +342,7 @@
     <string name="settings_large_type_summary_off">Обычный масштаб текста — включите для основного текста 18sp и мелких подписей 14sp во всех темах оформления</string>
     <string name="settings_large_type_summary_on">Вкл. — увеличивает основной текст до 18sp и мелкие подписи до 14sp во всех темах оформления</string>
     <string name="settings_large_type_title">Крупный шрифт</string>
+    <string name="settings_local_region_panel_title">Ваш локальный регион</string>
     <string name="settings_lovense_active_objects_header">Активные объекты со скриптами (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Разрешить на сессию</string>
     <string name="settings_lovense_consent_deny">Отклонить</string>
@@ -578,6 +593,10 @@
     <string name="settings_outfits_revert_shape_undo">Форма тела возвращена к исходному состоянию</string>
     <string name="settings_outfits_shape_discard_body">Ваши правки формы тела ещё не синхронизированы с сетью. Закрытие сейчас сбросит предпросмотр и отменит их.</string>
     <string name="settings_outfits_shape_discard_title">Отменить несохранённые изменения формы?</string>
+    <string name="settings_panel_collapse_cd">Свернуть «%1$s»</string>
+    <string name="settings_panel_expand_cd">Развернуть «%1$s»</string>
+    <string name="settings_panel_state_collapsed">Свёрнуто</string>
+    <string name="settings_panel_state_expanded">Развёрнуто</string>
     <string name="settings_parcel_admin_add_allowed">Добавить в разрешённые</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Дополнительно: ввести UUID</string>
     <string name="settings_parcel_admin_allowed">Разрешённые (%1$s)</string>
@@ -656,6 +675,11 @@
     <string name="settings_rlva_trusted_owner_invalid">Введите корректный ненулевой UUID (напр., a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">UUID доверенного владельца</string>
     <string name="settings_rlva_trusted_owners_header">UUID доверенных владельцев (%1$d)</string>
+    <string name="settings_search_clear_cd">Очистить поиск</string>
+    <string name="settings_search_empty_message">Нет панелей настроек по запросу «%1$s».</string>
+    <string name="settings_search_empty_title">Совпадений не найдено</string>
+    <string name="settings_search_placeholder">Поиск настроек (напр., Рейтинг, Уведомления, RLVa)</string>
+    <string name="settings_search_reset_action">Сбросить поиск</string>
     <string name="settings_security_biometric_account_summary_off">Выкл. — сохранённые аккаунты заполняются и переключаются без биометрического подтверждения</string>
     <string name="settings_security_biometric_account_summary_on">Вкл. — перед автозаполнением или входом в сохранённые аккаунты требуется биометрия или пароль устройства</string>
     <string name="settings_security_biometric_account_title">Биометрическая разблокировка аккаунтов</string>

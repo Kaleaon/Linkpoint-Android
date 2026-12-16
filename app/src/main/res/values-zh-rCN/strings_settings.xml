@@ -98,12 +98,22 @@
     <string name="filament_api_opengl_es_subtitle">强制 Filament 使用 OpenGL ES 3.0+后端</string>
     <string name="filament_api_section_title">Filament 图形 API</string>
     <string name="filament_api_vulkan_subtitle">如果初始化失败, 带有自动 OpenGL ES 后端的清晰 Vulkan 后端</string>
+    <string name="outfits_open_docked_switcher">3D 切换器</string>
+    <string name="outfits_open_docked_switcher_cd">在 3D 视口上方打开停靠式装扮图鉴</string>
+    <string name="outfits_save_thumbnail_preview_cd">装扮缩略图预览</string>
+    <string name="outfits_save_thumbnail_toggle">保存视口缩略图</string>
+    <string name="outfits_save_thumbnail_unavailable">没有可用的视口快照</string>
+    <string name="outfits_view_mode_grid">网格</string>
+    <string name="outfits_view_mode_list">列表</string>
+    <string name="outfits_view_mode_toggle_cd">切换装扮网格或列表视图</string>
     <string name="render_engine_filament_subtitle">物理基底为PBR材料,天相为IBL,相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相相接相接相接相接相接相相接相相相接相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相</string>
     <string name="render_engine_gles_subtitle">轻量级 GLES 3.0 (带有ES 2.0回落) 阴影和绘图列表引擎以Lumiya为模型</string>
     <string name="settings_abandon_land_confirm">放弃土地</string>
     <string name="settings_abandon_land_message">永久放弃 \"%1$s\" (%2$s m²)？所有权将立即归还给 Governor Linden 或庄园所有者。此操作无法撤销。</string>
     <string name="settings_abandon_land_sent">已发送放弃 \"%1$s\" 的请求。</string>
     <string name="settings_abandon_land_title">放弃土地？</string>
+    <string name="settings_advanced_rlva_panel_title">高级与 RLVa</string>
+    <string name="settings_appearance_panel_title">主题与布局工作室</string>
     <string name="settings_appearance_picker_active">活动: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">结构几何,框架,打字和导航染色体——与任何%1$s色彩预设独立对接.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s 将任何预设的组拖入下方以扩展</string>
@@ -118,6 +128,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">关闭——当闲置时让Android去睡Wi-Fi去保存电池</string>
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
+    <string name="settings_brand_header_title">Linkpoint 设置</string>
     <string name="settings_cache_cached_grids_active_badge">当前</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -197,6 +208,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">SL 默认值: %1$s → 当前值: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">取消对齐</string>
     <string name="settings_controls_clear_pad_undo">清除所有游戏纸绑定</string>
+    <string name="settings_controls_panel_title">控制与输入</string>
     <string name="settings_controls_reset_defaults_undo">重置键盘和游戏盘绑定默认值</string>
     <string name="settings_controls_settings_bind_esc">绑定 Esc</string>
     <string name="settings_controls_settings_bind_tab">绑定标签</string>
@@ -225,6 +237,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">打开完整的臭虫报告 &amp; .filamat 诊断</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">提示: 在3D World视图中, 您可以直接关闭其标题中的“ 性能监视器重叠” , 或者在此任何时间重新启用它 。</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-同步:%1$s → Draw:%2$sm / %3$s objs → VRAM 上限:%4$sMB</string>
+    <string name="settings_diagnostics_panel_title">开发者设置、诊断与错误报告</string>
     <string name="settings_estate_tools_abandon_land">放弃土地</string>
     <string name="settings_estate_tools_broadcast">广播</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">广播区域通知信件</string>
@@ -255,6 +268,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_gles">反变异模式需要 Filament PBR引擎</string>
     <string name="settings_graphics_aa_title">反联络</string>
+    <string name="settings_graphics_panel_title">图形与画质</string>
     <string name="settings_graphics_settings_detected_tier">检测到的设备等级：%1$s · 推荐：%2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. 活靶:%2$s(%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">预设名称( 如 Clubbbing, Photo)</string>
@@ -310,6 +324,7 @@
     <string name="settings_large_type_summary_off">默认字体比例 — 开启后在所有布局包中使用 18sp 正文和 14sp 小标签</string>
     <string name="settings_large_type_summary_on">已启用 — 在所有布局包中将正文放大至 18sp，并将小标签提升至 14sp</string>
     <string name="settings_large_type_title">大号字体</string>
+    <string name="settings_local_region_panel_title">你的本地区域</string>
     <string name="settings_lovense_active_objects_header">活动脚本对象( %1$d)</string>
     <string name="settings_lovense_consent_allow_session">允许会话</string>
     <string name="settings_lovense_consent_deny">拒绝</string>
@@ -539,6 +554,10 @@
     <string name="settings_outfits_revert_shape_undo">已将体型恢复至编辑前状态</string>
     <string name="settings_outfits_shape_discard_body">您未保存的体型编辑尚未同步到网格。现在关闭将恢复预览并放弃这些更改。</string>
     <string name="settings_outfits_shape_discard_title">放弃未保存的体型更改？</string>
+    <string name="settings_panel_collapse_cd">折叠%1$s</string>
+    <string name="settings_panel_expand_cd">展开%1$s</string>
+    <string name="settings_panel_state_collapsed">已折叠</string>
+    <string name="settings_panel_state_expanded">已展开</string>
     <string name="settings_parcel_admin_add_allowed">允许添加</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">高级: 输入 UUID</string>
     <string name="settings_parcel_admin_allowed">允许( %1$s)</string>
@@ -617,6 +636,11 @@
     <string name="settings_rlva_trusted_owner_invalid">输入有效的非零 UUID(例如:a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">受托拥有者 UUID</string>
     <string name="settings_rlva_trusted_owners_header">受托所有者 UUID( %1$d)</string>
+    <string name="settings_search_clear_cd">清除搜索</string>
+    <string name="settings_search_empty_message">没有与“%1$s”匹配的设置面板。</string>
+    <string name="settings_search_empty_title">没有匹配的设置</string>
+    <string name="settings_search_placeholder">搜索设置（例如：分级、通知、RLVa）</string>
+    <string name="settings_search_reset_action">重置搜索</string>
     <string name="settings_security_biometric_account_summary_off">已关闭 — 已保存账号无需生物识别确认即可自动填充和切换</string>
     <string name="settings_security_biometric_account_summary_on">已开启 — 自动填充或登录已保存账号前需要指纹、面容或设备凭据确认</string>
     <string name="settings_security_biometric_account_title">生物识别解锁已保存账号</string>

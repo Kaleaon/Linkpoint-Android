@@ -203,6 +203,7 @@ fun LinkpointApp(host: ViewerHost) {
         )
     }
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
+    val customTheme by host.customTheme.collectAsState()
     val appLanguageTag by host.appLanguageTag.collectAsState()
     val systemLayoutDirection = LocalLayoutDirection.current
     val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
@@ -231,6 +232,7 @@ fun LinkpointApp(host: ViewerHost) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
             layout = activePack,
+            customTheme = customTheme,
             crtEffectsEnabled = uiEffects.crtEffectsEnabled,
             glassEffectsEnabled = uiEffects.glassEffectsEnabled,
             decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
@@ -250,7 +252,7 @@ fun LinkpointApp(host: ViewerHost) {
 
                     else -> Main(host, state, isInPip)
                 }
-                if (state != ConnectionState.DISCONNECTED && !isInPip) {
+                if (worldSession == null && state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
                 }
                 val mcpPending by host.mcpPendingApprovals.collectAsState()
@@ -261,7 +263,7 @@ fun LinkpointApp(host: ViewerHost) {
                     (state == ConnectionState.DISCONNECTED && activeStartupOverlay == "MCP_AGENT") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "MORE" && activeMore == "MCP_AGENT")
-                if (mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
+                if (worldSession == null && mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
                     Box(
                         modifier =
                         Modifier
@@ -280,7 +282,7 @@ fun LinkpointApp(host: ViewerHost) {
                         )
                     }
                 }
-                if (!isInPip) {
+                if (worldSession == null && !isInPip) {
                     UpdateGate(host)
                 }
             }
@@ -526,6 +528,8 @@ private fun Main(
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    val appInForeground by host.appInForeground.collectAsState()
+    val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsState()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsState()
     val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
@@ -656,7 +660,13 @@ private fun Main(
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
-                            val keepWorldReady = keepWorldInBackground && worldVisited
+                            val mountWorldViewport = shouldMountWorldViewport(
+                                isWorldDestination = currentDestination == NavDestination.WORLD,
+                                worldVisited = worldVisited,
+                                keepWorldInBackground = keepWorldInBackground,
+                                appInForeground = appInForeground,
+                                backgroundWorldTeardownActive = backgroundWorldTeardownActive,
+                            )
                             if (useSplitCockpit) {
                                 val expandFullScreen: (() -> Unit)? =
                                     when {
@@ -706,8 +716,10 @@ private fun Main(
                                                     Modifier.fillMaxWidth().weight(0.5f)
                                                 }
                                             Box(topModifier) {
-                                                worldViewport(true, false, toggleZen) {
-                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                if (mountWorldViewport) {
+                                                    worldViewport(true, false, toggleZen) {
+                                                        splitPaneTab = SplitCockpitPane.CHAT
+                                                    }
                                                 }
                                             }
                                             Box(
@@ -766,8 +778,10 @@ private fun Main(
                                                     Modifier.weight(0.5f).fillMaxHeight()
                                                 }
                                             Box(leadingModifier) {
-                                                worldViewport(true, false, toggleZen) {
-                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                if (mountWorldViewport) {
+                                                    worldViewport(true, false, toggleZen) {
+                                                        splitPaneTab = SplitCockpitPane.CHAT
+                                                    }
                                                 }
                                             }
                                             Box(
@@ -807,8 +821,10 @@ private fun Main(
                                                     Modifier.weight(worldWeight).fillMaxHeight()
                                                 },
                                             ) {
-                                                worldViewport(true, false, toggleZen) {
-                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                if (mountWorldViewport) {
+                                                    worldViewport(true, false, toggleZen) {
+                                                        splitPaneTab = SplitCockpitPane.CHAT
+                                                    }
                                                 }
                                             }
                                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -830,7 +846,7 @@ private fun Main(
                                 }
                             } else {
                                 Box(Modifier.fillMaxSize()) {
-                                    if (currentDestination != NavDestination.WORLD && keepWorldReady) {
+                                    if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
                                         worldViewport(false, false, toggleZen) { destination = NavDestination.CHAT }
                                     }
                                     when (currentDestination) {
@@ -851,7 +867,9 @@ private fun Main(
                                         }
 
                                         NavDestination.WORLD -> {
-                                            worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
+                                            if (mountWorldViewport) {
+                                                worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
+                                            }
                                             if (!isZen && canSplit && !splitCockpitEnabled) {
                                                 val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
                                                 ThemedHudChip(
@@ -1501,7 +1519,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
 }
 
 @Composable
-private fun UriParcelInspectorDialog(host: ViewerHost) {
+internal fun UriParcelInspectorDialog(host: ViewerHost) {
     val state by host.parcelInspectorState.collectAsState()
     val current = state ?: return
     val cs = MaterialTheme.colorScheme
@@ -1593,9 +1611,10 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
                     )
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
                             ThemedButton(
@@ -1614,18 +1633,43 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                 Text(stringResource(R.string.commerce_grid_search_owner_profile))
                             }
                         }
-                        if (info.simName.isNotBlank()) {
+                        ThemedButton(
+                            onClick = {
+                                val dest =
+                                    app.linkpoint.core.tools.SlurlDestination(
+                                        region = info.simName,
+                                        x = info.localX.toInt().coerceIn(0, 255),
+                                        y = info.localY.toInt().coerceIn(0, 255),
+                                        z = info.localZ.toInt().coerceIn(0, 4095),
+                                    )
+                                host.dismissParcelInspector()
+                                host.openLocationOnMap(dest)
+                            },
+                            enabled = info.simName.isNotBlank(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("uri_parcel_inspector_show_on_map"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_show_on_map))
+                        }
+                        if (info.simName.isNotBlank() || info.regionHandle != 0L) {
                             ThemedButton(
                                 onClick = {
-                                    val dest =
-                                        app.linkpoint.core.tools.SlurlDestination(
-                                            region = info.simName,
-                                            x = info.localX.toInt().coerceIn(0, 255),
-                                            y = info.localY.toInt().coerceIn(0, 255),
-                                            z = info.localZ.toInt().coerceIn(0, 4095),
-                                        )
                                     host.dismissParcelInspector()
-                                    host.pendingTeleportPrompt.value = dest
+                                    if (info.simName.isNotBlank()) {
+                                        val dest =
+                                            app.linkpoint.core.tools.SlurlDestination(
+                                                region = info.simName,
+                                                x = info.localX.toInt().coerceIn(0, 255),
+                                                y = info.localY.toInt().coerceIn(0, 255),
+                                                z = info.localZ.toInt().coerceIn(0, 4095),
+                                            )
+                                        host.pendingTeleportPrompt.value = dest
+                                    } else {
+                                        host.teleportToParcel(info.parcelId)
+                                    }
                                 },
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier =
@@ -4155,3 +4199,22 @@ internal fun shouldShowRootAutoPilotChip(
     destination != NavDestination.WORLD &&
     destination != NavDestination.RADAR &&
     destination != NavDestination.FRIENDS
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
+}

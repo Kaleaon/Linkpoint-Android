@@ -25,9 +25,11 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,12 +42,14 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class CofCoordinatorAndAttachmentTrackerTest {
 
@@ -2337,6 +2341,365 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun fetchInventoryFolderWaitsForInFlightRegionCapabilitiesAfterConnect(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val seedStarted = CompletableDeferred<Unit>()
+        val releaseSeed = CompletableDeferred<Unit>()
+        val invFetchCount = AtomicInteger(0)
+
+        FakeSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> {
+                        val _ = seedStarted.complete(Unit)
+                        releaseSeed.await()
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                        )
+                    }
+
+                    "http://sim.test/inv" -> {
+                        val _ = invFetchCount.incrementAndGet()
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to cofId,
+                                            "version" to 4,
+                                            "descendents" to 0,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to emptyList<Any>(),
+                                        ),
+                                    ),
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL).apply {
+                udpFolderFetchTimeoutMs = 50L
+            }
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 42,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "http://sim.test/seed",
+                    firstName = "Cap",
+                    lastName = "Waiter",
+                    regionX = 256000,
+                    regionY = 256000,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = rootId.toString(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                    inventorySkeleton = listOf(
+                        InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                    ),
+                )
+                session.connect(login)
+                seedStarted.await()
+                assertTrue("Capabilities must still be empty while seed fetch is in flight", session.capabilities.value.isEmpty())
+
+                val fetchDeferred = async { session.fetchInventoryFolder(cofId) }
+                val _ = releaseSeed.complete(Unit)
+                fetchDeferred.await()
+
+                assertTrue("COF must be loaded after awaiting in-flight capabilities", cofId in session.inventory.value.loaded)
+                assertEquals("FetchInventoryDescendents2 must be used once caps arrive", 1, invFetchCount.get())
+                assertTrue(
+                    "Must not fall back to UDP FetchInventoryDescendents while seed cap is in flight",
+                    sim.packets.none { it.first == Msg.FetchInventoryDescendents },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fetchInventoryFolderRetriesWithRefreshedCapabilityAfterTeleportCapRotation(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val twoferInvStarted = CompletableDeferred<Unit>()
+        val releaseTwoferInv = CompletableDeferred<Unit>()
+        val orwoodInvHits = AtomicInteger(0)
+        val twoferInvHits = AtomicInteger(0)
+
+        FakeSim().use { twoferSim ->
+            FakeSim().use { orwoodSim ->
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when (url) {
+                        "http://twofer.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://twofer.test/inv")).toByteArray(),
+                        )
+
+                        "http://twofer.test/inv" -> {
+                            val _ = twoferInvHits.incrementAndGet()
+                            val _ = twoferInvStarted.complete(Unit)
+                            releaseTwoferInv.await()
+                            HttpResponse(404, ByteArray(0))
+                        }
+
+                        "http://orwood.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://orwood.test/inv")).toByteArray(),
+                        )
+
+                        "http://orwood.test/inv" -> {
+                            val _ = orwoodInvHits.incrementAndGet()
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        "folders" to listOf(
+                                            mapOf(
+                                                "folder_id" to cofId,
+                                                "version" to 9,
+                                                "descendents" to 0,
+                                                "categories" to emptyList<Any>(),
+                                                "items" to emptyList<Any>(),
+                                            ),
+                                        ),
+                                    ),
+                                ).toByteArray(),
+                            )
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL).apply {
+                    udpFolderFetchTimeoutMs = 50L
+                }
+                try {
+                    val login = LoginResult(
+                        agentId = twoferSim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 42,
+                        simIp = "127.0.0.1",
+                        simPort = twoferSim.socket.localPort,
+                        seedCapability = "http://twofer.test/seed",
+                        firstName = "Teleport",
+                        lastName = "Resident",
+                        regionX = 256000,
+                        regionY = 256000,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = rootId.toString(),
+                        mfaHash = null,
+                        raw = emptyMap(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                        ),
+                    )
+                    session.connect(login)
+                    val _ = session.capabilities.awaitState(what = "Twofer FetchInventoryDescendents2") {
+                        it["FetchInventoryDescendents2"] == "http://twofer.test/inv"
+                    }
+
+                    // Start COF fetch against Twofer's capability, then teleport to Orwood before Twofer fails with 404.
+                    val fetchDeferred = async { session.fetchInventoryFolder(cofId) }
+                    twoferInvStarted.await()
+
+                    val teleportWriter = WireWriter()
+                        .uuid(twoferSim.agent)
+                        .u32(0L)
+                        .u8(127).u8(0).u8(0).u8(1)
+                        .u8((orwoodSim.socket.localPort ushr 8) and 0xFF)
+                        .u8(orwoodSim.socket.localPort and 0xFF)
+                        .u64((3000L * 256 shl 32) or (3001L * 256))
+                        .str2("http://orwood.test/seed")
+                        .u8(13)
+                        .u32(0L)
+                    twoferSim.inject(Outgoing(Msg.TeleportFinish, teleportWriter.toByteArray(), true))
+
+                    val _ = session.capabilities.awaitState(what = "Orwood FetchInventoryDescendents2") {
+                        it["FetchInventoryDescendents2"] == "http://orwood.test/inv"
+                    }
+                    val _ = releaseTwoferInv.complete(Unit)
+                    fetchDeferred.await()
+
+                    assertTrue("COF must load via Orwood's refreshed capability", cofId in session.inventory.value.loaded)
+                    assertEquals(9, session.inventory.value.folders[cofId]?.version)
+                    assertEquals(1, twoferInvHits.get())
+                    assertEquals(1, orwoodInvHits.get())
+                    assertTrue(
+                        "Must not fall back to UDP FetchInventoryDescendents on cap rotation",
+                        twoferSim.packets.none { it.first == Msg.FetchInventoryDescendents } &&
+                            orwoodSim.packets.none { it.first == Msg.FetchInventoryDescendents },
+                    )
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun cofSyncCoordinatorRetriesTransientCofLoadFailureAndResolvesMissingCofId(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shirtItem = InventoryItem(UUID.randomUUID(), rootId, "Retry Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val createdLinkId = UUID.randomUUID()
+        val createdTargets = CopyOnWriteArrayList<String>()
+
+        val fakeAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String {
+                val _ = createdTargets.add(targetId)
+                return createdLinkId.toString()
+            }
+            override suspend fun createLinks(folderId: String, links: List<app.linkpoint.core.inventory.AisLinkRequest>): List<String?> = links.map { req ->
+                createLink(folderId, req.targetId, req.assetType, req.invType, req.name, req.description)
+            }
+        }
+        val repo = InventoryRepository(fakeAis, UdpInventoryDataSource())
+
+        // 1) Transient COF fetch failure on attempt 1 recovers on attempt 2 when canFetchCof() is true.
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                ),
+                loaded = emptySet(),
+            ),
+        )
+        val fetchAttempts = AtomicInteger(0)
+        val failures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val retryCoordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = { id ->
+                if (fetchAttempts.incrementAndGet() == 1) {
+                    throw IOException("transient cap timeout")
+                }
+                invFlow.value = invFlow.value.copy(loaded = invFlow.value.loaded + id)
+            },
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> val _ = failures.add(msg to cause) },
+            canFetchCof = { true },
+            maxCofLoadAttempts = 2,
+            cofLoadRetryDelayMs = 0L,
+        )
+
+        assertTrue(retryCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)))
+        assertEquals(2, fetchAttempts.get())
+        assertTrue("Transient retry recovery must not report failure: $failures", failures.isEmpty())
+        assertEquals(listOf(shirtItem.id.toString()), createdTargets.toList())
+
+        // 2) Persistent COF fetch failure exhausts retries and fires onSyncFailure exactly once.
+        val persistentFlow = MutableStateFlow(invFlow.value.copy(loaded = emptySet()))
+        val persistentAttempts = AtomicInteger(0)
+        val persistentFailures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val persistentFailCoordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = persistentFlow,
+            fetchFolder = {
+                val _ = persistentAttempts.incrementAndGet()
+                throw IOException("still unreachable")
+            },
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> val _ = persistentFailures.add(msg to cause) },
+            canFetchCof = { true },
+            maxCofLoadAttempts = 2,
+            cofLoadRetryDelayMs = 0L,
+        )
+        assertFalse(persistentFailCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)))
+        assertEquals(2, persistentAttempts.get())
+        assertEquals(1, persistentFailures.size)
+        assertEquals("Failed to load Current Outfit Folder before updating outfit", persistentFailures.single().first)
+
+        // 3) Missing COF ID in initial skeleton is resolved by fetching the unloaded inventory root folder.
+        createdTargets.clear()
+        val missingCofFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1)),
+                loaded = emptySet(),
+            ),
+        )
+        val fetchedFolders = CopyOnWriteArrayList<UUID>()
+        val missingCofFailures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val missingCofCoordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = {
+                missingCofFlow.value.folders.values.firstOrNull { it.typeDefault == ViewerSession.FT_CURRENT_OUTFIT }?.id
+            },
+            inventoryFlow = missingCofFlow,
+            fetchFolder = { id ->
+                val _ = fetchedFolders.add(id)
+                if (id == rootId) {
+                    val cofFolder = InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1)
+                    missingCofFlow.value = missingCofFlow.value.copy(
+                        folders = missingCofFlow.value.folders + (cofId to cofFolder),
+                        loaded = missingCofFlow.value.loaded + rootId,
+                    )
+                } else {
+                    missingCofFlow.value = missingCofFlow.value.copy(
+                        loaded = missingCofFlow.value.loaded + id,
+                    )
+                }
+            },
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> val _ = missingCofFailures.add(msg to cause) },
+            canFetchCof = { true },
+            cofLoadRetryDelayMs = 0L,
+        )
+
+        assertTrue(missingCofCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)))
+        assertEquals(listOf(rootId, cofId), fetchedFolders.toList())
+        assertTrue(missingCofFailures.isEmpty())
+        assertEquals(listOf(shirtItem.id.toString()), createdTargets.toList())
     }
 
     private companion object {

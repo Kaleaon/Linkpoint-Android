@@ -27,6 +27,7 @@
     </plurals>
     <string name="dest_grid_console_copy">COPY</string>
     <string name="dest_grid_console_download">DOWNLOAD</string>
+    <string name="dest_grid_console_download_failed_notice">Failed to export logs: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Exported logs to %1$s</string>
     <string name="dest_grid_console_empty">No telemetry log entries recorded yet.</string>
     <string name="dest_grid_console_entries_count">ENTRIES: %1$d</string>
@@ -82,6 +83,11 @@
     <string name="local_grid_status_lan_visitors">LAN visitors can join at %1$s</string>
     <string name="local_grid_status_starting">Starting your local region</string>
     <string name="local_grid_status_stopping">Stopping local region</string>
+    <string name="mcp_approval_notif_command_preview" translatable="false">%1$s: %2$s</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="one">+%1$d queued</item>
+        <item quantity="other">+%1$d queued</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">Kill Switch</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.</string>
     <string name="mcp_bridge_error_session_not_initialized">Viewer session is not initialized yet.</string>
@@ -156,6 +162,8 @@
     <string name="more_teleport_subtitle">Landmarks, recent history &amp; SLurl</string>
     <string name="more_transactions_label">Transactions &amp; L$</string>
     <string name="more_transactions_subtitle">Balance &amp; session payment history</string>
+    <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
+    <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_no_stream">No parcel music stream configured</string>
     <string name="parcel_audio_play">Play</string>
@@ -230,6 +238,9 @@
     <string name="service_status_reconnecting_region">Reconnecting to %1$s…</string>
     <string name="service_status_region">Region: %1$s</string>
     <string name="service_status_voice_active">Voice active</string>
+    <string name="service_teleport_stage_handshaking">Handshaking with region</string>
+    <string name="service_teleport_stage_loading_region">Loading region</string>
+    <string name="service_teleport_stage_requesting">Requesting teleport</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · Connecting</string>
     <string name="service_title_connecting_grid">%1$s · Connecting to %2$s</string>
@@ -311,6 +322,7 @@
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_tried_of_3_times">Tried %1$s of 3 times</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
+    <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
@@ -327,6 +339,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">Tap any SLurl link to select your start location</string>
+    <string name="shell_grid_splash_webview_cd">%1$s splash page</string>
     <string name="shell_help_about_system_info_title">About &amp; System Info</string>
     <string name="shell_help_active_incidents_title">Active Grid Notices &amp; Incidents</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -567,6 +581,10 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
+    <string name="shell_slurl_webview_back_cd">Go back to previous page</string>
+    <string name="shell_slurl_webview_default_cd">Embedded grid web page</string>
+    <string name="shell_slurl_webview_loading">Loading page…</string>
+    <string name="shell_slurl_webview_loading_progress">Loading page (%1$d%%)…</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>

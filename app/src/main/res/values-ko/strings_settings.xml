@@ -98,12 +98,22 @@
     <string name="filament_api_opengl_es_subtitle">Filament가 OpenGL ES 3.0+ 백엔드를 사용하도록 강제합니다</string>
     <string name="filament_api_section_title">Filament 그래픽 API</string>
     <string name="filament_api_vulkan_subtitle">Vulkan 백엔드를 명시적으로 사용하며 초기화 실패 시 자동으로 OpenGL ES로 폴백합니다</string>
+    <string name="outfits_open_docked_switcher">3D 전환기</string>
+    <string name="outfits_open_docked_switcher_cd">3D 뷰포트 위에 도킹된 의상 룩북 열기</string>
+    <string name="outfits_save_thumbnail_preview_cd">의상 썸네일 미리보기</string>
+    <string name="outfits_save_thumbnail_toggle">뷰포트 썸네일 저장</string>
+    <string name="outfits_save_thumbnail_unavailable">사용 가능한 뷰포트 스냅샷이 없습니다</string>
+    <string name="outfits_view_mode_grid">격자</string>
+    <string name="outfits_view_mode_list">목록</string>
+    <string name="outfits_view_mode_toggle_cd">의상 격자 또는 목록 보기 전환</string>
     <string name="render_engine_filament_subtitle">물리 기반 PBR 머티리얼, 하늘 IBL, 캐스케이드 태양 그림자, 블룸</string>
     <string name="render_engine_gles_subtitle">Lumiya 스타일의 경량 GLES 3.0(ES 2.0 폴백) 셰이더 및 드로우 리스트 엔진</string>
     <string name="settings_abandon_land_confirm">토지 포기</string>
     <string name="settings_abandon_land_message">\"%1$s\" (%2$s m²) 토지를 영구적으로 포기하시겠습니까? 소유권이 즉시 Governor Linden 또는 에스테이트 소유자에게 반환됩니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_abandon_land_sent">\"%1$s\" 포기 요청을 전송했습니다.</string>
     <string name="settings_abandon_land_title">토지를 포기하시겠습니까?</string>
+    <string name="settings_advanced_rlva_panel_title">고급 및 RLVa</string>
+    <string name="settings_appearance_panel_title">테마 및 레이아웃 스튜디오</string>
     <string name="settings_appearance_picker_active">활성: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">구조적 레이아웃, 프레임, 타이포그래피 및 내비게이션 UI — %1$s가지 색상 프리셋 중 어느 것과도 독립적으로 조합할 수 있습니다.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · 아래 프리셋 그룹을 탭하여 펼치세요</string>
@@ -118,6 +128,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">오프 - idle이 배터리를 저장 할 때 Android 수면 Wi-Fi를 허용합니다.</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
+    <string name="settings_brand_header_title">Linkpoint 설정</string>
     <string name="settings_cache_cached_grids_active_badge">활성</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -197,6 +208,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">SL 기본값: %1$s · 현재: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">할당 해제</string>
     <string name="settings_controls_clear_pad_undo">모든 gamepad 바인딩을 정리</string>
+    <string name="settings_controls_panel_title">제어 및 입력</string>
     <string name="settings_controls_reset_defaults_undo">키보드와 gamepad 바인딩을 기본적으로 재설정</string>
     <string name="settings_controls_settings_bind_esc">Bind 에스크</string>
     <string name="settings_controls_settings_bind_tab">Bind 탭</string>
@@ -225,6 +237,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">가득 차있는 버그 보고 &amp; .filamat 진단을 여십시오</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">팁: 3D 세계 전망에서, 당신은 그것의 우두머리에서 직접 성능 감시자 오바레이를 닫을 수 있습니다 또는 여기에서 re-enable 그것.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · 끌기: %2$sm/%3$s objs · VRAM 모자: %4$sMB</string>
+    <string name="settings_diagnostics_panel_title">개발자 설정, 진단 및 버그 신고</string>
     <string name="settings_estate_tools_abandon_land">토지 포기</string>
     <string name="settings_estate_tools_broadcast">- 연혁</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">방송 지역 공지사항 Message</string>
@@ -255,6 +268,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA 및 MSAA는 배터리 세이스터가 활성화 된 동안 일시 중지</string>
     <string name="settings_graphics_aa_summary_gles">반대로 별칭 형태는 Filament PBR 엔진을 요구합니다</string>
     <string name="settings_graphics_aa_title">안티 - 알로이징</string>
+    <string name="settings_graphics_panel_title">그래픽 및 품질</string>
     <string name="settings_graphics_settings_detected_tier">감지된 기기 등급: %1$s · 권장: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. 라이브 대상 : %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">사전 설정 이름 (예 : Clubbing, 사진)</string>
@@ -310,6 +324,7 @@
     <string name="settings_large_type_summary_off">기본 글꼴 크기 — 켜면 모든 레이아웃 팩에서 18sp 본문과 14sp 작은 레이블을 사용합니다</string>
     <string name="settings_large_type_summary_on">사용 중 — 모든 레이아웃 팩에서 본문을 18sp로, 작은 레이블을 14sp로 확대합니다</string>
     <string name="settings_large_type_title">큰 글씨</string>
+    <string name="settings_local_region_panel_title">내 로컬 리전</string>
     <string name="settings_lovense_active_objects_header">Active Scripted 개체 (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">정기연주회</string>
     <string name="settings_lovense_consent_deny">거부</string>
@@ -539,6 +554,10 @@
     <string name="settings_outfits_revert_shape_undo">체형을 편집 이전 상태로 되돌렸습니다</string>
     <string name="settings_outfits_shape_discard_body">저장되지 않은 체형 편집 내용이 아직 그리드에 동기화되지 않았습니다. 지금 닫으면 미리 보기가 되돌아가고 변경 사항이 삭제됩니다.</string>
     <string name="settings_outfits_shape_discard_title">저장되지 않은 체형 변경 사항을 버릴까요?</string>
+    <string name="settings_panel_collapse_cd">%1$s 접기</string>
+    <string name="settings_panel_expand_cd">%1$s 펼치기</string>
+    <string name="settings_panel_state_collapsed">접힘</string>
+    <string name="settings_panel_state_expanded">펼쳐짐</string>
     <string name="settings_parcel_admin_add_allowed">자주 묻는 질문</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">진보된: UUID를 입력하십시오</string>
     <string name="settings_parcel_admin_allowed">허용 (%1$s)</string>
@@ -617,6 +636,11 @@
     <string name="settings_rlva_trusted_owner_invalid">유효한 비-제로 UUID를 입력하십시오 (예를들면 a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">신뢰할 수있는 소유자 UUID</string>
     <string name="settings_rlva_trusted_owners_header">신뢰할 수있는 소유자 UUIDs (%1$d)</string>
+    <string name="settings_search_clear_cd">검색 지우기</string>
+    <string name="settings_search_empty_message">\"%1$s\"와 일치하는 설정 패널이 없습니다.</string>
+    <string name="settings_search_empty_title">일치하는 설정 없음</string>
+    <string name="settings_search_placeholder">설정 검색(예: 등급, 알림, RLVa)</string>
+    <string name="settings_search_reset_action">검색 재설정</string>
     <string name="settings_security_biometric_account_summary_off">끔 — 생체 인식 확인 없이 저장된 계정이 자동 입력되고 전환됩니다</string>
     <string name="settings_security_biometric_account_summary_on">사용 — 저장된 계정 자동 입력 또는 로그인 전에 지문, 얼굴 인식 또는 기기 인증이 필요합니다</string>
     <string name="settings_security_biometric_account_title">저장된 계정 생체 인식 잠금 해제</string>

@@ -34,6 +34,8 @@ import app.linkpoint.core.model.SetDisplayNameResult
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -41,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -471,16 +474,27 @@ internal fun ProfileGroupInspectorDialog(
     host: ViewerHost,
     group: AvatarGroupEntry,
     onDismiss: () -> Unit,
+    loadGroupProfile: suspend (UUID) -> GroupProfile? = { groupId ->
+        host.session.requestGroupProfileAsync(groupId)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
-    var loading by remember(group.groupId) { mutableStateOf(true) }
-    var detail by remember(group.groupId) { mutableStateOf<GroupProfile?>(null) }
-
-    LaunchedEffect(group.groupId) {
-        loading = true
-        detail = runCatching { host.session.requestGroupProfileAsync(group.groupId) }.getOrNull()
-        loading = false
+    val loadingLabel = stringResource(R.string.social_profile_group_loading)
+    val unavailableMsg = stringResource(R.string.social_profile_group_unavailable, group.groupName)
+    var groupState by remember(group.groupId) {
+        mutableStateOf<AsyncLoadState<GroupProfile>>(AsyncLoadState.Loading(loadingLabel))
     }
+    var groupLoadAttempt by remember(group.groupId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(group.groupId, groupLoadAttempt) {
+        groupState = AsyncLoadState.Loading(loadingLabel)
+        groupState = loadAsyncOrError(
+            errorMessage = unavailableMsg,
+            fetch = { loadGroupProfile(group.groupId) },
+        )
+    }
+
+    val loadedGroup = (groupState as? AsyncLoadState.Loaded)?.data
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -493,7 +507,7 @@ internal fun ProfileGroupInspectorDialog(
             contentAlignment = Alignment.Center,
         ) {
             ThemedToolPanel(
-                title = detail?.name?.ifBlank { group.groupName } ?: group.groupName,
+                title = loadedGroup?.name?.ifBlank { group.groupName } ?: group.groupName,
                 accentColor = cs.primary,
                 onClose = onDismiss,
                 modifier = Modifier
@@ -502,78 +516,82 @@ internal fun ProfileGroupInspectorDialog(
                     .heightIn(max = 520.dp)
                     .testTag("profile_group_inspector_dialog"),
             ) {
-                when {
-                    loading -> LinkpointLoadingState(
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                ) {
+                    LinkpointAsyncStateContainer(
+                        state = groupState,
                         modifier = Modifier.fillMaxWidth(),
-                        layout = LinkpointLoadingLayout.Block,
-                        label = stringResource(R.string.social_profile_group_loading),
-                    )
-
-                    detail == null -> Text(
-                        text = stringResource(R.string.social_profile_group_unavailable, group.groupName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-
-                    else -> {
-                        val gp = detail!!
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ProfileTexturePreview(
-                                host = host,
-                                textureId = gp.insigniaId.takeUnless { it == Messages.NULL_UUID } ?: group.insigniaId,
-                                contentDescription = gp.name,
-                                isAvatarPortrait = false,
-                                modifier = Modifier.size(60.dp),
-                            )
-                            val enrollment = stringResource(
-                                if (gp.openEnrollment) {
-                                    R.string.social_profile_group_open_enrollment
-                                } else {
-                                    R.string.social_profile_group_invite_only
-                                },
-                            )
-                            val feeLabel = if (gp.membershipFee <= 0) {
-                                stringResource(R.string.social_profile_group_free)
-                            } else {
-                                stringResource(R.string.social_profile_group_fee, gp.membershipFee)
-                            }
-                            val membersLabel = pluralStringResource(
-                                R.plurals.social_profile_group_members,
-                                gp.memberCount,
-                                gp.memberCount,
-                            )
-                            val rolesLabel = pluralStringResource(
-                                R.plurals.social_profile_group_roles,
-                                gp.roleCount,
-                                gp.roleCount,
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.social_profile_group_stats,
-                                    membersLabel,
-                                    rolesLabel,
-                                    enrollment,
-                                    feeLabel,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        loadingLabel = loadingLabel,
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        errorMessage = unavailableMsg,
+                        onRetry = { groupLoadAttempt++ },
+                        testTagPrefix = "profile_group_inspector",
+                    ) { gp ->
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState()),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = gp.charter.ifBlank { stringResource(R.string.social_profile_group_charter_empty) },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ProfileTexturePreview(
+                                    host = host,
+                                    textureId = gp.insigniaId.takeUnless { it == Messages.NULL_UUID } ?: group.insigniaId,
+                                    contentDescription = gp.name,
+                                    isAvatarPortrait = false,
+                                    modifier = Modifier.size(60.dp),
+                                )
+                                val enrollment = stringResource(
+                                    if (gp.openEnrollment) {
+                                        R.string.social_profile_group_open_enrollment
+                                    } else {
+                                        R.string.social_profile_group_invite_only
+                                    },
+                                )
+                                val feeLabel = if (gp.membershipFee <= 0) {
+                                    stringResource(R.string.social_profile_group_free)
+                                } else {
+                                    stringResource(R.string.social_profile_group_fee, gp.membershipFee)
+                                }
+                                val membersLabel = pluralStringResource(
+                                    R.plurals.social_profile_group_members,
+                                    gp.memberCount,
+                                    gp.memberCount,
+                                )
+                                val rolesLabel = pluralStringResource(
+                                    R.plurals.social_profile_group_roles,
+                                    gp.roleCount,
+                                    gp.roleCount,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.social_profile_group_stats,
+                                        membersLabel,
+                                        rolesLabel,
+                                        enrollment,
+                                        feeLabel,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                Text(
+                                    text = gp.charter.ifBlank { stringResource(R.string.social_profile_group_charter_empty) },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
                 }
@@ -584,7 +602,9 @@ internal fun ProfileGroupInspectorDialog(
                     ThemedButton(
                         onClick = onDismiss,
                         variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_group_inspector_close_btn"),
                     ) {
                         Text(stringResource(R.string.social_info_close))
                     }

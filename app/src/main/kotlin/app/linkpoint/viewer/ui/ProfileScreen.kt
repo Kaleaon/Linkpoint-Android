@@ -82,6 +82,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -153,17 +154,17 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
-import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -182,6 +183,8 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.loadAsyncListOrError
+import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -211,23 +214,77 @@ fun ProfileScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
+    ProfileScreen(
+        host = host,
+        modifier = modifier,
+        selfIdOverride = host.session.selfId,
+        loadProfile = { id -> host.session.requestProfile(id) },
+        loadPicks = { id -> host.session.requestAvatarPicks(id) },
+    )
+}
+
+@Composable
+internal fun ProfileScreen(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+    selfIdOverride: UUID? = host.session.selfId,
+    loadProfile: suspend (UUID) -> AvatarProfile? = { id -> host.session.requestProfile(id) },
+    loadPicks: suspend (UUID) -> List<AvatarPickSummary> = { id -> host.session.requestAvatarPicks(id) },
+) {
     val cs = MaterialTheme.colorScheme
     val subViews by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViews[ScreenSubViewRegistry.SCREEN_PROFILE] ?: "2nd_life"
-    val selfId = host.session.selfId
-    var profile by remember(selfId) { mutableStateOf<AvatarProfile?>(null) }
-    var picks by remember(selfId) { mutableStateOf<List<AvatarPickSummary>>(emptyList()) }
-    var loading by remember(selfId) { mutableStateOf(selfId != null) }
+    val selfId = selfIdOverride
+    val loadingProfileLabel = stringResource(R.string.loading_profile)
+    val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
+    val picksLoadFailedMsg = stringResource(R.string.profile_picks_load_failed)
+    val picksEmptyMsg = stringResource(R.string.profile_picks_empty)
 
-    LaunchedEffect(selfId) {
+    var profileState by remember(selfId) {
+        mutableStateOf<AsyncLoadState<AvatarProfile>>(
+            if (selfId != null) {
+                AsyncLoadState.Loading(loadingProfileLabel)
+            } else {
+                AsyncLoadState.Error(profileLoadFailedMsg)
+            },
+        )
+    }
+    var profileLoadAttempt by remember(selfId) { mutableIntStateOf(0) }
+
+    var picksState by remember(selfId) {
+        mutableStateOf<AsyncLoadState<List<AvatarPickSummary>>>(
+            if (selfId != null) {
+                AsyncLoadState.Loading()
+            } else {
+                AsyncLoadState.Error(picksLoadFailedMsg)
+            },
+        )
+    }
+    var picksLoadAttempt by remember(selfId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(selfId, profileLoadAttempt) {
         if (selfId == null) {
-            loading = false
+            profileState = AsyncLoadState.Error(profileLoadFailedMsg)
             return@LaunchedEffect
         }
-        loading = true
-        profile = runCatching { host.session.requestProfile(selfId) }.getOrNull()
-        picks = runCatching { host.session.requestAvatarPicks(selfId) }.getOrDefault(emptyList())
-        loading = false
+        profileState = AsyncLoadState.Loading(loadingProfileLabel)
+        profileState = loadAsyncOrError(
+            errorMessage = profileLoadFailedMsg,
+            fetch = { loadProfile(selfId) },
+        )
+    }
+
+    LaunchedEffect(selfId, picksLoadAttempt) {
+        if (selfId == null) {
+            picksState = AsyncLoadState.Error(picksLoadFailedMsg)
+            return@LaunchedEffect
+        }
+        picksState = AsyncLoadState.Loading()
+        picksState = loadAsyncListOrError(
+            errorMessage = picksLoadFailedMsg,
+            emptyMessage = picksEmptyMsg,
+            fetch = { loadPicks(selfId) },
+        )
     }
 
     Box(
@@ -261,66 +318,79 @@ fun ProfileScreen(
                 }
             }
 
-            if (loading) {
-                SkeletonDetail(modifier = Modifier.fillMaxWidth())
-            } else if (activeSubView == "picks") {
-                if (picks.isEmpty()) {
-                    LinkpointStateBlock(
-                        kind = StateBlockKind.EMPTY,
-                        title = "Picks",
-                        message = stringResource(R.string.profile_picks_empty),
-                        icon = Icons.Filled.AccountCircle,
-                        modifier = Modifier.fillMaxWidth().testTag("profile_picks_empty"),
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(picks, key = { it.pickId }) { pick ->
-                            SafeListItem(
-                                headlineContent = { Text(pick.name.ifBlank { "—" }, fontWeight = FontWeight.Medium) },
-                                supportingContent = {
-                                    Text(
-                                        text = pick.pickId.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                if (activeSubView == "picks") {
+                    LinkpointAsyncStateContainer(
+                        state = picksState,
+                        modifier = Modifier.fillMaxWidth(),
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        emptyMessage = picksEmptyMsg,
+                        errorMessage = picksLoadFailedMsg,
+                        onRetry = { picksLoadAttempt++ },
+                        testTagPrefix = "profile_picks",
+                    ) { loadedPicks ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(loadedPicks, key = { it.pickId }) { pick ->
+                                SafeListItem(
+                                    headlineContent = { Text(pick.name.ifBlank { "—" }, fontWeight = FontWeight.Medium) },
+                                    supportingContent = {
+                                        Text(
+                                            text = pick.pickId.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                            }
                         }
                     }
-                }
-            } else {
-                val p = profile
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "Born: ${p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
-                        )
-                        Text(
-                            text = p?.about?.takeIf { it.isNotBlank() } ?: "—",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
-                        )
-                        if (!p?.profileUrl.isNullOrBlank()) {
-                            Text(
-                                text = p.profileUrl,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
+                } else {
+                    LinkpointAsyncStateContainer(
+                        state = profileState,
+                        modifier = Modifier.fillMaxWidth(),
+                        loadingLabel = loadingProfileLabel,
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        errorMessage = profileLoadFailedMsg,
+                        onRetry = { profileLoadAttempt++ },
+                        testTagPrefix = "profile_2nd_life",
+                    ) { p ->
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "Born: ${p.bornOn.takeIf { it.isNotBlank() } ?: "—"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.primary,
+                                )
+                                Text(
+                                    text = p.about.takeIf { it.isNotBlank() } ?: "—",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurface,
+                                )
+                                if (p.profileUrl.isNotBlank()) {
+                                    Text(
+                                        text = p.profileUrl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
