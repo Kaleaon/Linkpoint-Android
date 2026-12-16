@@ -217,7 +217,20 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources {
+            excludes +=
+                setOf(
+                    "/META-INF/{AL2.0,LGPL2.1}",
+                    "META-INF/LICENSE*",
+                    "META-INF/NOTICE*",
+                    "META-INF/DEPENDENCIES",
+                    "META-INF/*.txt",
+                    "META-INF/com.android.tools/**",
+                    "DebugProbesKt.bin",
+                )
+        }
+    }
     bundle {
         language {
             // Keep all language resources packaged so the in-app language picker works
