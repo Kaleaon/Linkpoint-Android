@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1077,6 +1078,32 @@ internal fun PanelChromeHeader(
                 modifier = Modifier.padding(style.subtitleBelowPadding),
             )
         }
+    }
+}
+
+@Composable
+fun ThemedToolPanelCollapseButton(
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onToggle,
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag(testTag),
+    ) {
+        Icon(
+            imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = stringResource(
+                if (collapsed) {
+                    R.string.world_tool_dock_expand
+                } else {
+                    R.string.world_tool_dock_collapse
+                },
+            ),
+        )
     }
 }
 

@@ -34,8 +34,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
@@ -120,6 +118,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -179,10 +178,10 @@ internal fun nudgeAxisDecimal(
     decimals: Int,
     range: ClosedFloatingPointRange<Float>? = null,
 ): String {
-    val current = raw.trim().replace(',', '.').toFloatOrNull() ?: 0f
+    val current = LocaleFormatters.parseDecimalFloat(raw) ?: 0f
     val unclamped = current + delta
     val next = if (range != null) unclamped.coerceIn(range.start, range.endInclusive) else unclamped
-    return "%.${decimals}f".format(next)
+    return LocaleFormatters.formatDecimal(next, decimals = decimals)
 }
 
 internal fun filterAddToTaskInventoryCandidates(
@@ -336,31 +335,31 @@ fun BuildStudioSheet(
         selectedObject?.rotation?.toEulerDegrees() ?: Vec3.ZERO
     }
     var px by remember(selectedObject?.localId) {
-        mutableStateOf("%.3f".format(selectedObject?.position?.x ?: 0f))
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.x ?: 0f, decimals = 3))
     }
     var py by remember(selectedObject?.localId) {
-        mutableStateOf("%.3f".format(selectedObject?.position?.y ?: 0f))
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.y ?: 0f, decimals = 3))
     }
     var pz by remember(selectedObject?.localId) {
-        mutableStateOf("%.3f".format(selectedObject?.position?.z ?: 0f))
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.z ?: 0f, decimals = 3))
     }
     var sx by remember(selectedObject?.localId) {
-        mutableStateOf("%.3f".format(selectedObject?.scale?.x ?: 0.5f))
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.x ?: 0.5f, decimals = 3))
     }
     var sy by remember(selectedObject?.localId) {
-        mutableStateOf("%.3f".format(selectedObject?.scale?.y ?: 0.5f))
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.y ?: 0.5f, decimals = 3))
     }
     var sz by remember(selectedObject?.localId) {
-        mutableStateOf("%.3f".format(selectedObject?.scale?.z ?: 0.5f))
+        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.z ?: 0.5f, decimals = 3))
     }
     var rx by remember(selectedObject?.localId) {
-        mutableStateOf("%.1f".format(initialEuler.x))
+        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.x, decimals = 1))
     }
     var ry by remember(selectedObject?.localId) {
-        mutableStateOf("%.1f".format(initialEuler.y))
+        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.y, decimals = 1))
     }
     var rz by remember(selectedObject?.localId) {
-        mutableStateOf("%.1f".format(initialEuler.z))
+        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.z, decimals = 1))
     }
     var shapeParams by remember(selectedObject?.localId) {
         mutableStateOf(selectedObject?.params ?: PrimParams())
@@ -387,15 +386,15 @@ fun BuildStudioSheet(
     val canRedoBuild = remember(activeHistory, historyRevision) { activeHistory?.canRedo == true }
 
     fun applySnapshotToFields(snapshot: BuildObjectSnapshot) {
-        px = "%.3f".format(snapshot.position.x)
-        py = "%.3f".format(snapshot.position.y)
-        pz = "%.3f".format(snapshot.position.z)
-        sx = "%.3f".format(snapshot.scale.x)
-        sy = "%.3f".format(snapshot.scale.y)
-        sz = "%.3f".format(snapshot.scale.z)
-        rx = "%.1f".format(snapshot.rotationEulerDeg.x)
-        ry = "%.1f".format(snapshot.rotationEulerDeg.y)
-        rz = "%.1f".format(snapshot.rotationEulerDeg.z)
+        px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
+        py = LocaleFormatters.formatDecimal(snapshot.position.y, decimals = 3)
+        pz = LocaleFormatters.formatDecimal(snapshot.position.z, decimals = 3)
+        sx = LocaleFormatters.formatDecimal(snapshot.scale.x, decimals = 3)
+        sy = LocaleFormatters.formatDecimal(snapshot.scale.y, decimals = 3)
+        sz = LocaleFormatters.formatDecimal(snapshot.scale.z, decimals = 3)
+        rx = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.x, decimals = 1)
+        ry = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.y, decimals = 1)
+        rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
         shapeParams = snapshot.params
         lastAppliedSnapshot = snapshot
     }
@@ -505,23 +504,11 @@ fun BuildStudioSheet(
                 undoTestTag = "build_studio_undo_button",
                 redoTestTag = "build_studio_redo_button",
             )
-            IconButton(
-                onClick = toggleCollapsed,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("build_studio_collapse_toggle"),
-            ) {
-                Icon(
-                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = stringResource(
-                        if (collapsed) {
-                            R.string.world_tool_dock_expand
-                        } else {
-                            R.string.world_tool_dock_collapse
-                        },
-                    ),
-                )
-            }
+            ThemedToolPanelCollapseButton(
+                collapsed = collapsed,
+                onToggle = toggleCollapsed,
+                testTag = "build_studio_collapse_toggle",
+            )
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
@@ -922,19 +909,19 @@ fun BuildStudioSheet(
                             enabled = isConnected,
                             onClick = {
                                 val targetPos = Vec3(
-                                    px.toFloatOrNull() ?: selectedObject.position.x,
-                                    py.toFloatOrNull() ?: selectedObject.position.y,
-                                    pz.toFloatOrNull() ?: selectedObject.position.z,
+                                    LocaleFormatters.parseDecimalFloat(px) ?: selectedObject.position.x,
+                                    LocaleFormatters.parseDecimalFloat(py) ?: selectedObject.position.y,
+                                    LocaleFormatters.parseDecimalFloat(pz) ?: selectedObject.position.z,
                                 )
                                 val targetEuler = Vec3(
-                                    rx.toFloatOrNull() ?: initialEuler.x,
-                                    ry.toFloatOrNull() ?: initialEuler.y,
-                                    rz.toFloatOrNull() ?: initialEuler.z,
+                                    LocaleFormatters.parseDecimalFloat(rx) ?: initialEuler.x,
+                                    LocaleFormatters.parseDecimalFloat(ry) ?: initialEuler.y,
+                                    LocaleFormatters.parseDecimalFloat(rz) ?: initialEuler.z,
                                 )
                                 val targetScale = Vec3(
-                                    (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
-                                    (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
-                                    (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
+                                    (LocaleFormatters.parseDecimalFloat(sx) ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
+                                    (LocaleFormatters.parseDecimalFloat(sy) ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
+                                    (LocaleFormatters.parseDecimalFloat(sz) ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
                                 )
                                 val targetRot =
                                     Quat
@@ -1565,11 +1552,11 @@ fun BuildStudioSheet(
                         var repU by remember(
                             faceIdx,
                             liveObject.localId,
-                        ) { mutableStateOf("%.2f".format(curFace.repeatU)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatU, decimals = 2)) }
                         var repV by remember(
                             faceIdx,
                             liveObject.localId,
-                        ) { mutableStateOf("%.2f".format(curFace.repeatV)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatV, decimals = 2)) }
                         var offU by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetU) }
                         var offV by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetV) }
                         var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation) {
@@ -1827,8 +1814,8 @@ fun BuildStudioSheet(
                                             curFace.copy(
                                                 textureId = parsedTex,
                                                 color = floatArrayOf(tintR, tintG, tintB, alpha),
-                                                repeatU = repU.toFloatOrNull() ?: curFace.repeatU,
-                                                repeatV = repV.toFloatOrNull() ?: curFace.repeatV,
+                                                repeatU = LocaleFormatters.parseDecimalFloat(repU) ?: curFace.repeatU,
+                                                repeatV = LocaleFormatters.parseDecimalFloat(repV) ?: curFace.repeatV,
                                                 glow = glow,
                                                 offsetU = offU,
                                                 offsetV = offV,
