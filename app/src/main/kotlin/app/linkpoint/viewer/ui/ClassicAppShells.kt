@@ -4,20 +4,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -232,7 +234,7 @@ private fun WinampTransportTabButton(
             .defaultMinSize(minHeight = 48.dp)
             .background(if (active) cs.background else cs.surfaceContainer)
             .bevel3DFrame(sunken = active, doubleBevel = false)
-            .selectable(selected = active, role = Role.Tab, onClick = onClick)
+            .shellTabSelectable(selected = active, shape = RectangleShape, onClick = onClick)
             .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 5.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
@@ -306,7 +308,11 @@ internal fun Win95ClassicShell(
                             .defaultMinSize(minHeight = 48.dp)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
                             .bevel3DFrame(sunken = active)
-                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                            .shellTabSelectable(
+                                selected = active,
+                                shape = RectangleShape,
+                                onClick = { state.onSelectDestination(dest) },
+                            )
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -421,8 +427,9 @@ internal fun Win95ClassicShell(
                         .navigationBarsPadding()
                         .testTag("shell_win95_taskbar"),
                 ) {
+                    val compactTaskbarItems = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.MORE }
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
+                        items = compactTaskbarItems,
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -430,12 +437,19 @@ internal fun Win95ClassicShell(
                         verticalAlignment = Alignment.CenterVertically,
                         leadingContent = {
                             // Classic Start button opening More hub
+                            val startSelected = state.selectedDestination.compactSelection() == NavDestination.MORE
+                            val startInteractionSource = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .background(cs.surface)
-                                    .bevel3DFrame(sunken = state.selectedDestination == NavDestination.MORE)
-                                    .clickable(role = Role.Button) { state.onSelectDestination(NavDestination.MORE) }
+                                    .bevel3DFrame(sunken = startSelected)
+                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
+                                    .clickable(
+                                        interactionSource = startInteractionSource,
+                                        indication = ripple(),
+                                        role = Role.Button,
+                                    ) { state.onSelectDestination(NavDestination.MORE) }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                                     .testTag("win95_start_button"),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -463,7 +477,11 @@ internal fun Win95ClassicShell(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .background(if (active) cs.surfaceContainerHigh else cs.surface)
                                 .bevel3DFrame(sunken = active, doubleBevel = false)
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = RectangleShape,
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
                                 .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -558,7 +576,11 @@ internal fun FrutigerAeroShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = RoundedCornerShape(12.dp),
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
                                 .padding(vertical = 6.dp, horizontal = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -673,7 +695,11 @@ internal fun FrutigerAeroShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = RoundedCornerShape(12.dp),
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
                                 .padding(vertical = 5.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -750,7 +776,12 @@ internal fun PspXmbShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                .clip(RoundedCornerShape(12.dp))
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = RoundedCornerShape(12.dp),
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
                                 .semantics {
                                     if (!active) {
                                         contentDescription = tabLabel
@@ -826,7 +857,12 @@ internal fun PspXmbShell(
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 52.dp)
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = RoundedCornerShape(12.dp),
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
                                     .padding(vertical = 3.dp, horizontal = if (isScrollable) 10.dp else 0.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -917,7 +953,11 @@ internal fun MacAquaShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = RoundedCornerShape(14.dp),
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
                                 .padding(vertical = 5.dp, horizontal = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1008,7 +1048,11 @@ internal fun MacAquaShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = RoundedCornerShape(14.dp),
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
                                 .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,

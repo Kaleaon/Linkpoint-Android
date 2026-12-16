@@ -129,13 +129,26 @@
         <item quantity="other">%1$d непрочитанного уведомления</item>
     </plurals>
     <string name="notif_world_alert_fallback">Оповещение мира</string>
+    <string name="radar_action_derender">Скрыть</string>
+    <string name="radar_action_freeze">Заморозить</string>
+    <string name="radar_action_moderation">Модерация</string>
+    <string name="radar_action_mute_owner">Заглушить владельца</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d аватар · %2$d в радиусе чата</item>
         <item quantity="few">%1$d аватара · %2$d в радиусе чата</item>
         <item quantity="many">%1$d аватаров · %2$d в радиусе чата</item>
         <item quantity="other">%1$d аватара · %2$d в радиусе чата</item>
     </plurals>
+    <string name="radar_band_chat">чат</string>
+    <string name="radar_band_far">вне зоны</string>
+    <string name="radar_band_shout">крик</string>
+    <string name="radar_band_whisper">шёпот</string>
     <string name="radar_elevation_level">НА ОДНОМ УРОВНЕ</string>
+    <string name="radar_moderation_avatar_header">МОДЕРАТОР — ДОЛГОЕ НАЖАТИЕ</string>
+    <string name="radar_moderation_no_land_permission">Требуются права модерации участка или имения</string>
+    <string name="radar_moderation_object_header">ОБЪЕКТ — ДОЛГОЕ НАЖАТИЕ</string>
+    <string name="radar_nearest_none">нет целей</string>
+    <string name="radar_nearest_readout">ближайший %1$dм · %2$s</string>
     <string name="radar_object_attachment">Вложение</string>
     <string name="radar_object_beacon">Отслеживать</string>
     <plurals name="radar_object_census">
@@ -150,6 +163,10 @@
     <string name="radar_object_static">Объект</string>
     <string name="radar_object_unnamed">Безымянный объект</string>
     <string name="radar_objects_empty">Поблизости не обнаружено объектов сцены.</string>
+    <string name="radar_ring_chat_label">ЧАТ 20м</string>
+    <string name="radar_ring_shout_label">КРИК 100м</string>
+    <string name="radar_ring_whisper_label">ШЁПОТ 10м</string>
+    <string name="radar_toggle_moderation_action">Переключить действия модерации</string>
     <string name="region_restart_dismiss">СКРЫТЬ</string>
     <string name="region_restart_stay">ОСТАТЬСЯ</string>
     <string name="region_restart_teleport_home">ТЕЛЕПОРТ ДОМОЙ</string>
@@ -317,12 +334,10 @@
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
     <string name="social_people_locate_on_map">Найти на карте</string>
     <string name="social_people_look_at">Посмотреть</string>
-    <string name="social_people_map_backdrop">Фон карты</string>
     <string name="social_people_map_location">Положение на карте</string>
     <string name="social_people_message">Сообщение</string>
     <string name="social_people_modify_objects">Изменять объекты</string>
     <string name="social_people_my_profile">Мой профиль</string>
-    <string name="social_people_offer">Предложить</string>
     <string name="social_people_offer_teleport">Предложить телепорт</string>
     <string name="social_people_pay_l">Заплатить L$</string>
     <string name="social_people_pay_linden">Заплатить L$</string>
