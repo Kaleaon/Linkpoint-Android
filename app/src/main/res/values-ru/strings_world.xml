@@ -142,6 +142,8 @@
     <string name="planet_readout_grounded">На земле</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f м · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Зерно %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">Сообщение скрыто при активном Щите приватности</string>
+    <string name="privacy_shield_redacted_chat_sender">Личный чат</string>
     <string name="quick_routines_cancelled_banner">%1$s остановлен (%2$s)</string>
     <string name="quick_routines_dismiss_button">Закрыть</string>
     <string name="quick_routines_failed_banner">Сбой %1$s на шаге %2$d (%3$s): %4$s</string>
@@ -867,6 +869,10 @@
     <string name="world_quick_prefs_hover_text">Парящий текст</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Горизонталь джойстика</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
+    <string name="world_quick_prefs_privacy_section">Приватность</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">Автоматически активно во время записи экрана</string>
+    <string name="world_quick_prefs_privacy_shield_summary">Скрывает баланс L$, название региона, таблички имён, всплывающий текст и предпросмотр уведомлений</string>
+    <string name="world_quick_prefs_privacy_shield_title">Щит приватности</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_subtitle">Сценарии · Статус · Освещение · Графика</string>
     <string name="world_quick_prefs_thumbstick_section">Расположение стика</string>

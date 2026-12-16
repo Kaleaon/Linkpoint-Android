@@ -142,6 +142,8 @@
     <string name="planet_readout_grounded">接地</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · シード %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">プライバシーシールド有効中はメッセージが非表示です</string>
+    <string name="privacy_shield_redacted_chat_sender">非公開チャット</string>
     <string name="quick_routines_cancelled_banner">%1$s を停止しました (%2$s)</string>
     <string name="quick_routines_dismiss_button">閉じる</string>
     <string name="quick_routines_failed_banner">%1$s がステップ %2$d (%3$s) で失敗しました: %4$s</string>
@@ -822,6 +824,10 @@
     <string name="world_quick_prefs_hover_text">ホバーテキスト</string>
     <string name="world_quick_prefs_joystick_horizontal_section">ジョイスティック 横</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
+    <string name="world_quick_prefs_privacy_section">プライバシー</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">画面録画中は自動的に有効になります</string>
+    <string name="world_quick_prefs_privacy_shield_summary">L$残高・地域名・ネームプレート・ホバーテキスト・通知プレビューを隠します</string>
+    <string name="world_quick_prefs_privacy_shield_title">プライバシーシールド</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_quick_prefs_subtitle">ルーチン · プレゼンス · ライティング · グラフィック</string>
     <string name="world_quick_prefs_thumbstick_section">指棒配置</string>
