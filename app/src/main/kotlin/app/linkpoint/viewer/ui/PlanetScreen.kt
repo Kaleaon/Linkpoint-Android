@@ -4,7 +4,7 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
@@ -84,7 +86,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -94,11 +98,14 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -331,6 +338,7 @@ fun PlanetScreen(
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
     val vsyncMode by host.vsyncMode.collectAsState()
+    val frameRateCap by host.frameRateCap.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
 
@@ -342,6 +350,7 @@ fun PlanetScreen(
         antiAliasingMode,
         batterySaverEnabled,
         vsyncMode,
+        frameRateCap,
         renderEngineBackend,
         filamentGraphicsApi,
     ) {
@@ -353,6 +362,7 @@ fun PlanetScreen(
             antiAliasingMode = antiAliasingMode,
             batterySaverEnabled = batterySaverEnabled,
             vsyncMode = vsyncMode,
+            frameRateCap = frameRateCap,
             renderEngineBackend = renderEngineBackend,
             filamentGraphicsApi = filamentGraphicsApi,
         )
@@ -396,8 +406,22 @@ fun PlanetScreen(
         showLeaveConfirm = true
     }
 
-    BackHandler(enabled = !showLeaveConfirm) {
-        requestLeaveConfirm()
+    val planetBackPreviewState = rememberPredictiveBackPreviewState()
+    val planetReducedMotion = rememberReducedMotionEnabled()
+    PredictiveBackHandler(enabled = !showLeaveConfirm) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                planetBackPreviewState.onEvent(
+                    event = event,
+                    reducedMotion = planetReducedMotion,
+                )
+            }
+            planetBackPreviewState.onCompleted()
+            requestLeaveConfirm()
+        } catch (e: CancellationException) {
+            planetBackPreviewState.onCancelled(reducedMotion = planetReducedMotion)
+            throw e
+        }
     }
 
     LaunchedEffect(hudControlFocused) {
@@ -769,8 +793,9 @@ fun PlanetScreen(
                 val upperPillPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val fontScale = LocalDensity.current.fontScale
-                    val useTwoRowUpperDock = maxWidth < 400.dp && fontScale >= 1.4f
+                    val largeTypeEnabled = LocalLargeTypeEnabled.current
+                    val effectiveScale = effectiveFontScale(LocalDensity.current.fontScale, largeTypeEnabled)
+                    val useTwoRowUpperDock = maxWidth < 400.dp && (fly || effectiveScale > 1.3f)
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -860,11 +885,6 @@ fun PlanetScreen(
                                         stateDescription = flyStateDescription
                                         toggleableState = ToggleableState(fly)
                                     }
-                                    .toggleable(
-                                        value = fly,
-                                        role = Role.Switch,
-                                        onValueChange = { nextFly -> setFlyMode(nextFly) },
-                                    )
                                     .testTag("planet_fly"),
                             ) {
                                 Text(
@@ -912,80 +932,82 @@ fun PlanetScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            // Left thumb cluster: 2x2 grid for Turn (top) and Strafe (bottom)
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PlanetHoldAction(
-                                        label = "⟲",
-                                        contentDescription = stringResource(R.string.planet_action_turn_left_cd),
-                                        tag = "planet_turn_left",
-                                        shape = look.panelShape,
-                                        border = pillBorder,
-                                        modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
-                                    ) { held ->
-                                        inputController.setTurnLeft(held)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                // Left thumb cluster: 2x2 grid for Turn (top) and Strafe (bottom)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        PlanetHoldAction(
+                                            label = "⟲",
+                                            contentDescription = stringResource(R.string.planet_action_turn_left_cd),
+                                            tag = "planet_turn_left",
+                                            shape = look.panelShape,
+                                            border = pillBorder,
+                                            modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
+                                        ) { held ->
+                                            inputController.setTurnLeft(held)
+                                        }
+                                        PlanetHoldAction(
+                                            label = "⟳",
+                                            contentDescription = stringResource(R.string.planet_action_turn_right_cd),
+                                            tag = "planet_turn_right",
+                                            shape = look.panelShape,
+                                            border = pillBorder,
+                                            modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
+                                        ) { held ->
+                                            inputController.setTurnRight(held)
+                                        }
                                     }
-                                    PlanetHoldAction(
-                                        label = "⟳",
-                                        contentDescription = stringResource(R.string.planet_action_turn_right_cd),
-                                        tag = "planet_turn_right",
-                                        shape = look.panelShape,
-                                        border = pillBorder,
-                                        modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
-                                    ) { held ->
-                                        inputController.setTurnRight(held)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        PlanetHoldAction(
+                                            label = "◀",
+                                            contentDescription = stringResource(R.string.planet_action_strafe_left_cd),
+                                            tag = "planet_strafe_left",
+                                            shape = look.panelShape,
+                                            border = pillBorder,
+                                            modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
+                                        ) { held ->
+                                            inputController.setStrafeLeft(held)
+                                        }
+                                        PlanetHoldAction(
+                                            label = "▶",
+                                            contentDescription = stringResource(R.string.planet_action_strafe_right_cd),
+                                            tag = "planet_strafe_right",
+                                            shape = look.panelShape,
+                                            border = pillBorder,
+                                            modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
+                                        ) { held ->
+                                            inputController.setStrafeRight(held)
+                                        }
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PlanetHoldAction(
-                                        label = "◀",
-                                        contentDescription = stringResource(R.string.planet_action_strafe_left_cd),
-                                        tag = "planet_strafe_left",
-                                        shape = look.panelShape,
-                                        border = pillBorder,
-                                        modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
-                                    ) { held ->
-                                        inputController.setStrafeLeft(held)
-                                    }
-                                    PlanetHoldAction(
-                                        label = "▶",
-                                        contentDescription = stringResource(R.string.planet_action_strafe_right_cd),
-                                        tag = "planet_strafe_right",
-                                        shape = look.panelShape,
-                                        border = pillBorder,
-                                        modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
-                                    ) { held ->
-                                        inputController.setStrafeRight(held)
-                                    }
-                                }
-                            }
 
-                            // Right thumb cluster: vertical stack for Forward and Back
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PlanetHoldAction(
-                                    label = "▲",
-                                    contentDescription = stringResource(R.string.planet_action_forward_cd),
-                                    tag = "planet_forward",
-                                    shape = look.panelShape,
-                                    border = pillBorder,
-                                    modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
-                                ) { held ->
-                                    inputController.setForward(held)
-                                }
-                                PlanetHoldAction(
-                                    label = "▼",
-                                    contentDescription = stringResource(R.string.planet_action_backward_cd),
-                                    tag = "planet_back",
-                                    shape = look.panelShape,
-                                    border = pillBorder,
-                                    modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
-                                ) { held ->
-                                    inputController.setBackward(held)
+                                // Right thumb cluster: vertical stack for Forward and Back
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PlanetHoldAction(
+                                        label = "▲",
+                                        contentDescription = stringResource(R.string.planet_action_forward_cd),
+                                        tag = "planet_forward",
+                                        shape = look.panelShape,
+                                        border = pillBorder,
+                                        modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
+                                    ) { held ->
+                                        inputController.setForward(held)
+                                    }
+                                    PlanetHoldAction(
+                                        label = "▼",
+                                        contentDescription = stringResource(R.string.planet_action_backward_cd),
+                                        tag = "planet_back",
+                                        shape = look.panelShape,
+                                        border = pillBorder,
+                                        modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
+                                    ) { held ->
+                                        inputController.setBackward(held)
+                                    }
                                 }
                             }
                         }

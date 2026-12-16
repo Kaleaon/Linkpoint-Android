@@ -67,6 +67,7 @@ object Caps {
         "UploadBakedTexture",
         "SendUserReportWithScreenshot",
         "GroupBanList",
+        "GetObjectPhysicsData",
     )
 
     private val LOCAL_WANTED = listOf(

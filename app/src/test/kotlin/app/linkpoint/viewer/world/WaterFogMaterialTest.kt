@@ -166,7 +166,7 @@ class WaterFogMaterialTest {
         assertTrue("prim_lit_blend.mat: postLightingBlending : add", litBlend.contains("postLightingBlending : add,"))
         assertTrue("prim_lit_blend.mat: scales baseColor.rgb by D", litBlend.contains("material.baseColor.rgb *= D;"))
         assertTrue("prim_lit_blend.mat: scales emissive.rgb by D", litBlend.contains("material.emissive.rgb *= D;"))
-        assertTrue("prim_lit_blend.mat: scales reflectance by sqrt(D)", litBlend.contains("material.reflectance = 0.5 * sqrt(D);"))
+        assertTrue("prim_lit_blend.mat: scales reflectance by sqrt(D)", litBlend.contains("material.reflectance *= sqrt(D);"))
         assertTrue(
             "prim_lit_blend.mat: premultiplied underwater fog in-scatter",
             litBlend.contains("waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;"),

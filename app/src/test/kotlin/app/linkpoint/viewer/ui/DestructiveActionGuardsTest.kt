@@ -210,7 +210,7 @@ class DestructiveActionGuardsTest {
         val outfits = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         assertTrue(
             "OutfitsAppearanceScreen shape reset must use showUndoSnackbar",
-            outfits.contains("showUndoSnackbar") && outfits.contains("VisualParams.defaultParams()"),
+            outfits.contains("showUndoSnackbar") && outfits.contains("onResetNeutral("),
         )
 
         val poser = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt")
