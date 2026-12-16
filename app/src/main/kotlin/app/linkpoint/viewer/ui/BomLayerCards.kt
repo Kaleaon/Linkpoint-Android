@@ -313,12 +313,13 @@ internal fun AttachmentSummaryRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (summary.detachItemId != null) {
+            if (summary.detachItemId != null || summary.localId != null) {
+                val detachTagSuffix = summary.detachItemId?.toString() ?: summary.key
                 ThemedHudChip(
                     label = stringResource(R.string.bom_layer_detach),
                     icon = Icons.Filled.RemoveCircleOutline,
                     onClick = onDetach,
-                    modifier = Modifier.testTag("bom_detach_${summary.detachItemId}"),
+                    modifier = Modifier.testTag("bom_detach_$detachTagSuffix"),
                 )
             }
         }

@@ -32,13 +32,16 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -47,7 +50,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.Deflater
 import kotlin.math.sqrt
 
@@ -401,7 +407,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 session.fetchInventoryFolder(cofId)
@@ -668,7 +674,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 syncInitialWearables(sim)
@@ -812,7 +818,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 syncInitialWearables(sim)
@@ -868,7 +874,7 @@ class OutfitWearablesAndAttachmentTest {
     fun wearOutfitFolderPreservesStackedUniversalAndTattooLayersAndSavesAllLinksWithoutDuplicates(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(testHttp(sim), scope)
             try {
                 val bomOutfitId = UUID.randomUUID()
                 val clothingFolderId = UUID.randomUUID()
@@ -1275,7 +1281,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 session.fetchInventoryFolder(cofId)
@@ -1420,7 +1426,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
@@ -1640,7 +1646,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(httpWithFetch2, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(httpWithFetch2, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
 
@@ -1845,7 +1851,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
 
@@ -1958,7 +1964,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(brokenHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(brokenHttp, scope)
                 val notices = session.notices.recordIn(scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
@@ -2016,7 +2022,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 val unloadedLink = InventoryItem(
@@ -2163,7 +2169,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { "InventoryAPIv3" in it }
 
@@ -2272,7 +2278,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
 
@@ -2446,7 +2452,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() + InventoryFolder(nonWearableFolderId, myOutfitsId, "Notes Only", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
@@ -2587,7 +2593,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                 session.fetchInventoryFolder(cofId)
@@ -2631,7 +2637,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
@@ -2803,7 +2809,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
                 val folders = skeletonFolders() +
                     InventoryFolder(unpackWearableFolderId, rootId, "Unpacked Shirt Box", -1, 1) +
@@ -2920,7 +2926,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
                     InventoryFolder(attachmentOnlyFolderId, myOutfitsId, "Attachment Only Outfit", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
@@ -3031,7 +3037,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
                     InventoryFolder(attachmentOnlyFolderId, myOutfitsId, "Attachment Only Outfit", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
@@ -3167,7 +3173,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = fastTestViewerSession(http, scope)
+                val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 sim.inject(
@@ -3273,7 +3279,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = fastTestViewerSession(http, scope)
+                val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
@@ -3433,7 +3439,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
                     InventoryFolder(nestedOutfitId, myOutfitsId, "Marketplace Box", -1, 1) +
                     InventoryFolder(sharedAccFolderId, rootId, "Shared Accessories", -1, 1)
@@ -3636,7 +3642,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
                     InventoryFolder(nextOutfitId, myOutfitsId, "Gesture Outfit", -1, 1) +
                     InventoryFolder(gesturesLibraryId, rootId, "Gestures", 21, 1)
@@ -3816,7 +3822,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
                     InventoryFolder(trashId, rootId, "Trash", 14, 1) +
                     InventoryFolder(nonWearableOutfitId, myOutfitsId, "Notecards Only", -1, 1) +
@@ -3862,7 +3868,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
                 val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
 
@@ -3916,6 +3922,354 @@ class OutfitWearablesAndAttachmentTest {
                     }
                 }
                 assertEquals(listOf(255, 5), deactivateCounts)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun gestureAssetPayload(trigger: String): ByteArray = "2\n0\n0\n$trigger\n\n0\n".toByteArray(Charsets.UTF_8)
+
+    @Test
+    fun activateGesturesBatchLoadsAssetsInParallelWithSingleCommit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val gestureCount = 18
+                val perRequestDelayMs = 60L
+                val inFlight = AtomicInteger(0)
+                val maxConcurrent = AtomicInteger(0)
+                val requestCounts = ConcurrentHashMap<String, AtomicInteger>()
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when {
+                        url == "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                        )
+
+                        url.startsWith("http://sim.test/asset?gesture_id=") -> {
+                            val assetId = url.substringAfter("gesture_id=")
+                            val _ = requestCounts.computeIfAbsent(assetId) { AtomicInteger(0) }.incrementAndGet()
+                            val cur = inFlight.incrementAndGet()
+                            maxConcurrent.accumulateAndGet(cur, Math::max)
+                            try {
+                                delay(perRequestDelayMs)
+                            } finally {
+                                val _ = inFlight.decrementAndGet()
+                            }
+                            HttpResponse(200, gestureAssetPayload("/trig_$assetId"))
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+                val _ = withTimeout(5_000L) {
+                    session.capabilities.first { it.containsKey("ViewerAsset") }
+                }
+
+                val gestures = (1..gestureCount).map { idx ->
+                    InventoryItem(
+                        id = UUID(0x3000L, idx.toLong()),
+                        parentId = rootId,
+                        name = "Gesture $idx",
+                        assetType = ViewerSession.AT_GESTURE,
+                        invType = 20,
+                        description = "",
+                        assetId = UUID(0x4000L, idx.toLong()),
+                    )
+                }
+
+                val emissions = Collections.synchronizedList(ArrayList<List<app.linkpoint.core.tools.ActiveGesture>>())
+                val collectorReady = CompletableDeferred<Unit>()
+                val collectorJob = scope.launch {
+                    session.activeGestures.collect { snapshot ->
+                        val _ = emissions.add(snapshot)
+                        if (!collectorReady.isCompleted) {
+                            val _ = collectorReady.complete(Unit)
+                        }
+                    }
+                }
+                withTimeout(5_000L) { collectorReady.await() }
+
+                val startMs = System.currentTimeMillis()
+                val activated = session.activateGesturesBatch(gestures)
+                assertEquals(gestureCount, activated.size)
+
+                val loadedList = withTimeout(5_000L) {
+                    session.activeGestures.first { list -> list.size == gestureCount && list.all { it.loaded } }
+                }
+                val elapsedMs = System.currentTimeMillis() - startMs
+                collectorJob.cancel()
+
+                assertEquals(gestures.map { it.id }, loadedList.map { it.itemId })
+                for (g in loadedList) {
+                    assertTrue("Gesture ${g.itemId} should be loaded", g.loaded)
+                    assertEquals("/trig_${g.assetId}", g.trigger)
+                }
+
+                val peak = maxConcurrent.get()
+                assertTrue(
+                    "Expected concurrency in 2..${ViewerSession.GESTURE_FETCH_CONCURRENCY}, got $peak",
+                    peak in 2..ViewerSession.GESTURE_FETCH_CONCURRENCY,
+                )
+
+                val loadedEmissions = emissions.filter { list -> list.any { it.loaded } }
+                assertEquals(
+                    "Expected a single batched _activeGestures emission for loaded gestures, got ${loadedEmissions.size}",
+                    1,
+                    loadedEmissions.size,
+                )
+                assertEquals(gestureCount, loadedEmissions.single().count { it.loaded })
+
+                val sequentialFloorMs = gestureCount * perRequestDelayMs
+                assertTrue(
+                    "Expected parallel batch (${elapsedMs}ms) to beat sequential (${sequentialFloorMs}ms)",
+                    elapsedMs < sequentialFloorMs * 3 / 4,
+                )
+                assertEquals(gestureCount, requestCounts.size)
+                assertTrue(requestCounts.values.all { it.get() == 1 })
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fetchPendingGestureAssetsDeduplicatesOverlappingBatchAndBoundsConcurrency(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val gestureCount = 12
+                val inFlight = AtomicInteger(0)
+                val maxConcurrent = AtomicInteger(0)
+                val requestCounts = ConcurrentHashMap<String, AtomicInteger>()
+                val reachedConcurrency = CompletableDeferred<Unit>()
+                val releaseGate = CompletableDeferred<Unit>()
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when {
+                        url == "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                        )
+
+                        url.startsWith("http://sim.test/asset?gesture_id=") -> {
+                            val assetId = url.substringAfter("gesture_id=")
+                            val _ = requestCounts.computeIfAbsent(assetId) { AtomicInteger(0) }.incrementAndGet()
+                            val cur = inFlight.incrementAndGet()
+                            maxConcurrent.accumulateAndGet(cur, Math::max)
+                            if (cur >= 2 && !reachedConcurrency.isCompleted) {
+                                val _ = reachedConcurrency.complete(Unit)
+                            }
+                            try {
+                                releaseGate.await()
+                            } finally {
+                                val _ = inFlight.decrementAndGet()
+                            }
+                            HttpResponse(200, gestureAssetPayload("/login_$assetId"))
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val loginGestures = (1..gestureCount).map { idx ->
+                    UUID(0x5000L, idx.toLong()) to UUID(0x6000L, idx.toLong())
+                }
+                val overlappingItems = loginGestures.mapIndexed { idx, (itemId, assetId) ->
+                    InventoryItem(
+                        id = itemId,
+                        parentId = rootId,
+                        name = "Login Gesture ${idx + 1}",
+                        assetType = ViewerSession.AT_GESTURE,
+                        invType = 20,
+                        description = "",
+                        assetId = assetId,
+                    )
+                }
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(
+                    buildLogin(sim).copy(
+                        inventorySkeleton = skeletonFolders(),
+                        activeGestures = loginGestures,
+                    ),
+                )
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+
+                withTimeout(5_000L) { reachedConcurrency.await() }
+                // Overlap activateGesturesBatch while fetchPendingGestureAssets is already in-flight.
+                val _ = session.activateGesturesBatch(overlappingItems)
+                val _ = releaseGate.complete(Unit)
+
+                val loaded = withTimeout(5_000L) {
+                    session.activeGestures.first { list -> list.size == gestureCount && list.all { it.loaded } }
+                }
+
+                assertEquals(loginGestures.map { it.first }, loaded.map { it.itemId })
+                val peak = maxConcurrent.get()
+                assertTrue(
+                    "Expected concurrency in 2..${ViewerSession.GESTURE_FETCH_CONCURRENCY}, got $peak",
+                    peak in 2..ViewerSession.GESTURE_FETCH_CONCURRENCY,
+                )
+                assertEquals(gestureCount, requestCounts.size)
+                for ((assetId, count) in requestCounts) {
+                    assertEquals("Expected asset $assetId to be fetched once, got ${count.get()}", 1, count.get())
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun loadGestureAssetsBatchSkipsDeactivatedItemsAndIsolatesFailures(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val gestures = (1..6).map { idx ->
+                    InventoryItem(
+                        id = UUID(0x7000L, idx.toLong()),
+                        parentId = rootId,
+                        name = "Gesture $idx",
+                        assetType = ViewerSession.AT_GESTURE,
+                        invType = 20,
+                        description = "",
+                        assetId = UUID(0x8000L, idx.toLong()),
+                    )
+                }
+                val deactivatedGesture = gestures[1]
+                val failingGesture = gestures[3]
+                val deactivatedFetchStarted = CompletableDeferred<Unit>()
+                val releaseFetches = CompletableDeferred<Unit>()
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when {
+                        url == "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                        )
+
+                        url.startsWith("http://sim.test/asset?gesture_id=") -> {
+                            val assetId = url.substringAfter("gesture_id=")
+                            if (assetId == deactivatedGesture.assetId.toString()) {
+                                val _ = deactivatedFetchStarted.complete(Unit)
+                            }
+                            releaseFetches.await()
+                            if (assetId == failingGesture.assetId.toString()) {
+                                throw IllegalStateException("simulated fetch failure")
+                            }
+                            HttpResponse(200, gestureAssetPayload("/ok_$assetId"))
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+                val _ = withTimeout(5_000L) {
+                    session.capabilities.first { it.containsKey("ViewerAsset") }
+                }
+
+                val _ = session.activateGesturesBatch(gestures)
+                withTimeout(5_000L) { deactivatedFetchStarted.await() }
+                session.deactivateGesture(deactivatedGesture.id)
+                val _ = releaseFetches.complete(Unit)
+
+                val finalList = withTimeout(5_000L) {
+                    session.activeGestures.first { list -> list.size == 5 && list.count { it.loaded } == 4 }
+                }
+
+                assertTrue(
+                    "Deactivated gesture must not reappear after in-flight fetch completes",
+                    finalList.none { it.itemId == deactivatedGesture.id },
+                )
+                val expectedOrder = gestures.filterNot { it.id == deactivatedGesture.id }.map { it.id }
+                assertEquals(expectedOrder, finalList.map { it.itemId })
+                val failedEntry = finalList.first { it.itemId == failingGesture.id }
+                assertFalse("Failed gesture should remain unloaded", failedEntry.loaded)
+                val succeeded = finalList.filterNot { it.itemId == failingGesture.id }
+                assertEquals(4, succeeded.size)
+                assertTrue(succeeded.all { it.loaded && it.trigger == "/ok_${it.assetId}" })
             } finally {
                 scope.cancel()
             }

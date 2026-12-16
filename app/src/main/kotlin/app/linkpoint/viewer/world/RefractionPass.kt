@@ -36,6 +36,7 @@ class RefractionPass(
     private val engine: Engine,
     scene: Scene,
     camera: Camera,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     private val view: View = engine.createView()
     private var colorTexture: Texture? = null
@@ -66,6 +67,7 @@ class RefractionPass(
         // explicit form of the default — it survives any later main-View
         // layer changes.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
+        view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         // Post-processing OFF (linear scene-referred offscreen HDR contract):
         // this View renders linear scene-referred radiance directly into a
         // half-res R11F_G11F_B10F target (falling back to RGBA8 on unsupported
@@ -219,9 +221,21 @@ class RefractionPass(
         view.renderTarget = null
         renderTarget?.let { engine.destroyRenderTarget(it) }
         renderTarget = null
-        colorTexture?.let { engine.destroyTexture(it) }
+        colorTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         colorTexture = null
-        depthTexture?.let { engine.destroyTexture(it) }
+        depthTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         depthTexture = null
         targetWidth = 0
         targetHeight = 0

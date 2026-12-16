@@ -81,10 +81,11 @@ class BackgroundAssetCacheEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sweepIntervalMs: Long = DEFAULT_SWEEP_INTERVAL_MS,
     private val writePurgeThresholdBytes: Long = DEFAULT_WRITE_PURGE_THRESHOLD_BYTES,
-    private val maxPendingWriteBytes: Long = MAX_PENDING_WRITE_BYTES,
+    maxPendingWriteBytes: Long = MAX_PENDING_WRITE_BYTES,
     private val onOverviewChanged: ((CacheOverview) -> Unit)? = null,
 ) {
-    private val effectiveMaxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
+    /** Maximum cumulative in-flight write-behind payload bytes retained in JVM memory. */
+    val maxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
     private data class PendingKey(val generation: Long, val bucket: CacheBucket, val key: String)
 
     private data class WriteRequest(
@@ -214,17 +215,19 @@ class BackgroundAssetCacheEngine(
                     val _ = enabled.first { it }
                 }
                 if (!isActive) break
-                val scene = sceneProvider()
-                if (scene != null) {
-                    val v = scene.structuralVersion
-                    if (v != lastVersion) {
-                        lastVersion = v
-                        val _ = prefetchAvatarAssets(
-                            scene = scene,
-                            selfId = selfIdProvider(),
-                            hooks = hooks,
-                            maxAvatars = safeMaxAvatars,
-                        )
+                if (!cacheManager.isDiskPressureActive()) {
+                    val scene = sceneProvider()
+                    if (scene != null) {
+                        val v = scene.structuralVersion
+                        if (v != lastVersion) {
+                            lastVersion = v
+                            val _ = prefetchAvatarAssets(
+                                scene = scene,
+                                selfId = selfIdProvider(),
+                                hooks = hooks,
+                                maxAvatars = safeMaxAvatars,
+                            )
+                        }
                     }
                 }
                 if (enabled.value) {
@@ -248,6 +251,7 @@ class BackgroundAssetCacheEngine(
         hooks: AvatarPrefetchHooks,
         maxAvatars: Int = DEFAULT_PREFETCH_MAX_AVATARS,
     ): Int {
+        if (cacheManager.isDiskPressureActive()) return 0
         val all = scene.snapshot()
         if (all.isEmpty()) return 0
 
@@ -462,6 +466,14 @@ class BackgroundAssetCacheEngine(
         }
     }
 
+    /**
+     * Record bytes written by external caches (e.g. Media3 SimpleCache or OkHttp HTTP cache) so
+     * cumulative external writes trigger background purge sweeps at [writePurgeThresholdBytes].
+     */
+    fun recordExternalBytesWritten(bytesWritten: Long) {
+        recordPersistedBytes(bytesWritten)
+    }
+
     private fun recordPersistedBytes(bytesWritten: Long) {
         if (bytesWritten <= 0L) return
         if (bytesSinceLastSweep.addAndGet(bytesWritten) >= writePurgeThresholdBytes) {
@@ -478,13 +490,14 @@ class BackgroundAssetCacheEngine(
         timestampMs: Long,
         expectedDirGeneration: Long? = null,
     ): Boolean {
+        if (cacheManager.isDiskPressureActive()) return true
         val currentDirGen = cache.dirGeneration()
         if (expectedDirGeneration != null && expectedDirGeneration != currentDirGen) return true
         if (writerJob?.isActive != true) return false
         val limit = cache.maxBytes()
         val payloadSize = data.size.toLong()
         if (limit <= 0L || payloadSize > limit) return false
-        if (pendingWriteBytes.get() + payloadSize > effectiveMaxPendingWriteBytes) return false
+        if (pendingWriteBytes.get() + payloadSize > maxPendingWriteBytes) return false
         val copy = data.copyOf()
         val generation = cacheGeneration.get()
         val dirGeneration = expectedDirGeneration ?: currentDirGen

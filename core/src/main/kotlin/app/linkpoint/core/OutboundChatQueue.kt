@@ -168,11 +168,19 @@ class OutboundChatQueue(
 
     /** Clears all queued entries on explicit logout or full session teardown. */
     fun clear() {
-        synchronized(lock) {
-            if (entries.isEmpty()) return
-            entries.clear()
-            publishLocked()
-        }
+        val _ = drainAll()
+    }
+
+    /**
+     * Atomically removes and returns all queued entries in FIFO order so callers can report
+     * undelivered items (such as notification direct replies) on terminal disconnect or failure.
+     */
+    fun drainAll(): List<QueuedChatMessage> = synchronized(lock) {
+        if (entries.isEmpty()) return emptyList()
+        val drained = entries.toList()
+        entries.clear()
+        publishLocked()
+        drained
     }
 
     /**

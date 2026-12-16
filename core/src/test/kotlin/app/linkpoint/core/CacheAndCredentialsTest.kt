@@ -847,6 +847,50 @@ class CacheAndCredentialsTest {
         }
     }
 
+    @Test
+    fun `BackgroundAssetCacheEngine enforces configurable maxPendingWriteBytes while preserving 12 MiB default`() = runBlocking {
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "bg-pending-limit"),
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val defaultEngine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
+        assertEquals(BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES, defaultEngine.maxPendingWriteBytes)
+
+        val customCap = 64L * 1024L
+        val boundedEngine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 600_000L,
+            maxPendingWriteBytes = customCap,
+        )
+        assertEquals(customCap, boundedEngine.maxPendingWriteBytes)
+        try {
+            boundedEngine.start()
+            withTimeout(10_000) {
+                boundedEngine.awaitIndexed()
+            }
+
+            // Payload larger than customCap (64 KiB) must bypass async queue and fall back to synchronous disk write.
+            val oversized = ByteArray(96 * 1024) { 0x2A }
+            manager.textures.put("oversized_payload", oversized)
+            boundedEngine.flushPendingWrites()
+            assertEquals(0L, boundedEngine.telemetry.value.completedWrites)
+            assertArrayEquals(oversized, manager.textures.get("oversized_payload"))
+
+            // Payload within customCap must enqueue and complete via background writer.
+            val small = ByteArray(16 * 1024) { 0x4B }
+            manager.textures.put("small_payload", small)
+            boundedEngine.flushPendingWrites()
+            assertEquals(1L, boundedEngine.telemetry.value.completedWrites)
+            assertArrayEquals(small, manager.textures.get("small_payload"))
+        } finally {
+            boundedEngine.stop()
+            scope.cancel()
+        }
+    }
+
     private fun minimalOggVorbisBytes(): ByteArray {
         // Minimal Ogg page wrapping a Vorbis identification header packet (channels=1, rate=44100).
         val vorbisId = ByteArray(30)

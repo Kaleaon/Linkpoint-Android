@@ -420,6 +420,7 @@ class ReconnectContinuityAndClassifierTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val simA = ReconnectTestSim(agent = UUID.fromString("11111111-2222-3333-4444-555555555555"))
         val simB = ReconnectTestSim(agent = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
+        val simAditi = ReconnectTestSim(agent = simB.agent)
         val http = FakeCapsHttp(seedUrl = "http://127.0.0.1/caps/seed", chatSessionUrl = null)
         val session = ViewerSession(
             http = http,
@@ -472,6 +473,9 @@ class ReconnectContinuityAndClassifierTest {
 
             // 4. Transient disconnect followed by different gridKey discards snapshot without leaking.
             session.setPresence(PresenceStatus.BUSY)
+            simB.signal.awaitCondition(what = "Agni BUSY animation received before disconnect") {
+                simB.animationsReceived.any { it == (PresenceStatus.BUSY_ANIM_ID to true) }
+            }
             session.startGroupSession(g1)
             simB.sendGroupChat(g1, peer, "Bob", "Agni group chat")
             val _ = session.groupChat.awaitState(what = "msg on Agni") { it[g1]?.size == 1 }
@@ -479,12 +483,12 @@ class ReconnectContinuityAndClassifierTest {
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
             assertNotNull(session.currentReconnectSnapshotForTesting())
 
-            simB.animationsReceived.clear()
-            session.connect(loginResult(simB.agent, simB.socket.localPort, seedCapability = ""), grid = Grid.ADITI)
+            simAditi.animationsReceived.clear()
+            session.connect(loginResult(simAditi.agent, simAditi.socket.localPort, seedCapability = ""), grid = Grid.ADITI)
             assertEquals("Aditi must start ONLINE", PresenceStatus.ONLINE, session.presenceConfig.value.status)
             assertFalse(
                 "Aditi must not replay Agni BUSY animation",
-                simB.animationsReceived.any { it.first == PresenceStatus.BUSY_ANIM_ID },
+                simAditi.animationsReceived.any { it.first == PresenceStatus.BUSY_ANIM_ID },
             )
             assertTrue("Aditi must not receive Agni group chat", session.groupChat.value.isEmpty())
             assertTrue("Aditi must not receive Agni unread counts", session.unreadGroupCounts.value.isEmpty())
@@ -494,6 +498,7 @@ class ReconnectContinuityAndClassifierTest {
             session.logout()
             simA.close()
             simB.close()
+            simAditi.close()
             scope.cancel()
         }
     }
