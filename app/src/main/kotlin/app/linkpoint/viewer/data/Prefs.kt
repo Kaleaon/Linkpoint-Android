@@ -694,7 +694,14 @@ class Prefs(
 
     fun addCustomGrid(grid: Grid): List<Grid> {
         val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(grid.loginUrl) }.getOrDefault(grid.loginUrl)
-        val updated = loadCustomGrids().filterNot { it.key == grid.key || it.loginUrl == normalizedUrl } + grid
+        val normalizedGrid = if (normalizedUrl != grid.loginUrl) grid.copy(loginUrl = normalizedUrl) else grid
+        val incomingKey = normalizedGrid.key.trim().lowercase(Locale.US)
+        val incomingScope = GridCacheKey.fromGrid(normalizedGrid)
+        val updated = loadCustomGrids().filterNot {
+            it.key.trim().lowercase(Locale.US) == incomingKey ||
+                (normalizedUrl.isNotEmpty() && it.loginUrl == normalizedUrl) ||
+                GridCacheKey.fromGrid(it) == incomingScope
+        } + normalizedGrid
         saveCustomGrids(updated)
         return loadCustomGrids()
     }
@@ -707,23 +714,45 @@ class Prefs(
         val removed = existing.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val updated = existing.filterNot { it.key.trim().lowercase(Locale.US) == cleanKey }
         val gridScope = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val gridScopeInUse = updated.any { GridCacheKey.fromGrid(it) == gridScope } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == gridScope }
         val scopes = buildSet {
-            add(gridScope)
-            add(GridCacheKey.fromIdentity(cleanKey))
-            add(ChatLogStore.sanitizeKey(cleanKey))
+            if (!gridScopeInUse) {
+                add(gridScope)
+            }
+            val keyScope = GridCacheKey.fromIdentity(cleanKey)
+            if (!gridScopeInUse || keyScope != gridScope) {
+                add(keyScope)
+            }
+            val legacyKeyScope = ChatLogStore.sanitizeKey(cleanKey)
+            if (!gridScopeInUse || legacyKeyScope != gridScope) {
+                add(legacyKeyScope)
+            }
         }
         val mfaPrefixes = buildSet {
-            add(AccountKey.mfaCustomPrefix(cleanKey))
-            add(AccountKey.mfaCustomPrefix(gridScope))
+            if (!gridScopeInUse || cleanKey != gridScope) {
+                add(AccountKey.mfaCustomPrefix(cleanKey))
+            }
+            if (!gridScopeInUse) {
+                add(AccountKey.mfaCustomPrefix(gridScope))
+            }
         }
         val pwdPrefixes = buildSet {
-            add(AccountKey.passwordCustomPrefix(cleanKey))
-            add(AccountKey.passwordCustomPrefix(gridScope))
+            if (!gridScopeInUse || cleanKey != gridScope) {
+                add(AccountKey.passwordCustomPrefix(cleanKey))
+            }
+            if (!gridScopeInUse) {
+                add(AccountKey.passwordCustomPrefix(gridScope))
+            }
         }
         val tosExactKeys = buildSet {
-            add("tos_accepted_$cleanKey")
-            add("tos_accepted_$gridScope")
-            if (rawTrimmed.isNotEmpty()) add("tos_accepted_$rawTrimmed")
+            if (!gridScopeInUse || cleanKey != gridScope) {
+                add("tos_accepted_$cleanKey")
+                if (rawTrimmed.isNotEmpty()) add("tos_accepted_$rawTrimmed")
+            }
+            if (!gridScopeInUse) {
+                add("tos_accepted_$gridScope")
+            }
         }
         val matchingKeys = sp.all.keys.filter { storedKey ->
             mfaPrefixes.any { storedKey.startsWith(it) } ||
@@ -753,10 +782,14 @@ class Prefs(
         val currentSavedAccounts = loadSavedAccounts()
         val filteredSavedAccounts = currentSavedAccounts.filterNot { profile ->
             val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
-            profileGrid == cleanKey || canonicalGridCacheKey(profileGrid, existing) == gridScope
+            if (gridScopeInUse) {
+                profileGrid == cleanKey && cleanKey != gridScope
+            } else {
+                profileGrid == cleanKey || canonicalGridCacheKey(profileGrid, existing) == gridScope
+            }
         }
         val savedAccountsChanged = filteredSavedAccounts.size != currentSavedAccounts.size
-        val resetGrid = gridKey.trim().lowercase(Locale.US) == cleanKey
+        val resetGrid = gridKey.trim().lowercase(Locale.US) == cleanKey && (!gridScopeInUse || cleanKey != gridScope)
         sp.edit {
             putString("custom_grids", Grid.encodeCustomList(updated))
             if (savedAccountsChanged) {
@@ -769,7 +802,7 @@ class Prefs(
                 putString("grid", Grid.AGNI.key)
             }
         }
-        if (resetGrid || activeGridCacheKey == gridScope) {
+        if (resetGrid || (!gridScopeInUse && activeGridCacheKey == gridScope)) {
             activeGridCacheKey = GridCacheKey.fromGrid(Grid.AGNI)
         }
         return updated

@@ -499,4 +499,121 @@ class PrefsCustomGridTest {
         assertEquals(rotatedBearer, separatePrefs.mcpBearerToken)
         assertEquals(rotatedRelay, separatePrefs.mcpRelayToken)
     }
+
+    @Test
+    fun addCustomGridDeduplicatesDefaultPortVariantsAndKeepsCrossSchemePortsDistinct() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val httpsPortless = Grid(
+            key = LoginClient.customGridKey("https://alpha.example.org/", "alpha"),
+            label = "Alpha HTTPS",
+            loginUrl = "https://alpha.example.org/",
+        )
+        val httpsPort443 = Grid(
+            key = "custom-alpha-legacy-443",
+            label = "Alpha HTTPS 443",
+            loginUrl = "https://alpha.example.org:443/",
+        )
+        val httpPort80 = Grid(
+            key = LoginClient.customGridKey("http://beta.example.org:80/", "beta"),
+            label = "Beta HTTP 80",
+            loginUrl = "http://beta.example.org:80/",
+        )
+        val httpPort443 = Grid(
+            key = LoginClient.customGridKey("http://beta.example.org:443/", "beta"),
+            label = "Beta HTTP 443",
+            loginUrl = "http://beta.example.org:443/",
+        )
+        val httpsPort80 = Grid(
+            key = LoginClient.customGridKey("https://alpha.example.org:80/", "alpha"),
+            label = "Alpha HTTPS 80",
+            loginUrl = "https://alpha.example.org:80/",
+        )
+
+        val afterFirst = prefs.addCustomGrid(httpsPortless)
+        assertEquals(1, afterFirst.size)
+
+        // Adding the :443 variant deduplicates against the portless HTTPS entry and stores the normalized URL.
+        val after443 = prefs.addCustomGrid(httpsPort443)
+        assertEquals(1, after443.size)
+        assertEquals("https://alpha.example.org/", after443[0].loginUrl)
+        assertEquals("Alpha HTTPS 443", after443[0].label)
+
+        // Adding http:80, http:443, and https:80 keeps all distinct grids while normalizing http:80.
+        val _ = prefs.addCustomGrid(httpPort80)
+        val _ = prefs.addCustomGrid(httpPort443)
+        val finalGrids = prefs.addCustomGrid(httpsPort80)
+        assertEquals(4, finalGrids.size)
+        assertEquals(
+            setOf(
+                "https://alpha.example.org/",
+                "http://beta.example.org/",
+                "http://beta.example.org:443/",
+                "https://alpha.example.org:80/",
+            ),
+            finalGrids.map { it.loginUrl }.toSet(),
+        )
+
+        // Legacy saved custom grid JSON with :443 preserves its stored key while normalizing loginUrl.
+        sp.edit().putString(
+            "custom_grids",
+            """[{"key":"custom-legacy-443","label":"Legacy 443","loginUrl":"https://legacy443.example.org:443/"}]""",
+        ).apply()
+        val legacyLoaded = prefs.loadCustomGrids()
+        assertEquals(1, legacyLoaded.size)
+        assertEquals("custom-legacy-443", legacyLoaded[0].key)
+        assertEquals("https://legacy443.example.org/", legacyLoaded[0].loginUrl)
+    }
+
+    @Test
+    fun removeCustomGridPreservesSharedScopePrefsAndAccountsWhenAliasedBySurvivingGrid() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val localScope = app.linkpoint.core.cache.GridCacheKey.fromGrid(Grid.LOCAL)
+        prefs.gridKey = Grid.LOCAL.key
+        prefs.activeGridCacheKey = localScope
+
+        // Seed shared Grid.LOCAL scope prefs plus legacy "mock"-keyed entries that alias Grid.LOCAL's scope.
+        val localContact = Contact(
+            id = "00000000-0000-0000-0000-000000000099",
+            name = "Local Friend",
+            note = "Keep me",
+            savedAt = 10L,
+            updatedAt = 20L,
+        )
+        prefs.saveContacts(listOf(localContact), localScope)
+        prefs.setTosAccepted(Grid.LOCAL.key, true)
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.LOCAL.key, Grid.LOCAL.label, "Alice Resident"))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.LEGACY_MOCK_KEY, "Legacy Mock", "Bob Resident"))
+
+        val legacyMockMfa = AccountKey.mfaCustomPrefix(Grid.LEGACY_MOCK_KEY) + "bob"
+        val legacyMockPwd = AccountKey.passwordCustomPrefix(Grid.LEGACY_MOCK_KEY) + "bob"
+        val localMfa = AccountKey.mfaStorageKey(Grid.LOCAL.key, "Alice Resident")
+        val localPwd = AccountKey.passwordStorageKey(Grid.LOCAL.key, "Alice Resident")
+        sp.edit()
+            .putString(legacyMockMfa, "enc-mock-mfa")
+            .putString(legacyMockPwd, "enc-mock-pwd")
+            .putString(localMfa, "enc-local-mfa")
+            .putString(localPwd, "enc-local-pwd")
+            .putBoolean("tos_accepted_${Grid.LEGACY_MOCK_KEY}", true)
+            .apply()
+
+        // Removing the legacy "mock" alias must NOT wipe Grid.LOCAL's shared scope, accounts, or activeGridCacheKey.
+        val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
+
+        assertEquals(localScope, prefs.activeGridCacheKey)
+        assertEquals(Grid.LOCAL.key, prefs.gridKey)
+        assertEquals(listOf(localContact), prefs.loadContacts(localScope))
+        assertTrue(prefs.tosAccepted(Grid.LOCAL.key))
+        assertTrue(sp.contains(localMfa))
+        assertTrue(sp.contains(localPwd))
+        assertEquals(listOf(Grid.LOCAL.key), prefs.loadSavedAccounts().map { it.gridKey })
+
+        // Keys scoped specifically to the removed "mock" key are still cleaned up.
+        assertFalse(sp.contains(legacyMockMfa))
+        assertFalse(sp.contains(legacyMockPwd))
+        assertFalse(sp.contains("tos_accepted_${Grid.LEGACY_MOCK_KEY}"))
+    }
 }
