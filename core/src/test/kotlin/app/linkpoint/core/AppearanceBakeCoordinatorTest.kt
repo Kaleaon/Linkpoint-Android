@@ -2374,13 +2374,7 @@ class AppearanceBakeCoordinatorTest {
                 }
             }
 
-            val session = ViewerSession(
-                http,
-                scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                appearanceBakeDebounceMs = 10L,
-                appearanceBakeRetryBaseDelayMs = 5L,
-            )
+            val session = fastTestViewerSession(http, scope)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(what = "SSA enabled") { it.isSsaEnabled }

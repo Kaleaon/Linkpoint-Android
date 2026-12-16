@@ -6,19 +6,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MiniMapZoom
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.TestLinkpointApp
@@ -27,6 +34,7 @@ import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -236,5 +245,200 @@ class WorldMinimapAutopilotHudTest {
             cameraYawRad = 0.5f,
         )
         assertTrue("Backdrop scale must be positive", transform.scale > 0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h844dp")
+    fun minimapCalloutRoutes3dTeleportAndSocialActionsWith48dpTargetsAndDismisses() {
+        val mayaId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val nearby = listOf(
+            NearbyAvatar(
+                id = mayaId,
+                name = "Maya Linden",
+                x = 158,
+                y = 158,
+                z = 205,
+                distance = 42.0,
+            ),
+        )
+        var longPressTeleportCount = 0
+        var teleportedPip: MiniMapAvatarPip? = null
+        var focusedPip: MiniMapAvatarPip? = null
+        var profiledPip: MiniMapAvatarPip? = null
+        var imPip: MiniMapAvatarPip? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMinimapOverlay(
+                    state = MiniMapState(visible = true),
+                    selfPos = Vec3(128f, 128f, 25f),
+                    selfId = null,
+                    cameraYawRad = 0f,
+                    nearbyAvatars = nearby,
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = true,
+                    rlvaCanShowNames = true,
+                    friendIds = setOf(mayaId),
+                    onTapWalk = { _, _ -> },
+                    onLongPressTeleport = { _, _ -> longPressTeleportCount++ },
+                    onTeleportToAvatar = { pip -> teleportedPip = pip },
+                    onFocusAvatar = { pip -> focusedPip = pip },
+                    onOpenProfile = { pip -> profiledPip = pip },
+                    onStartIm = { pip -> imPip = pip },
+                    onCycleZoom = {},
+                    onToggleRotate = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        fun selectNearestPip() {
+            val actions = composeRule.onNodeWithTag("minimap_canvas")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+            val inspect = actions.first { it.label == "Inspect Maya Linden" }
+            composeRule.runOnUiThread {
+                val _ = inspect.action()
+            }
+            composeRule.waitForIdle()
+        }
+
+        selectNearestPip()
+
+        val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Maya Linden").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Above (+180m)", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Friend", substring = true).assertIsDisplayed()
+
+        val buttonTags = listOf(
+            "minimap_callout_walk_button",
+            "minimap_callout_tp_button",
+            "minimap_callout_cam_button",
+            "minimap_callout_profile_button",
+            "minimap_callout_im_button",
+        )
+        for (tag in buttonTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // TP routes through 3D onTeleportToAvatar(pip) and dismisses the callout.
+        val _ = composeRule.onNodeWithTag("minimap_callout_tp_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, longPressTeleportCount)
+        assertNotNull(teleportedPip)
+        assertEquals(mayaId, teleportedPip?.id)
+        assertEquals(205f, teleportedPip?.z ?: 0f, 0.01f)
+        composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+
+        // Look At routes through onFocusAvatar and dismisses the callout.
+        selectNearestPip()
+        val _ = composeRule.onNodeWithTag("minimap_callout_cam_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(mayaId, focusedPip?.id)
+        assertEquals(205f, focusedPip?.z ?: 0f, 0.01f)
+        composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+
+        // Profile routes through onOpenProfile and dismisses the callout.
+        selectNearestPip()
+        val _ = composeRule.onNodeWithTag("minimap_callout_profile_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(mayaId, profiledPip?.id)
+        composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+
+        // IM routes through onStartIm and dismisses the callout.
+        selectNearestPip()
+        val _ = composeRule.onNodeWithTag("minimap_callout_im_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(mayaId, imPip?.id)
+        composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+
+        // TalkBack nearest-pip teleport custom action also routes through 3D onTeleportToAvatar.
+        teleportedPip = null
+        val canvasActions = composeRule.onNodeWithTag("minimap_canvas")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        val talkBackTeleport = canvasActions.first { it.label == "Teleport to Maya Linden" }
+        composeRule.runOnUiThread {
+            val _ = talkBackTeleport.action()
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, longPressTeleportCount)
+        assertEquals(mayaId, teleportedPip?.id)
+        assertEquals(205f, teleportedPip?.z ?: 0f, 0.01f)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h844dp")
+    fun minimapCalloutMasksNamesAndLocationUnderRlvaAndPreserves48dpTargetsInCompactMode() {
+        val mayaId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val nearby = listOf(
+            NearbyAvatar(
+                id = mayaId,
+                name = "Maya Linden",
+                x = 158,
+                y = 158,
+                z = 205,
+                distance = 42.0,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMinimapOverlay(
+                    state = MiniMapState(visible = true),
+                    selfPos = Vec3(128f, 128f, 25f),
+                    selfId = null,
+                    cameraYawRad = 0f,
+                    nearbyAvatars = nearby,
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = false,
+                    rlvaCanShowNames = false,
+                    compact = true,
+                    friendIds = setOf(mayaId),
+                    onTapWalk = { _, _ -> },
+                    onLongPressTeleport = { _, _ -> },
+                    onCycleZoom = {},
+                    onToggleRotate = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val actions = composeRule.onNodeWithTag("minimap_canvas")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        val inspect = actions.first { it.label == "Inspect A resident" }
+        composeRule.runOnUiThread {
+            val _ = inspect.action()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("A resident").assertIsDisplayed()
+        composeRule.onNodeWithText("Maya Linden", substring = true).assertDoesNotExist()
+        // Under @showloc=n, numeric distance & altitude delta are hidden while keeping relative altitude arrow.
+        val _ = composeRule.onNodeWithText("▲ · Friend").assertIsDisplayed()
+        composeRule.onNodeWithText("180m", substring = true).assertDoesNotExist()
+
+        val buttonTags = listOf(
+            "minimap_callout_walk_button",
+            "minimap_callout_tp_button",
+            "minimap_callout_cam_button",
+            "minimap_callout_profile_button",
+            "minimap_callout_im_button",
+        )
+        for (tag in buttonTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val cd = node.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString(" ")
+            assertTrue("Expected masked resident name in $tag accessibilityLabel, got: $cd", cd.contains("A resident"))
+            assertFalse("Real resident name must not leak into $tag accessibilityLabel: $cd", cd.contains("Maya Linden"))
+        }
     }
 }

@@ -3,19 +3,19 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,7 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -57,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -98,6 +99,7 @@ object SellLandModalDefaults {
  * Dedicated Sell Land modal built on [ThemedToolPanel], matching [BuyLandModal] ergonomics
  * and the approved Stitch mockup (`8c8647ee118b4b55b4fe4cb9777ab9f3`).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SellLandModal(
     host: ViewerHost,
@@ -232,317 +234,325 @@ fun SellLandModal(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        ThemedToolPanel(
-            title = stringResource(
-                if (isCurrentlyForSale) R.string.settings_sell_land_edit_title else R.string.settings_sell_land_title,
-            ),
-            accentColor = cs.primary,
-            onClose = onDismiss,
-            modifier = modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp)
-                .testTag("sell_land_modal"),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ThemedToolPanel(
+                title = stringResource(
+                    if (isCurrentlyForSale) R.string.settings_sell_land_edit_title else R.string.settings_sell_land_title,
+                ),
+                accentColor = cs.primary,
+                onClose = onDismiss,
+                modifier = modifier
+                    .fillMaxWidth(0.92f)
+                    .padding(vertical = 16.dp)
+                    .testTag("sell_land_modal"),
             ) {
-                // 1. Compact Parcel Summary Strip
-                Text(
-                    text = summaryStrip,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("sell_land_summary_strip"),
-                )
-
-                // 2. Sale Price (L$) numeric input
-                ThemedTextField(
-                    value = priceText,
-                    onValueChange = { input ->
-                        if (input.length <= 12) {
-                            priceText = input
-                        }
-                    },
-                    label = { Text(stringResource(R.string.settings_sell_land_price_label)) },
-                    placeholder = { Text("0") },
-                    trailingIcon = {
-                        Text(
-                            text = "L$",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                        )
-                    },
-                    singleLine = true,
-                    isError = priceError != null,
-                    errorMessage = priceError,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("sell_land_price_input"),
-                )
-
-                // 3. Authorized Buyer scope chips
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    // 1. Compact Parcel Summary Strip
                     Text(
-                        text = stringResource(R.string.settings_sell_land_authorized_buyer),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = summaryStrip,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("sell_land_summary_strip"),
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        BuyerScopeChip(
-                            label = stringResource(R.string.settings_sell_land_sell_to_anyone),
-                            selected = !sellToSpecificResident,
-                            onClick = { sellToSpecificResident = false },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sell_land_scope_anyone"),
-                        )
-                        BuyerScopeChip(
-                            label = stringResource(R.string.settings_sell_land_specific_resident),
-                            selected = sellToSpecificResident,
-                            onClick = { sellToSpecificResident = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sell_land_scope_specific"),
-                        )
-                    }
-                }
 
-                // Inline warning when listing for L$ 0 to Anyone
-                if (showFreePublicWarning) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.errorContainer.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                    // 2. Sale Price (L$) numeric input
+                    ThemedTextField(
+                        value = priceText,
+                        onValueChange = { input ->
+                            if (input.length <= 12) {
+                                priceText = input
+                            }
+                        },
+                        label = { Text(stringResource(R.string.settings_sell_land_price_label)) },
+                        placeholder = { Text("0") },
+                        trailingIcon = {
+                            Text(
+                                text = "L$",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        singleLine = true,
+                        isError = priceError != null,
+                        errorMessage = priceError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .linkpointPoliteStatus()
-                            .testTag("sell_land_free_public_warning"),
-                    ) {
-                        Row(
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("sell_land_price_input"),
+                    )
+
+                    // 3. Authorized Buyer scope chips
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_sell_land_authorized_buyer),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedFlowActionRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                .selectableGroup(),
+                            horizontalSpacing = 10.dp,
+                            verticalSpacing = 8.dp,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.WarningAmber,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier.size(18.dp),
+                            BuyerScopeChip(
+                                label = stringResource(R.string.settings_sell_land_sell_to_anyone),
+                                selected = !sellToSpecificResident,
+                                onClick = { sellToSpecificResident = false },
+                                modifier = Modifier.testTag("sell_land_scope_anyone"),
                             )
-                            Text(
-                                text = stringResource(R.string.settings_sell_land_free_public_warning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
+                            BuyerScopeChip(
+                                label = stringResource(R.string.settings_sell_land_specific_resident),
+                                selected = sellToSpecificResident,
+                                onClick = { sellToSpecificResident = true },
+                                modifier = Modifier.testTag("sell_land_scope_specific"),
                             )
                         }
                     }
-                }
 
-                // 4. Specific Resident search, suggestions, and UUID fallback
-                if (sellToSpecificResident) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ThemedTextField(
-                            value = residentQuery,
-                            onValueChange = { residentQuery = it },
-                            label = { Text(stringResource(R.string.settings_sell_land_search_residents)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
-                                )
-                            },
-                            singleLine = true,
+                    // Inline warning when listing for L$ 0 to Anyone
+                    if (showFreePublicWarning) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.errorContainer.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("sell_land_resident_search"),
-                        )
-
-                        if (suggestions.isNotEmpty()) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = cs.surfaceContainerLow,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
+                                .linkpointPoliteStatus()
+                                .testTag("sell_land_free_public_warning"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    suggestions.forEachIndexed { index, suggestion ->
-                                        val isSelected = resolvedBuyerId == suggestion.agentId
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .background(
-                                                    if (isSelected) {
-                                                        cs.primaryContainer.copy(alpha = 0.16f)
-                                                    } else {
-                                                        cs.surfaceContainerLow
-                                                    },
+                                Icon(
+                                    imageVector = Icons.Filled.WarningAmber,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_sell_land_free_public_warning),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error,
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Specific Resident search, suggestions, and UUID fallback
+                    if (sellToSpecificResident) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ThemedTextField(
+                                value = residentQuery,
+                                onValueChange = { residentQuery = it },
+                                label = { Text(stringResource(R.string.settings_sell_land_search_residents)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Search,
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("sell_land_resident_search"),
+                            )
+
+                            if (suggestions.isNotEmpty()) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = cs.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, cs.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .selectableGroup(),
+                                    ) {
+                                        suggestions.forEachIndexed { index, suggestion ->
+                                            val isSelected = resolvedBuyerId == suggestion.agentId
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .background(
+                                                        if (isSelected) {
+                                                            cs.primaryContainer.copy(alpha = 0.16f)
+                                                        } else {
+                                                            cs.surfaceContainerLow
+                                                        },
+                                                    )
+                                                    .selectable(
+                                                        selected = isSelected,
+                                                        role = Role.RadioButton,
+                                                        onClick = {
+                                                            selectedResident = suggestion
+                                                            uuidText = ""
+                                                        },
+                                                    )
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                    .testTag("sell_land_resident_suggestion_${suggestion.agentId}"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    text = "${suggestion.name} · ${suggestion.source}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                                    modifier = Modifier.weight(1f),
                                                 )
-                                                .clickable(role = Role.RadioButton) {
-                                                    selectedResident = suggestion
-                                                    uuidText = ""
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                        tint = cs.primary,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
                                                 }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                                                .testTag("sell_land_resident_suggestion_${suggestion.agentId}"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Text(
-                                                text = "${suggestion.name} · ${suggestion.source}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                    tint = cs.primary,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
                                             }
-                                        }
-                                        if (index < suggestions.lastIndex) {
-                                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                                            if (index < suggestions.lastIndex) {
+                                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                                            }
                                         }
                                     }
                                 }
+                            } else if (residentQuery.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.settings_sell_land_no_residents_found),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.linkpointPoliteStatus(),
+                                )
                             }
-                        } else if (residentQuery.isNotBlank()) {
-                            Text(
-                                text = stringResource(R.string.settings_sell_land_no_residents_found),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
 
-                        if (resolvedBuyerId != null) {
-                            val buyerDisplayName = resolveResidentDisplayName(
-                                primary = selectedResident?.takeIf { it.agentId == resolvedBuyerId }?.name,
-                                fallback = knownNames[resolvedBuyerId],
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_sell_land_selected_buyer, buyerDisplayName),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.primary,
+                            if (resolvedBuyerId != null) {
+                                val buyerDisplayName = resolveResidentDisplayName(
+                                    primary = selectedResident?.takeIf { it.agentId == resolvedBuyerId }?.name,
+                                    fallback = knownNames[resolvedBuyerId],
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_sell_land_selected_buyer, buyerDisplayName),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.primary,
+                                    modifier = Modifier
+                                        .linkpointPoliteStatus()
+                                        .testTag("sell_land_selected_buyer"),
+                                )
+                            } else if (uuidError == null) {
+                                Text(
+                                    text = stringResource(R.string.settings_sell_land_buyer_required),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.linkpointPoliteStatus(),
+                                )
+                            }
+
+                            ThemedButton(
+                                onClick = { showUuidFallback = !showUuidFallback },
+                                variant = ThemedButtonVariant.TEXT,
                                 modifier = Modifier
-                                    .linkpointPoliteStatus()
-                                    .testTag("sell_land_selected_buyer"),
-                            )
-                        } else if (uuidError == null) {
-                            Text(
-                                text = stringResource(R.string.settings_sell_land_buyer_required),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("sell_land_uuid_toggle"),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (showUuidFallback) {
+                                            R.string.settings_parcel_admin_hide_advanced_uuid
+                                        } else {
+                                            R.string.settings_parcel_admin_advanced_enter_uuid
+                                        },
+                                    ),
+                                )
+                            }
 
+                            if (showUuidFallback) {
+                                ThemedTextField(
+                                    value = uuidText,
+                                    onValueChange = { uuidText = it },
+                                    label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_advanced)) },
+                                    singleLine = true,
+                                    isError = uuidError != null,
+                                    errorMessage = uuidError,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .worldTextInputFocus(host.worldInput)
+                                        .testTag("sell_land_uuid_input"),
+                                )
+                            }
+                        }
+                    }
+
+                    // Cancel Sale action when the parcel is already listed for sale
+                    if (isCurrentlyForSale) {
                         ThemedButton(
-                            onClick = { showUuidFallback = !showUuidFallback },
-                            variant = ThemedButtonVariant.TEXT,
+                            onClick = { onSubmitSale(false, 0, null) },
+                            enabled = isConnected && canSetSale,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("sell_land_cancel_sale_btn"),
+                        ) {
+                            Text(stringResource(R.string.settings_sell_land_cancel_sale))
+                        }
+                    }
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+
+                    // 5. Bottom Action Row: Cancel + Set for Sale / Update Sale
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 12.dp,
+                        verticalSpacing = 8.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = onDismiss,
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("sell_land_uuid_toggle"),
+                                .testTag("sell_land_cancel_btn"),
+                        ) {
+                            Text(stringResource(R.string.settings_cache_settings_cancel))
+                        }
+                        ThemedButton(
+                            onClick = {
+                                if (validation is ParcelSaleValidationResult.Valid) {
+                                    onSubmitSale(true, validation.salePrice, validation.authBuyerId)
+                                }
+                            },
+                            enabled = isConnected && canSetSale && validation is ParcelSaleValidationResult.Valid,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("sell_land_confirm_btn"),
                         ) {
                             Text(
-                                stringResource(
-                                    if (showUuidFallback) {
-                                        R.string.settings_parcel_admin_hide_advanced_uuid
+                                text = stringResource(
+                                    if (isCurrentlyForSale) {
+                                        R.string.settings_sell_land_update_sale
                                     } else {
-                                        R.string.settings_parcel_admin_advanced_enter_uuid
+                                        R.string.settings_sell_land_set_for_sale
                                     },
                                 ),
                             )
                         }
-
-                        if (showUuidFallback) {
-                            ThemedTextField(
-                                value = uuidText,
-                                onValueChange = { uuidText = it },
-                                label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_advanced)) },
-                                singleLine = true,
-                                isError = uuidError != null,
-                                errorMessage = uuidError,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput)
-                                    .testTag("sell_land_uuid_input"),
-                            )
-                        }
-                    }
-                }
-
-                // Cancel Sale action when the parcel is already listed for sale
-                if (isCurrentlyForSale) {
-                    ThemedButton(
-                        onClick = { onSubmitSale(false, 0, null) },
-                        enabled = isConnected && canSetSale,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("sell_land_cancel_sale_btn"),
-                    ) {
-                        Text(stringResource(R.string.settings_sell_land_cancel_sale))
-                    }
-                }
-
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-
-                // 5. Bottom Action Row: Cancel + Set for Sale / Update Sale
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedButton(
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("sell_land_cancel_btn"),
-                    ) {
-                        Text(stringResource(R.string.settings_cache_settings_cancel))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            if (validation is ParcelSaleValidationResult.Valid) {
-                                onSubmitSale(true, validation.salePrice, validation.authBuyerId)
-                            }
-                        },
-                        enabled = isConnected && canSetSale && validation is ParcelSaleValidationResult.Valid,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("sell_land_confirm_btn"),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (isCurrentlyForSale) {
-                                    R.string.settings_sell_land_update_sale
-                                } else {
-                                    R.string.settings_sell_land_set_for_sale
-                                },
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }
@@ -561,12 +571,13 @@ private fun BuyerScopeChip(
     val containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerLow
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val textColor = if (selected) cs.primary else cs.onSurfaceVariant
+    val chipShape = MaterialTheme.shapes.medium
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(containerColor)
-            .border(width = 1.dp, color = borderColor, shape = CircleShape)
+            .border(width = 1.dp, color = borderColor, shape = chipShape)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
@@ -579,8 +590,7 @@ private fun BuyerScopeChip(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }
