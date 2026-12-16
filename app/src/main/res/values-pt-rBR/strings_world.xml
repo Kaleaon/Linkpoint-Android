@@ -200,16 +200,25 @@
     <string name="world_area_search_action_resident_profile">Perfil do residente</string>
     <string name="world_area_search_action_sit">Sentar</string>
     <string name="world_area_search_action_stand">Levantar</string>
+    <string name="world_area_search_action_teleport">Teleportar</string>
     <string name="world_area_search_action_touch">Tocar</string>
     <string name="world_area_search_avatars">Avatares</string>
     <string name="world_area_search_freeze_order">Ordem de parada.</string>
     <string name="world_area_search_hover_text">Texto de Hover</string>
     <string name="world_area_search_lights">Luzes</string>
+    <string name="world_area_search_matches_in_region">%1$d resultados na região</string>
+    <string name="world_area_search_matches_within">%1$d resultados em %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">Sem objetos correspondentes ou residentes por perto.</string>
     <string name="world_area_search_objects">Objetos</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">Região</string>
     <string name="world_area_search_scripted">Roteiro</string>
     <string name="world_area_search_search_name_hover_text_owner">Nome de busca, texto, proprietário, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Procure objetos e avatares próximos.</string>
+    <string name="world_area_search_teleport_blocked_rlva">Teleporte bloqueado por RLVa</string>
+    <string name="world_area_search_teleport_disconnected">Conecte-se a uma região antes de teleportar</string>
+    <string name="world_area_search_teleport_failed">Não foi possível teleportar para este local</string>
     <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
         <item quantity="one">Animação ativa</item>
         <item quantity="many">Animações ativas</item>

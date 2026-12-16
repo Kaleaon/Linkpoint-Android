@@ -200,16 +200,25 @@
     <string name="world_area_search_action_resident_profile">Profil du résident</string>
     <string name="world_area_search_action_sit">S\'asseoir</string>
     <string name="world_area_search_action_stand">Se lever</string>
+    <string name="world_area_search_action_teleport">Téléporter</string>
     <string name="world_area_search_action_touch">Toucher</string>
     <string name="world_area_search_avatars">Avatars</string>
     <string name="world_area_search_freeze_order">Ordre de blocage</string>
     <string name="world_area_search_hover_text">Texte de survol</string>
     <string name="world_area_search_lights">Lumières</string>
+    <string name="world_area_search_matches_in_region">%1$d résultats dans la région</string>
+    <string name="world_area_search_matches_within">%1$d résultats dans un rayon de %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">Pas d\'objets assortis ou de résidents à proximité.</string>
     <string name="world_area_search_objects">Objets</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">Région</string>
     <string name="world_area_search_scripted">Scénario</string>
     <string name="world_area_search_search_name_hover_text_owner">Nom de la recherche, texte de survol, propriétaire, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Rechercher les objets et avatars à proximité</string>
+    <string name="world_area_search_teleport_blocked_rlva">Téléportation bloquée par RLVa</string>
+    <string name="world_area_search_teleport_disconnected">Connectez-vous à une région avant de vous téléporter</string>
+    <string name="world_area_search_teleport_failed">Impossible de se téléporter vers cet emplacement</string>
     <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
         <item quantity="one">Animation active</item>
         <item quantity="many">Animations actives</item>

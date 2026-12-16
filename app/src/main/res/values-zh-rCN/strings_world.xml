@@ -196,16 +196,25 @@
     <string name="world_area_search_action_resident_profile">居民资料</string>
     <string name="world_area_search_action_sit">坐下</string>
     <string name="world_area_search_action_stand">站起</string>
+    <string name="world_area_search_action_teleport">传送</string>
     <string name="world_area_search_action_touch">触摸</string>
     <string name="world_area_search_avatars">神通神通</string>
     <string name="world_area_search_freeze_order">冻结命令</string>
     <string name="world_area_search_hover_text">隐藏文本</string>
     <string name="world_area_search_lights">灯光</string>
+    <string name="world_area_search_matches_in_region">区域内有 %1$d 个匹配项</string>
+    <string name="world_area_search_matches_within">%2$d 米内有 %1$d 个匹配项</string>
     <string name="world_area_search_no_matching_objects_or_residents">附近没有匹配对象或居民.</string>
     <string name="world_area_search_objects">物体</string>
+    <string name="world_area_search_range_256m">256 米</string>
+    <string name="world_area_search_range_512m">512 米</string>
+    <string name="world_area_search_range_region">全区域</string>
     <string name="world_area_search_scripted">脚本</string>
     <string name="world_area_search_search_name_hover_text_owner">搜索名称 悬空文本 拥有者 UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象( A)</string>
+    <string name="world_area_search_teleport_blocked_rlva">传送被 RLVa 限制</string>
+    <string name="world_area_search_teleport_disconnected">传送前请先连接到区域</string>
+    <string name="world_area_search_teleport_failed">无法传送到此位置</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="other">活跃动画</item>
     </plurals>

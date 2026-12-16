@@ -202,16 +202,25 @@
     <string name="world_area_search_action_resident_profile">Профиль жителя</string>
     <string name="world_area_search_action_sit">Сесть</string>
     <string name="world_area_search_action_stand">Встать</string>
+    <string name="world_area_search_action_teleport">Телепорт</string>
     <string name="world_area_search_action_touch">Коснуться</string>
     <string name="world_area_search_avatars">Аватары</string>
     <string name="world_area_search_freeze_order">Зафиксировать порядок</string>
     <string name="world_area_search_hover_text">Парящий текст</string>
     <string name="world_area_search_lights">Источники света</string>
+    <string name="world_area_search_matches_in_region">%1$d совпадений в регионе</string>
+    <string name="world_area_search_matches_within">%1$d совпадений в пределах %2$d м</string>
     <string name="world_area_search_no_matching_objects_or_residents">Поблизости нет подходящих объектов или жителей.</string>
     <string name="world_area_search_objects">Объекты</string>
+    <string name="world_area_search_range_256m">256 м</string>
+    <string name="world_area_search_range_512m">512 м</string>
+    <string name="world_area_search_range_region">Регион</string>
     <string name="world_area_search_scripted">Со скриптами</string>
     <string name="world_area_search_search_name_hover_text_owner">Поиск имени, парящего текста, владельца, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Поиск объектов и аватаров рядом</string>
+    <string name="world_area_search_teleport_blocked_rlva">Телепорт заблокирован RLVa</string>
+    <string name="world_area_search_teleport_disconnected">Подключитесь к региону перед телепортом</string>
+    <string name="world_area_search_teleport_failed">Не удалось телепортироваться в эту точку</string>
     <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
         <item quantity="one">Активная анимация</item>
         <item quantity="few">Активные анимации</item>
