@@ -90,6 +90,8 @@
     <string name="event_reminder_countdown_in_progress">进行中</string>
     <string name="event_reminder_countdown_minutes">%1$d分钟后</string>
     <string name="event_reminder_countdown_starting_soon">即将开始</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Android 设置中已禁用精确闹钟。设备处于休眠状态时，提醒可能会延迟送达。</string>
+    <string name="event_reminder_exact_alarm_settings_action">允许精确闹钟</string>
     <string name="event_reminder_existing_lead_time">当前提醒：提前 %1$d 分钟</string>
     <string name="event_reminder_lead_15_min">提前 15 分钟</string>
     <string name="event_reminder_lead_1_hour">提前 1 小时</string>
@@ -97,6 +99,7 @@
     <string name="event_reminder_notification_body">%1$s 开始 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android 设置中已禁用通知。提醒已保存，但在允许通知前不会弹出提示。</string>
     <string name="event_reminder_picker_title">安排传送提醒</string>
+    <string name="event_reminder_scheduled_approximate_feedback">传送提醒已按大致时间保存。请在 Android 设置中允许闹钟和提醒以接收准时通知。</string>
     <string name="event_reminder_scheduled_feedback">已安排传送提醒。</string>
     <string name="event_reminder_starts_at">开始时间：%1$s</string>
     <string name="event_reminder_unknown_region">虚拟世界</string>

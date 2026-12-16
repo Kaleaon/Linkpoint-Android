@@ -98,6 +98,8 @@
     <string name="event_reminder_countdown_in_progress">En cours</string>
     <string name="event_reminder_countdown_minutes">Dans %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Commence bientôt</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Les alarmes exactes sont désactivées dans les paramètres Android. Les rappels peuvent arriver en retard lorsque l’appareil est inactif.</string>
+    <string name="event_reminder_exact_alarm_settings_action">Autoriser les alarmes exactes</string>
     <string name="event_reminder_existing_lead_time">Rappel actuel : %1$d min avant</string>
     <string name="event_reminder_lead_15_min">15 min avant</string>
     <string name="event_reminder_lead_1_hour">1 heure avant</string>
@@ -105,6 +107,7 @@
     <string name="event_reminder_notification_body">Débute à %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Les notifications sont désactivées dans Android. Rappel enregistré, mais les alertes ne s’afficheront qu’après autorisation.</string>
     <string name="event_reminder_picker_title">Programmer un rappel de téléportation</string>
+    <string name="event_reminder_scheduled_approximate_feedback">Rappel de téléportation enregistré avec une heure approximative. Autorisez les alarmes et rappels dans les paramètres Android pour des alertes précises.</string>
     <string name="event_reminder_scheduled_feedback">Rappel de téléportation programmé.</string>
     <string name="event_reminder_starts_at">Début : %1$s</string>
     <string name="event_reminder_unknown_region">Monde virtuel</string>

@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.calendar
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import app.linkpoint.viewer.notifications.EventReminderReceiver
@@ -210,9 +213,10 @@ object EventReminderStore {
 /**
  * Schedules, snoozes, cancels, and boot-reschedules local event reminders via [AlarmManager].
  *
- * Uses [AlarmManager.setAndAllowWhileIdle] by default and upgrades to
- * [AlarmManager.setExactAndAllowWhileIdle] only when [AlarmManager.canScheduleExactAlarms]
- * returns `true` (never requiring `USE_EXACT_ALARM`).
+ * Uses [AlarmManager.setExactAndAllowWhileIdle] on Android 10–11 (API 29–30), where no special
+ * permission is required, and on Android 12+ (API 31+) whenever [AlarmManager.canScheduleExactAlarms]
+ * returns `true` (never requiring `USE_EXACT_ALARM`). Falls back to
+ * [AlarmManager.setAndAllowWhileIdle] when exact alarms are unavailable or revoked concurrently.
  */
 object EventReminderScheduler {
     const val SNOOZE_DURATION_MINUTES = 10
@@ -226,6 +230,84 @@ object EventReminderScheduler {
             context,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Checks whether the app can schedule exact alarms across API 29–37.
+     *
+     * Always returns `true` below Android 12 (API 31), where exact alarms require no special
+     * permission, and delegates to [AlarmManager.canScheduleExactAlarms] on API 31+.
+     */
+    fun canScheduleExactAlarms(context: Context): Boolean = canScheduleExactAlarms(context, Build.VERSION.SDK_INT)
+
+    internal fun canScheduleExactAlarms(
+        context: Context,
+        sdkInt: Int,
+    ): Boolean {
+        if (sdkInt < Build.VERSION_CODES.S || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true
+        }
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return false
+        return runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
+    }
+
+    /**
+     * Builds an [Intent] to open Android's Alarms & reminders settings scoped to this app's package
+     * on API 31+, or [Settings.ACTION_APPLICATION_DETAILS_SETTINGS] on API < 31.
+     */
+    fun buildExactAlarmSettingsIntent(context: Context): Intent = buildExactAlarmSettingsIntent(context, Build.VERSION.SDK_INT)
+
+    internal fun buildExactAlarmSettingsIntent(
+        context: Context,
+        sdkInt: Int,
+    ): Intent {
+        val packageUri = Uri.fromParts("package", context.packageName, null)
+        return if (sdkInt >= Build.VERSION_CODES.S && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+        }
+    }
+
+    /**
+     * Opens Android's Alarms & reminders settings for this app, falling back safely to
+     * [Settings.ACTION_APPLICATION_DETAILS_SETTINGS] or a no-op if the device OEM does not resolve
+     * [Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM].
+     *
+     * @return `true` if a settings activity was launched, `false` if no settings screen could be opened.
+     */
+    fun openExactAlarmSettings(context: Context): Boolean = openExactAlarmSettings(context, Build.VERSION.SDK_INT)
+
+    internal fun openExactAlarmSettings(
+        context: Context,
+        sdkInt: Int,
+    ): Boolean {
+        val primary = buildExactAlarmSettingsIntent(context, sdkInt).apply {
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (tryStartResolvedActivity(context, primary)) {
+            return true
+        }
+        if (primary.action != Settings.ACTION_APPLICATION_DETAILS_SETTINGS) {
+            val fallback = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            ).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return tryStartResolvedActivity(context, fallback)
+        }
+        return false
+    }
+
+    private fun tryStartResolvedActivity(context: Context, intent: Intent): Boolean {
+        if (intent.resolveActivity(context.packageManager) == null) {
+            return false
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     /** Deterministic request code for a given reminder ID so alarms can be updated or canceled reliably. */
@@ -277,9 +359,16 @@ object EventReminderScheduler {
         context: Context,
         reminder: ScheduledEventReminder,
         nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = scheduleReminder(context, reminder, nowMs, Build.VERSION.SDK_INT)
+
+    internal fun scheduleReminder(
+        context: Context,
+        reminder: ScheduledEventReminder,
+        nowMs: Long,
+        sdkInt: Int,
     ): Boolean {
         val _ = EventReminderStore.upsert(context, reminder)
-        return scheduleAlarmOnly(context, reminder, nowMs)
+        return scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
     }
 
     /**
@@ -322,12 +411,18 @@ object EventReminderScheduler {
     fun rescheduleAllFutureReminders(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
+    ): Int = rescheduleAllFutureReminders(context, nowMs, Build.VERSION.SDK_INT)
+
+    internal fun rescheduleAllFutureReminders(
+        context: Context,
+        nowMs: Long,
+        sdkInt: Int,
     ): Int {
         val active = EventReminderStore.pruneExpired(context, nowMs)
         var scheduledCount = 0
         for (reminder in active) {
             if (reminder.triggerAtUtcMs > nowMs) {
-                val _ = scheduleAlarmOnly(context, reminder, nowMs)
+                val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
                 scheduledCount++
             }
         }
@@ -338,12 +433,12 @@ object EventReminderScheduler {
         context: Context,
         reminder: ScheduledEventReminder,
         nowMs: Long,
+        sdkInt: Int,
     ): Boolean {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return false
         val triggerAtMs = reminder.triggerAtUtcMs.coerceAtLeast(nowMs + 1_000L)
         val pi = buildAlarmPendingIntent(context, reminder)
-        val useExact = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
+        val useExact = canScheduleExactAlarms(context, sdkInt)
         if (useExact) {
             try {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)

@@ -98,6 +98,8 @@
     <string name="event_reminder_countdown_in_progress">In corso</string>
     <string name="event_reminder_countdown_minutes">Tra %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Inizia a breve</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Gli allarmi precisi sono disattivati nelle impostazioni Android. I promemoria potrebbero arrivare in ritardo quando il dispositivo è inattivo.</string>
+    <string name="event_reminder_exact_alarm_settings_action">Consenti allarmi precisi</string>
     <string name="event_reminder_existing_lead_time">Promemoria attuale: %1$d min prima</string>
     <string name="event_reminder_lead_15_min">15 min prima</string>
     <string name="event_reminder_lead_1_hour">1 ora prima</string>
@@ -105,6 +107,7 @@
     <string name="event_reminder_notification_body">Inizia alle %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Le notifiche sono disattivate nelle impostazioni Android. Promemoria salvato, ma gli avvisi non appariranno finché non le abiliti.</string>
     <string name="event_reminder_picker_title">Programma promemoria di teletrasporto</string>
+    <string name="event_reminder_scheduled_approximate_feedback">Promemoria di teletrasporto salvato con orario approssimativo. Consenti Sveglie e promemoria nelle impostazioni Android per avvisi puntuali.</string>
     <string name="event_reminder_scheduled_feedback">Promemoria di teletrasporto programmato.</string>
     <string name="event_reminder_starts_at">Inizio: %1$s</string>
     <string name="event_reminder_unknown_region">Mondo virtuale</string>

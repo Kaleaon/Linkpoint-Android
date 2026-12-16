@@ -102,6 +102,8 @@
     <string name="event_reminder_countdown_in_progress">Идёт сейчас</string>
     <string name="event_reminder_countdown_minutes">Через %1$d мин</string>
     <string name="event_reminder_countdown_starting_soon">Скоро начнётся</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Точные будильники отключены в настройках Android. Напоминания могут приходить с задержкой в режиме ожидания.</string>
+    <string name="event_reminder_exact_alarm_settings_action">Разрешить точные будильники</string>
     <string name="event_reminder_existing_lead_time">Текущее напоминание: за %1$d мин</string>
     <string name="event_reminder_lead_15_min">За 15 мин</string>
     <string name="event_reminder_lead_1_hour">За 1 час</string>
@@ -109,6 +111,7 @@
     <string name="event_reminder_notification_body">Начало в %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Уведомления отключены в настройках Android. Напоминание сохранено, но оповещения не появятся, пока уведомления не будут разрешены.</string>
     <string name="event_reminder_picker_title">Запланировать напоминание о телепорте</string>
+    <string name="event_reminder_scheduled_approximate_feedback">Напоминание о телепорте сохранено с примерным временем. Разрешите будильники и напоминания в настройках Android для точных оповещений.</string>
     <string name="event_reminder_scheduled_feedback">Напоминание о телепорте запланировано.</string>
     <string name="event_reminder_starts_at">Начало: %1$s</string>
     <string name="event_reminder_unknown_region">Виртуальный мир</string>

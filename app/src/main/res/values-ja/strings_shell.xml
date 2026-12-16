@@ -90,6 +90,8 @@
     <string name="event_reminder_countdown_in_progress">開催中</string>
     <string name="event_reminder_countdown_minutes">あと%1$d分</string>
     <string name="event_reminder_countdown_starting_soon">まもなく開始</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Android設定で正確なアラームが無効になっています。端末がスリープ中の場合、リマインダーが遅れて届くことがあります。</string>
+    <string name="event_reminder_exact_alarm_settings_action">正確なアラームを許可</string>
     <string name="event_reminder_existing_lead_time">現在の設定: 開始%1$d分前</string>
     <string name="event_reminder_lead_15_min">15分前</string>
     <string name="event_reminder_lead_1_hour">1時間前</string>
@@ -97,6 +99,7 @@
     <string name="event_reminder_notification_body">%1$s 開始 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android設定で通知が無効になっています。リマインダーは保存されましたが、通知を許可するまで表示されません。</string>
     <string name="event_reminder_picker_title">テレポートリマインダーを設定</string>
+    <string name="event_reminder_scheduled_approximate_feedback">テレポートリマインダーをおおよその時刻で保存しました。正確な通知を受け取るには、Android設定でアラームとリマインダーを許可してください。</string>
     <string name="event_reminder_scheduled_feedback">テレポートリマインダーを設定しました。</string>
     <string name="event_reminder_starts_at">開始: %1$s</string>
     <string name="event_reminder_unknown_region">仮想世界</string>
