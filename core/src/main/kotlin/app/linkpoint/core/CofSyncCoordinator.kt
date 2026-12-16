@@ -270,6 +270,9 @@ internal class CofSyncCoordinator(
                 if (batchResult.updatedCategoryVersions.isNotEmpty()) {
                     onUpdatedCategoryVersions(batchResult.updatedCategoryVersions)
                 }
+                if (batchResult.usedAis && !batchResult.updatedCategoryVersions.containsFolderVersion(cofId)) {
+                    onCofVersionStale()
+                }
                 val limit = if (isPartialBatch) minOf(pendingLinks.size, batchResult.value.size) else pendingLinks.size
                 for (index in 0 until limit) {
                     val pending = pendingLinks[index]
@@ -412,9 +415,9 @@ internal class CofSyncCoordinator(
                 val result = repo.updateItemPropertiesWithVersions(updatedItem, update)
                 if (result.updatedCategoryVersions.isNotEmpty()) {
                     onUpdatedCategoryVersions(result.updatedCategoryVersions)
-                    if (result.updatedCategoryVersions.keys.any { it.equals(cofId.toString(), ignoreCase = true) }) {
-                        sawCofVersionUpdate = true
-                    }
+                }
+                if (result.updatedCategoryVersions.containsFolderVersion(cofId)) {
+                    sawCofVersionUpdate = true
                 } else if (result.usedAis) {
                     usedAisWithoutVersion = true
                 }
@@ -532,6 +535,7 @@ internal class CofSyncCoordinator(
             }
         val nonLinkLocalRemoveIds = uniqueIds - deletableIds.toSet()
         val deletedIds = HashSet<UUID>(deletableIds.size)
+        var usedAisWithoutCofVersion = false
         var firstError: Throwable? = null
         var anyFailed = false
 
@@ -542,13 +546,18 @@ internal class CofSyncCoordinator(
                     deletableIds.map { it.toString() },
                     parentFolderId = cofId.toString(),
                 )
-                onUpdatedCategoryVersions(result.updatedCategoryVersions)
+                if (result.updatedCategoryVersions.isNotEmpty()) {
+                    onUpdatedCategoryVersions(result.updatedCategoryVersions)
+                }
                 for ((index, linkId) in deletableIds.withIndex()) {
                     if (result.value.getOrNull(index) == true) {
                         deletedIds += linkId
                     } else {
                         anyFailed = true
                     }
+                }
+                if (result.usedAis && deletedIds.isNotEmpty() && !result.updatedCategoryVersions.containsFolderVersion(cofId)) {
+                    usedAisWithoutCofVersion = true
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -560,6 +569,9 @@ internal class CofSyncCoordinator(
                     if (e.partialResult.value.getOrNull(index) == true) {
                         deletedIds += linkId
                     }
+                }
+                if (e.partialResult.usedAis && deletedIds.isNotEmpty() && !e.partialResult.updatedCategoryVersions.containsFolderVersion(cofId)) {
+                    usedAisWithoutCofVersion = true
                 }
                 if (firstError == null) firstError = e.firstError
                 anyFailed = true
@@ -577,6 +589,9 @@ internal class CofSyncCoordinator(
                 st.copy(items = st.items + (cofId to current.filterNot { it.id in removeFromLocal }))
             }
         }
+        if (usedAisWithoutCofVersion) {
+            onCofVersionStale()
+        }
 
         if (anyFailed) {
             markCofStale(cofId)
@@ -587,6 +602,8 @@ internal class CofSyncCoordinator(
 
         return !anyFailed
     }
+
+    private fun Map<String, Int>.containsFolderVersion(folderId: UUID): Boolean = keys.any { it.equals(folderId.toString(), ignoreCase = true) }
 
     private fun markCofStale(cofId: UUID) {
         updateInventory { st ->

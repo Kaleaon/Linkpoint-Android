@@ -259,18 +259,128 @@ else:
     def test_verify_effective_fails_when_rules_empty(self) -> None:
         result, _ = self._run_verify_effective([])
         self.assertEqual(result.returncode, 1)
-        for rule_type in ("deletion", "non_fast_forward", "pull_request", "required_status_checks"):
+        for rule_type in ("deletion", "non_fast_forward", "pull_request", "required_status_checks", "merge_queue"):
             self.assertIn(f"missing effective rule type {rule_type}", result.stderr)
         self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
     def test_verify_effective_fails_when_required_rule_type_missing(self) -> None:
-        for missing_type in ("deletion", "non_fast_forward", "pull_request", "required_status_checks"):
+        for missing_type in ("deletion", "non_fast_forward", "pull_request", "required_status_checks", "merge_queue"):
             with self.subTest(missing_type=missing_type):
                 payload = [r for r in _build_matching_effective_rules() if r["type"] != missing_type]
                 result, _ = self._run_verify_effective(payload)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(f"missing effective rule type {missing_type}", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
+    def test_verify_effective_fails_when_pull_request_review_flag_disabled(self) -> None:
+        for flag in (
+            "dismiss_stale_reviews_on_push",
+            "require_code_owner_review",
+            "required_review_thread_resolution",
+        ):
+            with self.subTest(flag=flag):
+                payload = _build_matching_effective_rules()
+                for rule in payload:
+                    if rule["type"] == "pull_request":
+                        rule["parameters"][flag] = False
+                result, _ = self._run_verify_effective(payload)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"pull_request.{flag} must be true", result.stderr)
+                self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
+    def test_verify_effective_fails_when_pull_request_parameters_missing(self) -> None:
+        payload = _build_matching_effective_rules()
+        for rule in payload:
+            if rule["type"] == "pull_request":
+                del rule["parameters"]
+        result, _ = self._run_verify_effective(payload)
+        self.assertEqual(result.returncode, 1)
+        for flag in (
+            "dismiss_stale_reviews_on_push",
+            "require_code_owner_review",
+            "required_review_thread_resolution",
+        ):
+            self.assertIn(f"pull_request.{flag} must be true", result.stderr)
+
+    def test_verify_effective_fails_when_merge_queue_parameter_drifts(self) -> None:
+        mutations = {
+            "grouping_strategy": "HEADGREEN",
+            "merge_method": "MERGE",
+            "check_response_timeout_minutes": 30,
+            "max_entries_to_build": 3,
+            "max_entries_to_merge": 10,
+            "min_entries_to_merge": 2,
+            "min_entries_to_merge_wait_minutes": 5,
+        }
+        for key, bad_value in mutations.items():
+            with self.subTest(parameter=key):
+                payload = _build_matching_effective_rules()
+                for rule in payload:
+                    if rule["type"] == "merge_queue":
+                        rule["parameters"][key] = bad_value
+                result, _ = self._run_verify_effective(payload)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"merge_queue.{key} mismatch", result.stderr)
+                self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
+    def test_verify_effective_fails_when_merge_queue_parameters_missing(self) -> None:
+        payload = _build_matching_effective_rules()
+        for rule in payload:
+            if rule["type"] == "merge_queue":
+                rule["parameters"] = None
+        result, _ = self._run_verify_effective(payload)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("merge_queue.grouping_strategy mismatch", result.stderr)
+        self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
+    def test_verify_effective_fails_when_merge_queue_parameters_split_across_rules(self) -> None:
+        payload = _build_matching_effective_rules()
+        mq_rule = next(r for r in payload if r["type"] == "merge_queue")
+        second_mq = copy.deepcopy(mq_rule)
+        mq_rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+        second_mq["parameters"]["merge_method"] = "MERGE"
+        payload.append(second_mq)
+        result, _ = self._run_verify_effective(payload)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no effective merge_queue rule matches all expected parameters", result.stderr)
+
+    def test_verify_effective_passes_with_additional_org_pr_and_merge_queue_rules(self) -> None:
+        payload = _build_matching_effective_rules()
+        payload.extend(
+            [
+                {
+                    "type": "pull_request",
+                    "ruleset_source_type": "Organization",
+                    "parameters": {
+                        "dismiss_stale_reviews_on_push": False,
+                        "require_code_owner_review": False,
+                        "required_review_thread_resolution": False,
+                    },
+                },
+                {
+                    "type": "pull_request",
+                    "ruleset_source_type": "Organization",
+                },
+                {
+                    "type": "merge_queue",
+                    "ruleset_source_type": "Organization",
+                    "parameters": {
+                        "grouping_strategy": "HEADGREEN",
+                        "merge_method": "MERGE",
+                    },
+                },
+                {
+                    "type": "merge_queue",
+                    "ruleset_source_type": "Organization",
+                },
+            ]
+        )
+        result, _ = self._run_verify_effective(payload)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
 
     def test_verify_effective_fails_when_strict_policy_disabled(self) -> None:
         payload = _build_matching_effective_rules()
