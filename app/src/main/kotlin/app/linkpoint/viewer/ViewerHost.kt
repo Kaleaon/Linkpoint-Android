@@ -207,6 +207,8 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.MediaPlayerFactory
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
@@ -913,6 +915,15 @@ class ViewerHost(
     )
         private set
 
+    internal val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
+
+    /** Centralized tier-aware Media3 ExoPlayer factory with bounded buffers and trim hooks. */
+    val mediaPlayerFactory: MediaPlayerFactory = MediaPlayerFactory(
+        deviceTierProvider = { deviceTier },
+        memoryBudgetProvider = { memoryBudgetProfile },
+        registry = activeExoPlayerRegistry,
+    )
+
     /** Serializes per-grid cache switches, clears, reconfigurations, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
@@ -1255,6 +1266,7 @@ class ViewerHost(
         cacheController = streamingCache,
         audioFocusCoordinator = audioFocusCoordinator,
         dataSaverActive = cellularDataSaverActive,
+        mediaPlayerFactory = mediaPlayerFactory,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -7801,6 +7813,7 @@ class ViewerHost(
         soundController.trimMemory(aggressive)
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
+        activeExoPlayerRegistry.dispatchTrimMemory(tier)
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)

@@ -6,9 +6,12 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MediaState
 import app.linkpoint.core.model.ParcelMedia
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.MediaPlayerFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,8 +137,19 @@ class ParcelAudioPlayer(
     cacheController: StreamingCacheController? = null,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     private val dataSaverActive: StateFlow<Boolean> = MutableStateFlow(false),
+    mediaPlayerFactory: MediaPlayerFactory? = null,
 ) {
     private val appContext = context.applicationContext
+    private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
+        deviceTierProvider = { prefs.deviceTierDefaults.tier },
+        memoryBudgetProvider = {
+            MemoryBudgetProfile.forAndroidContext(
+                context = appContext,
+                vramBudgetMb = prefs.vramBudgetMb,
+            )
+        },
+        registry = ActiveExoPlayerRegistry(),
+    )
     private val _state = MutableStateFlow(ParcelAudioState(customMusicUrl = prefs.customMusicUrl))
     val state: StateFlow<ParcelAudioState> = _state
     private val mediaOverride = MutableStateFlow(MediaUserOverride.FOLLOW_SIMULATOR)
@@ -162,6 +176,8 @@ class ParcelAudioPlayer(
     private val music = StreamPlayer(
         context = context,
         scope = scope,
+        mediaPlayerFactory = resolvedMediaPlayerFactory,
+        isPrimaryAudio = true,
         cacheController = cacheController,
         onPlayerChanged = { syncMediaSession() },
         onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
@@ -172,6 +188,8 @@ class ParcelAudioPlayer(
     private val media = StreamPlayer(
         context = context,
         scope = scope,
+        mediaPlayerFactory = resolvedMediaPlayerFactory,
+        isPrimaryAudio = false,
         cacheController = cacheController,
         onPlayerChanged = { syncMediaSession() },
         onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
