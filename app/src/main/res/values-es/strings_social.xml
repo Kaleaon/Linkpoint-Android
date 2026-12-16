@@ -306,6 +306,7 @@
     <string name="social_chat_reply_translate_close_cd">Cerrar vista previa de traducción</string>
     <string name="social_chat_reply_translate_toggle_cd">Alternar traducción de respuesta saliente</string>
     <string name="social_chat_roster">Lista</string>
+    <string name="social_chat_send_im">Enviar MI</string>
     <string name="social_chat_show_original">Mostrar original</string>
     <string name="social_chat_show_translation">Mostrar traducción</string>
     <string name="social_chat_teleport_offer">Oferta de teleporto</string>
@@ -425,13 +426,13 @@
     <string name="social_info_save">Guardar</string>
     <string name="social_info_save_attachment">Guardar el acceso</string>
     <string name="social_info_saved_to_inventory">Salvado al Inventario</string>
-    <string name="social_info_search_loaded_folders_items">Buscar carpetas cargadas &amp;gt; elementos…</string>
+    <string name="social_info_search_loaded_folders_items">Buscar carpetas y elementos cargados…</string>
     <string name="social_info_take_box">Tomar caja</string>
     <string name="social_info_take_off">Quítate.</string>
     <string name="social_info_teleport">Teletransporte</string>
     <string name="social_info_teleport_to_landmark">¿Telepuerto a Landmark?</string>
     <string name="social_info_teleport_to_landmark_2">Teleport a Landmark…</string>
-    <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp;gt; Contenido de la copia)</string>
+    <string name="social_info_unpack_box_rez_copy_contents">Desempaquetar caja (crear y copiar contenido)</string>
     <string name="social_info_updates_wearable_layer_outfit">Actualiza la capa vestible %1$s y el atuendo actual</string>
     <string name="social_info_wear_add_outfit_items">Usar atuendo (reemplazar)</string>
     <string name="social_info_wear_attach">Adjuntar a Punto (Añadir / Reemplazar)…</string>
@@ -563,10 +564,21 @@
     <string name="social_profile_extras_web">Web: %1$s</string>
     <string name="social_profile_extras_web_url">URL</string>
     <string name="social_profile_extras_weekly_listing_fee_l">Tasa de inclusión semanal (L$)</string>
+    <string name="social_profile_find_on_map">Buscar en el mapa</string>
+    <string name="social_profile_friend_controls">Controles de amigo</string>
+    <string name="social_profile_friend_permissions_failed">No se pudieron actualizar los permisos de amigo.</string>
+    <string name="social_profile_friend_permissions_updated">Permisos de amigo actualizados para %1$s.</string>
+    <string name="social_profile_friend_remove_failed">No se pudo eliminar al amigo.</string>
+    <string name="social_profile_friend_removed">Se eliminó a %1$s de Amigos.</string>
     <string name="social_profile_group_charter_empty">No se proporciona ninguna carta de grupo.</string>
     <string name="social_profile_group_fee">Tasa: L$%1$d</string>
     <string name="social_profile_group_free">Gratis</string>
+    <string name="social_profile_group_invite_empty">No tienes permiso para invitar miembros a ninguno de tus grupos.</string>
+    <string name="social_profile_group_invite_failed">No se pudo enviar la invitación al grupo.</string>
     <string name="social_profile_group_invite_only">Invitar sólo</string>
+    <string name="social_profile_group_invite_select_group">Seleccionar grupo</string>
+    <string name="social_profile_group_invite_sent">Se invitó a %1$s a %2$s.</string>
+    <string name="social_profile_group_invite_title">Invitar a %1$s a un grupo</string>
     <string name="social_profile_group_loading">Carga de perfil de grupo…</string>
     <plurals name="social_profile_group_members">
         <item quantity="one">Miembro de %1$d</item>
@@ -584,6 +596,7 @@
     <string name="social_profile_groups_empty">No hay grupos públicos.</string>
     <string name="social_profile_groups_header">Grupos públicos (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Pulsa para inspeccionar el grupo</string>
+    <string name="social_profile_invite_to_group">Invitar a grupo</string>
     <string name="social_profile_portrait_advanced_uuid_hide">Ocultar manual UUID</string>
     <string name="social_profile_portrait_advanced_uuid_show">Avanzado: Manual UUID</string>
     <string name="social_profile_portrait_change">Retrato de cambio</string>
@@ -593,6 +606,9 @@
     <string name="social_profile_portrait_pick_from_inventory">Elija del inventario</string>
     <string name="social_profile_portrait_second_life">Second Life</string>
     <string name="social_profile_portraits_title">Retratos de perfil</string>
+    <string name="social_profile_request_tp">Solicitar TP</string>
+    <string name="social_profile_request_tp_failed">No se pudo enviar la solicitud de teletransporte.</string>
+    <string name="social_profile_request_tp_sent">Solicitud de teletransporte enviada a %1$s.</string>
     <string name="social_profile_resident_profile">Perfil de residentes</string>
     <string name="social_profile_tab_about">Acerca de</string>
     <string name="social_profile_tab_classifieds">Clasificado</string>
@@ -745,6 +761,6 @@
     <string name="system_dialog_offer_from">De: %1$s</string>
     <string name="system_dialog_offer_from_task">De: %1$s (objeto escrito)</string>
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
-    <string name="system_dialog_queue_counter">1 of %1$d</string>
+    <string name="system_dialog_queue_counter">1 DE %1$d</string>
     <string name="system_dialog_script_owner">Propietario: %1$s</string>
 </resources>
