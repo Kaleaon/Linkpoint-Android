@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -413,7 +413,7 @@ fun AdaptiveSplitCockpitPane(
                 }
             }
             if (onExpandFullScreen != null) {
-                IconButton(
+                ThemedIconButton(
                     onClick = {
                         performUiAudio(UiInteractionSound.TAB_SWITCH)
                         onExpandFullScreen()

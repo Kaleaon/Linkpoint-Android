@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
@@ -124,6 +126,10 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -142,9 +148,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -920,7 +928,7 @@ fun InventoryScreen(host: ViewerHost) {
                             .testTag("inventory_multi_select_toolbar"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { selectionState = selectionState.exitMultiSelect() },
                             enabled = !mutationBusy,
                             modifier = Modifier
@@ -991,7 +999,7 @@ fun InventoryScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = {
                                     if (hasActiveSearch) {
                                         clearSearchAndFilters()
@@ -1075,7 +1083,7 @@ fun InventoryScreen(host: ViewerHost) {
                             }
                         }
                         if (!isLibraryTab) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { selectionState = selectionState.enterMultiSelect() },
                                 enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
                                 modifier = Modifier
@@ -1089,7 +1097,7 @@ fun InventoryScreen(host: ViewerHost) {
                             }
                         }
                         val manualRefreshFolderId = tabContext.manualRefreshFolderId
-                        IconButton(
+                        ThemedIconButton(
                             onClick = {
                                 if (manualRefreshFolderId != null) {
                                     triggerManualRefresh(manualRefreshFolderId)
@@ -1103,7 +1111,7 @@ fun InventoryScreen(host: ViewerHost) {
                             Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
                         }
                         if (tabContext.canEmptyTrash) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { confirmEmptyTrash = true },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1114,7 +1122,7 @@ fun InventoryScreen(host: ViewerHost) {
                         } else if (tabContext.canCreateInFolder) {
                             val actionFolderId = tabContext.actionFolderId
                             if (actionFolderId != null) {
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = { notecardEditorMode = NotecardEditMode.Create(actionFolderId) },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1122,7 +1130,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Notecard")
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         uploadTargetFolderId = actionFolderId
                                         showAssetUpload = true
@@ -1133,7 +1141,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 ) {
                                     Icon(Icons.Filled.CloudUpload, contentDescription = "Upload local asset")
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         newFolderName = ""
                                         createFolderParentId = actionFolderId
@@ -1233,7 +1241,7 @@ fun InventoryScreen(host: ViewerHost) {
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (filterQuery.isNotEmpty()) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { clearSearchAndFilters() },
                                 enabled = !mutationBusy,
                             ) {
@@ -4580,7 +4588,7 @@ fun GroupsScreen(host: ViewerHost) {
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { selectedGroup = null },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
@@ -4757,6 +4765,27 @@ fun GroupsScreen(host: ViewerHost) {
                                         },
                                         modifier = Modifier.testTag("group_toggle_show_in_profile"),
                                     )
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    val groupSilenceState by host.groupChatSilence.collectAsState()
+                                    var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
+                                    LaunchedEffect(groupSilenceState, current.id) {
+                                        while (true) {
+                                            val now = System.currentTimeMillis()
+                                            silenceClockMs = now
+                                            val persistedRule = groupSilenceState.persisted[current.id] as? PersistedGroupSilence.SnoozedUntil
+                                                ?: break
+                                            val remaining = persistedRule.expiresAtMs - now
+                                            if (remaining <= 0L) break
+                                            kotlinx.coroutines.delay(minOf(remaining + 50L, 30_000L).coerceAtLeast(1_000L))
+                                        }
+                                    }
+                                    GroupChatSilencePreferenceRow(
+                                        groupName = current.name.ifBlank { "—" },
+                                        activeRule = groupSilenceState.activeRuleFor(current.id, silenceClockMs),
+                                        nowMs = silenceClockMs,
+                                        onSilence = { duration -> host.silenceGroup(current.id, duration) },
+                                        onUnmute = { host.unmuteGroup(current.id) },
+                                    )
                                 }
                             }
 
@@ -4901,7 +4930,7 @@ fun GroupsScreen(host: ViewerHost) {
                                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                         trailingIcon = {
                                             Box {
-                                                IconButton(
+                                                ThemedIconButton(
                                                     onClick = { roleFilterExpanded = true },
                                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                                 ) {
@@ -4915,7 +4944,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                     expanded = roleFilterExpanded,
                                                     onDismissRequest = { roleFilterExpanded = false },
                                                 ) {
-                                                    DropdownMenuItem(
+                                                    ThemedDropdownMenuItem(
                                                         text = { Text(stringResource(R.string.group_filter_role_all)) },
                                                         onClick = {
                                                             selectedRoleFilter = null
@@ -4927,7 +4956,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                             membersState.members.map { it.title }
                                                         ).filter { it.isNotBlank() }.distinct().sorted()
                                                     roleTitles.forEach { roleLabel ->
-                                                        DropdownMenuItem(
+                                                        ThemedDropdownMenuItem(
                                                             text = { Text(roleLabel) },
                                                             onClick = {
                                                                 selectedRoleFilter = roleLabel
@@ -5571,6 +5600,119 @@ private fun GroupPreferenceToggleRow(
 }
 
 @Composable
+internal fun GroupChatSilencePreferenceRow(
+    groupName: String,
+    activeRule: GroupSilenceRule?,
+    nowMs: Long,
+    onSilence: (GroupSilenceDuration) -> Unit,
+    onUnmute: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val statusText = when (activeRule) {
+        null -> stringResource(R.string.group_pref_mute_status_active)
+
+        GroupSilenceRule.Indefinite -> stringResource(R.string.group_pref_mute_status_indefinite)
+
+        GroupSilenceRule.UntilRelog -> stringResource(R.string.group_pref_mute_status_until_relog)
+
+        is GroupSilenceRule.SnoozedUntil -> {
+            val mins = GroupChatSilenceState.remainingMinutes(activeRule.expiresAtMs, nowMs)
+            pluralStringResource(R.plurals.group_pref_mute_status_snoozed, mins, mins)
+        }
+    }
+    val rowCd = stringResource(R.string.group_pref_mute_chat_cd, groupName)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clickable(role = Role.Button) { menuExpanded = true }
+                .semantics(mergeDescendants = true) { contentDescription = "$rowCd, $statusText" }
+                .padding(vertical = 6.dp)
+                .testTag("group_pref_mute_selector"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.group_pref_mute_chat),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                contentDescription = null,
+                tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            if (activeRule != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.group_mute_option_unmute)) },
+                    onClick = {
+                        menuExpanded = false
+                        onUnmute()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_pref_mute_option_unmute"),
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_15m)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_15m"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_1h)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.ONE_HOUR)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_1h"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.UNTIL_RELOG)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_until_relog"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.INDEFINITE)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_indefinite"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun GroupMemberCard(
     displayName: String,
     subtitle: String,
@@ -5630,7 +5772,7 @@ private fun GroupMemberCard(
             }
             if (hasActions) {
                 Box {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { menuExpanded = true },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
@@ -5644,7 +5786,7 @@ private fun GroupMemberCard(
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         if (canAssignRoles) {
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.group_action_assign_roles)) },
                                 onClick = {
                                     menuExpanded = false
@@ -5653,7 +5795,7 @@ private fun GroupMemberCard(
                             )
                         }
                         if (canEject) {
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
                                 onClick = {
                                     menuExpanded = false
@@ -5662,7 +5804,7 @@ private fun GroupMemberCard(
                             )
                         }
                         if (canBan) {
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
                                 onClick = {
                                     menuExpanded = false
@@ -5804,7 +5946,7 @@ private fun PostGroupNoticeDialog(
                         onDismissRequest = { pickerExpanded = false },
                     ) {
                         attachableItems.forEach { item ->
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 onClick = {
                                     selectedItem = item
@@ -5944,7 +6086,7 @@ private fun InviteGroupMemberDialog(
                         expanded = roleMenuExpanded,
                         onDismissRequest = { roleMenuExpanded = false },
                     ) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.group_invite_role_everyone)) },
                             onClick = {
                                 selectedRoleId = Messages.NULL_UUID
@@ -5952,7 +6094,7 @@ private fun InviteGroupMemberDialog(
                             },
                         )
                         roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(role.name.ifBlank { role.title }) },
                                 onClick = {
                                     selectedRoleId = role.roleId

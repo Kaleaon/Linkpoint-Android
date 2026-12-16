@@ -71,10 +71,8 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -171,6 +169,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -251,7 +250,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                             trailingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (contactUuid != null) {
-                                        IconButton(
+                                        ThemedIconButton(
                                             onClick = { host.imTarget.value = contactUuid to c.name },
                                             modifier =
                                             Modifier
@@ -263,7 +262,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                 contentDescription = "Send IM to ${c.name}",
                                             )
                                         }
-                                        IconButton(
+                                        ThemedIconButton(
                                             onClick = { host.openProfile(contactUuid, c.name) },
                                             modifier =
                                             Modifier
@@ -273,7 +272,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                             Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
                                         }
                                     }
-                                    IconButton(
+                                    ThemedIconButton(
                                         onClick = {
                                             val removed = c
                                             host.deleteContact(removed.id)

@@ -162,7 +162,7 @@
     <plurals name="group_member_count">
         <item quantity="other">%1$d 회원</item>
     </plurals>
-    <string name="group_member_owner_badge">의 의 의</string>
+    <string name="group_member_owner_badge">소유자</string>
     <string name="group_member_status_unknown">관련 상품</string>
     <string name="group_members_empty">회원이 필터에 일치하지 않습니다.</string>
     <string name="group_members_load_more">더 많은 회원 (%1$d의 %2$d)</string>
@@ -177,7 +177,7 @@
     <string name="group_post_notice_no_items">첫 번째 Inventory를 사용하여 첨부 가능한 항목을로드하십시오.</string>
     <string name="group_post_notice_pick_attachment">제품 선택</string>
     <string name="group_post_notice_send">공지사항</string>
-    <string name="group_post_notice_subject">의 의 의</string>
+    <string name="group_post_notice_subject">제목</string>
     <string name="group_post_notice_title">포스트 그룹 공지</string>
     <string name="group_pref_receive_notices">그룹 공지</string>
     <string name="group_pref_receive_notices_desc">이 그룹에서 들어오는 알림 및 첨부 파일을 전달하십시오.</string>
@@ -322,8 +322,8 @@
     <string name="inventory_empty_library">이 그리드에서는 라이브러리를 제공하지 않습니다.</string>
     <string name="inventory_empty_recent">최근 항목이 아직 인덱스되지 않았습니다.</string>
     <string name="inventory_empty_worn">착용할 수 없는 착용감이나 부착물이 없습니다.</string>
-    <string name="inventory_filter_animations">ღ♥ღ❤️❤️❤️❤️ღ♥ღ</string>
-    <string name="inventory_filter_clothing">의 의 의</string>
+    <string name="inventory_filter_animations">애니메이션</string>
+    <string name="inventory_filter_clothing">의상</string>
     <string name="inventory_filter_copy">복사</string>
     <string name="inventory_filter_landmarks">랜드마크</string>
     <string name="inventory_filter_modify">수정하기</string>
@@ -364,7 +364,7 @@
     <string name="inventory_properties_identifiers">식별자</string>
     <string name="inventory_properties_item_uuid">항목 UUID</string>
     <string name="inventory_properties_next_owner">다음 소유자 권한</string>
-    <string name="inventory_properties_owner">의 의 의</string>
+    <string name="inventory_properties_owner">소유자</string>
     <string name="inventory_properties_owner_perms">당신의 권한</string>
     <string name="inventory_properties_perm_copy">복사</string>
     <string name="inventory_properties_perm_modify">수정하기</string>
@@ -579,7 +579,7 @@
     <string name="phototools_gyro_viewfinder">자이로 뷰파인더</string>
     <string name="phototools_mode_photo">사진 모드</string>
     <string name="phototools_mode_video">동영상 모드</string>
-    <string name="phototools_offscreen_disabled_battery_saver">Color grading and bokeh는 배터리 보호기가 활성화 된 동안 일시적으로 일시적으로 일시적으로 일시적으로 중지됩니다. Studio 백드롭, avatar 고립 및 동적 날씨는 활성 상태로 남아 있습니다.</string>
+    <string name="phototools_offscreen_disabled_battery_saver">배터리 절약 모드가 켜져 있는 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_es2">색상 등급 및 bokeh는 OpenGL ES 3.0 +를 요구합니다. 스튜디오 백드롭, 아바타 고립 및 동적 날씨가 활성화됩니다.</string>
     <string name="phototools_status_capturing_2d">2D 스냅 샷을 캡처 …</string>
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
@@ -662,7 +662,7 @@
     <string name="render_fallback_title">OpenGL ES로 전환</string>
     <string name="service_action_disconnect">연결 해제</string>
     <string name="service_action_return">돌아가기</string>
-    <string name="service_channel">* * *</string>
+    <string name="service_channel">연결</string>
     <string name="service_title">Linkpoint는 연결됩니다</string>
     <string name="settings_backup_cancel">취소</string>
     <string name="settings_backup_cat_advanced_storage">고급 및 저장소</string>
@@ -798,7 +798,7 @@
     <string name="uri_label_group_suffix">- 한국어</string>
     <string name="uri_label_message_resident">이름 *</string>
     <string name="uri_label_parcel_info">Parcel 정보</string>
-    <string name="uri_label_profile_suffix">의 의 의</string>
+    <string name="uri_label_profile_suffix">프로필</string>
     <string name="uri_label_resident_profile">관련 상품</string>
     <string name="uri_parcel_inspector_loading">선적 소포 세부사항…</string>
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>

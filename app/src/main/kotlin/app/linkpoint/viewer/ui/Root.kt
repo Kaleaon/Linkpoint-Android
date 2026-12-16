@@ -64,7 +64,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -160,6 +159,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -2050,7 +2050,7 @@ internal fun HeaderActionIcons(
         }
 
         // Anchor 2: Theme & Layout selector
-        IconButton(
+        ThemedIconButton(
             onClick = {
                 performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onOpenAppearance()
@@ -2061,7 +2061,7 @@ internal fun HeaderActionIcons(
         }
 
         // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
-        IconButton(
+        ThemedIconButton(
             onClick = {
                 performUiAudio(UiInteractionSound.BUTTON_TAP)
                 showAccountHub = true

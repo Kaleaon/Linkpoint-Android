@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +74,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -791,7 +791,7 @@ internal fun WorldRadialPieMenuContent(
             }
 
             // Circular center hub showing target icon, resolved target name, and CANCEL
-            Surface(
+            ThemedClickableSurface(
                 onClick = onDismiss,
                 shape = CircleShape,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
@@ -857,7 +857,7 @@ internal fun WorldRadialPieMenuContent(
         val morePillLeftPx = (centerXPx - estimatedPillHalfWidthPx)
             .coerceIn(edgePadPx, (viewportWidthPx - estimatedPillHalfWidthPx * 2f - edgePadPx).coerceAtLeast(edgePadPx))
 
-        Surface(
+        ThemedClickableSurface(
             onClick = onMoreActions,
             shape = CircleShape,
             color = cs.surfaceContainer.copy(alpha = 0.88f),

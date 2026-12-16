@@ -319,7 +319,7 @@
     <string name="social_info_filter_destination_folders">ملفات المقصد المصور</string>
     <string name="social_info_filter_destination_folders_2">ملفات الوجهة…</string>
     <string name="social_info_folder_name">اسم الجندي</string>
-    <string name="social_info_group_notices_count">(%1$d)</string>
+    <string name="social_info_group_notices_count">إشعارات المجموعة (%1$d)</string>
     <string name="social_info_has_attachment_suffix">ملحقة</string>
     <string name="social_info_include_trash">تضمين سلة المهملات</string>
     <string name="social_info_inside_folder">داخل: %1$s</string>
@@ -368,7 +368,7 @@
     <string name="social_info_teleport_to_landmark">تليفونتر إلى لادمارك؟</string>
     <string name="social_info_teleport_to_landmark_2">(تيليببورت) إلى (لاندمارك)…</string>
     <string name="social_info_unpack_box_rez_copy_contents">صندوق علب (محتويات ريز)</string>
-    <string name="social_info_updates_wearable_layer_outfit">Updates %1$s wearable layer \" Current Outfit</string>
+    <string name="social_info_updates_wearable_layer_outfit">يحدّث طبقة الارتداء %1$s والزي الحالي</string>
     <string name="social_info_wear_add_outfit_items">مكافآت الملابس (المكان)</string>
     <string name="social_info_wear_attach">الوصول إلى النقطة (Add/استبدال)…</string>
     <string name="social_info_wear_on_top_of_layers">ارتدي فوق طبقات %1$s الموجودة</string>
@@ -387,8 +387,8 @@
     <string name="social_people_modify_objects">تعديل الأجسام</string>
     <string name="social_people_my_profile">بلدي بروفيسور</string>
     <string name="social_people_offer_teleport">العرض الهاتفي</string>
-    <string name="social_people_pay_l">L$</string>
-    <string name="social_people_pay_linden">L$</string>
+    <string name="social_people_pay_l">دفع L$</string>
+    <string name="social_people_pay_linden">دفع L$</string>
     <string name="social_people_permissions">الأذون:</string>
     <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_people_radar_legend_blocked">مقفلة</string>
@@ -415,11 +415,11 @@
     <string name="social_presence_and_logs_delete_all_stored_local_chat">تحذف جميع الدردشة المحلية المخزنة، IM، والمحاضر الجماعية ل %1$s؟ لا يمكن أن يكون هذا غير مقصود.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">مُصور من قِبل مُقيم، أو قناة، أو كلمة مفاتيح…</string>
     <string name="social_presence_and_logs_open_conversation">فتح المحادثة</string>
-    <string name="social_presence_and_logs_presence_auto_response">Presence \' Auto-Response</string>
-    <string name="social_presence_and_logs_presence_switch_alt">Presence \" Switch Alt</string>
+    <string name="social_presence_and_logs_presence_auto_response">الحضور والرد التلقائي</string>
+    <string name="social_presence_and_logs_presence_switch_alt">الحضور وتبديل الحساب البديل</string>
     <string name="social_presence_and_logs_search_transcripts">محاضر البحث</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">وقّعْ مع تَذْكرُ لإضافة حسابات هنا للتَبديل السريعِ.</string>
-    <string name="social_presence_and_logs_stored_lines">%1$s ; %2$s stored lines</string>
+    <string name="social_presence_and_logs_stored_lines">%1$s · %2$s أسطر محفوظة</string>
     <string name="social_presence_and_logs_switch">تبديل</string>
     <string name="social_profile_display_name_cooldown_hint">الحياة الثانية تسمح بتغيير إسم عرضك مرة كل 7 أيام</string>
     <string name="social_profile_display_name_cooldown_until">التغيير التالي متاح بعد %1$s.</string>
@@ -452,7 +452,7 @@
     <string name="social_profile_extras_save_profile">انقذوا الملامح</string>
     <string name="social_profile_extras_second_life_portrait_uuid_optional">UUID لصورة Second Life الشخصية (اختياري)</string>
     <string name="social_profile_extras_teleport_to_listing">انتقال فوري إلى القائمة</string>
-    <string name="social_profile_extras_teleport_to_pick">Teleport to pick</string>
+    <string name="social_profile_extras_teleport_to_pick">الانتقال إلى المختار</string>
     <string name="social_profile_extras_web">الويب: %1$s</string>
     <string name="social_profile_extras_web_url">رابط الويب</string>
     <string name="social_profile_extras_weekly_listing_fee_l">تسجيل الرسوم الأسبوعية (L$)</string>
@@ -504,7 +504,7 @@
     <string name="social_social_and_rlva_deny">ديني</string>
     <string name="social_social_and_rlva_grant">غرانت</string>
     <string name="social_social_and_rlva_requests">الطلبات: %1$s</string>
-    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">(RLVa) معوقة بسبب التقصير، ويمكنها في شركة ستينغز  ⁇  المتقدمة \" السلامة إذا استخدمت ملحقات RLVa-enabled.</string>
+    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">واجهة RestrainedLove API (RLVa) معطّلة افتراضياً. فعّلها من الإعدادات ← متقدم والأمان إذا كنت تستخدم ملحقات تدعم RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">(آر ليفا) نشطة، لا توجد أجسام تفرض حالياً قيوداً على مشاهدتك.</string>
     <string name="social_texture_picker_empty">لا توجد نسيج في ملفات جرد محشوة.</string>
     <string name="social_texture_picker_load_more">تحميل مجلد الخامات</string>
@@ -604,10 +604,10 @@
     <string name="social_voice_route_speaker">مكبر الصوت</string>
     <string name="social_voice_route_usb_headset">سماعة USB</string>
     <string name="social_voice_route_wired_headset">سماعة سلكية</string>
-    <string name="social_voice_speaker_audio_level_cd">%1$s</string>
+    <string name="social_voice_speaker_audio_level_cd">مستوى صوت %1$s</string>
     <string name="social_voice_speaker_mute_cd">كتم %1$s</string>
-    <string name="social_voice_speaker_unmute_cd">%1$s</string>
-    <string name="social_voice_speaker_volume_label">%1$s</string>
+    <string name="social_voice_speaker_unmute_cd">إلغاء كتم %1$s</string>
+    <string name="social_voice_speaker_volume_label">درجة صوت %1$s</string>
     <string name="social_voice_start_call_cd">بدء مكالمة صوتية مع %1$s</string>
     <plurals name="social_voice_status_call_connected">
         <item quantity="zero">المكالمة الصوتية متصلة · %1$d نشط</item>

@@ -406,7 +406,7 @@
         <item quantity="many">تمت فهرسة %1$d عنصرًا</item>
         <item quantity="other">تمت فهرسة %1$d عنصر</item>
     </plurals>
-    <string name="inventory_indexing_progress">(%1$d/%2$d)</string>
+    <string name="inventory_indexing_progress">جارٍ فهرسة المجلدات (%1$d/%2$d)…</string>
     <string name="inventory_load_failed">لا يمكن تحميل هذا الملف</string>
     <string name="inventory_multi_select_clear">خالي</string>
     <plurals name="inventory_multi_select_count">
@@ -430,7 +430,7 @@
     <string name="inventory_properties_everyone_copy">إسمح للجميع بالنسخ</string>
     <string name="inventory_properties_for_sale">للبيع</string>
     <string name="inventory_properties_group_copy">حصة مع المجموعة (نسخة)</string>
-    <string name="inventory_properties_group_everyone">المجموعة \" الجميع \"</string>
+    <string name="inventory_properties_group_everyone">المجموعة والجميع</string>
     <string name="inventory_properties_identifiers">المعرّفات</string>
     <string name="inventory_properties_item_uuid">UUID للعنصر</string>
     <string name="inventory_properties_next_owner">الرخصة التالية للمالك</string>
@@ -443,7 +443,7 @@
     <string name="inventory_properties_sale_contents">المحتويات</string>
     <string name="inventory_properties_sale_copy">نسخ</string>
     <string name="inventory_properties_sale_none">ليس للبيع</string>
-    <string name="inventory_properties_sale_original">Original: ENGLISH</string>
+    <string name="inventory_properties_sale_original">الأصلي</string>
     <string name="inventory_properties_sale_price">السعر (L$)</string>
     <string name="inventory_properties_save">انقذ التغييرات</string>
     <string name="inventory_properties_save_failed">لا يمكن أن ينقذ ممتلكات المواد.</string>
@@ -652,7 +652,7 @@
     <string name="phototools_action_uploading">تحميل…</string>
     <string name="phototools_backend_battery_saver">%1$s · موفر البطارية</string>
     <string name="phototools_backend_filament_full">Filament · التكافؤ الكامل</string>
-    <string name="phototools_backend_gles2_direct">%1$s ; Direct Mode</string>
+    <string name="phototools_backend_gles2_direct">%1$s · الوضع المباشر</string>
     <string name="phototools_backend_gles_full">%1$s · التكافؤ الكامل</string>
     <string name="phototools_dof_summary">حساسات الوقت الحقيقي غير واضحة للصور</string>
     <string name="phototools_error_unknown">خطأ غير معروف</string>

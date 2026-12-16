@@ -170,7 +170,7 @@
     <string name="group_membership_default_title">グループ会員</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
     <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
-    <string name="group_post_notice_attachment_none">なし なし</string>
+    <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_body">新着情報</string>
     <string name="group_post_notice_clear_attachment">削除する</string>
     <string name="group_post_notice_empty_subject">送信する前に、件名を入力してください。</string>
@@ -413,7 +413,7 @@
     <string name="inventory_share_uuid_action">UUIDで共有</string>
     <string name="inventory_share_uuid_label">住人UUID（任意）</string>
     <string name="inventory_share_verifying_subfolders">サブフォルダの内容を確認しています…</string>
-    <string name="inventory_tab_all">すべて すべて</string>
+    <string name="inventory_tab_all">すべて</string>
     <string name="inventory_tab_inbox">インボックス</string>
     <string name="inventory_tab_library">ライブラリ</string>
     <string name="inventory_tab_recent">最近の投稿</string>
@@ -723,7 +723,7 @@
     <string name="settings_graphics_max_texture_res_title">最大テクスチャ解像度</string>
     <string name="settings_pip_summary_off">オフ — Linkpoint の背景をフローティングのピクチャーウィンドウを開くことなく、アプリを離れる</string>
     <string name="settings_pip_summary_on">アクティブ — 3D World タブを残して、ライブビューポートをフローティング 30 FPS クイックミュートとフルスクリーン制御でピクチャー・イン・ピクチャー・ウィンドウに縮小します。</string>
-    <string name="settings_pip_title">映像・映像・映像・映像</string>
+    <string name="settings_pip_title">ピクチャーインピクチャーモード</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>
     <string name="shortcut_teleport_home_short">ホームへテレポート</string>
