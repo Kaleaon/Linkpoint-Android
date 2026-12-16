@@ -38,10 +38,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -351,34 +351,31 @@ fun GridSplashPanel(
         val dialogTitle = if (dialogTab == GridSplashTab.SPLASH) "${grid.label} · Splash" else "${grid.label} · Destinations"
         val webTag = if (dialogTab == GridSplashTab.SPLASH) "grid_splash_webview" else "grid_destinations_webview"
         val reloadPrefix = if (dialogTab == GridSplashTab.SPLASH) "splash" else "dest"
-        Dialog(
+        ThemedDialog(
+            title = dialogTitle,
+            subtitle = "Tap any SLurl link to select your start location",
             onDismissRequest = { openWebDialogTab = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            widthFraction = 0.96f,
+            maxWidth = 920.dp,
+            maxHeight = Dp.Unspecified,
+            fillMaxHeight = true,
+            scrollableBody = false,
+            modifier = Modifier.testTag("grid_splash_web_dialog"),
         ) {
-            ThemedToolPanel(
-                title = dialogTitle,
-                subtitle = "Tap any SLurl link to select your start location",
-                onClose = { openWebDialogTab = null },
+            SlurlWebView(
+                url = targetUrl,
+                reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
+                gridCacheKey = GridCacheKey.fromGrid(grid),
+                webViewStorage = host.webViewStorage,
+                onSlurlSelected = { dest ->
+                    onSelectDestination(dest)
+                    openWebDialogTab = null
+                },
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp)
-                    .testTag("grid_splash_web_dialog"),
-            ) {
-                SlurlWebView(
-                    url = targetUrl,
-                    reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
-                    gridCacheKey = GridCacheKey.fromGrid(grid),
-                    webViewStorage = host.webViewStorage,
-                    onSlurlSelected = { dest ->
-                        onSelectDestination(dest)
-                        openWebDialogTab = null
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag(webTag),
-                )
-            }
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag(webTag),
+            )
         }
     }
 }

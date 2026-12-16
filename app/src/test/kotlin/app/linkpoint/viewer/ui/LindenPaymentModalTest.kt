@@ -147,7 +147,7 @@ class LindenPaymentModalTest {
     fun entryPointsTopBarPillAndThemeGuardrailsAreWiredAcrossAllSixShells() {
         val modalSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt").readText()
         assertTrue("Modal must use branded LinkpointLoadingState", modalSrc.contains("LinkpointLoadingState"))
-        assertTrue("Modal must use theme-adaptive ThemedToolPanel", modalSrc.contains("ThemedToolPanel"))
+        assertTrue("Modal must use theme-adaptive ThemedDialog", modalSrc.contains("ThemedDialog"))
         assertFalse("Modal must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(modalSrc))
         assertTrue("Modal must resolve validated Buy L$ URL", modalSrc.contains("BuyLandModalDefaults.validatedHttpsUrl("))
         assertTrue("Modal must check shouldOfferBuyLinden", modalSrc.contains("LindenPaymentModalDefaults.shouldOfferBuyLinden("))

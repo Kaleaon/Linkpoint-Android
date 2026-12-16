@@ -51,7 +51,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
@@ -217,9 +216,11 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -3862,7 +3863,7 @@ fun WorldScreen(
                         }
 
                         if (dockedViewportHostActive) {
-                            val dockCornerRadius = LocalLinkpointLayout.current.cornerLarge
+                            val look = LocalLinkpointLook.current
                             val peekHeightDp = DockedViewportDetentMath.heightForDetent(
                                 detent = DockedViewportDetent.PEEK,
                                 viewportHeight = viewportMaxHeight,
@@ -3917,13 +3918,12 @@ fun WorldScreen(
                                 dockedDragDeltaPx += delta
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(topStart = dockCornerRadius, topEnd = dockCornerRadius),
-                                color = cs.surfaceContainerHigh,
-                                contentColor = cs.onSurface,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
-                                tonalElevation = 6.dp,
-                                shadowElevation = 8.dp,
+                            ThemedDockedSheetSurface(
+                                accentColor = cs.primary,
+                                paneTitleText = dragHandleCd,
+                                showDragHandle = false,
+                                applyNavigationBarsPadding = false,
+                                applyImePadding = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = effectiveDockMaxHeight)
@@ -3934,12 +3934,7 @@ fun WorldScreen(
                                         reducedMotion = worldReducedMotion,
                                     )
                                     .testTag("world_docked_tool_host"),
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("world_active_tool_sheet"),
-                                ) {
+                                dragHandle = { handleStyle, defaultHandleColor ->
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -3980,20 +3975,17 @@ fun WorldScreen(
                                     ) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(36.dp)
-                                                    .height(4.dp)
-                                                    .background(
-                                                        if (isDockedDragging) cs.primary else cs.outline.copy(alpha = 0.65f),
-                                                        layout.dragHandleShape(),
-                                                    ),
+                                            ThemedSheetDragHandle(
+                                                style = handleStyle,
+                                                color = if (isDockedDragging) cs.primary else defaultHandleColor,
+                                                secondaryColor = cs.secondary,
                                             )
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(bottom = 4.dp),
                                             ) {
                                                 for (detent in DockedViewportDetent.entries) {
                                                     Box(
@@ -4005,13 +3997,20 @@ fun WorldScreen(
                                                                 } else {
                                                                     cs.outline.copy(alpha = 0.4f)
                                                                 },
-                                                                CircleShape,
+                                                                look.badgeShape,
                                                             ),
                                                     )
                                                 }
                                             }
                                         }
                                     }
+                                },
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("world_active_tool_sheet"),
+                                ) {
                                     CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
                                         when {
                                             camControlsExpanded -> {

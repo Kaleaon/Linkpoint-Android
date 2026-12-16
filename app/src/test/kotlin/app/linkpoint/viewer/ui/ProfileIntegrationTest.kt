@@ -69,7 +69,7 @@ class ProfileIntegrationTest {
         val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
         val supportSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasSupport.kt").readText()
         val pickerSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt").readText()
-        assertTrue("Must use theme-adaptive ThemedToolPanel", src.contains("ThemedToolPanel"))
+        assertTrue("Must use theme-adaptive ThemedDialog", src.contains("ThemedDialog"))
         assertFalse("Dialog must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(src))
         assertFalse("Support must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(supportSrc))
         assertFalse("Picker must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(pickerSrc))

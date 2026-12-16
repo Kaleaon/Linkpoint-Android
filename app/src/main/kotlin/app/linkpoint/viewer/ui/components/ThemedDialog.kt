@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -227,8 +229,14 @@ fun ThemedDialog(
     showCloseButton: Boolean = true,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
+    maxWidth: Dp = 460.dp,
+    maxHeight: Dp = 680.dp,
+    widthFraction: Float = 0.92f,
+    fillMaxHeight: Boolean = false,
+    paneTitleText: String = title,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     playTransitionSound: Boolean = true,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
@@ -271,11 +279,18 @@ fun ThemedDialog(
         properties = properties,
     ) {
         val baseModifier = modifier
-            .fillMaxWidth(0.92f)
-            .widthIn(max = 460.dp)
-            .heightIn(max = 680.dp)
+            .then(if (!properties.decorFitsSystemWindows) Modifier.systemBarsPadding() else Modifier)
+            .fillMaxWidth(widthFraction)
+            .then(if (maxWidth != Dp.Unspecified) Modifier.widthIn(max = maxWidth) else Modifier)
+            .then(
+                when {
+                    fillMaxHeight -> Modifier.fillMaxHeight()
+                    maxHeight != Dp.Unspecified -> Modifier.heightIn(max = maxHeight)
+                    else -> Modifier
+                },
+            )
             .imePadding()
-            .semantics { paneTitle = title }
+            .semantics { paneTitle = paneTitleText }
 
         val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
             pack = pack,
@@ -301,12 +316,13 @@ fun ThemedDialog(
                     closeContentDescription = resolvedCloseCd,
                     playCloseSound = !playTransitionSound,
                     showDividerAndBelowSubtitle = true,
+                    headerActions = headerActions,
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .weight(1f, fill = fillMaxHeight)
                         .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(
                             horizontal = 16.dp,

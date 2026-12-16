@@ -47,7 +47,7 @@ import app.linkpoint.viewer.theme.NavChrome
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
  * pill with a pack-native drag indicator.
  */
-internal enum class SheetDragHandleStyle {
+enum class SheetDragHandleStyle {
     ROUNDED_PILL,
     SHARP_BAR,
     CHAMFERED_BAR,
@@ -197,6 +197,84 @@ internal fun ThemedSheetDragHandle(
 }
 
 /**
+ * Reusable layout-pack-native docked sheet surface for non-modal bottom sheet hosts
+ * (such as `SystemDialogSheetHost` and `WorldScreen`'s docked tool host) and [ThemedBottomSheet].
+ *
+ * Applies [sheetTopShapeFor], [sheetDragHandleStyleFor], [modalChromeTokens],
+ * [themedChromeSurfaceDecoration], and TalkBack `paneTitle` semantics across all 21 layout packs.
+ */
+@Composable
+fun ThemedDockedSheetSurface(
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    paneTitleText: String? = null,
+    showDragHandle: Boolean = true,
+    applyNavigationBarsPadding: Boolean = true,
+    applyImePadding: Boolean = true,
+    dragHandle: (@Composable (SheetDragHandleStyle, Color) -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val pack = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val resolvedLook = LocalLinkpointLook.current
+    val tokens = modalChromeTokens(
+        pack = pack,
+        accentColor = accentColor,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        extra = lp,
+        resolvedLook = resolvedLook,
+    )
+    val sheetShape = sheetTopShapeFor(pack)
+    val dragHandleStyle = sheetDragHandleStyleFor(pack)
+
+    val baseSurfaceModifier = modifier
+        .fillMaxWidth()
+        .then(
+            if (!paneTitleText.isNullOrBlank()) {
+                Modifier.semantics { paneTitle = paneTitleText }
+            } else {
+                Modifier
+            },
+        )
+    val decoratedSurfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
+        pack = pack,
+        accentColor = accentColor,
+        colorScheme = cs,
+        glassAlpha = 0.88f,
+    )
+
+    Surface(
+        modifier = decoratedSurfaceModifier,
+        shape = sheetShape,
+        color = tokens.surfaceColor,
+        contentColor = tokens.contentColor,
+        border = tokens.border,
+        tonalElevation = if (tokens.panelStyle.elevatedChrome) 6.dp else 0.dp,
+        shadowElevation = if (tokens.panelStyle.elevatedChrome) 10.dp else 2.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
+                .then(if (applyImePadding) Modifier.imePadding() else Modifier),
+        ) {
+            if (dragHandle != null) {
+                dragHandle(dragHandleStyle, tokens.dragHandleColor)
+            } else if (showDragHandle) {
+                ThemedSheetDragHandle(
+                    style = dragHandleStyle,
+                    color = tokens.dragHandleColor,
+                    secondaryColor = cs.secondary,
+                )
+            }
+            content()
+        }
+    }
+}
+
+/**
  * Shared layout-pack-native modal bottom sheet replacing raw Material 3 `ModalBottomSheet` across
  * Linkpoint.
  *
@@ -261,8 +339,6 @@ fun ThemedBottomSheet(
         extra = lp,
         resolvedLook = resolvedLook,
     )
-    val sheetShape = sheetTopShapeFor(pack)
-    val dragHandleStyle = sheetDragHandleStyleFor(pack)
 
     ModalBottomSheet(
         onDismissRequest = handleDismissRequest,
@@ -273,62 +349,30 @@ fun ThemedBottomSheet(
         dragHandle = null,
         modifier = modifier,
     ) {
-        val baseSurfaceModifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (!paneTitleText.isNullOrBlank()) {
-                    Modifier.semantics { paneTitle = paneTitleText }
-                } else {
-                    Modifier
-                },
-            )
-        val decoratedSurfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
-            pack = pack,
+        ThemedDockedSheetSurface(
             accentColor = accentColor,
-            colorScheme = cs,
-            glassAlpha = 0.88f,
-        )
-
-        Surface(
-            modifier = decoratedSurfaceModifier,
-            shape = sheetShape,
-            color = tokens.surfaceColor,
-            contentColor = tokens.contentColor,
-            border = tokens.border,
-            tonalElevation = if (tokens.panelStyle.elevatedChrome) 6.dp else 0.dp,
-            shadowElevation = if (tokens.panelStyle.elevatedChrome) 10.dp else 2.dp,
+            paneTitleText = paneTitleText,
+            showDragHandle = showDragHandle,
+            applyNavigationBarsPadding = true,
+            applyImePadding = true,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding(),
-            ) {
-                if (showDragHandle) {
-                    ThemedSheetDragHandle(
-                        style = dragHandleStyle,
-                        color = tokens.dragHandleColor,
-                        secondaryColor = cs.secondary,
-                    )
-                }
-                if (title != null) {
-                    ThemedToolPanel(
-                        title = title,
-                        subtitle = subtitle,
-                        accentColor = accentColor,
-                        onClose = handleClose,
-                        playCloseSound = !playTransitionSound,
-                        closeTestTag = closeTestTag,
-                        closeContentDescription = closeContentDescription,
-                        headerActions = headerActions,
-                        scrollableBody = scrollableBody,
-                        embeddedInSheet = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        content = content,
-                    )
-                } else {
-                    content()
-                }
+            if (title != null) {
+                ThemedToolPanel(
+                    title = title,
+                    subtitle = subtitle,
+                    accentColor = accentColor,
+                    onClose = handleClose,
+                    playCloseSound = !playTransitionSound,
+                    closeTestTag = closeTestTag,
+                    closeContentDescription = closeContentDescription,
+                    headerActions = headerActions,
+                    scrollableBody = scrollableBody,
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    content = content,
+                )
+            } else {
+                content()
             }
         }
     }

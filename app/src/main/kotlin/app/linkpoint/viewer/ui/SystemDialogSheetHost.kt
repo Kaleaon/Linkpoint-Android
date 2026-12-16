@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -69,10 +68,11 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import java.util.Locale
@@ -452,7 +452,7 @@ private fun SystemDialogSheetContainer(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val maxSheetHeight = if (windowHeightDp > 0.dp) {
@@ -461,21 +461,18 @@ private fun SystemDialogSheetContainer(
         480.dp
     }
     val accent = if (isUrgent) cs.primary else cs.secondary
-    val cornerRadius = layout.cornerLarge
-    val sheetShape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
 
-    Surface(
+    ThemedDockedSheetSurface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 560.dp)
             .imePadding()
             .testTag("system_dialog_sheet_host"),
-        shape = sheetShape,
-        color = cs.surfaceContainerLow,
-        contentColor = cs.onSurface,
-        border = BorderStroke(1.5.dp, accent),
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
+        accentColor = accent,
+        paneTitleText = categoryLabel,
+        showDragHandle = true,
+        applyNavigationBarsPadding = false,
+        applyImePadding = false,
     ) {
         Column(
             modifier = Modifier
@@ -514,7 +511,7 @@ private fun SystemDialogSheetContainer(
                     )
                     if (queueSize > 1) {
                         Surface(
-                            shape = CircleShape,
+                            shape = look.badgeShape,
                             color = cs.surfaceContainerHighest,
                             contentColor = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("system_dialog_queue_badge"),

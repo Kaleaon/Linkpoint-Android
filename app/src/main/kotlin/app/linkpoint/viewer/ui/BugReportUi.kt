@@ -78,7 +78,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
@@ -105,6 +104,7 @@ import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -176,234 +176,230 @@ fun CrashDetectedDialog(
         GitHubBugReportBuilder.build(report = report, additionalNotes = notes)
     }
 
-    Dialog(onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) }) {
-        ThemedToolPanel(
-            title = "Previous Crash Detected",
-            subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
-            accentColor = cs.error,
-            onClose = { host.bugReporter.dismissCrashPrompt(report.id) },
-            scrollableBody = true,
+    ThemedDialog(
+        title = "Previous Crash Detected",
+        subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
+        accentColor = cs.error,
+        onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) },
+        scrollableBody = true,
+        maxWidth = 520.dp,
+        paneTitleText = "Previous crash detected",
+        modifier = Modifier.testTag("crash_detected_dialog"),
+    ) {
+        Text(
+            text = report.title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = cs.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.shell_bug_report_linkpoint_crashed_during_your_previous),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedTextField(
+            value = notes,
+            onValueChange = { notes = it.take(1000) },
+            label = { Text(stringResource(R.string.shell_bug_report_what_were_you_doing_optional)) },
+            maxLines = 3,
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .semantics { paneTitle = "Previous crash detected" }
-                .testTag("crash_detected_dialog"),
+                .testTag("crash_dialog_notes_input"),
+        )
+        ThemedButton(
+            onClick = { showTrace = !showTrace },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("crash_dialog_toggle_trace"),
+            variant = ThemedButtonVariant.TEXT,
         ) {
-            Text(
-                text = report.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = cs.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.shell_bug_report_linkpoint_crashed_during_your_previous),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedTextField(
-                value = notes,
-                onValueChange = { notes = it.take(1000) },
-                label = { Text(stringResource(R.string.shell_bug_report_what_were_you_doing_optional)) },
-                maxLines = 3,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("crash_dialog_notes_input"),
-            )
-            ThemedButton(
-                onClick = { showTrace = !showTrace },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("crash_dialog_toggle_trace"),
-                variant = ThemedButtonVariant.TEXT,
+            Text(if (showTrace) "Hide Sanitized Stack Trace" else "Inspect Sanitized Stack Trace")
+        }
+        if (showTrace) {
+            Surface(
+                color = cs.surfaceContainerLowest,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (showTrace) "Hide Sanitized Stack Trace" else "Inspect Sanitized Stack Trace")
-            }
-            if (showTrace) {
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = report.stackTrace.ifBlank { report.message },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = cs.onSurface,
-                        modifier = Modifier.padding(8.dp),
-                    )
-                }
-            }
-            val crashHasScene = report.sceneReportMarkdown.isNotBlank()
-            val crashHasSnap = !report.snapshotFileName.isNullOrBlank() || !report.snapshotThumbnailDataUri.isNullOrBlank()
-            if (crashHasScene || crashHasSnap) {
-                val crashAttachments = buildList {
-                    if (crashHasScene) add("Full 3D Scene (${report.sceneDrawnCount}/${report.sceneObjectCount} objs)")
-                    if (crashHasSnap) add("Snapshot (${report.snapshotWidthPx}x${report.snapshotHeightPx})")
-                }.joinToString(" · ")
                 Text(
-                    text = stringResource(R.string.shell_bug_report_included_diagnostics, crashAttachments),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier.testTag("crash_dialog_attachments_info"),
+                    text = report.stackTrace.ifBlank { report.message },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = cs.onSurface,
+                    modifier = Modifier.padding(8.dp),
                 )
             }
-            if (githubPreview.isTruncated) {
-                Text(
-                    text = stringResource(R.string.shell_bug_report_long_stack_trace_will_be),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.tertiary,
-                    modifier = Modifier.testTag("crash_dialog_truncation_notice"),
+        }
+        val crashHasScene = report.sceneReportMarkdown.isNotBlank()
+        val crashHasSnap = !report.snapshotFileName.isNullOrBlank() || !report.snapshotThumbnailDataUri.isNullOrBlank()
+        if (crashHasScene || crashHasSnap) {
+            val crashAttachments = buildList {
+                if (crashHasScene) add("Full 3D Scene (${report.sceneDrawnCount}/${report.sceneObjectCount} objs)")
+                if (crashHasSnap) add("Snapshot (${report.snapshotWidthPx}x${report.snapshotHeightPx})")
+            }.joinToString(" · ")
+            Text(
+                text = stringResource(R.string.shell_bug_report_included_diagnostics, crashAttachments),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.testTag("crash_dialog_attachments_info"),
+            )
+        }
+        if (githubPreview.isTruncated) {
+            Text(
+                text = stringResource(R.string.shell_bug_report_long_stack_trace_will_be),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.tertiary,
+                modifier = Modifier.testTag("crash_dialog_truncation_notice"),
+            )
+        }
+        ThemedButton(
+            onClick = {
+                host.bugReporter.sendBugReportToGitHub(
+                    ctx = ctx,
+                    report = report,
+                    additionalNotes = notes,
                 )
-            }
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = cs.error,
+                contentColor = cs.onError,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = "Send bug report to GitHub" }
+                .testTag("crash_dialog_send_github"),
+        ) {
+            Icon(Icons.Filled.BugReport, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.shell_bug_report_send_bug_report), fontWeight = FontWeight.SemiBold)
+        }
+        if (AutoBugReporter.isValidEndpoint(endpoint)) {
             ThemedButton(
+                enabled = !uploadingReports,
                 onClick = {
-                    host.bugReporter.sendBugReportToGitHub(
-                        ctx = ctx,
-                        report = report,
-                        additionalNotes = notes,
-                    )
+                    if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
+                    scope.launch {
+                        val res = host.bugReporter.uploadReportByIdNow(report.id)
+                        saveNotice = res.message
+                        if (res.uploaded) {
+                            host.bugReporter.dismissCrashPrompt(report.id)
+                        }
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
+                    containerColor = cs.secondary,
+                    contentColor = cs.onSecondary,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Send bug report to GitHub" }
-                    .testTag("crash_dialog_send_github"),
+                    .semantics { contentDescription = "Send crash report to reporting endpoint" }
+                    .testTag("crash_dialog_upload"),
             ) {
-                Icon(Icons.Filled.BugReport, contentDescription = null)
+                Icon(Icons.Filled.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.shell_bug_report_send_bug_report), fontWeight = FontWeight.SemiBold)
-            }
-            if (AutoBugReporter.isValidEndpoint(endpoint)) {
-                ThemedButton(
-                    enabled = !uploadingReports,
-                    onClick = {
-                        if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
-                        scope.launch {
-                            val res = host.bugReporter.uploadReportByIdNow(report.id)
-                            saveNotice = res.message
-                            if (res.uploaded) {
-                                host.bugReporter.dismissCrashPrompt(report.id)
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.secondary,
-                        contentColor = cs.onSecondary,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = "Send crash report to reporting endpoint" }
-                        .testTag("crash_dialog_upload"),
-                ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint",
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            ThemedButton(
-                onClick = {
-                    val res = host.bugReporter.saveReportToDownloads(
-                        ctx = ctx,
-                        report = report,
-                        additionalNotes = notes,
-                        markAsReviewed = false,
-                    )
-                    when (res) {
-                        is BugReportSaveResult.Saved -> {
-                            saveNotice = "Saved to ${res.locationLabel}"
-                        }
-
-                        is BugReportSaveResult.NeedsDocumentPicker -> {
-                            pendingSafExport = res
-                            createDocLauncher.launch(res.suggestedFileName)
-                        }
-
-                        is BugReportSaveResult.Failed -> {
-                            saveNotice = "Save failed: ${res.reason}"
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Save crash report to Downloads folder" }
-                    .testTag("crash_dialog_save_downloads"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(Icons.Filled.Download, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.shell_bug_report_save_to_downloads))
-            }
-            saveNotice?.let { msg ->
                 Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = extra.ok,
-                    modifier = Modifier.linkpointPoliteStatus(),
+                    if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint",
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
+        }
+        ThemedButton(
+            onClick = {
+                val res = host.bugReporter.saveReportToDownloads(
+                    ctx = ctx,
+                    report = report,
+                    additionalNotes = notes,
+                    markAsReviewed = false,
+                )
+                when (res) {
+                    is BugReportSaveResult.Saved -> {
+                        saveNotice = "Saved to ${res.locationLabel}"
+                    }
+
+                    is BugReportSaveResult.NeedsDocumentPicker -> {
+                        pendingSafExport = res
+                        createDocLauncher.launch(res.suggestedFileName)
+                    }
+
+                    is BugReportSaveResult.Failed -> {
+                        saveNotice = "Save failed: ${res.reason}"
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = "Save crash report to Downloads folder" }
+                .testTag("crash_dialog_save_downloads"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(Icons.Filled.Download, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.shell_bug_report_save_to_downloads))
+        }
+        saveNotice?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = extra.ok,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+        ThemedButton(
+            onClick = {
+                if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
+                val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
+                host.bugReporter.shareReport(ctx, latest)
+                host.bugReporter.dismissCrashPrompt(report.id)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("crash_dialog_share"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(Icons.Filled.Share, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.shell_bug_report_share))
+        }
+        ThemedFlowActionRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+        ) {
             ThemedButton(
                 onClick = {
                     if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
                     val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
-                    host.bugReporter.shareReport(ctx, latest)
+                    host.bugReporter.copyReportToClipboard(ctx, latest)
                     host.bugReporter.dismissCrashPrompt(report.id)
                 },
                 modifier = Modifier
-                    .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("crash_dialog_share"),
-                variant = ThemedButtonVariant.OUTLINED,
+                    .testTag("crash_dialog_copy"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
-                Icon(Icons.Filled.Share, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.shell_bug_report_share))
+                Text(stringResource(R.string.shell_bug_report_copy_markdown))
             }
-            ThemedFlowActionRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 8.dp,
+            ThemedButton(
+                onClick = { host.bugReporter.dismissCrashPrompt(report.id) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = "Dismiss crash report prompt" }
+                    .testTag("crash_dialog_dismiss"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
-                ThemedButton(
-                    onClick = {
-                        if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
-                        val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
-                        host.bugReporter.copyReportToClipboard(ctx, latest)
-                        host.bugReporter.dismissCrashPrompt(report.id)
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("crash_dialog_copy"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.shell_bug_report_copy_markdown))
-                }
-                ThemedButton(
-                    onClick = { host.bugReporter.dismissCrashPrompt(report.id) },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = "Dismiss crash report prompt" }
-                        .testTag("crash_dialog_dismiss"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.shell_bug_report_not_now))
-                }
+                Text(stringResource(R.string.shell_bug_report_not_now))
             }
         }
     }
@@ -1581,25 +1577,21 @@ private fun BugReportCard(
     var inspectedDetail by remember(report.id) { mutableStateOf<Pair<String, String>?>(null) }
 
     inspectedDetail?.let { (detailTitle, detailBody) ->
-        Dialog(onDismissRequest = { inspectedDetail = null }) {
-            ThemedToolPanel(
-                title = detailTitle,
-                subtitle = report.title,
-                accentColor = accent,
-                onClose = { inspectedDetail = null },
-                scrollableBody = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp),
-            ) {
-                Text(
-                    text = detailBody,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                    ),
-                    color = cs.onSurface,
-                )
-            }
+        ThemedDialog(
+            title = detailTitle,
+            subtitle = report.title,
+            accentColor = accent,
+            onDismissRequest = { inspectedDetail = null },
+            scrollableBody = true,
+            maxWidth = 560.dp,
+        ) {
+            Text(
+                text = detailBody,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                ),
+                color = cs.onSurface,
+            )
         }
     }
 
