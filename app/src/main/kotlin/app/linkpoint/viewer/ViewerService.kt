@@ -1268,6 +1268,7 @@ open class ViewerService : Service() {
             val localized = LocalizedContextProvider.wrap(context)
             ensureNotificationChannel(localized)
             val liveUpdateSpec = LiveUpdateNotificationSupport.resolveSpec(
+                context = localized,
                 sdkInt = sdkInt,
                 canPostPromoted = canPostPromoted,
                 voiceActive = voiceActive,
