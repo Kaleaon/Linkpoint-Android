@@ -20,10 +20,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
-    "app/src/main/res",
-    "app/src/test/kotlin",
     "gradle/wrapper",
     "tools/ci",
+)
+
+SNAPSHOT_DIRS = (
+    *FIXTURE_DIRS,
+    "app/src/main/res",
+    "app/src/test/kotlin",
 )
 
 FIXTURE_FILES = (
@@ -38,6 +42,19 @@ FIXTURE_FILES = (
     "gradle/verification-metadata.xml",
     "gradlew",
     "tools/compile_materials.sh",
+)
+
+STUB_STRINGS_XML = (
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    "<resources>\n"
+    '    <string name="app_name">Linkpoint</string>\n'
+    '    <string name="stub_greeting">Hello</string>\n'
+    "</resources>\n"
+)
+
+STUB_ALLOWLIST_HEADER = (
+    "# Allowlist of legacy Android unit tests that read production .kt source files\n"
+    "# Format: <repo-relative-path> <max_scraping_checks>\n"
 )
 
 
@@ -66,14 +83,38 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         super().setUpClass()
         cls._snapshot_tmpdir = tempfile.TemporaryDirectory()
-        cls._snapshot_root = Path(cls._snapshot_tmpdir.name)
-        for rel_dir in FIXTURE_DIRS:
-            shutil.copytree(REPO_ROOT / rel_dir, cls._snapshot_root / rel_dir)
-        for rel_file in FIXTURE_FILES:
-            dest = cls._snapshot_root / rel_file
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(REPO_ROOT / rel_file, dest)
-        _set_tree_writable(cls._snapshot_root, writable=False)
+        try:
+            root = Path(cls._snapshot_tmpdir.name)
+            for rel_dir in FIXTURE_DIRS:
+                shutil.copytree(
+                    REPO_ROOT / rel_dir,
+                    root / rel_dir,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
+            for rel_file in FIXTURE_FILES:
+                dest = root / rel_file
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO_ROOT / rel_file, dest)
+
+            # Stub large XML resource and Kotlin test trees to keep isolated tests fast.
+            stub_strings = root / "app/src/main/res/values/strings.xml"
+            stub_strings.parent.mkdir(parents=True, exist_ok=True)
+            stub_strings.write_text(STUB_STRINGS_XML, encoding="utf-8")
+
+            (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
+                parents=True, exist_ok=True
+            )
+
+            allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
+            allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
+
+            _set_tree_writable(root, writable=False)
+            cls._snapshot_root = root
+        except Exception:
+            if Path(cls._snapshot_tmpdir.name).exists():
+                _set_tree_writable(Path(cls._snapshot_tmpdir.name), writable=True)
+            cls._snapshot_tmpdir.cleanup()
+            raise
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -87,12 +128,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def _create_repo_fixture(self, writable_dirs: Iterable[str] = ()) -> Path:
         writable = set(writable_dirs)
-        unknown = writable - set(FIXTURE_DIRS)
+        unknown = writable - set(SNAPSHOT_DIRS)
         if unknown:
             raise ValueError(f"Unknown writable_dirs entries: {sorted(unknown)}")
 
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for rel_dir in FIXTURE_DIRS:
+        for rel_dir in SNAPSHOT_DIRS:
             src = self._snapshot_root / rel_dir
             dest = tmpdir / rel_dir
             if rel_dir in writable:
@@ -129,8 +170,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
     def test_passes_with_current_reusable_verify_workflow(self) -> None:
-        fixture = self._create_repo_fixture()
-        result = self._run_guardrails(fixture)
+        # Full-repository end-to-end smoke test covering all XML catalogs,
+        # Kotlin tests, and real allowlist entries.
+        result = self._run_guardrails(REPO_ROOT)
         self.assertEqual(
             result.returncode,
             0,
@@ -517,6 +559,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
 
+    def test_fails_when_audit_open_prs_misses_sensitive_path_pattern(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = "return any(path_matches_pattern(normalized, pattern) for pattern in patterns)"
+        replacement = "return False"
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("audit_open_prs.py: does not protect sensitive-paths.json pattern", result.stderr)
+        self.assertIn("app/src/main/kotlin/app/linkpoint/viewer/world/", result.stderr)
+
+    def test_fails_when_audit_open_prs_default_merge_method_mismatches_ruleset(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = 'DEFAULT_MERGE_METHOD = "SQUASH"'
+        replacement = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('SQUASH'), got 'MERGE'",
+            result.stderr,
+        )
+
     def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
@@ -644,7 +716,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         for rule in ruleset["rules"]:
             if rule.get("type") == "merge_queue":
                 rule["parameters"]["grouping_strategy"] = "HEADGREEN"
-                rule["parameters"]["merge_method"] = "MERGE"
+                rule["parameters"]["merge_method"] = "SQUASH"
                 rule["parameters"]["check_response_timeout_minutes"] = 30
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
@@ -715,18 +787,26 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("NewReadLinesSourceTest.kt", result.stderr)
 
     def test_fails_when_allowlisted_test_exceeds_scraping_ceiling(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
+        rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
-        first_entry = next(
-            line.strip()
-            for line in allowlist.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.strip().startswith("#")
+        allowlist.write_text(
+            allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
+            encoding="utf-8",
         )
-        rel_path = first_entry.split()[0]
         target_test = fixture / rel_path
+        target_test.parent.mkdir(parents=True, exist_ok=True)
         target_test.write_text(
-            target_test.read_text(encoding="utf-8")
-            + '\n// Extra scraping check\nfun extra() { "".contains("x") }\n',
+            'package app.linkpoint.viewer.ui\n'
+            'import java.io.File\n'
+            'class SyntheticAllowlistedScraperTest {\n'
+            '    fun check() {\n'
+            '        val src = File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()\n'
+            '        src.contains("WorldScreen")\n'
+            '    }\n'
+            '    // Extra scraping check\n'
+            '    fun extra() { "".contains("x") }\n'
+            '}\n',
             encoding="utf-8",
         )
 
@@ -736,15 +816,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn(rel_path, result.stderr)
 
     def test_fails_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
+        rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
-        first_entry = next(
-            line.strip()
-            for line in allowlist.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.strip().startswith("#")
+        allowlist.write_text(
+            allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
+            encoding="utf-8",
         )
-        rel_path = first_entry.split()[0]
         target_test = fixture / rel_path
+        target_test.parent.mkdir(parents=True, exist_ok=True)
         target_test.write_text(
             "package app.linkpoint.viewer\nclass MigratedTest { fun ok() {} }\n",
             encoding="utf-8",
@@ -1085,6 +1165,39 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                         f'{rel_path}: missing required local check "{check}"',
                         result.stderr,
                     )
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_native_texcomp_task(self) -> None:
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '.githooks/pre-commit: missing required CI task ":app:testNativeTexcomp"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                'AGENTS.md: missing required CI task ":app:testNativeTexcomp"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                'reusable-verify.yml: expected active CI task ":app:testNativeTexcomp" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(":app:testNativeTexcomp", content)
+                target_path.write_text(
+                    content.replace(":app:testNativeTexcomp", "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
 
     def test_fails_when_pre_commit_uses_gnu_grep_p(self) -> None:
         for forbidden_line in (

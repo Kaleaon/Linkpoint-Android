@@ -145,8 +145,14 @@ object DeviceCapabilityProbe {
     /**
      * Probe device RAM, CPU cores, OpenGL ES version, and Vulkan 1.1 capability from Android
      * system services without opening an EGL or Vulkan context.
+     *
+     * Pass [allowEglProbe] = `true` only from background threads when an offscreen EGL probe is
+     * explicitly desired; cold startup paths must keep the default `false`.
      */
-    fun probe(context: Context): DeviceCapabilityProfile = runCatching {
+    fun probe(
+        context: Context,
+        allowEglProbe: Boolean = false,
+    ): DeviceCapabilityProfile = runCatching {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(memInfo)
@@ -155,7 +161,10 @@ object DeviceCapabilityProbe {
         val memoryClassMb = am?.memoryClass?.coerceAtLeast(0) ?: 0
         val cpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(0)
         val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
-        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context)
+        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(
+            context,
+            allowEglProbe = allowEglProbe,
+        )
         val vulkanDenylisted = RenderBackendProbe.isVulkanDriverDenylisted(vulkanCapability)
         classify(
             isLowRamDevice = isLowRam,
