@@ -30,7 +30,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.ConnectionState
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1184,14 +1184,14 @@ fun GridSearchScreen(host: ViewerHost) {
     }
 
     if (regionDialogOpen) {
-        Dialog(
+        ThemedModalDialog(
             onDismissRequest = { regionDialogOpen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
+        ) { dismiss ->
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_region_dialog_title),
                 subtitle = stringResource(R.string.commerce_grid_search_region_dialog_subtitle),
-                onClose = { regionDialogOpen = false },
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp)
@@ -1261,10 +1261,10 @@ fun GridSearchScreen(host: ViewerHost) {
 
     // Place Inspector Sheet (resolved via ParcelInfoRequest -> ParcelInfoReply)
     selectedPlace?.let { info ->
-        Dialog(
+        ThemedModalDialog(
             onDismissRequest = { selectedPlace = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
+        ) { dismiss ->
             ThemedToolPanel(
                 title = info.name.ifBlank { "Parcel" },
                 subtitle = buildString {
@@ -1273,7 +1273,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     append(" · ${info.maturityLabel}")
                     append(" · Traffic: %.0f".format(info.dwell))
                 },
-                onClose = { selectedPlace = null },
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
@@ -1398,10 +1398,10 @@ fun GridSearchScreen(host: ViewerHost) {
 
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
-        Dialog(
+        ThemedModalDialog(
             onDismissRequest = { selectedEvent = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
+        ) { dismiss ->
             ThemedToolPanel(
                 title = info.name.ifBlank { "Event #${info.eventId}" },
                 subtitle = buildList {
@@ -1410,7 +1410,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     if (info.durationMinutes > 0L) add("${info.durationMinutes} min")
                     add(info.maturityLabel)
                 }.joinToString(" · "),
-                onClose = { selectedEvent = null },
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
@@ -1534,13 +1534,13 @@ fun GridSearchScreen(host: ViewerHost) {
     selectedGroup?.let { profile ->
         val isMember = myGroups.any { it.id == profile.groupId }
         val needsFeeConfirmation = !isMember && profile.openEnrollment && profile.membershipFee > 0 && confirmJoinFeeGroupId == profile.groupId
-        Dialog(
+        ThemedModalDialog(
             onDismissRequest = {
                 selectedGroup = null
                 confirmJoinFeeGroupId = null
             },
             properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
+        ) { dismiss ->
             ThemedToolPanel(
                 title = profile.name.ifBlank { "Group" },
                 subtitle = buildString {
@@ -1548,10 +1548,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
                     append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
                 },
-                onClose = {
-                    selectedGroup = null
-                    confirmJoinFeeGroupId = null
-                },
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
@@ -1776,10 +1773,10 @@ fun GridSearchScreen(host: ViewerHost) {
     selectedClassified?.let { detail ->
         val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
         val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
-        Dialog(
+        ThemedModalDialog(
             onDismissRequest = { selectedClassified = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
+        ) { dismiss ->
             ThemedToolPanel(
                 title = detail.name.ifBlank { "Classified" },
                 subtitle = listOf(
@@ -1787,7 +1784,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     detail.simName.takeIf { it.isNotBlank() },
                     "L$${detail.priceForListing}",
                 ).filterNotNull().joinToString(" · "),
-                onClose = { selectedClassified = null },
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)

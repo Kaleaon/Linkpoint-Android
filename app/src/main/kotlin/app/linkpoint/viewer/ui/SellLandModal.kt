@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -230,10 +230,10 @@ fun SellLandModal(
         stringResource(R.string.settings_sell_land_summary_not_for_sale, parcelTitle, formattedArea)
     }
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -245,7 +245,7 @@ fun SellLandModal(
                     if (isCurrentlyForSale) R.string.settings_sell_land_edit_title else R.string.settings_sell_land_title,
                 ),
                 accentColor = cs.primary,
-                onClose = onDismiss,
+                onClose = dismiss,
                 modifier = modifier
                     .fillMaxWidth(0.92f)
                     .padding(vertical = 16.dp)
@@ -524,7 +524,7 @@ fun SellLandModal(
                         verticalSpacing = 8.dp,
                     ) {
                         ThemedButton(
-                            onClick = onDismiss,
+                            onClick = dismiss,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

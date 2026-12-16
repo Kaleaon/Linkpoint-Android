@@ -82,7 +82,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import app.linkpoint.core.model.ConnectionState
@@ -110,6 +109,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -251,7 +251,7 @@ fun ScriptCautionModal(
         "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
     }
 
-    Dialog(onDismissRequest = onDeny) {
+    ThemedModalDialog(onDismissRequest = onDeny) { dismiss ->
         Surface(
             shape = MaterialTheme.shapes.large,
             color = cs.errorContainer,
@@ -335,7 +335,7 @@ fun ScriptCautionModal(
                         Text(stringResource(R.string.shell_notification_center_grant))
                     }
                     ThemedButton(
-                        onClick = onDeny,
+                        onClick = dismiss,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.error,
                             contentColor = cs.onError,
@@ -537,13 +537,13 @@ fun SimulatorAlertModalDialog(
     val item = active ?: return
     val cs = MaterialTheme.colorScheme
 
-    Dialog(
-        onDismissRequest = {},
+    ThemedModalDialog(
+        onDismissRequest = { host.acknowledgeModalAlert(item.id) },
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
         ),
-    ) {
+    ) { dismiss ->
         Surface(
             shape = MaterialTheme.shapes.large,
             color = cs.surfaceContainerHigh,
@@ -612,7 +612,7 @@ fun SimulatorAlertModalDialog(
                 }
 
                 ThemedButton(
-                    onClick = { host.acknowledgeModalAlert(item.id) },
+                    onClick = dismiss,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -642,7 +642,7 @@ fun LoadUrlCautionModal(
     var launchError by remember(item.id, item.url) { mutableStateOf<String?>(null) }
     var linkCopied by remember(item.id, item.url) { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = { host.dismissWebLinkCaution(markRead = true) }) {
+    ThemedModalDialog(onDismissRequest = { host.dismissWebLinkCaution(markRead = true) }) { dismiss ->
         Surface(
             shape = MaterialTheme.shapes.large,
             color = cs.surfaceContainerHigh,
@@ -801,7 +801,7 @@ fun LoadUrlCautionModal(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ThemedButton(
-                        onClick = { host.dismissWebLinkCaution(markRead = true) },
+                        onClick = dismiss,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)

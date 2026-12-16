@@ -70,7 +70,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -85,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -266,8 +266,9 @@ private fun LslScriptEditorDialogContent(
         hasLoadedSource = hasLoadedSource,
         readOnly = readOnly,
     )
+    val dismissAction = LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)
     val requestDismiss = {
-        when (LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)) {
+        when (dismissAction) {
             LslEditorDismissAction.BLOCK -> Unit
             LslEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
             LslEditorDismissAction.DISMISS -> onDismiss()
@@ -372,13 +373,19 @@ private fun LslScriptEditorDialogContent(
         )
     }
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = requestDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
-    ) {
+        canDismiss = dismissAction == LslEditorDismissAction.DISMISS,
+        onDismissBlocked = {
+            if (dismissAction == LslEditorDismissAction.CONFIRM_DISCARD) {
+                showDiscardConfirm = true
+            }
+        },
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -516,13 +523,10 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier.testTag("lsl_mono_toggle"),
                             )
                         }
-                        ThemedIconButton(
-                            onClick = requestDismiss,
+                        LslScriptEditorCloseIconButton(
                             enabled = !saving,
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("lsl_close_button"),
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_lsl_script_editor_close))
-                        }
+                            requestDismiss = dismiss,
+                        )
                     }
 
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
@@ -804,7 +808,7 @@ private fun LslScriptEditorDialogContent(
                         }
                         if (readOnly) {
                             ThemedButton(
-                                onClick = requestDismiss,
+                                onClick = dismiss,
                                 variant = ThemedButtonVariant.TEXT,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
@@ -909,6 +913,20 @@ private fun LslScriptEditorDialogContent(
             confirmTestTag = "lsl_discard_confirm",
             dismissTestTag = "lsl_discard_cancel",
         )
+    }
+}
+
+@Composable
+private fun LslScriptEditorCloseIconButton(
+    enabled: Boolean,
+    requestDismiss: () -> Unit,
+) {
+    ThemedIconButton(
+        onClick = requestDismiss,
+        enabled = enabled,
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("lsl_close_button"),
+    ) {
+        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_lsl_script_editor_close))
     }
 }
 

@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ObjectPayPrice
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -403,13 +403,13 @@ fun LindenPaymentModal(
     }
     val validationText = LindenPaymentModalDefaults.validationMessage(evaluation.validation)
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = handleDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
-    ) {
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -430,7 +430,7 @@ fun LindenPaymentModal(
                     is PaymentTarget.InWorldObject -> "In-World Object Payment"
                 },
                 accentColor = if (target.isResident) cs.secondary else cs.primary,
-                onClose = handleDismiss,
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .testTag("linden_payment_modal"),
@@ -552,7 +552,7 @@ fun LindenPaymentModal(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ThemedButton(
-                                    onClick = handleDismiss,
+                                    onClick = dismiss,
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     variant = ThemedButtonVariant.TEXT,
                                 ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
@@ -579,7 +579,7 @@ fun LindenPaymentModal(
                                 horizontalArrangement = Arrangement.End,
                             ) {
                                 ThemedButton(
-                                    onClick = handleDismiss,
+                                    onClick = dismiss,
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     variant = ThemedButtonVariant.TEXT,
                                 ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
@@ -712,7 +712,7 @@ fun LindenPaymentModal(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ThemedButton(
-                                    onClick = onDismiss,
+                                    onClick = dismiss,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("payment_cancel_button"),
@@ -940,7 +940,7 @@ fun LindenPaymentModal(
                             ) {
                                 if (target is PaymentTarget.AssetUploadFee) {
                                     ThemedButton(
-                                        onClick = handleDismiss,
+                                        onClick = dismiss,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("payment_cancel_button"),
@@ -1102,15 +1102,15 @@ fun BalanceAndPaymentsDialog(
         }
     }
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         ThemedToolPanel(
             title = "L$ Balance & Payments",
             subtitle = "Live Region Balance & Session Transfers",
             accentColor = cs.primary,
-            onClose = onDismiss,
+            onClose = dismiss,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .padding(vertical = 16.dp)
@@ -1235,7 +1235,7 @@ fun BalanceAndPaymentsDialog(
                 horizontalArrangement = Arrangement.End,
             ) {
                 ThemedButton(
-                    onClick = onDismiss,
+                    onClick = dismiss,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.TEXT,
                 ) {

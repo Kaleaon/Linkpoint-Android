@@ -48,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import app.linkpoint.core.ViewerSession
@@ -72,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -421,15 +421,15 @@ fun BuyLandModal(
     val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
     val formattedBalance = balance?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         ThemedToolPanel(
             title = stringResource(R.string.commerce_buy_land_title),
             subtitle = stringResource(R.string.commerce_buy_land_subtitle, parcelTitle, formattedArea),
             accentColor = cs.primary,
-            onClose = onDismiss,
+            onClose = dismiss,
             modifier = modifier
                 .fillMaxWidth(0.92f)
                 .padding(vertical = 16.dp)
@@ -698,7 +698,7 @@ fun BuyLandModal(
                     verticalSpacing = 8.dp,
                 ) {
                     ThemedButton(
-                        onClick = onDismiss,
+                        onClick = dismiss,
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarName
@@ -41,6 +40,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -133,10 +133,10 @@ internal fun InventoryTexturePickerDialog(
         },
     )
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -147,7 +147,7 @@ internal fun InventoryTexturePickerDialog(
             ThemedToolPanel(
                 title = title,
                 accentColor = cs.primary,
-                onClose = onDismiss,
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
@@ -359,10 +359,11 @@ internal fun EditDisplayNameDialog(
     val unavailableMsg = stringResource(R.string.social_profile_display_name_unavailable)
     val cooldownHint = stringResource(R.string.social_profile_display_name_cooldown_hint)
 
-    Dialog(
-        onDismissRequest = { if (!submitting) onDismiss() },
+    ThemedModalDialog(
+        onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+        canDismiss = !submitting,
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -373,7 +374,7 @@ internal fun EditDisplayNameDialog(
             ThemedToolPanel(
                 title = stringResource(R.string.social_profile_display_name_dialog_title),
                 accentColor = cs.primary,
-                onClose = { if (!submitting) onDismiss() },
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp)
@@ -414,7 +415,7 @@ internal fun EditDisplayNameDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     ThemedButton(
-                        onClick = onDismiss,
+                        onClick = dismiss,
                         variant = ThemedButtonVariant.TEXT,
                         enabled = !submitting,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -497,10 +498,10 @@ internal fun ProfileGroupInspectorDialog(
 
     val loadedGroup = (groupState as? AsyncLoadState.Loaded)?.data
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -510,7 +511,7 @@ internal fun ProfileGroupInspectorDialog(
             ThemedToolPanel(
                 title = loadedGroup?.name?.ifBlank { group.groupName } ?: group.groupName,
                 accentColor = cs.primary,
-                onClose = onDismiss,
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 480.dp)

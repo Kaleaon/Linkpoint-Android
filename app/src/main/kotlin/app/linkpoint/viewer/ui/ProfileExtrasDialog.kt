@@ -45,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
@@ -64,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -287,10 +287,10 @@ fun ProfileExtrasDialog(
         if (!isOwnProfile && isBlocked) append(" · Blocked")
     }
 
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -302,7 +302,7 @@ fun ProfileExtrasDialog(
                 title = resolvedTitle,
                 subtitle = resolvedSubtitle,
                 accentColor = cs.primary,
-                onClose = onDismiss,
+                onClose = dismiss,
                 headerActions = if (isOwnProfile && host.session.canSetDisplayName) {
                     {
                         ThemedButton(

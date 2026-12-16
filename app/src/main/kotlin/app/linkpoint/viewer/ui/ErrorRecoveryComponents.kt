@@ -17,7 +17,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.R
@@ -31,6 +30,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 
@@ -123,7 +123,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
     val extra = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
 
-    Dialog(onDismissRequest = { host.errorRecoveryManager.clearActiveError() }) {
+    ThemedModalDialog(onDismissRequest = { host.errorRecoveryManager.clearActiveError() }) { _ ->
         ThemedCard(
             modifier = Modifier
                 .fillMaxWidth()

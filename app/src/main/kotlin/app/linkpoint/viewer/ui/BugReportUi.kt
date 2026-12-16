@@ -78,7 +78,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
@@ -108,6 +107,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -156,12 +156,12 @@ fun CrashDetectedDialog(
         GitHubBugReportBuilder.build(report = report, additionalNotes = notes)
     }
 
-    Dialog(onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) }) {
+    ThemedModalDialog(onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) }) { dismiss ->
         ThemedToolPanel(
             title = "Previous Crash Detected",
             subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
             accentColor = cs.error,
-            onClose = { host.bugReporter.dismissCrashPrompt(report.id) },
+            onClose = dismiss,
             scrollableBody = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -369,7 +369,7 @@ fun CrashDetectedDialog(
                     Text(stringResource(R.string.shell_bug_report_copy_markdown))
                 }
                 ThemedButton(
-                    onClick = { host.bugReporter.dismissCrashPrompt(report.id) },
+                    onClick = dismiss,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1516,12 +1516,12 @@ private fun BugReportCard(
     var inspectedDetail by remember(report.id) { mutableStateOf<Pair<String, String>?>(null) }
 
     inspectedDetail?.let { (detailTitle, detailBody) ->
-        Dialog(onDismissRequest = { inspectedDetail = null }) {
+        ThemedModalDialog(onDismissRequest = { inspectedDetail = null }) { dismiss ->
             ThemedToolPanel(
                 title = detailTitle,
                 subtitle = report.title,
                 accentColor = accent,
-                onClose = { inspectedDetail = null },
+                onClose = dismiss,
                 scrollableBody = true,
                 modifier = Modifier
                     .fillMaxWidth()

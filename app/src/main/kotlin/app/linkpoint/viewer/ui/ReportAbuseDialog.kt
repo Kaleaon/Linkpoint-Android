@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportRequest
@@ -55,6 +54,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -147,10 +147,11 @@ fun ReportAbuseDialog(
         ReportAbuseValidation.formatLocation(target.regionName, target.position)
     }
 
-    Dialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
+    ThemedModalDialog(
+        onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+        canDismiss = !isSubmitting,
+    ) { dismiss ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,7 +163,7 @@ fun ReportAbuseDialog(
                 title = stringResource(R.string.report_abuse_title),
                 subtitle = stringResource(R.string.report_abuse_subtitle),
                 accentColor = cs.error,
-                onClose = { if (!isSubmitting) onDismiss() },
+                onClose = dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 540.dp)
@@ -379,7 +380,7 @@ fun ReportAbuseDialog(
                 ) {
                     if (submittedResult != null) {
                         ThemedButton(
-                            onClick = onDismiss,
+                            onClick = dismiss,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("report_abuse_done_btn"),
@@ -388,7 +389,7 @@ fun ReportAbuseDialog(
                         }
                     } else {
                         ThemedButton(
-                            onClick = onDismiss,
+                            onClick = dismiss,
                             enabled = !isSubmitting,
                             variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier

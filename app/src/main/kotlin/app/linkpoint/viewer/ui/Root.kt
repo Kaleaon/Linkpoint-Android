@@ -120,7 +120,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
@@ -160,6 +159,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -1247,12 +1247,12 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
     val cmd = pending ?: return
     val cs = MaterialTheme.colorScheme
 
-    Dialog(onDismissRequest = host::dismissPendingChatCommand) {
+    ThemedModalDialog(onDismissRequest = host::dismissPendingChatCommand) { dismiss ->
         ThemedToolPanel(
             title = stringResource(R.string.uri_chat_confirm_title),
             subtitle = stringResource(R.string.uri_chat_confirm_subtitle, cmd.channel),
             accentColor = cs.primary,
-            onClose = host::dismissPendingChatCommand,
+            onClose = dismiss,
             modifier =
             Modifier
                 .fillMaxWidth()
@@ -1282,7 +1282,7 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 ThemedButton(
-                    onClick = host::dismissPendingChatCommand,
+                    onClick = dismiss,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
                 ) {
@@ -1309,14 +1309,14 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
     val cs = MaterialTheme.colorScheme
     var joining by remember(current) { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = host::dismissGroupInspector) {
+    ThemedModalDialog(onDismissRequest = host::dismissGroupInspector) { dismiss ->
         when (current) {
             is app.linkpoint.viewer.UriGroupInspectorState.Loading -> {
                 ThemedToolPanel(
                     title = stringResource(R.string.uri_group_inspector_title),
                     subtitle = current.groupId.toString(),
                     accentColor = cs.primary,
-                    onClose = host::dismissGroupInspector,
+                    onClose = dismiss,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1341,7 +1341,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                     title = stringResource(R.string.uri_group_inspector_title),
                     subtitle = current.groupId.toString(),
                     accentColor = cs.error,
-                    onClose = host::dismissGroupInspector,
+                    onClose = dismiss,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1358,7 +1358,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.End,
                     ) {
                         ThemedButton(
-                            onClick = host::dismissGroupInspector,
+                            onClick = dismiss,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
@@ -1380,7 +1380,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
                     },
                     accentColor = cs.primary,
-                    onClose = host::dismissGroupInspector,
+                    onClose = dismiss,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1462,14 +1462,14 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
     val current = state ?: return
     val cs = MaterialTheme.colorScheme
 
-    Dialog(onDismissRequest = host::dismissParcelInspector) {
+    ThemedModalDialog(onDismissRequest = host::dismissParcelInspector) { dismiss ->
         when (current) {
             is app.linkpoint.viewer.UriParcelInspectorState.Loading -> {
                 ThemedToolPanel(
                     title = stringResource(R.string.uri_parcel_inspector_title),
                     subtitle = current.parcelId.toString(),
                     accentColor = cs.primary,
-                    onClose = host::dismissParcelInspector,
+                    onClose = dismiss,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1494,7 +1494,7 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                     title = stringResource(R.string.uri_parcel_inspector_title),
                     subtitle = current.parcelId.toString(),
                     accentColor = cs.error,
-                    onClose = host::dismissParcelInspector,
+                    onClose = dismiss,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1511,7 +1511,7 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.End,
                     ) {
                         ThemedButton(
-                            onClick = host::dismissParcelInspector,
+                            onClick = dismiss,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
@@ -1532,7 +1532,7 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                         append(" · ${info.maturityLabel}")
                     },
                     accentColor = cs.primary,
-                    onClose = host::dismissParcelInspector,
+                    onClose = dismiss,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1644,7 +1644,7 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     )
     var savedToRecent by remember(dest) { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = host::dismissPendingTeleport) {
+    ThemedModalDialog(onDismissRequest = host::dismissPendingTeleport) { dismiss ->
         ThemedToolPanel(
             title = stringResource(R.string.shell_root_teleport_to_slurl),
             subtitle =
@@ -1652,7 +1652,7 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 stringResource(R.string.shell_root_external_link_host, it)
             } ?: stringResource(R.string.shell_root_external_link),
             accentColor = cs.primary,
-            onClose = host::dismissPendingTeleport,
+            onClose = dismiss,
             modifier =
             Modifier
                 .fillMaxWidth()
@@ -1743,7 +1743,7 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 ThemedButton(
-                    onClick = host::dismissPendingTeleport,
+                    onClick = dismiss,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {

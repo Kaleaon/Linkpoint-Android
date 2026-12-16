@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -209,6 +210,66 @@ internal fun modalChromeTokens(
         destructiveContent = destructiveContent,
         dismissContent = dismissContent,
     )
+}
+
+/**
+ * Indicates that an enclosing modal host (such as [ThemedModalDialog]) is already emitting
+ * [UiInteractionSound.DRAWER_OPEN] / [UiInteractionSound.DRAWER_CLOSE] transition audio, so
+ * nested [ThemedToolPanel] close buttons suppress their default [UiInteractionSound.BUTTON_TAP].
+ */
+val LocalModalTransitionAudioActive = staticCompositionLocalOf { false }
+
+/**
+ * Lightweight audio-aware modal wrapper around [Dialog] for custom modal surfaces and
+ * [ThemedToolPanel]-backed dialogs that preserve their own layout geometry, insets, and
+ * [DialogProperties].
+ *
+ * Emits [UiInteractionSound.DRAWER_OPEN] once on initial entry (surviving configuration changes
+ * via `rememberSaveable`) and [UiInteractionSound.DRAWER_CLOSE] once on user-initiated dismissal
+ * (scrim tap, Back press, or invoking the `dismiss` lambda passed to [content]). Programmatic
+ * removal from composition does not emit a close cue.
+ */
+@Composable
+fun ThemedModalDialog(
+    onDismissRequest: () -> Unit,
+    properties: DialogProperties = DialogProperties(),
+    playTransitionSound: Boolean = true,
+    canDismiss: Boolean = true,
+    onDismissBlocked: (() -> Unit)? = null,
+    content: @Composable (dismiss: () -> Unit) -> Unit,
+) {
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
+    val performUiAudio = rememberUiAudioPerformer()
+    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (playTransitionSound && !openCueEmitted) {
+            openCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+        }
+    }
+    var closeCueEmitted by remember { mutableStateOf(false) }
+    val handleDismiss: () -> Unit = {
+        if (currentCanDismiss) {
+            if (playTransitionSound && !closeCueEmitted) {
+                closeCueEmitted = true
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+            currentOnDismiss()
+        } else {
+            currentOnDismissBlocked?.invoke()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = handleDismiss,
+        properties = properties,
+    ) {
+        CompositionLocalProvider(LocalModalTransitionAudioActive provides playTransitionSound) {
+            content(handleDismiss)
+        }
+    }
 }
 
 /**

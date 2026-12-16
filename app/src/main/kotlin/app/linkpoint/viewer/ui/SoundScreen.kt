@@ -57,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -92,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -983,11 +983,11 @@ private fun ParcelVideoPlayerDialog(
     DisposableEffect(exo) {
         onDispose { exo.release() }
     }
-    Dialog(onDismissRequest = onDismiss) {
+    ThemedModalDialog(onDismissRequest = onDismiss) { dismiss ->
         ThemedToolPanel(
             title = "Parcel Video Stream",
             subtitle = url,
-            onClose = onDismiss,
+            onClose = dismiss,
             modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).testTag("parcel_video_dialog"),
         ) {
             errorMessage?.let { err ->
@@ -1015,7 +1015,7 @@ private fun ParcelVideoPlayerDialog(
             )
             Spacer(Modifier.height(4.dp))
             ThemedButton(
-                onClick = onDismiss,
+                onClick = dismiss,
                 modifier = Modifier.align(Alignment.End),
                 variant = ThemedButtonVariant.TEXT,
             ) {
