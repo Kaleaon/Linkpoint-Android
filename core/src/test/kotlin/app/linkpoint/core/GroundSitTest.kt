@@ -636,4 +636,82 @@ class GroundSitTest {
             }
         }
     }
+
+    @Test
+    fun passiveCameraHeadingUpdatesPreserveQueuedGroundSitAfterStandWhileExplicitTurnCancelsIt() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Cam Drag", "pw", deviceId = "ground-cam-drag"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                // Queue ground sit after standing up while STAND_UP is delayed.
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                assertEquals(0, grid.sitOnGroundCount.get())
+
+                // Passive camera heading updates in Follow and Mouselook must keep pendingGroundSitAfterStand intact.
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = 0.7f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = true,
+                )
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = -0.5f,
+                    turn = 0,
+                    mouselook = true,
+                    cameraHeadingOnly = true,
+                )
+
+                // Allow stand-up to complete; queued ground sit must fire.
+                grid.dropInitialStandUpPackets = 0
+                grid.awaitCondition(what = "queued SIT_ON_GROUND sent after passive camera drags") {
+                    it.sitOnGroundCount.get() >= 1
+                }
+                val _ = session.isGroundSitting.awaitState(what = "avatar ground-sitting after passive camera drags") { it }
+
+                // Repeat with explicit turn != 0: must cancel pendingGroundSitAfterStand.
+                assertTrue(session.sitOn(benchId))
+                val _ = session.scene.awaitSceneValue(what = "avatar re-parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+                val groundSitCountBefore = grid.sitOnGroundCount.get()
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                session.setMovement(forward = 0, strafe = 0, yaw = 0.4f, turn = 1, cameraHeadingOnly = false)
+                session.setMovement(forward = 0, strafe = 0, yaw = 0.4f, turn = 0, cameraHeadingOnly = false)
+
+                grid.dropInitialStandUpPackets = 0
+                assertTrue(session.standUp())
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented after explicit turn cancel") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                delay(150)
+                assertEquals("Explicit turn must cancel queued ground-sit", groundSitCountBefore, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

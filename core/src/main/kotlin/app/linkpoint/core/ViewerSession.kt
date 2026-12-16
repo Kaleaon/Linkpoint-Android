@@ -28748,8 +28748,10 @@ class ViewerSession(
     /**
      * Walk the avatar. [forward] and [strafe] are -1, 0 or 1 (strafe positive = left), [up] is 1 to
      * rise or -1 to descend when flying, [turn] is 1 to turn left or -1 to turn right, [yaw] is the
-     * heading in radians (0 faces +X, east), and [primaryFire] triggers edge-detected `LBUTTON` /
-     * `ML_LBUTTON` down and up flags for scripted weapons and attachments.
+     * heading in radians (0 faces +X, east), [primaryFire] triggers edge-detected `LBUTTON` /
+     * `ML_LBUTTON` down and up flags for scripted weapons and attachments, and [cameraHeadingOnly]
+     * syncs passive camera heading (`bodyYaw` + `AgentUpdate`) without emitting turn/yaw control
+     * flags or cancelling Auto-Pilot / pending sits.
      */
     fun setMovement(
         forward: Int,
@@ -28762,7 +28764,25 @@ class ViewerSession(
         mouselook: Boolean = false,
         fromAutoPilot: Boolean = false,
         primaryFire: Boolean = false,
+        cameraHeadingOnly: Boolean = false,
     ) {
+        if (cameraHeadingOnly) {
+            val yawFlagsMask = AgentControl.YAW_POS or
+                AgentControl.YAW_NEG or
+                AgentControl.TURN_LEFT or
+                AgentControl.TURN_RIGHT
+            val baseFlags = controlFlags and yawFlagsMask.inv()
+            controlFlags = if (mouselook) {
+                baseFlags or AgentControl.MOUSELOOK
+            } else {
+                baseFlags and AgentControl.MOUSELOOK.inv()
+            }
+            bodyYaw = yaw
+            if (_state.value == ConnectionState.CONNECTED) {
+                sendAgentUpdate()
+            }
+            return
+        }
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
             recordUserActivity()
         }
