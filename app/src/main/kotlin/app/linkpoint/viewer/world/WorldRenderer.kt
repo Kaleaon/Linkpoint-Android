@@ -1030,6 +1030,8 @@ class WorldRenderer(
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedResolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null
+    private var appliedSsctLightDirection: FloatArray? = null
     private var appliedViewDithering: FilamentDithering? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedDynamicResolutionEnabled: Boolean = false
@@ -7440,6 +7442,13 @@ class WorldRenderer(
             appliedQualityPostOptions == profile &&
             appliedViewDithering == resolvedDithering
         ) {
+            val appliedSsao = appliedResolvedSsaoOptions
+            if (appliedSsao != null && appliedSsao.enabled && appliedSsao.ssctEnabled) {
+                val candidateDirection = resolveSsctLightDirection(lighting.lightDir)
+                if (shouldUpdateSsctLightDirection(appliedSsctLightDirection, candidateDirection)) {
+                    applyAmbientOcclusionOptions(appliedSsao, candidateDirection)
+                }
+            }
             return
         }
         qualityPostDirty = false
@@ -7499,34 +7508,8 @@ class WorldRenderer(
             powerPolicy = powerPolicy,
             deviceTier = deviceTier,
         )
-        val ao = View.AmbientOcclusionOptions()
-        ao.enabled = resolvedSsao.enabled
-        if (resolvedSsao.enabled) {
-            ao.resolution = resolvedSsao.resolution
-            ao.radius = resolvedSsao.radius
-            ao.intensity = resolvedSsao.intensity
-            ao.bilateralThreshold = resolvedSsao.bilateralThreshold
-            ao.quality = resolvedSsao.quality.toFilamentViewQualityLevel()
-            ao.upsampling = resolvedSsao.upsampling.toFilamentViewQualityLevel()
-            ao.bentNormals = resolvedSsao.bentNormals
-            ao.ssctEnabled = resolvedSsao.ssctEnabled
-            if (resolvedSsao.ssctEnabled) {
-                ao.ssctLightConeRad = resolvedSsao.ssctLightConeRad
-                ao.ssctShadowDistance = resolvedSsao.ssctShadowDistance
-                ao.ssctContactDistanceMax = resolvedSsao.ssctContactDistanceMax
-                ao.ssctIntensity = resolvedSsao.ssctIntensity
-                ao.ssctDepthBias = resolvedSsao.ssctDepthBias
-                ao.ssctDepthSlopeBias = resolvedSsao.ssctDepthSlopeBias
-                ao.ssctSampleCount = resolvedSsao.ssctSampleCount
-                ao.ssctRayCount = resolvedSsao.ssctRayCount
-                ao.ssctLightDirection = floatArrayOf(0f, 0f, -1f)
-            }
-        } else {
-            ao.upsampling = View.QualityLevel.LOW
-            ao.bentNormals = false
-            ao.ssctEnabled = false
-        }
-        view.ambientOcclusionOptions = ao
+        appliedResolvedSsaoOptions = resolvedSsao
+        applyAmbientOcclusionOptions(resolvedSsao)
 
         val ssr = View.ScreenSpaceReflectionsOptions()
         ssr.enabled = profile.ssrEnabled
@@ -7541,6 +7524,45 @@ class WorldRenderer(
         val guardBand = View.GuardBandOptions()
         guardBand.enabled = profile.guardBandEnabled
         view.guardBandOptions = guardBand
+    }
+
+    private fun applyAmbientOcclusionOptions(
+        resolvedSsao: ResolvedWorldViewSsaoOptions,
+        ssctLightDirection: FloatArray? = null,
+    ) {
+        val ao = View.AmbientOcclusionOptions()
+        ao.enabled = resolvedSsao.enabled
+        if (resolvedSsao.enabled) {
+            ao.resolution = resolvedSsao.resolution
+            ao.radius = resolvedSsao.radius
+            ao.intensity = resolvedSsao.intensity
+            ao.bilateralThreshold = resolvedSsao.bilateralThreshold
+            ao.quality = resolvedSsao.quality.toFilamentViewQualityLevel()
+            ao.upsampling = resolvedSsao.upsampling.toFilamentViewQualityLevel()
+            ao.bentNormals = resolvedSsao.bentNormals
+            ao.ssctEnabled = resolvedSsao.ssctEnabled
+            if (resolvedSsao.ssctEnabled) {
+                val resolvedDirection = ssctLightDirection ?: resolveSsctLightDirection(lighting.lightDir)
+                ao.ssctLightConeRad = resolvedSsao.ssctLightConeRad
+                ao.ssctShadowDistance = resolvedSsao.ssctShadowDistance
+                ao.ssctContactDistanceMax = resolvedSsao.ssctContactDistanceMax
+                ao.ssctIntensity = resolvedSsao.ssctIntensity
+                ao.ssctDepthBias = resolvedSsao.ssctDepthBias
+                ao.ssctDepthSlopeBias = resolvedSsao.ssctDepthSlopeBias
+                ao.ssctSampleCount = resolvedSsao.ssctSampleCount
+                ao.ssctRayCount = resolvedSsao.ssctRayCount
+                ao.ssctLightDirection = resolvedDirection
+                appliedSsctLightDirection = resolvedDirection
+            } else {
+                appliedSsctLightDirection = null
+            }
+        } else {
+            ao.upsampling = View.QualityLevel.LOW
+            ao.bentNormals = false
+            ao.ssctEnabled = false
+            appliedSsctLightDirection = null
+        }
+        view.ambientOcclusionOptions = ao
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
@@ -8966,6 +8988,57 @@ internal fun resolveWorldViewSsaoOptions(
         bentNormals = bentNormals,
         ssctEnabled = ssctEnabled,
     )
+}
+
+/**
+ * Resolve Filament's world-space `AmbientOcclusionOptions.ssctLightDirection` light-travel vector
+ * from `Lighting.lightDir` (which points towards the active sun or moon).
+ *
+ * Filament 1.81.1 transforms `ssct.lightDirection` into view space and negates it for cone tracing,
+ * so it expects the normalized light-travel vector `-lightDir`, matching `LightManager.setDirection`.
+ * Falls back to downward Z `(0f, 0f, -1f)` if [lightDir] is short, non-finite, or near zero.
+ */
+internal fun resolveSsctLightDirection(lightDir: FloatArray): FloatArray {
+    if (lightDir.size < 3) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val dx = -lightDir[0].toDouble()
+    val dy = -lightDir[1].toDouble()
+    val dz = -lightDir[2].toDouble()
+    if (!dx.isFinite() || !dy.isFinite() || !dz.isFinite()) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val len = sqrt(dx * dx + dy * dy + dz * dz)
+    if (!len.isFinite() || len <= 1e-6) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val nx = (dx / len).toFloat()
+    val ny = (dy / len).toFloat()
+    val nz = (dz / len).toFloat()
+    return floatArrayOf(
+        if (nx == 0f) 0f else nx,
+        if (ny == 0f) 0f else ny,
+        if (nz == 0f) 0f else nz,
+    )
+}
+
+/**
+ * Hysteresis check for SSCT light direction updates so tiny sun/moon drift does not churn
+ * `View.ambientOcclusionOptions` while significant movement updates contact shadows promptly.
+ */
+internal fun shouldUpdateSsctLightDirection(
+    applied: FloatArray?,
+    candidate: FloatArray,
+    dotThreshold: Float = 0.999f,
+): Boolean {
+    if (applied == null || applied.size < 3 || candidate.size < 3) {
+        return true
+    }
+    val dot = applied[0] * candidate[0] + applied[1] * candidate[1] + applied[2] * candidate[2]
+    if (!dot.isFinite()) {
+        return true
+    }
+    return dot < dotThreshold
 }
 
 /**
