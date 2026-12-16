@@ -6,6 +6,7 @@ import android.opengl.Matrix
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -106,6 +107,7 @@ import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
@@ -621,6 +623,7 @@ class GlesWorldRenderer(
 
     // ---- Lifecycle & timing ----
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val performanceHintController = RenderPerformanceHintController.create(context)
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
 
     @Volatile private var vsyncDirty: Boolean = true
@@ -727,7 +730,11 @@ class GlesWorldRenderer(
             stats = stats.copy(maxRenderScalePercent = percent)
         }
     }
-    private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-gles-frame-prep")
+    private val bgPrepWorker = BackgroundFramePrepWorker(
+        threadName = "linkpoint-gles-frame-prep",
+        tidProvider = { Process.myTid() },
+        onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
+    )
     private val predictivePreloadCoordinator =
         SharedPredictivePreloadCoordinator(
             bgPrepWorker,
@@ -1284,7 +1291,8 @@ class GlesWorldRenderer(
 
         updateSceneAndCamera(dt, frameTimeNanos)
         renderFrame(frameTimeNanos)
-        val workNanos = System.nanoTime() - workStartNs
+        val swapStartNs = System.nanoTime()
+        val workNanos = swapStartNs - workStartNs
         when (glContext.swapBuffersStatus()) {
             GlesEglStatus.OK -> Unit
 
@@ -1298,6 +1306,7 @@ class GlesWorldRenderer(
                 return
             }
         }
+        val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
 
         val frameResult = framePacing.recordRenderedFrame(
             frameTimeNanos = frameTimeNanos,
@@ -1305,6 +1314,14 @@ class GlesWorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
             capturingCubemap = capturingCubemap,
+            targetFps = decision.targetFps,
+            gpuWaitNanos = swapWaitNanos,
+        )
+        performanceHintController.reportActualWorkDuration(
+            totalDurationNanos = frameResult.adpfTotalDurationNanos,
+            cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+            gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = workStartNs,
             targetFps = decision.targetFps,
         )
         if (frameResult.vsyncDirty) {
@@ -4350,6 +4367,7 @@ class GlesWorldRenderer(
         }
         if (syncResult.vsyncDirty) {
             applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
+            performanceHintController.updateTargetFps(syncResult.decision.targetFps)
             stats = stats.copy(
                 batterySaverActive = batterySaverEnabled || telemetry.powerState.osPowerSaveMode,
                 vsyncStatus = syncResult.decision.statusBadge,
@@ -4560,6 +4578,7 @@ class GlesWorldRenderer(
         pickingSupport.clearSculptFaceCache()
         viewportPicker.shutdown()
         bgPrepWorker.shutdown()
+        performanceHintController.close()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
 

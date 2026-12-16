@@ -27,6 +27,8 @@ import kotlin.math.sqrt
  */
 class BackgroundFramePrepWorker(
     threadName: String = "linkpoint-frame-prep",
+    private val tidProvider: () -> Int = { 0 },
+    private val onWorkerThreadStarted: ((Int) -> Unit)? = null,
 ) {
     data class PreparedScene(
         val sceneVersion: Long,
@@ -81,7 +83,20 @@ class BackgroundFramePrepWorker(
 
     private val executor: ExecutorService =
         Executors.newSingleThreadExecutor { r ->
-            Thread(r, threadName).apply { isDaemon = true }
+            Thread(
+                {
+                    onWorkerThreadStarted?.let { callback ->
+                        val _ = runCatching {
+                            val tid = tidProvider()
+                            if (tid > 0) {
+                                callback(tid)
+                            }
+                        }
+                    }
+                    r.run()
+                },
+                threadName,
+            ).apply { isDaemon = true }
         }
     private val busy = AtomicBoolean(false)
     private val preloadBusy = AtomicBoolean(false)
