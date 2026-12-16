@@ -851,6 +851,9 @@ class ViewerHost(
 
     private var streamingCacheRef: StreamingCacheController? = null
     private var soundControllerRef: SoundController? = null
+
+    @Volatile
+    private var assetBlacklistStoreRef: AssetBlacklistStore? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
@@ -1299,6 +1302,7 @@ class ViewerHost(
         maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
+        blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1766,7 +1770,7 @@ class ViewerHost(
      */
     val assetBlacklistStore = AssetBlacklistStore(
         initialPermanent = prefs.loadAssetBlacklist(activeAccountKey(), legacyActiveAccountKey()),
-    )
+    ).also { assetBlacklistStoreRef = it }
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
@@ -7993,31 +7997,54 @@ class ViewerHost(
         if (cleanKey.isEmpty()) return
         val removed = customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val wasSelectedGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey
         val currentRetained = retainedGrid
+        val retainedMatchesKey = currentRetained != null &&
+            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey
         val retainedMatchesDeleted = currentRetained != null && (
-            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey ||
+            retainedMatchesKey ||
                 GridCacheKey.fromGrid(currentRetained) == removedCacheKey
             )
-        val wasActiveGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+        val wasActiveGrid = wasSelectedGrid ||
             activeGridCacheKey.value == removedCacheKey ||
             prefs.activeGridCacheKey == removedCacheKey ||
             retainedMatchesDeleted
-        if (retainedMatchesDeleted) {
+        val updated = prefs.removeCustomGrid(key)
+        val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
+        if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
         }
-        val _ = EventReminderScheduler.cancelRemindersForGrid(
-            context = app,
-            gridScope = removedCacheKey,
-            additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
-        )
-        val updated = prefs.removeCustomGrid(key)
+        if (!removedCacheKeyInUse) {
+            val _ = EventReminderScheduler.cancelRemindersForGrid(
+                context = app,
+                gridScope = removedCacheKey,
+                additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+            )
+        } else {
+            val aliasScopes = buildSet {
+                if (cleanKey != removedCacheKey) add(cleanKey)
+                val keyScope = GridCacheKey.fromIdentity(cleanKey)
+                if (keyScope != removedCacheKey) add(keyScope)
+            }
+            if (aliasScopes.isNotEmpty()) {
+                val _ = EventReminderScheduler.cancelRemindersForGrid(
+                    context = app,
+                    gridScope = aliasScopes.first(),
+                    additionalScopes = aliasScopes.drop(1).toSet(),
+                )
+            }
+        }
         customGrids.value = updated
         savedAccounts.value = prefs.loadSavedAccounts()
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
-        if (wasActiveGrid) {
+        if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
             reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
+        }
+        if (removedCacheKeyInUse) {
+            return
         }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
