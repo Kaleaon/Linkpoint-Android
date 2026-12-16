@@ -572,6 +572,9 @@
     <string name="my_environments_subtitle">Aplica recursos EEP de cielo, agua y ciclo diurno guardados en tu inventario</string>
     <string name="my_environments_title">Mis entornos</string>
     <string name="my_environments_use_shared">Usar entorno compartido</string>
+    <string name="notecard_action_open">Abrir</string>
+    <string name="notecard_action_preview">Vista previa</string>
+    <string name="notecard_action_teleport">Teletransportar</string>
     <string name="notecard_asset_type_animation">Animación</string>
     <string name="notecard_asset_type_body_part">Parte del cuerpo</string>
     <string name="notecard_asset_type_calling_card">Tarjeta de presentación</string>
@@ -588,6 +591,12 @@
     <string name="notecard_asset_type_settings">Ajustes</string>
     <string name="notecard_asset_type_sound">Sonido</string>
     <string name="notecard_asset_type_texture">Textura</string>
+    <string name="notecard_attach_picker_attach">Adjuntar</string>
+    <string name="notecard_attach_picker_back_cd">Subir a la carpeta superior</string>
+    <string name="notecard_attach_picker_empty">No hay elementos en esta carpeta.</string>
+    <string name="notecard_attach_picker_no_matches">No se encontraron elementos coincidentes.</string>
+    <string name="notecard_attach_picker_search_label">Buscar en el inventario</string>
+    <string name="notecard_attach_picker_title">Adjuntar elemento del inventario</string>
     <string name="notecard_close_cd">Cerrar nota</string>
     <string name="notecard_copied_item">Copiado</string>
     <string name="notecard_copy_all">Copiar todo</string>
@@ -609,6 +618,7 @@
     <string name="notecard_copy_retry">Reintentar</string>
     <string name="notecard_copy_unknown_error">Error desconocido</string>
     <string name="notecard_copying_item">Copiando…</string>
+    <string name="notecard_editor_attach_item">Adjuntar elemento</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Contiene %1$d elemento incrustado — se conserva al guardar.</item>
         <item quantity="many">Contiene %1$d elementos incrustados — se conservan al guardar.</item>
@@ -619,6 +629,8 @@
         <item quantity="many">Contiene %1$d elementos incrustados — se conservan al guardar: %2$s</item>
         <item quantity="other">Contiene %1$d elementos incrustados — se conservan al guardar: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Quitar</string>
+    <string name="notecard_editor_remove_item_cd">Quitar %1$s</string>
     <string name="notecard_embedded_items_header">Elementos incrustados (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Destinos SLurl incrustados</string>
     <string name="notecard_empty_body">Esta nota está vacía.</string>

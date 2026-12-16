@@ -11392,8 +11392,9 @@ class ViewerSession(
      * Save plain UTF-8 text into an agent inventory notecard (`AT_NOTECARD = 7`) via Second Life's
      * standard two-step `UpdateNotecardAgentInventory` capability. Returns the newly minted asset ID.
      *
-     * Preserves any existing `LLEmbeddedItems` block by reusing [embeddedItemsBlock] when supplied
-     * or loading the existing raw asset from [assetDiskCache] / `ViewerAsset` when
+     * Preserves any existing `LLEmbeddedItems` block by reusing [embeddedItemsBlock] when supplied,
+     * serializing [embeddedItems] after enforcing Second Life copy-and-transfer eligibility, or
+     * loading the existing raw asset from [assetDiskCache] / `ViewerAsset` when
      * [preserveExistingEmbeddedItems] is true. Fails closed with [java.io.IOException] if an
      * existing asset cannot be loaded so embedded inventory items are never silently stripped.
      */
@@ -11402,12 +11403,16 @@ class ViewerSession(
         plainText: String,
         embeddedItemsBlock: ByteArray? = null,
         preserveExistingEmbeddedItems: Boolean = true,
+        embeddedItems: List<InventoryItem>? = null,
     ): UUID? {
         requireConnected()
         requireNotLibraryItem(item, "Library notecards are read-only. Copy the notecard to your inventory before editing.")
+        val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
         val resolvedEmbeddedItemsBlock = when {
+            serializedAttachments != null -> serializedAttachments
+
             embeddedItemsBlock != null -> embeddedItemsBlock
 
             !preserveExistingEmbeddedItems -> null
@@ -11480,16 +11485,21 @@ class ViewerSession(
 
     /**
      * Create a new notecard in [folderId] via `CreateInventoryItem` (`assetType = 7`, `invType = 7`),
-     * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText].
+     * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText]
+     * and any embedded items ([embeddedItemsBlock] or [embeddedItems]).
      */
     suspend fun createNotecardAsync(
         folderId: UUID,
         name: String,
         bodyText: String = "",
         description: String = "",
+        embeddedItemsBlock: ByteArray? = null,
+        embeddedItems: List<InventoryItem>? = null,
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
+        val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
+        val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
         val cleanDesc = description.trim().take(127)
         val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
@@ -11570,13 +11580,30 @@ class ViewerSession(
                 "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
             )
         recordLocalInventoryIds(finalItem.id)
-        if (bodyText.isNotEmpty()) {
-            val newAsset = saveNotecardText(finalItem, bodyText, preserveExistingEmbeddedItems = false)
+        if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
+            val newAsset = saveNotecardText(
+                item = finalItem,
+                plainText = bodyText,
+                embeddedItemsBlock = resolvedEmbeddedBlock,
+                preserveExistingEmbeddedItems = false,
+            )
             if (newAsset != null) {
                 return finalItem.copy(assetId = newAsset)
             }
         }
         return finalItem
+    }
+
+    private fun serializeValidatedNotecardAttachments(items: List<InventoryItem>): ByteArray {
+        val invState = _inventory.value
+        val embedded = items.mapIndexed { index, candidate ->
+            val error = NotecardParser.embedEligibilityError(invState, candidate)
+            if (error != null) {
+                throw IllegalArgumentException(error)
+            }
+            NotecardParser.fromInventoryItem(candidate, extCharIndex = index)
+        }
+        return NotecardParser.serializeEmbeddedItems(embedded)
     }
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {

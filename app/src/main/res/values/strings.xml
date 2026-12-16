@@ -566,6 +566,9 @@
     <string name="my_environments_subtitle">Apply saved EEP Sky, Water, and Day Cycle assets from Inventory</string>
     <string name="my_environments_title">My Environments</string>
     <string name="my_environments_use_shared">Use Shared Environment</string>
+    <string name="notecard_action_open">Open</string>
+    <string name="notecard_action_preview">Preview</string>
+    <string name="notecard_action_teleport">Teleport</string>
     <string name="notecard_asset_type_animation">Animation</string>
     <string name="notecard_asset_type_body_part">Body Part</string>
     <string name="notecard_asset_type_calling_card">Calling Card</string>
@@ -582,6 +585,12 @@
     <string name="notecard_asset_type_settings">Settings</string>
     <string name="notecard_asset_type_sound">Sound</string>
     <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_attach_picker_attach">Attach</string>
+    <string name="notecard_attach_picker_back_cd">Up to parent folder</string>
+    <string name="notecard_attach_picker_empty">No items in this folder.</string>
+    <string name="notecard_attach_picker_no_matches">No matching items found.</string>
+    <string name="notecard_attach_picker_search_label">Search inventory</string>
+    <string name="notecard_attach_picker_title">Attach Inventory Item</string>
     <string name="notecard_close_cd">Close notecard</string>
     <string name="notecard_copied_item">Copied</string>
     <string name="notecard_copy_all">Copy All</string>
@@ -601,6 +610,7 @@
     <string name="notecard_copy_retry">Retry</string>
     <string name="notecard_copy_unknown_error">Unknown error</string>
     <string name="notecard_copying_item">Copying…</string>
+    <string name="notecard_editor_attach_item">Attach Item</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Contains %1$d embedded item — preserved on save.</item>
         <item quantity="other">Contains %1$d embedded items — preserved on save.</item>
@@ -609,6 +619,8 @@
         <item quantity="one">Contains %1$d embedded item — preserved on save: %2$s</item>
         <item quantity="other">Contains %1$d embedded items — preserved on save: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Remove</string>
+    <string name="notecard_editor_remove_item_cd">Remove %1$s</string>
     <string name="notecard_embedded_items_header">Embedded Items (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Embedded SLurl Destinations</string>
     <string name="notecard_empty_body">This notecard is empty.</string>

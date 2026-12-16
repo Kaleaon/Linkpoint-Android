@@ -572,6 +572,9 @@
     <string name="my_environments_subtitle">Appliquez des ressources EEP de ciel, d\'eau et de cycle journalier depuis votre inventaire</string>
     <string name="my_environments_title">Mes environnements</string>
     <string name="my_environments_use_shared">Utiliser l\'environnement partagé</string>
+    <string name="notecard_action_open">Ouvrir</string>
+    <string name="notecard_action_preview">Aperçu</string>
+    <string name="notecard_action_teleport">Téléporter</string>
     <string name="notecard_asset_type_animation">Animation</string>
     <string name="notecard_asset_type_body_part">Partie du corps</string>
     <string name="notecard_asset_type_calling_card">Carte de visite</string>
@@ -588,6 +591,12 @@
     <string name="notecard_asset_type_settings">Paramètres</string>
     <string name="notecard_asset_type_sound">Son</string>
     <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_attach_picker_attach">Joindre</string>
+    <string name="notecard_attach_picker_back_cd">Revenir au dossier parent</string>
+    <string name="notecard_attach_picker_empty">Aucun élément dans ce dossier.</string>
+    <string name="notecard_attach_picker_no_matches">Aucun élément correspondant trouvé.</string>
+    <string name="notecard_attach_picker_search_label">Rechercher dans l\'inventaire</string>
+    <string name="notecard_attach_picker_title">Joindre un élément d\'inventaire</string>
     <string name="notecard_close_cd">Fermer la note</string>
     <string name="notecard_copied_item">Copié</string>
     <string name="notecard_copy_all">Tout copier</string>
@@ -609,6 +618,7 @@
     <string name="notecard_copy_retry">Réessayer</string>
     <string name="notecard_copy_unknown_error">Erreur inconnue</string>
     <string name="notecard_copying_item">Copie…</string>
+    <string name="notecard_editor_attach_item">Joindre un élément</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Contient %1$d élément intégré — conservé à l’enregistrement.</item>
         <item quantity="many">Contient %1$d éléments intégrés — conservés à l’enregistrement.</item>
@@ -619,6 +629,8 @@
         <item quantity="many">Contient %1$d éléments intégrés — conservés à l’enregistrement : %2$s</item>
         <item quantity="other">Contient %1$d éléments intégrés — conservés à l’enregistrement : %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Retirer</string>
+    <string name="notecard_editor_remove_item_cd">Retirer %1$s</string>
     <string name="notecard_embedded_items_header">Éléments intégrés (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Destinations SLurl intégrées</string>
     <string name="notecard_empty_body">Cette note est vide.</string>
