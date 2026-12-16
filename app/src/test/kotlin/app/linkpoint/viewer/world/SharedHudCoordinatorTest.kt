@@ -304,7 +304,7 @@ class SharedHudCoordinatorTest {
             fullId = childUuid,
             parentId = 200L,
             pcode = PCode.PRIM,
-            position = Vec3(0f, 0.1f, 0f),
+            position = Vec3(0f, -0.1f, 0f),
             rotation = Quat.IDENTITY,
             scale = Vec3(0.05f, 0.1f, 0.1f),
             text = "All Animations",
@@ -331,7 +331,7 @@ class SharedHudCoordinatorTest {
 
         val placements = listOf(
             HudPrimPlacement(root, Vec3.ZERO, Quat.IDENTITY),
-            HudPrimPlacement(child, Vec3(0f, 0.1f, 0f), Quat.IDENTITY),
+            HudPrimPlacement(child, Vec3(0f, -0.1f, 0f), Quat.IDENTITY),
         )
         val extents = HudLayout.extents(placements)!!
         coordinator.publishSnapshots(listOf(200L)) { id -> if (id == 200L) placements to extents else null }
