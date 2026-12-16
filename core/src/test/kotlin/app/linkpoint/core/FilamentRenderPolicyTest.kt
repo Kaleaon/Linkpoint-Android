@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.log2
 
 class FilamentRenderPolicyTest {
 
@@ -1530,6 +1531,68 @@ class FilamentRenderPolicyTest {
             assertTrue(ultra.ssaoEnabled)
             assertTrue(ultra.ssrEnabled)
             assertEquals(FilamentShadowType.PCSS, ultra.shadowType)
+        }
+    }
+
+    @Test
+    fun `resolveDofCameraExposure preserves default EV100 across f-stop range and clamps edge cases`() {
+        val defaultExposure = FilamentRenderPolicy.DEFAULT_CAMERA_EXPOSURE
+        assertEquals(16f, defaultExposure.aperture, 1e-6f)
+        assertEquals(1f / 125f, defaultExposure.shutterSpeed, 1e-7f)
+        assertEquals(100f, defaultExposure.sensitivity, 1e-6f)
+
+        fun ev100(aperture: Float, shutterSpeed: Float, sensitivity: Float): Double = log2(((aperture.toDouble() * aperture.toDouble()) / shutterSpeed.toDouble()) * (100.0 / sensitivity.toDouble()))
+
+        val defaultEv100 = ev100(
+            defaultExposure.aperture,
+            defaultExposure.shutterSpeed,
+            defaultExposure.sensitivity,
+        )
+
+        val fStops = listOf(1.4f, 1.8f, 2.0f, 2.8f, 4.0f, 5.6f, 8.0f, 11.0f, 16.0f)
+        var prevShutter = 0f
+        for (fStop in fStops) {
+            val exposure = FilamentRenderPolicy.resolveDofCameraExposure(fStop)
+            assertEquals(fStop, exposure.aperture, 1e-6f)
+            assertEquals(100f, exposure.sensitivity, 1e-6f)
+            assertTrue("Shutter speed must be finite for f/$fStop", exposure.shutterSpeed.isFinite())
+            assertTrue("Shutter speed must be positive for f/$fStop", exposure.shutterSpeed > 0f)
+            assertTrue(
+                "Shutter speed must stay >= 1/16327s for f/$fStop",
+                exposure.shutterSpeed >= 1f / 16327f,
+            )
+            assertTrue(
+                "Shutter speed must increase monotonically with f-stop",
+                exposure.shutterSpeed > prevShutter,
+            )
+            prevShutter = exposure.shutterSpeed
+            val actualEv100 = ev100(exposure.aperture, exposure.shutterSpeed, exposure.sensitivity)
+            assertEquals(
+                "EV100 must remain constant at f/$fStop",
+                defaultEv100,
+                actualEv100,
+                1e-4,
+            )
+        }
+
+        // At f/16, helper matches Filament's default camera exposure exactly.
+        assertEquals(defaultExposure, FilamentRenderPolicy.resolveDofCameraExposure(16f))
+
+        // Out-of-range and non-finite f-stops clamp cleanly to 1.4..16 with constant EV100.
+        val minClamped = FilamentRenderPolicy.resolveDofCameraExposure(0.5f)
+        assertEquals(1.4f, minClamped.aperture, 1e-6f)
+        assertEquals(defaultEv100, ev100(minClamped.aperture, minClamped.shutterSpeed, minClamped.sensitivity), 1e-4)
+
+        val negativeClamped = FilamentRenderPolicy.resolveDofCameraExposure(-4f)
+        assertEquals(1.4f, negativeClamped.aperture, 1e-6f)
+
+        val maxClamped = FilamentRenderPolicy.resolveDofCameraExposure(32f)
+        assertEquals(defaultExposure, maxClamped)
+
+        for (nonFinite in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val fallback = FilamentRenderPolicy.resolveDofCameraExposure(nonFinite)
+            assertEquals(defaultExposure, fallback)
+            assertTrue(fallback.shutterSpeed.isFinite() && fallback.shutterSpeed > 0f)
         }
     }
 }

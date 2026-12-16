@@ -6321,8 +6321,17 @@ class WorldRenderer(
         val dof = View.DepthOfFieldOptions()
         dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
         if (dof.enabled) {
-            dof.cocScale = grade.dofCocScale
+            val exposure = FilamentRenderPolicy.resolveDofCameraExposure(grade.dofApertureFStop)
+            camera.setExposure(exposure.aperture, exposure.shutterSpeed, exposure.sensitivity)
+            dof.cocScale = 1.0f
             camera.setFocusDistance(grade.dofFocusDistanceMeters)
+        } else {
+            val defaultExposure = FilamentRenderPolicy.DEFAULT_CAMERA_EXPOSURE
+            camera.setExposure(
+                defaultExposure.aperture,
+                defaultExposure.shutterSpeed,
+                defaultExposure.sensitivity,
+            )
         }
         view.setDepthOfFieldOptions(dof)
 
