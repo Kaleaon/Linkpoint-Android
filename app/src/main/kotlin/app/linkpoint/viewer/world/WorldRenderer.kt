@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -647,7 +648,12 @@ class WorldRenderer(
     private var hasPendingStreams = false
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
-    private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-filament-frame-prep")
+    private val performanceHintController = RenderPerformanceHintController.create(context)
+    private val bgPrepWorker = BackgroundFramePrepWorker(
+        threadName = "linkpoint-filament-frame-prep",
+        tidProvider = { Process.myTid() },
+        onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
+    )
 
     /**
      * Punctual light entities (design §6, E-3 renderer remainder): localId →
@@ -1466,7 +1472,6 @@ class WorldRenderer(
     private fun updateWornHuds() = hudControls.updateWornHuds(ownLocalId)
 
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
-    private val performanceHintController = RenderPerformanceHintController.create(context)
 
     @Volatile private var vsyncDirty: Boolean = true
     private val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
@@ -2405,7 +2410,6 @@ class WorldRenderer(
             }
             textureDestroyer.onFrameCompleted()
             val workNanos = System.nanoTime() - workStartNs
-            performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
             val frameResult = framePacing.recordRenderedFrame(
                 frameTimeNanos = frameTimeNanos,
                 workNanos = workNanos,
@@ -2413,6 +2417,13 @@ class WorldRenderer(
                 thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
+                targetFps = decision.targetFps,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
             if (frameResult.vsyncDirty) {
@@ -2431,11 +2442,20 @@ class WorldRenderer(
         } else {
             // Filament skipped this frame because the GPU/backend thread is still busy.
             // Do not enqueue more update() uploads onto the backed-up command stream,
-            // and notify the frame-health tracker and governor across all VSync modes.
+            // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
+            val skippedWorkNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordSkippedFrame(
                 batterySaverEnabled = batterySaverEnabled,
                 thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
                 capturingCubemap = capturingCubemap,
+                targetFps = decision.targetFps,
+                workNanos = skippedWorkNanos,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
             if (frameResult.vsyncDirty) {
