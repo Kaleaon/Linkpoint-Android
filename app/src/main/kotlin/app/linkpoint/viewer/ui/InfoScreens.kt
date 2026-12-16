@@ -4370,7 +4370,10 @@ private enum class GroupDetailTab {
 fun GroupsScreen(host: ViewerHost) {
     val groups by host.session.groups.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
+    val groupChat by host.session.groupChat.collectAsState()
     val liveNotices by host.session.groupNotices.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
     val profiles by host.session.groupProfiles.collectAsState()
     val titlesMap by host.session.groupTitles.collectAsState()
@@ -4386,6 +4389,8 @@ fun GroupsScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
+    var groupSearchQuery by remember { mutableStateOf("") }
+    var groupSortMode by remember { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
     var showPostNoticeFor by remember { mutableStateOf<GroupInfo?>(null) }
@@ -4441,6 +4446,14 @@ fun GroupsScreen(host: ViewerHost) {
             ?: current
             ?: groups.firstOrNull { it.id == activeGroupId }
             ?: groups.firstOrNull()
+        val rolesPickerGroups = remember(groups, activeGroupId) {
+            GroupListSortFilter.filterAndSort(
+                groups = groups,
+                sortMode = GroupListSortMode.ALPHABETICAL,
+                activeGroupId = activeGroupId,
+                pinActiveGroup = true,
+            )
+        }
         LaunchedEffect(roleGroup?.id) {
             val targetId = roleGroup?.id ?: return@LaunchedEffect
             val _ = runCatching {
@@ -4453,21 +4466,24 @@ fun GroupsScreen(host: ViewerHost) {
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (groups.size > 1) {
+            if (rolesPickerGroups.size > 1) {
                 item(key = "roles_group_picker") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                            .selectableGroup()
+                            .testTag("roles_group_picker"),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        groups.forEach { g ->
+                        rolesPickerGroups.forEach { g ->
                             ThemedChip(
                                 selected = roleGroup?.id == g.id,
                                 onClick = { rolesGroupId = g.id },
                                 label = { Text(g.name.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("roles_group_chip_${g.id}"),
                             )
                         }
                     }
@@ -5428,6 +5444,30 @@ fun GroupsScreen(host: ViewerHost) {
             }
         }
     } else {
+        val filteredGroups = remember(
+            groups,
+            groupSearchQuery,
+            groupSortMode,
+            activeGroupId,
+            activeSessions,
+            groupChat,
+            liveNotices,
+            chatUnread.groupCounts,
+            unreadGroupNotices,
+        ) {
+            GroupListSortFilter.filterAndSort(
+                groups = groups,
+                query = groupSearchQuery,
+                sortMode = groupSortMode,
+                activeGroupId = activeGroupId,
+                pinActiveGroup = true,
+                activeSessions = activeSessions,
+                groupChat = groupChat,
+                groupNotices = liveNotices,
+                unreadChatCounts = chatUnread.groupCounts,
+                unreadNoticeCounts = unreadGroupNotices,
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("groups_screen"),
             contentPadding = PaddingValues(12.dp),
@@ -5459,57 +5499,77 @@ fun GroupsScreen(host: ViewerHost) {
                         }
                     }
                 }
-                items(groups, key = { "group_${it.id}" }) { g ->
-                    val isTagActive = g.id == activeGroupId
-                    val isChatActive = g.id in activeSessions
-                    val groupNoticeCount = liveNotices.count { it.groupId == g.id }
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable(role = Role.Button) { selectedGroup = g }
-                            .testTag("group_row_${g.id}"),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                item(key = "groups_search_and_sort") {
+                    GroupSearchAndSortControls(
+                        query = groupSearchQuery,
+                        onQueryChange = { groupSearchQuery = it },
+                        sortMode = groupSortMode,
+                        onSortModeChange = { groupSortMode = it },
+                        worldInput = host.worldInput,
+                        testTagPrefix = "groups",
+                    )
+                }
+                if (filteredGroups.isEmpty()) {
+                    item(key = "groups_empty_filter") {
+                        GroupEmptyFilterState(
+                            query = groupSearchQuery,
+                            onReset = { groupSearchQuery = "" },
+                            testTagPrefix = "groups",
+                        )
+                    }
+                } else {
+                    items(filteredGroups, key = { "group_${it.id}" }) { g ->
+                        val isTagActive = g.id == activeGroupId
+                        val isChatActive = g.id in activeSessions
+                        val groupNoticeCount = liveNotices.count { it.groupId == g.id }
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { selectedGroup = g }
+                                .testTag("group_row_${g.id}"),
                         ) {
-                            Icon(
-                                Icons.Filled.Groups,
-                                contentDescription = null,
-                                tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    g.name.ifBlank { "—" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
-                                )
-                                val sub = buildString {
-                                    if (isTagActive) append("Active Tag · ")
-                                    append(if (g.acceptNotices) "Receives group notices" else "Notices off")
-                                    if (isChatActive) append(" · Chat active")
-                                    if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
-                                }
-                                Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                            }
-                            ThemedHudChip(
-                                label = if (isTagActive) "Active" else "Set Tag",
-                                checked = isTagActive,
-                                onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
-                            )
-                            ThemedButton(
-                                onClick = { host.groupTarget.value = g.id to g.name },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
-                                variant = ThemedButtonVariant.TONAL,
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.social_info_chat))
+                                Icon(
+                                    Icons.Filled.Groups,
+                                    contentDescription = null,
+                                    tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        g.name.ifBlank { "—" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
+                                    )
+                                    val sub = buildString {
+                                        if (isTagActive) append("Active Tag · ")
+                                        append(if (g.acceptNotices) "Receives group notices" else "Notices off")
+                                        if (isChatActive) append(" · Chat active")
+                                        if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
+                                    }
+                                    Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                }
+                                ThemedHudChip(
+                                    label = if (isTagActive) "Active" else "Set Tag",
+                                    checked = isTagActive,
+                                    onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
+                                )
+                                ThemedButton(
+                                    onClick = { host.groupTarget.value = g.id to g.name },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
+                                    variant = ThemedButtonVariant.TONAL,
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.social_info_chat))
+                                }
                             }
                         }
                     }

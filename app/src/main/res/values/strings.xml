@@ -275,11 +275,18 @@
     <string name="group_roles_panel_subtitle">Manage role titles, descriptions, and member abilities</string>
     <string name="group_roles_panel_title">Group Roles</string>
     <string name="group_roles_this_group">this group</string>
+    <string name="group_search_clear_cd">Clear group search</string>
+    <string name="group_search_empty_title">No groups match “%1$s”.</string>
     <string name="group_search_members_generic">Search members…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Search %1$d member…</item>
         <item quantity="other">Search %1$d members…</item>
     </plurals>
+    <string name="group_search_placeholder">Filter groups…</string>
+    <string name="group_search_reset_action">Clear filter</string>
+    <string name="group_sort_alphabetical">Alphabetical</string>
+    <string name="group_sort_recent_activity">Recent Activity</string>
+    <string name="group_sort_unread_first">Unread First</string>
     <string name="group_tab_bans">Bans</string>
     <string name="group_tab_land_and_money">Land &amp; L$</string>
     <string name="group_tab_members">Members</string>
