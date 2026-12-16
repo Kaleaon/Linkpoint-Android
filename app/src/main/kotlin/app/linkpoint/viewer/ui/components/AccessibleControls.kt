@@ -2093,6 +2093,7 @@ fun ThemedLabeledSlider(
     valueChipTestTag: String? = null,
     numericFieldTestTag: String? = null,
     resetButtonTestTag: String? = null,
+    titleAccessory: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -2141,12 +2142,19 @@ fun ThemedLabeledSlider(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    Row(
                         modifier = Modifier.weight(1f),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        titleAccessory?.invoke()
+                    }
                     Spacer(Modifier.width(8.dp))
                     if (useValuePill) {
                         val pillCd = stringResource(R.string.shell_slider_value_pill_cd, label, formattedValue)
