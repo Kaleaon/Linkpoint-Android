@@ -399,6 +399,30 @@ class PruneMergedBranchesTest(unittest.TestCase):
             {"stitch/from-api", "fix/from-list"},
         )
 
+    def test_import_build_and_tests_only_are_protected(self) -> None:
+        self.assertIn("import-build", prune_merged_branches.BASE_PROTECTED_BRANCHES)
+        self.assertIn("tests-only", prune_merged_branches.BASE_PROTECTED_BRANCHES)
+        self.assertTrue(prune_merged_branches.is_protected_branch("import-build", "main"))
+        self.assertTrue(prune_merged_branches.is_protected_branch("tests-only", "main"))
+
+        raw_branches = "\n".join(
+            [
+                "  origin/HEAD -> origin/main",
+                "  origin/main",
+                "  origin/import-build",
+                "  origin/tests-only",
+                "  origin/stitch/pr-assets",
+                "  origin/stitch/old-branch",
+            ]
+        )
+        parsed = prune_merged_branches.parse_remote_branches(
+            raw_branches,
+            remote="origin",
+            base_branch="main",
+            prefixes=("",),
+        )
+        self.assertEqual(parsed, ["stitch/old-branch"])
+
 
 if __name__ == "__main__":
     unittest.main()
