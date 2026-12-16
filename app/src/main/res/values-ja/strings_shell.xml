@@ -221,6 +221,11 @@
     <string name="report_abuse_title">レポート 虐待</string>
     <string name="service_action_mute_audio">ワールド音声をミュート</string>
     <string name="service_action_unmute_audio">ワールド音声のミュートを解除</string>
+    <string name="service_live_update_chip_teleport">テレポート…</string>
+    <string name="service_live_update_chip_voice">音声</string>
+    <string name="service_live_update_chip_voice_connecting">音声…</string>
+    <string name="service_live_update_chip_voice_listen_only">聴取のみ</string>
+    <string name="service_live_update_chip_voice_muted">ミュート</string>
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
     <string name="service_status_connected">接続済み</string>
     <string name="service_status_connecting_grid">グリッドに接続中…</string>

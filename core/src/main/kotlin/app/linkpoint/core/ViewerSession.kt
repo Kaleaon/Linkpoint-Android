@@ -11317,11 +11317,9 @@ class ViewerSession(
             return
         }
         if (m.autoPilot) {
-            val targetPos = if (m.sitPosition != Vec3.ZERO) {
-                m.sitPosition
-            } else {
-                scene.findByFullId(m.targetId)?.let { scene.worldTransform(it)?.first }
-            }
+            val targetPos = scene.findByFullId(m.targetId)
+                ?.let { scene.worldTransform(it) }
+                ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(m.sitPosition) }
             if (targetPos != null) {
                 val now = monotonicClock()
                 val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
