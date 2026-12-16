@@ -288,8 +288,10 @@ internal fun CalendarScreen(
     var startError by remember { mutableStateOf<String?>(null) }
     var minutesError by remember { mutableStateOf<String?>(null) }
     var statusFeedback by remember { mutableStateOf<String?>(null) }
+    var showExactAlarmSettingsAction by remember { mutableStateOf(false) }
     var reminderDraft by remember { mutableStateOf<CalendarEventDraft?>(null) }
     val reminderScheduledLabel = stringResource(R.string.event_reminder_scheduled_feedback)
+    val reminderApproximateLabel = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
     val reminderCanceledLabel = stringResource(R.string.event_reminder_canceled_feedback)
     val reminderPermissionDeniedLabel = stringResource(R.string.event_reminder_permission_denied_notice)
     var isExporting by remember { mutableStateOf(false) }
@@ -361,6 +363,7 @@ internal fun CalendarScreen(
                         onCancel = {
                             EventReminderScheduler.cancelReminder(ctx, reminder.id)
                             statusFeedback = reminderCanceledLabel
+                            showExactAlarmSettingsAction = false
                         },
                     )
                 }
@@ -368,14 +371,30 @@ internal fun CalendarScreen(
         }
 
         statusFeedback?.let { feedback ->
-            Text(
-                text = feedback,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("calendar_status_feedback"),
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = feedback,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("calendar_status_feedback"),
+                )
+                if (showExactAlarmSettingsAction) {
+                    ThemedButton(
+                        onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("calendar_exact_alarm_settings_button"),
+                    ) {
+                        Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                    }
+                }
+            }
         }
 
         HorizontalDivider()
@@ -536,17 +555,22 @@ internal fun CalendarScreen(
             existingReminder = existing,
             onSelectLeadTime = { lead ->
                 val reminder = ScheduledEventReminder.fromDraft(draft, lead)
-                val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                statusFeedback = if (EventReminderScheduler.hasNotificationPermission(ctx)) {
-                    reminderScheduledLabel
-                } else {
-                    reminderPermissionDeniedLabel
-                }
+                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val feedback = resolveReminderScheduleFeedback(
+                    usedExactAlarm = usedExact,
+                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                    exactScheduledMessage = reminderScheduledLabel,
+                    approximateScheduledMessage = reminderApproximateLabel,
+                    permissionDeniedMessage = reminderPermissionDeniedLabel,
+                )
+                statusFeedback = feedback.message
+                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
                 reminderDraft = null
             },
             onCancelReminder = {
                 EventReminderScheduler.cancelReminder(ctx, draft.id)
                 statusFeedback = reminderCanceledLabel
+                showExactAlarmSettingsAction = false
                 reminderDraft = null
             },
             onDismiss = { reminderDraft = null },

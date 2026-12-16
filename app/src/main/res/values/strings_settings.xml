@@ -212,6 +212,9 @@
     <string name="settings_cellular_data_saver_title">Cellular Data Saver</string>
     <string name="settings_cellular_data_saver_usage_label">Session metered usage: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Reset</string>
+    <string name="settings_chat_bar_command_line_summary_off">Require a leading slash for chat bar commands; bare words send to local chat</string>
+    <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash</string>
+    <string name="settings_chat_bar_command_line_title">Chat bar command line</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
     <string name="settings_chat_translation_local_auto_title">Auto-translate Local Chat</string>
@@ -982,9 +985,16 @@
     <string name="theme_studio_contrast_ink2_bg">Muted text on background</string>
     <string name="theme_studio_contrast_ink2_surf">Muted text on surface</string>
     <string name="theme_studio_contrast_ink2_surf2">Muted text on raised surface</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Muted text on surface container</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Muted text on high surface container</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Muted text on low surface container</string>
     <string name="theme_studio_contrast_ink_bg">Text on background</string>
+    <string name="theme_studio_contrast_ink_pric">Text on primary container</string>
     <string name="theme_studio_contrast_ink_surf">Text on surface</string>
     <string name="theme_studio_contrast_ink_surf2">Text on raised surface</string>
+    <string name="theme_studio_contrast_ink_surface_container">Text on surface container</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Text on high surface container</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Text on low surface container</string>
     <string name="theme_studio_contrast_muted_bg">Timestamp text on background</string>
     <string name="theme_studio_contrast_muted_surf">Timestamp text on surface</string>
     <string name="theme_studio_contrast_muted_surf2">Timestamp text on raised surface</string>

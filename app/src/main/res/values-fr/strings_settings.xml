@@ -215,6 +215,9 @@
     <string name="settings_cellular_data_saver_title">Économiseur de données mobiles</string>
     <string name="settings_cellular_data_saver_usage_label">Données limitées de session : %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Réinitialiser</string>
+    <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
+    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
+    <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
@@ -963,9 +966,16 @@
     <string name="theme_studio_contrast_ink2_bg">Texte atténué sur arrière-plan</string>
     <string name="theme_studio_contrast_ink2_surf">Texte atténué sur surface</string>
     <string name="theme_studio_contrast_ink2_surf2">Texte atténué sur surface surélevée</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Texte atténué sur conteneur de surface</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Texte atténué sur conteneur de surface élevé</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Texte atténué sur conteneur de surface bas</string>
     <string name="theme_studio_contrast_ink_bg">Texte sur arrière-plan</string>
+    <string name="theme_studio_contrast_ink_pric">Texte sur conteneur principal</string>
     <string name="theme_studio_contrast_ink_surf">Texte sur surface</string>
     <string name="theme_studio_contrast_ink_surf2">Texte sur surface surélevée</string>
+    <string name="theme_studio_contrast_ink_surface_container">Texte sur conteneur de surface</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Texte sur conteneur de surface élevé</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Texte sur conteneur de surface bas</string>
     <string name="theme_studio_contrast_muted_bg">Texte d\'horodatage sur arrière-plan</string>
     <string name="theme_studio_contrast_muted_surf">Texte d\'horodatage sur surface</string>
     <string name="theme_studio_contrast_muted_surf2">Texte d\'horodatage sur surface surélevée</string>

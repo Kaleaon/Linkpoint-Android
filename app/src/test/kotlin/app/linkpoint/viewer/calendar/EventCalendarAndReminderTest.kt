@@ -3,9 +3,15 @@ package app.linkpoint.viewer.calendar
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.os.Build
 import android.provider.CalendarContract
+import android.provider.Settings
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
@@ -243,6 +249,148 @@ class EventCalendarAndReminderTest {
         val remaining = EventReminderStore.loadAll(app)
         assertEquals(listOf("future_2"), remaining.map { it.id })
         assertEquals(1, shadowAlarm.scheduledAlarms.size)
+    }
+
+    @Test
+    fun exactAlarmSchedulingOnApi29And30SucceedsWithoutSpecialPermission() {
+        val nowMs = 1_800_000_000_000L
+        val startMs = nowMs + 2L * 60L * 60_000L
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Legacy Exact Alarm Party",
+            startAt = Instant.ofEpochMilli(startMs),
+            durationMinutes = 60L,
+            where = "secondlife://Classic%20Plains/128/128/25",
+            details = "API 29 and 30 exact alarm test",
+            id = "event_api_29_30",
+        )
+        val reminder = ScheduledEventReminder.fromDraft(draft, ReminderLeadTime.MINUTES_15, nowMs = nowMs)
+
+        // Even when API 31+ canScheduleExactAlarms() would report false, API 29 and 30 must schedule exact alarms.
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        assertTrue(EventReminderScheduler.canScheduleExactAlarms(app, Build.VERSION_CODES.Q))
+        assertTrue(EventReminderScheduler.canScheduleExactAlarms(app, Build.VERSION_CODES.R))
+
+        val alarmManager = app.getSystemService(AlarmManager::class.java)
+        val shadowAlarm = shadowOf(alarmManager)
+
+        val usedExactApi29 = EventReminderScheduler.scheduleReminder(
+            context = app,
+            reminder = reminder,
+            nowMs = nowMs,
+            sdkInt = Build.VERSION_CODES.Q,
+        )
+        assertTrue(usedExactApi29)
+        assertEquals(1, shadowAlarm.scheduledAlarms.size)
+        assertTrue(shadowAlarm.scheduledAlarms.last().isAllowWhileIdle)
+        assertEquals(0L, shadowAlarm.scheduledAlarms.last().windowLengthMs)
+
+        val usedExactApi30 = EventReminderScheduler.scheduleReminder(
+            context = app,
+            reminder = reminder,
+            nowMs = nowMs,
+            sdkInt = Build.VERSION_CODES.R,
+        )
+        assertTrue(usedExactApi30)
+        assertEquals(1, shadowAlarm.scheduledAlarms.size)
+        assertTrue(shadowAlarm.scheduledAlarms.last().isAllowWhileIdle)
+        assertEquals(0L, shadowAlarm.scheduledAlarms.last().windowLengthMs)
+    }
+
+    @Test
+    fun exactAlarmSettingsIntentScopesToPackageAndFallsBackSafely() {
+        val expectedUri = Uri.fromParts("package", app.packageName, null)
+
+        val api35Intent = EventReminderScheduler.buildExactAlarmSettingsIntent(app)
+        assertEquals(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, api35Intent.action)
+        assertEquals(expectedUri, api35Intent.data)
+
+        val api30Intent = EventReminderScheduler.buildExactAlarmSettingsIntent(app, Build.VERSION_CODES.R)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, api30Intent.action)
+        assertEquals(expectedUri, api30Intent.data)
+
+        // When no settings activity resolves on an OEM device, openExactAlarmSettings is a safe no-op.
+        assertFalse(EventReminderScheduler.openExactAlarmSettings(app))
+
+        // When only ACTION_APPLICATION_DETAILS_SETTINGS resolves, openExactAlarmSettings falls back to it.
+        val shadowPm = shadowOf(app.packageManager)
+        val fallbackComponent = ComponentName("com.android.settings", "com.android.settings.AppDetails")
+        val activityInfo = ActivityInfo().apply {
+            packageName = fallbackComponent.packageName
+            name = fallbackComponent.className
+        }
+        shadowPm.addOrUpdateActivity(activityInfo)
+        shadowPm.addIntentFilterForActivity(
+            fallbackComponent,
+            IntentFilter(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("package")
+            },
+        )
+        assertTrue(EventReminderScheduler.openExactAlarmSettings(app))
+        val launched = shadowOf(app).nextStartedActivity
+        assertNotNull(launched)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched.action)
+        assertEquals(expectedUri, launched.data)
+    }
+
+    @Test
+    fun bootReceiverUpgradesPendingRemindersOnExactAlarmPermissionStateChanged() {
+        val nowMs = System.currentTimeMillis()
+        val expired = ScheduledEventReminder(
+            id = "expired_upgrade_1",
+            title = "Past Concert",
+            regionName = "Old Stage",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Old%20Stage/128/128/25",
+            startTimeUtcMs = nowMs - 3L * 60L * 60_000L,
+            endTimeUtcMs = nowMs - 2L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs - 3L * 60L * 60_000L - 15L * 60_000L,
+        )
+        val future = ScheduledEventReminder(
+            id = "future_upgrade_2",
+            title = "Skyline Symphony",
+            regionName = "Skyline Isle",
+            localX = 128,
+            localY = 128,
+            localZ = 30,
+            slurl = "secondlife://Skyline%20Isle/128/128/30",
+            startTimeUtcMs = nowMs + 4L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 5L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 3L * 60L * 60_000L + 45L * 60_000L,
+        )
+        val _ = EventReminderStore.upsert(app, expired)
+
+        // Schedule initially while exact alarms are denied on API 35.
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        assertFalse(EventReminderScheduler.canScheduleExactAlarms(app))
+        assertFalse(EventReminderScheduler.scheduleReminder(app, future, nowMs = nowMs))
+
+        val alarmManager = app.getSystemService(AlarmManager::class.java)
+        val shadowAlarm = shadowOf(alarmManager)
+        assertEquals(1, shadowAlarm.scheduledAlarms.size)
+        assertTrue(shadowAlarm.scheduledAlarms.first().isAllowWhileIdle)
+        assertTrue(shadowAlarm.scheduledAlarms.first().windowLengthMs != 0L)
+
+        // Clear recorded alarms, grant exact-alarm permission, and deliver system broadcast.
+        shadowAlarm.scheduledAlarms.clear()
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        assertTrue(EventReminderScheduler.canScheduleExactAlarms(app))
+
+        EventReminderBootReceiver().onReceive(
+            app,
+            Intent(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED),
+        )
+
+        val remaining = EventReminderStore.loadAll(app)
+        assertEquals(listOf("future_upgrade_2"), remaining.map { it.id })
+        assertEquals(1, shadowAlarm.scheduledAlarms.size)
+        assertTrue(shadowAlarm.scheduledAlarms.first().isAllowWhileIdle)
+        assertEquals(0L, shadowAlarm.scheduledAlarms.first().windowLengthMs)
+        assertEquals(future.triggerAtUtcMs, shadowAlarm.scheduledAlarms.first().triggerAtMs)
     }
 
     @Test

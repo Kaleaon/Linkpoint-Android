@@ -203,6 +203,9 @@
     <string name="settings_cellular_data_saver_title">モバイルデータ節約</string>
     <string name="settings_cellular_data_saver_usage_label">セッション従量使用量: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">リセット</string>
+    <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
+    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
+    <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
@@ -929,9 +932,16 @@
     <string name="theme_studio_contrast_ink2_bg">背景上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf">サーフェス上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf2">浮き出しサーフェス上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink2_surface_container">サーフェスコンテナ上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">高サーフェスコンテナ上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">低サーフェスコンテナ上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink_bg">背景上のテキスト</string>
+    <string name="theme_studio_contrast_ink_pric">プライマリコンテナ上のテキスト</string>
     <string name="theme_studio_contrast_ink_surf">サーフェス上のテキスト</string>
     <string name="theme_studio_contrast_ink_surf2">浮き出しサーフェス上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surface_container">サーフェスコンテナ上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">高サーフェスコンテナ上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">低サーフェスコンテナ上のテキスト</string>
     <string name="theme_studio_contrast_muted_bg">背景上のタイムスタンプ文字</string>
     <string name="theme_studio_contrast_muted_surf">サーフェス上のタイムスタンプ文字</string>
     <string name="theme_studio_contrast_muted_surf2">浮き出しサーフェス上のタイムスタンプ文字</string>

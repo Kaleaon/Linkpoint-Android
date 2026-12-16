@@ -215,6 +215,9 @@
     <string name="settings_cellular_data_saver_title">Economia de dados móveis</string>
     <string name="settings_cellular_data_saver_usage_label">Uso tarifado na sessão: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Zerar</string>
+    <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; palavras simples vão para o chat local</string>
+    <string name="settings_chat_bar_command_line_summary_on">Executar comandos Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sem barra inicial</string>
+    <string name="settings_chat_bar_command_line_title">Linha de comando da barra de chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
     <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
@@ -963,9 +966,16 @@
     <string name="theme_studio_contrast_ink2_bg">Texto suave sobre fundo</string>
     <string name="theme_studio_contrast_ink2_surf">Texto suave sobre superfície</string>
     <string name="theme_studio_contrast_ink2_surf2">Texto suave sobre superfície elevada</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Texto suave sobre contêiner de superfície</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Texto suave sobre contêiner de superfície alto</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Texto suave sobre contêiner de superfície baixo</string>
     <string name="theme_studio_contrast_ink_bg">Texto sobre fundo</string>
+    <string name="theme_studio_contrast_ink_pric">Texto sobre contêiner primário</string>
     <string name="theme_studio_contrast_ink_surf">Texto sobre superfície</string>
     <string name="theme_studio_contrast_ink_surf2">Texto sobre superfície elevada</string>
+    <string name="theme_studio_contrast_ink_surface_container">Texto sobre contêiner de superfície</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Texto sobre contêiner de superfície alto</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Texto sobre contêiner de superfície baixo</string>
     <string name="theme_studio_contrast_muted_bg">Texto de carimbo de hora sobre fundo</string>
     <string name="theme_studio_contrast_muted_surf">Texto de carimbo de hora sobre superfície</string>
     <string name="theme_studio_contrast_muted_surf2">Texto de carimbo de hora sobre superfície elevada</string>
