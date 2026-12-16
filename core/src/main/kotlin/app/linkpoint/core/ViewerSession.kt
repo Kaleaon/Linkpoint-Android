@@ -1138,6 +1138,8 @@ class ViewerSession(
     /** Non-null object UUIDs currently reported in `AvatarAnimation.animationSources` for self. */
     val selfAnimationSources: StateFlow<List<UUID>> = _selfAnimationSources
 
+    private val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
+
     private fun resetOutgoingTypingState() {
         synchronized(outgoingTypingLock) {
             localChatTypingActive = false
@@ -1145,6 +1147,7 @@ class ViewerSession(
             outgoingImTypingPeers.clear()
         }
         _selfAnimationSources.value = emptyList()
+        _selfActiveAnimations.value = emptySet()
     }
     private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
 
@@ -3294,6 +3297,7 @@ class ViewerSession(
         synchronized(sitStateLock) {
             scene.clear()
             _selfAnimationSources.value = emptyList()
+            _selfActiveAnimations.value = emptySet()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
         }
         resetObjectMetadataState(clearKnownNames = false)
@@ -5519,6 +5523,10 @@ class ViewerSession(
                     if (_selfAnimationSources.value != cleanSources) {
                         _selfAnimationSources.value = cleanSources
                     }
+                    val activeAnims = m.animations.filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+                    if (_selfActiveAnimations.value != activeAnims) {
+                        _selfActiveAnimations.value = activeAnims
+                    }
                     reconcileOwnAvatarAnimations(m.animations)
                     followOwnAvatar()
                 }
@@ -7529,16 +7537,25 @@ class ViewerSession(
         }
     }
 
-    private suspend fun executeGestureSteps(gesture: ActiveGesture) {
+    internal var gestureAnimStartAckTimeoutMs: Long = 1_500L
+    internal var gestureAnimWaitTimeoutMs: Long = 15_000L
+
+    internal suspend fun executeGestureSteps(gesture: ActiveGesture) {
         val c = circuit ?: return
         val here = _agentPosition.value ?: Vec3(128f, 128f, 30f)
         val regionHandle = _region.value?.handle ?: 0L
+        val startedAnimations = LinkedHashSet<UUID>()
         for (step in gesture.steps) {
             if (_state.value != ConnectionState.CONNECTED) break
             when (step) {
                 is GestureStep.Animation -> {
                     if (step.assetId != UUID(0L, 0L)) {
                         c.send(Messages.agentAnimation(agentId, sessionId, step.assetId, start = !step.stop))
+                        if (step.stop) {
+                            val _ = startedAnimations.remove(step.assetId)
+                        } else {
+                            val _ = startedAnimations.add(step.assetId)
+                        }
                     }
                 }
 
@@ -7555,9 +7572,67 @@ class ViewerSession(
                 }
 
                 is GestureStep.Wait -> {
-                    val ms = (step.waitSeconds * 1000f).toLong().coerceIn(50L, 15_000L)
-                    delay(ms)
+                    val delayMs = if (step.waitForTime && step.waitSeconds > 0f) {
+                        (step.waitSeconds * 1000f).toLong().coerceAtMost(15_000L)
+                    } else {
+                        0L
+                    }
+                    val animsToWait = if (step.waitForAnimations && startedAnimations.isNotEmpty()) {
+                        startedAnimations.toSet()
+                    } else {
+                        emptySet()
+                    }
+                    if (delayMs > 0L || animsToWait.isNotEmpty()) {
+                        if (!awaitGestureWait(delayMs, animsToWait)) break
+                    }
+                    if (animsToWait.isNotEmpty()) {
+                        val _ = startedAnimations.removeAll(animsToWait)
+                    }
                 }
+            }
+        }
+    }
+
+    private suspend fun awaitGestureWait(delayMs: Long, animsToWait: Set<UUID>): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        coroutineScope {
+            val waitJob = launch {
+                if (delayMs > 0L && animsToWait.isNotEmpty()) {
+                    coroutineScope {
+                        val timeJob = launch { delay(delayMs) }
+                        val animJob = launch { awaitGestureAnimations(animsToWait) }
+                        timeJob.join()
+                        animJob.join()
+                    }
+                } else if (delayMs > 0L) {
+                    delay(delayMs)
+                } else if (animsToWait.isNotEmpty()) {
+                    awaitGestureAnimations(animsToWait)
+                }
+            }
+            val disconnectJob = launch {
+                val _ = _state.first { it != ConnectionState.CONNECTED }
+                waitJob.cancel()
+            }
+            try {
+                waitJob.join()
+            } finally {
+                disconnectJob.cancel()
+            }
+        }
+        return _state.value == ConnectionState.CONNECTED
+    }
+
+    private suspend fun awaitGestureAnimations(animsToWait: Set<UUID>) {
+        val totalTimeoutMs = gestureAnimWaitTimeoutMs.coerceAtLeast(0L)
+        if (totalTimeoutMs == 0L) return
+        val startAckTimeoutMs = gestureAnimStartAckTimeoutMs.coerceIn(0L, totalTimeoutMs)
+        val _ = withTimeoutOrNull(totalTimeoutMs) {
+            val started = withTimeoutOrNull(startAckTimeoutMs) {
+                _selfActiveAnimations.first { active -> animsToWait.any { it in active } }
+            }
+            if (started != null) {
+                val _ = _selfActiveAnimations.first { active -> animsToWait.none { it in active } }
             }
         }
     }
