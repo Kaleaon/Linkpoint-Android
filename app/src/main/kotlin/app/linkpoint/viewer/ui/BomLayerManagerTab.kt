@@ -606,10 +606,16 @@ fun BomLayerManagerTab(
                     AttachmentSummaryRow(
                         summary = att,
                         onDetach = {
-                            val detachId = att.detachItemId ?: return@AttachmentSummaryRow
+                            val detachId = att.detachItemId
+                            val localId = att.localId
+                            if (detachId == null && localId == null) return@AttachmentSummaryRow
                             val pointName = if (att.attachmentPoint != 0) att.attachmentPointLabel else ""
                             val result = runCatching {
-                                host.session.detachInventoryItemResult(detachId, pointName)
+                                when {
+                                    detachId != null -> host.session.detachInventoryItemResult(detachId, pointName)
+                                    localId != null -> host.session.detachWornObjectResult(localId, pointName)
+                                    else -> return@AttachmentSummaryRow
+                                }
                             }.getOrElse {
                                 OutfitActionResult.Failed(
                                     it.message ?: context.getString(R.string.bom_layer_error_detach, att.name),

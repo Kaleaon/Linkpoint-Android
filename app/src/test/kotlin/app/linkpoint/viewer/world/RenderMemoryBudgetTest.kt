@@ -57,52 +57,52 @@ class RenderMemoryBudgetTest {
     // ---- 1. Monotonic scaling and physical RAM ceilings ----------------------------------------
 
     @Test
-    fun `RenderMemoryBudget scales every cap monotonically across 64 to 1024 MiB`() {
-        val profile8Gb = DeviceMemoryProfile(
-            totalPhysicalRamBytes = 8L * gib,
-            isLowRamDevice = false,
-            maxJavaHeapBytes = 512L * mib,
-        )
+    fun `MemoryBudgetProfile scales VRAM-dependent caps monotonically across 64 to 1024 MiB`() {
         val steps = listOf(64, 96, 128, 192, 256, 320, 512, 768, 1024)
-        val budgets = steps.map { RenderMemoryBudget.forVramBudgetMb(it, profile8Gb) }
-
-        for (i in 1 until budgets.size) {
-            val prev = budgets[i - 1]
-            val curr = budgets[i]
-            assertTrue("effectiveVramBudgetMb must increase", curr.effectiveVramBudgetMb >= prev.effectiveVramBudgetMb)
-            assertTrue("gpuTextureBudgetBytes must increase", curr.gpuTextureBudgetBytes >= prev.gpuTextureBudgetBytes)
-            assertTrue("maxPrimEntries must increase", curr.maxPrimEntries >= prev.maxPrimEntries)
-            assertTrue("maxPrimBytes must increase", curr.maxPrimBytes >= prev.maxPrimBytes)
-            assertTrue("maxMeshEntries must increase", curr.maxMeshEntries >= prev.maxMeshEntries)
-            assertTrue("maxMeshBytes must increase", curr.maxMeshBytes >= prev.maxMeshBytes)
-            assertTrue("maxRiggedMeshEntries must increase", curr.maxRiggedMeshEntries >= prev.maxRiggedMeshEntries)
-            assertTrue("maxRiggedMeshBytes must increase", curr.maxRiggedMeshBytes >= prev.maxRiggedMeshBytes)
-            assertTrue("maxSculptEntries must increase", curr.maxSculptEntries >= prev.maxSculptEntries)
-            assertTrue("maxSculptBytes must increase", curr.maxSculptBytes >= prev.maxSculptBytes)
-            assertTrue("maxUnlitMaterials must increase", curr.maxUnlitMaterials >= prev.maxUnlitMaterials)
-            assertTrue("maxLitMaterials must increase", curr.maxLitMaterials >= prev.maxLitMaterials)
-            assertTrue("maxLitMaskedMaterials must increase", curr.maxLitMaskedMaterials >= prev.maxLitMaskedMaterials)
-            assertTrue("maxLitBlendMaterials must increase", curr.maxLitBlendMaterials >= prev.maxLitBlendMaterials)
-            assertTrue("maxCpuTexturePoolBytes must increase", curr.maxCpuTexturePoolBytes >= prev.maxCpuTexturePoolBytes)
-            assertTrue("maxCpuGeometryPoolBytes must increase", curr.maxCpuGeometryPoolBytes >= prev.maxCpuGeometryPoolBytes)
-            assertTrue("maxRiggedGeometryPoolBytes must increase", curr.maxRiggedGeometryPoolBytes >= prev.maxRiggedGeometryPoolBytes)
-            assertTrue("maxTextureStagingPoolBytes must increase", curr.maxTextureStagingPoolBytes >= prev.maxTextureStagingPoolBytes)
-            assertTrue("maxGeometryScratchPoolBytes must increase", curr.maxGeometryScratchPoolBytes >= prev.maxGeometryScratchPoolBytes)
-            assertTrue("maxRawMeshCacheBytes must increase", curr.maxRawMeshCacheBytes >= prev.maxRawMeshCacheBytes)
-            assertTrue("maxDecodedMeshEntries must increase", curr.maxDecodedMeshEntries >= prev.maxDecodedMeshEntries)
-            assertTrue("maxMaterialCacheBytes must increase", curr.maxMaterialCacheBytes >= prev.maxMaterialCacheBytes)
-            assertTrue("maxSculptCacheBytes must increase", curr.maxSculptCacheBytes >= prev.maxSculptCacheBytes)
+        val highEndProfiles = steps.map {
+            MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 1024L * mib,
+                totalDeviceRamBytes = 8L * gib,
+                vramBudgetMb = it,
+            )
         }
 
-        val low64 = budgets.first()
-        val high512 = budgets[steps.indexOf(512)]
-        assertTrue("64 MiB CPU texture pool must drop below 32 MiB floor", low64.maxCpuTexturePoolBytes < 32L * mib)
-        assertTrue("64 MiB CPU geometry pool must drop below 32 MiB floor", low64.maxCpuGeometryPoolBytes < 32L * mib)
-        assertTrue("64 MiB rigged geometry pool must drop below 24 MiB", low64.maxRiggedGeometryPoolBytes < 24L * mib)
-        assertTrue("64 MiB mesh bytes must be strictly smaller than 512 MiB", low64.maxMeshBytes < high512.maxMeshBytes)
-        assertTrue("64 MiB unlit materials must be strictly smaller than 512 MiB", low64.maxUnlitMaterials < high512.maxUnlitMaterials)
-        assertTrue("64 MiB native staging must be strictly smaller than 512 MiB", low64.maxTextureStagingPoolBytes < high512.maxTextureStagingPoolBytes)
-        assertTrue("64 MiB raw mesh cache must be strictly smaller than 512 MiB", low64.maxRawMeshCacheBytes < high512.maxRawMeshCacheBytes)
+        for (i in 1 until highEndProfiles.size) {
+            val prev = highEndProfiles[i - 1]
+            val curr = highEndProfiles[i]
+            assertTrue("gpuTextureBudgetBytes must increase", curr.gpuTextureBudgetBytes >= prev.gpuTextureBudgetBytes)
+            assertTrue("sharedTexturePoolBytes must increase", curr.sharedTexturePoolBytes >= prev.sharedTexturePoolBytes)
+            assertTrue("sharedGeometryPoolBytes must increase", curr.sharedGeometryPoolBytes >= prev.sharedGeometryPoolBytes)
+            assertTrue("sharedRiggedGeometryPoolBytes must increase", curr.sharedRiggedGeometryPoolBytes >= prev.sharedRiggedGeometryPoolBytes)
+        }
+
+        val constrainedProfiles = steps.map {
+            MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 192L * mib,
+                totalDeviceRamBytes = 4L * gib,
+                vramBudgetMb = it,
+            )
+        }
+        val maxAllowed192 = (192L * mib * 55L) / 100L
+        for (i in constrainedProfiles.indices) {
+            val profile = constrainedProfiles[i]
+            assertTrue("Constrained 192 MiB heap must stay <= 55%", profile.totalJvmHeapCacheBytes <= maxAllowed192)
+            if (i > 0) {
+                val prev = constrainedProfiles[i - 1]
+                assertTrue("sharedTexturePoolBytes must not decrease", profile.sharedTexturePoolBytes >= prev.sharedTexturePoolBytes)
+                assertTrue("sharedGeometryPoolBytes must not decrease", profile.sharedGeometryPoolBytes >= prev.sharedGeometryPoolBytes)
+            }
+        }
+        val constrainedLow = constrainedProfiles.first()
+        val high512 = highEndProfiles[steps.indexOf(512)]
+        assertTrue("Constrained CPU texture pool must drop below 32 MiB floor", constrainedLow.sharedTexturePoolBytes < 32L * mib)
+        assertTrue("Constrained CPU geometry pool must drop below 32 MiB floor", constrainedLow.sharedGeometryPoolBytes < 32L * mib)
+        assertTrue("Constrained rigged geometry pool must drop below 24 MiB", constrainedLow.sharedRiggedGeometryPoolBytes < 24L * mib)
+        assertTrue("Constrained GPU mesh bytes must be strictly smaller than high-end", constrainedLow.gpuMeshCacheBytes < high512.gpuMeshCacheBytes)
+        assertTrue("Constrained GPU rigged mesh bytes must be strictly smaller than high-end", constrainedLow.gpuRiggedMeshCacheBytes < high512.gpuRiggedMeshCacheBytes)
+        assertTrue("Constrained unlit materials must be strictly smaller than high-end", constrainedLow.maxUnlitMaterials < high512.maxUnlitMaterials)
+        assertTrue("Constrained native staging must be strictly smaller than high-end", constrainedLow.textureStagingPoolBytes < high512.textureStagingPoolBytes)
+        assertTrue("Constrained raw mesh cache must be strictly smaller than high-end", constrainedLow.meshRawCacheBytes < high512.meshRawCacheBytes)
     }
 
     @Test
@@ -124,32 +124,35 @@ class RenderMemoryBudgetTest {
 
     @Test
     fun `High 512 MiB and Ultra 1024 MiB on 8 GB profile preserve or exceed all prior default capacities`() {
-        val profile8Gb = DeviceMemoryProfile(8L * gib, isLowRamDevice = false, maxJavaHeapBytes = 512L * mib)
         for (requestedMb in listOf(GraphicsPreset.HIGH.vramBudgetMb, GraphicsPreset.HIGH_ULTRA.vramBudgetMb, GraphicsPreset.ULTRA.vramBudgetMb)) {
-            val budget = RenderMemoryBudget.forVramBudgetMb(requestedMb, profile8Gb)
-            assertEquals(requestedMb, budget.effectiveVramBudgetMb)
-            assertTrue(budget.maxPrimEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
-            assertTrue(budget.maxPrimBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
-            assertTrue(budget.maxMeshEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
-            assertTrue(budget.maxMeshBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
-            assertTrue(budget.maxRiggedMeshEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES)
-            assertTrue(budget.maxRiggedMeshBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES)
-            assertTrue(budget.maxSculptEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES)
-            assertTrue(budget.maxSculptBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES)
+            val budget = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 1024L * mib,
+                totalDeviceRamBytes = 8L * gib,
+                vramBudgetMb = requestedMb,
+                isLowRamDevice = false,
+            )
+            assertTrue(budget.gpuPrimCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
+            assertTrue(budget.gpuPrimCacheBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+            assertTrue(budget.gpuMeshCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
+            assertTrue(budget.gpuMeshCacheBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
+            assertTrue(budget.gpuRiggedMeshCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES)
+            assertTrue(budget.gpuRiggedMeshCacheBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES)
+            assertTrue(budget.gpuSculptCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES)
+            assertTrue(budget.gpuSculptCacheBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES)
             assertTrue(budget.maxUnlitMaterials >= Materials.DEFAULT_MAX_UNLIT_INSTANCES)
             assertTrue(budget.maxLitMaterials >= Materials.DEFAULT_MAX_LIT_INSTANCES)
             assertTrue(budget.maxLitMaskedMaterials >= Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES)
             assertTrue(budget.maxLitBlendMaterials >= Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES)
-            assertTrue(budget.maxCpuTexturePoolBytes >= SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
-            assertTrue(budget.maxCpuGeometryPoolBytes >= SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
-            assertTrue(budget.maxRiggedGeometryPoolBytes >= SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES)
-            assertTrue(budget.maxTextureStagingPoolBytes >= 12L * mib)
-            assertTrue(budget.maxGeometryScratchPoolBytes >= 8L * mib)
-            assertTrue(budget.maxRawMeshCacheBytes >= MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
-            assertTrue(budget.maxDecodedMeshEntries >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
-            assertTrue(budget.maxDecodedMeshCacheBytes >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
-            assertTrue(budget.maxMaterialCacheBytes >= MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
-            assertTrue(budget.maxSculptCacheBytes >= SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+            assertTrue(budget.sharedTexturePoolBytes >= SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            assertTrue(budget.sharedGeometryPoolBytes >= SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            assertTrue(budget.sharedRiggedGeometryPoolBytes >= SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES)
+            assertTrue(budget.textureStagingPoolBytes >= 12L * mib)
+            assertTrue(budget.geometryScratchPoolBytes >= 8L * mib)
+            assertTrue(budget.meshRawCacheBytes >= MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
+            assertTrue(budget.meshDecodedCacheEntries >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
+            assertTrue(budget.meshDecodedCacheBytes >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            assertTrue(budget.materialCacheBytes >= MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
+            assertTrue(budget.sculptCacheBytes >= SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
         }
     }
 
@@ -168,49 +171,19 @@ class RenderMemoryBudgetTest {
             )
             val maxAllowedJvmBytes = (heapBytes * 55L) / 100L
             for (requestedMb in listOf(256, 512)) {
-                val budget = RenderMemoryBudget.forVramBudgetMb(requestedMb, deviceProfile)
-                val expectedProfile = MemoryBudgetProfile.forDevice(
+                val effectiveMb = RenderMemoryBudget.effectiveVramBudgetMb(requestedMb, deviceProfile)
+                val profile = MemoryBudgetProfile.forDevice(
                     maxHeapBytes = heapBytes,
                     totalDeviceRamBytes = ramBytes,
                     vramBudgetMb = requestedMb,
                     isLowRamDevice = deviceProfile.isLowRamDevice,
                 )
 
-                assertEquals(expectedEffVramMb, budget.effectiveVramBudgetMb)
-                assertEquals(expectedProfile.gpuTextureBudgetBytes, budget.gpuTextureBudgetBytes)
-                assertEquals(expectedProfile.sharedTexturePoolBytes, budget.maxCpuTexturePoolBytes)
-                assertEquals(expectedProfile.sharedGeometryPoolBytes, budget.maxCpuGeometryPoolBytes)
-                assertEquals(expectedProfile.sharedRiggedGeometryPoolBytes, budget.maxRiggedGeometryPoolBytes)
-                assertEquals(expectedProfile.meshRawCacheBytes, budget.maxRawMeshCacheBytes)
-                assertEquals(expectedProfile.meshDecodedCacheBytes, budget.maxDecodedMeshCacheBytes)
-                assertEquals(expectedProfile.materialCacheBytes, budget.maxMaterialCacheBytes)
-                assertEquals(expectedProfile.sculptCacheBytes, budget.maxSculptCacheBytes)
-                assertEquals(expectedProfile.textureStagingPoolBytes, budget.maxTextureStagingPoolBytes)
-                assertEquals(expectedProfile.geometryScratchPoolBytes, budget.maxGeometryScratchPoolBytes)
-                assertEquals(expectedProfile.gpuPrimCacheBytes, budget.maxPrimBytes)
-                assertEquals(expectedProfile.gpuMeshCacheBytes, budget.maxMeshBytes)
-                assertEquals(expectedProfile.gpuRiggedMeshCacheEntries, budget.maxRiggedMeshEntries)
-                assertEquals(expectedProfile.gpuRiggedMeshCacheBytes, budget.maxRiggedMeshBytes)
-                assertEquals(expectedProfile.gpuSculptCacheBytes, budget.maxSculptBytes)
-
-                // Sum all 12 independent byte-capped JVM heap caches using the runtime-updated
-                // RenderMemoryBudget caps combined with the startup-fixed caches from MemoryBudgetProfile.
-                val cumulativeJvmBytes = expectedProfile.textureDecodedCacheBytes +
-                    expectedProfile.textureMipCacheBytes +
-                    expectedProfile.textureStagedRawBytes +
-                    budget.maxRawMeshCacheBytes +
-                    budget.maxDecodedMeshCacheBytes +
-                    budget.maxMaterialCacheBytes +
-                    budget.maxSculptCacheBytes +
-                    expectedProfile.soundRawCacheBytes +
-                    expectedProfile.soundPcmCacheBytes +
-                    expectedProfile.coilMemoryCacheBytes +
-                    budget.maxCpuTexturePoolBytes +
-                    budget.maxCpuGeometryPoolBytes
+                assertEquals(expectedEffVramMb, effectiveMb)
                 assertTrue(
-                    "Cumulative 12 JVM heap caches (${cumulativeJvmBytes / mib} MiB) must stay <= 55% " +
+                    "Cumulative 15 JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
                         "(${maxAllowedJvmBytes / mib} MiB) on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap (requested $requestedMb MiB)",
-                    cumulativeJvmBytes <= maxAllowedJvmBytes,
+                    profile.totalJvmHeapCacheBytes <= maxAllowedJvmBytes,
                 )
             }
         }
@@ -305,13 +278,17 @@ class RenderMemoryBudgetTest {
     }
 
     @Test
-    fun `SharedRenderResourcePool applyBudget shrinks CPU pools rigged pool and native staging immediately`() {
+    fun `SharedRenderResourcePool applyBudgetProfile shrinks CPU pools rigged pool and native staging immediately`() {
         val pool = SharedRenderResourcePool()
-        val profile8Gb = DeviceMemoryProfile(8L * gib, isLowRamDevice = false, maxJavaHeapBytes = 512L * mib)
-        val highBudget = RenderMemoryBudget.forVramBudgetMb(512, profile8Gb)
-        pool.applyBudget(highBudget)
+        val highBudget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 1024L * mib,
+            totalDeviceRamBytes = 8L * gib,
+            vramBudgetMb = 512,
+            isLowRamDevice = false,
+        )
+        pool.applyBudgetProfile(highBudget)
 
-        // Populate rigged geometry entries totaling ~6 MiB and native staging slabs totaling 4 MiB.
+        // Populate rigged geometry entries totaling ~7.5 MiB and native staging slabs totaling 4 MiB.
         val largePositions = FloatArray(128 * 1024) { 1f } // 512 KiB
         val largeNormals = FloatArray(128 * 1024) { 0f } // 512 KiB
         val largeUvs = FloatArray(64 * 1024) { 0f } // 256 KiB
@@ -334,19 +311,26 @@ class RenderMemoryBudgetTest {
         assertEquals(4L * mib, pool.textureStagingPool.pooledBytes)
         assertTrue(pool.geometryPoolBytes > 4L * mib)
 
-        val lowBudget = RenderMemoryBudget.forVramBudgetMb(64, profile8Gb)
-        pool.applyBudget(lowBudget)
+        val lowBudget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 192L * mib,
+            totalDeviceRamBytes = 2L * gib,
+            vramBudgetMb = 64,
+            isLowRamDevice = false,
+        )
+        pool.applyBudgetProfile(lowBudget)
 
-        assertEquals(lowBudget.maxCpuTexturePoolBytes, pool.maxTexturePoolBytes)
-        assertEquals(lowBudget.maxCpuGeometryPoolBytes, pool.maxGeometryPoolBytes)
-        assertEquals(lowBudget.maxRiggedGeometryPoolBytes, pool.maxRiggedGeometryPoolBytes)
+        assertEquals(lowBudget.sharedTexturePoolBytes, pool.maxTexturePoolBytes)
+        assertEquals(lowBudget.sharedGeometryPoolBytes, pool.maxGeometryPoolBytes)
+        assertEquals(lowBudget.sharedRiggedGeometryPoolBytes, pool.maxRiggedGeometryPoolBytes)
+        assertEquals(lowBudget.textureStagingSlabBytes, pool.textureStagingPool.maxRetainedSlabBytes)
+        assertEquals(lowBudget.geometryScratchSlabBytes, pool.geometryScratchPool.maxRetainedSlabBytes)
         assertTrue(
-            "rigged geometry pool bytes (${pool.geometryPoolBytes}) must be <= ${lowBudget.maxRiggedGeometryPoolBytes}",
-            pool.geometryPoolBytes <= lowBudget.maxRiggedGeometryPoolBytes,
+            "rigged geometry pool bytes (${pool.geometryPoolBytes}) must be <= ${lowBudget.sharedRiggedGeometryPoolBytes}",
+            pool.geometryPoolBytes <= lowBudget.sharedRiggedGeometryPoolBytes,
         )
         assertTrue(
-            "texture staging pool bytes (${pool.textureStagingPool.pooledBytes}) must be <= ${lowBudget.maxTextureStagingPoolBytes}",
-            pool.textureStagingPool.pooledBytes <= lowBudget.maxTextureStagingPoolBytes,
+            "texture staging pool bytes (${pool.textureStagingPool.pooledBytes}) must be <= ${lowBudget.textureStagingPoolBytes}",
+            pool.textureStagingPool.pooledBytes <= lowBudget.textureStagingPoolBytes,
         )
         pool.shutdown()
     }
@@ -355,7 +339,6 @@ class RenderMemoryBudgetTest {
 
     @Test
     fun `PendingBudgetSignal transfers UI-thread budget update safely to next render frame for Filament and GLES`() {
-        val profile3Gb = DeviceMemoryProfile(3L * gib, isLowRamDevice = false, maxJavaHeapBytes = 512L * mib)
         val signal = PendingBudgetSignal()
         val primCache = BoundedGpuGeometryCache<String, FakeFace>(384, 8L * mib) { it.bytes }
         val retiredMaterials = ArrayList<FakeMaterial>()
@@ -366,7 +349,7 @@ class RenderMemoryBudgetTest {
         val inactiveFaces = (1..80).map { FakeFace(it, 64L * 1024L) }
         primCache.put("active", listOf(activeFace))
         inactiveFaces.forEach { primCache.put("inactive_${it.id}", listOf(it)) }
-        (1..120).forEach { materialCache.getOrPut("mat_$it") { FakeMaterial(it) } }
+        (1..220).forEach { materialCache.getOrPut("mat_$it") { FakeMaterial(it) } }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -416,12 +399,17 @@ class RenderMemoryBudgetTest {
                 assertNotNull(texCoordinator.get(id))
             }
 
-            // Simulate UI thread calling setVramBudgetMb(64).
+            // Simulate UI thread calling setVramBudgetMb(64) on a 3 GiB / 192 MiB heap device.
             val uiLatch = CountDownLatch(1)
             Thread {
-                val budget = RenderMemoryBudget.forVramBudgetMb(64, profile3Gb)
+                val budget = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = 192L * mib,
+                    totalDeviceRamBytes = 3L * gib,
+                    vramBudgetMb = 64,
+                    isLowRamDevice = false,
+                )
                 signal.request(budget)
-                sharedPool.applyBudget(budget)
+                sharedPool.applyBudgetProfile(budget)
                 uiLatch.countDown()
             }.start()
             assertTrue(uiLatch.await(5, TimeUnit.SECONDS))
@@ -429,7 +417,7 @@ class RenderMemoryBudgetTest {
             // Before render frame drains, GPU caches must not have been mutated off-thread.
             assertTrue(signal.isPending)
             assertEquals(81, primCache.size)
-            assertEquals(120, materialCache.size)
+            assertEquals(220, materialCache.size)
 
             // Next render frame consumes pendingBudget on the owning render/GL thread.
             val consumed = signal.consume()
@@ -439,16 +427,16 @@ class RenderMemoryBudgetTest {
             texCoordinator.applyBudgetBytes(consumed!!.gpuTextureBudgetBytes)
             materialCache.resize(consumed.maxUnlitMaterials)
             val activeFaces = setOf(activeFace)
-            primCache.resize(consumed.maxPrimEntries, consumed.maxPrimBytes, activeFaces)
+            primCache.resize(consumed.gpuPrimCacheEntries, consumed.gpuPrimCacheBytes, activeFaces)
             val swept = primCache.sweepPending(activeFaces) { it.destroyed = true }
 
-            assertEquals(64L * mib, texCoordinator.budgetBytes)
+            assertEquals(consumed.gpuTextureBudgetBytes, texCoordinator.budgetBytes)
             assertEquals(consumed.maxUnlitMaterials, materialCache.size)
-            assertEquals(120 - consumed.maxUnlitMaterials, retiredMaterials.size)
+            assertEquals(220 - consumed.maxUnlitMaterials, retiredMaterials.size)
             assertTrue("inactive prim faces must be swept on render thread", swept > 0)
             assertFalse("active face must remain alive", activeFace.destroyed)
-            assertTrue(primCache.size <= consumed.maxPrimEntries)
-            assertTrue(primCache.totalEstimatedBytes <= consumed.maxPrimBytes)
+            assertTrue(primCache.size <= consumed.gpuPrimCacheEntries)
+            assertTrue(primCache.totalEstimatedBytes <= consumed.gpuPrimCacheBytes)
         } finally {
             sharedPool.shutdown()
             scope.cancel()

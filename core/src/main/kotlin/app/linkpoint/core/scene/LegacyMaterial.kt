@@ -478,6 +478,7 @@ class LegacyMaterialFetcher(
     private val maxConcurrent = maxConcurrent.coerceAtLeast(1)
     private val lock = Any()
     private val generation = java.util.concurrent.atomic.AtomicLong(0L)
+    private val completionCounter = java.util.concurrent.atomic.AtomicLong(0L)
     private val lru = LinkedHashMap<UUID, CacheSlot>(128, 0.75f, true)
     private val inFlight = HashSet<UUID>()
     private val pendingQueue = LinkedHashSet<UUID>()
@@ -496,6 +497,14 @@ class LegacyMaterialFetcher(
         if (id == FaceAppearance.NULL_ID) return false
         return synchronized(lock) { id in inFlight }
     }
+
+    /** Monotonic version incremented whenever a material batch completes or the cache is cleared. */
+    val completionVersion: Long
+        get() = completionCounter.get()
+
+    /** Number of legacy material fetches currently queued or in flight. */
+    val pending: Int
+        get() = synchronized(lock) { inFlight.size }
 
     /** Number of entries currently retained in the bounded LRU cache. */
     val cachedCount: Int
@@ -612,6 +621,9 @@ class LegacyMaterialFetcher(
                     putBoundedLocked(id, CacheSlot(null))
                 }
             }
+            if (batch.isNotEmpty()) {
+                completionCounter.incrementAndGet()
+            }
         }
     }
 
@@ -640,6 +652,7 @@ class LegacyMaterialFetcher(
             inFlight.clear()
             pendingQueue.clear()
             flushScheduled = false
+            completionCounter.incrementAndGet()
         }
         jobToCancel?.cancel()
     }

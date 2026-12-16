@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.world
 
 import android.os.Handler
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
-import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -148,19 +148,19 @@ interface RenderMemoryTrimmable {
 }
 
 /**
- * Thread-safe coalescing signal for runtime [RenderMemoryBudget] updates arriving from Android's
+ * Thread-safe coalescing signal for runtime [MemoryBudgetProfile] updates arriving from Android's
  * UI thread so GPU texture eviction, geometry cache resizing, and Filament material reclamation
  * always execute on the owning Filament or OpenGL ES render thread.
  */
 internal class PendingBudgetSignal {
-    private val pending = AtomicReference<RenderMemoryBudget?>(null)
+    private val pending = AtomicReference<MemoryBudgetProfile?>(null)
 
-    fun request(budget: RenderMemoryBudget) {
+    fun request(budget: MemoryBudgetProfile) {
         pending.set(budget)
     }
 
     /** Atomically consumes and clears the pending budget update, or returns `null` if none is pending. */
-    fun consume(): RenderMemoryBudget? = pending.getAndSet(null)
+    fun consume(): MemoryBudgetProfile? = pending.getAndSet(null)
 
     val isPending: Boolean get() = pending.get() != null
 }

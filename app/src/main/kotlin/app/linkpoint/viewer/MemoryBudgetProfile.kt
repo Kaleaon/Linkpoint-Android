@@ -5,12 +5,15 @@ import android.content.Context
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.viewer.audio.AndroidSoundBackend
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 
@@ -20,10 +23,12 @@ import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
  *
  * Design invariants:
  * - On high-end heaps (`>= 512 MiB`), all fetchers, audio caches, Coil UI image cache, native
- *   staging pools, and GPU geometry caches preserve their exact legacy default ceilings.
+ *   staging pools, Filament material pools, and GPU geometry caches preserve their exact legacy
+ *   default ceilings.
  * - On constrained heaps (`< 512 MiB`, e.g. 192 MiB and 256 MiB Android heaps), cumulative
- *   byte-capped JVM heap caches are bounded to `<= 55%` of `maxHeapBytes` (targeting 52%) and
- *   off-heap native/GPU pools scale down proportionally to keep unified RAM within LMK headroom.
+ *   byte-capped JVM heap caches (all 15 caches including `AnimFetcher`, `LegacyMaterialFetcher`,
+ *   and `BackgroundAssetCacheEngine`) are bounded to `<= 55%` of `maxHeapBytes` (targeting 52%)
+ *   and off-heap native/GPU pools scale down proportionally to keep unified RAM within LMK headroom.
  */
 data class MemoryBudgetProfile(
     val maxHeapBytes: Long,
@@ -36,21 +41,26 @@ data class MemoryBudgetProfile(
     val textureStagedRawBytes: Long,
     val meshRawCacheBytes: Long,
     val meshDecodedCacheBytes: Long,
+    val meshDecodedCacheEntries: Int,
     val materialCacheBytes: Long,
     val sculptCacheBytes: Long,
+    val animCacheBytes: Long,
+    val legacyMaterialCacheEntries: Int,
+    val backgroundPendingWriteBytes: Long,
     val soundRawCacheBytes: Long,
-    // JVM heap audio PCM, UI image, & background write-behind caches
+    // JVM heap audio PCM & UI image caches
     val soundPcmCacheBytes: Long,
     val coilMemoryCacheBytes: Long,
-    val backgroundWriteBehindBytes: Long,
     // JVM heap shared render resource pools
     val sharedTexturePoolBytes: Long,
     val sharedGeometryPoolBytes: Long,
     val sharedRiggedGeometryPoolBytes: Long,
     // Off-heap direct native staging/scratch pools
     val textureStagingPoolBytes: Long,
+    val textureStagingSlabBytes: Int,
     val geometryScratchPoolBytes: Long,
-    // GPU / unified-RAM texture & geometry caches
+    val geometryScratchSlabBytes: Int,
+    // GPU / unified-RAM texture, material & geometry caches
     val gpuTextureBudgetBytes: Long,
     val gpuPrimCacheBytes: Long,
     val gpuPrimCacheEntries: Int,
@@ -60,9 +70,17 @@ data class MemoryBudgetProfile(
     val gpuRiggedMeshCacheEntries: Int,
     val gpuSculptCacheBytes: Long,
     val gpuSculptCacheEntries: Int,
+    val maxUnlitMaterials: Int,
+    val maxLitMaterials: Int,
+    val maxLitMaskedMaterials: Int,
+    val maxLitBlendMaterials: Int,
 ) {
+    /** Estimated JVM heap bytes retained by [legacyMaterialCacheEntries] in `LegacyMaterialFetcher`. */
+    val legacyMaterialCacheBytes: Long
+        get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
+
     /**
-     * Sum of all independent JVM-heap-resident byte-capped caches.
+     * Sum of all 15 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -75,10 +93,12 @@ data class MemoryBudgetProfile(
             meshDecodedCacheBytes +
             materialCacheBytes +
             sculptCacheBytes +
+            animCacheBytes +
+            legacyMaterialCacheBytes +
+            backgroundPendingWriteBytes +
             soundRawCacheBytes +
             soundPcmCacheBytes +
             coilMemoryCacheBytes +
-            backgroundWriteBehindBytes +
             sharedTexturePoolBytes +
             sharedGeometryPoolBytes
 
@@ -98,6 +118,7 @@ data class MemoryBudgetProfile(
         const val DEFAULT_VRAM_BUDGET_MB: Int = 256
         const val DEFAULT_COIL_MEMORY_CACHE_BYTES: Long = StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES
         const val CONSTRAINED_HEAP_TARGET_PERCENT: Long = 52L
+        const val ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES: Long = 512L
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
 
         fun forAndroidContext(
@@ -146,17 +167,22 @@ data class MemoryBudgetProfile(
                     textureStagedRawBytes = TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES,
                     meshRawCacheBytes = MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
                     meshDecodedCacheBytes = MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+                    meshDecodedCacheEntries = MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES,
                     materialCacheBytes = MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES,
                     sculptCacheBytes = SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES,
+                    animCacheBytes = AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES,
+                    legacyMaterialCacheEntries = LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES,
+                    backgroundPendingWriteBytes = BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
                     soundRawCacheBytes = SoundFetcher.DEFAULT_MAX_CACHE_BYTES,
                     soundPcmCacheBytes = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
                     coilMemoryCacheBytes = DEFAULT_COIL_MEMORY_CACHE_BYTES,
-                    backgroundWriteBehindBytes = BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
                     sharedTexturePoolBytes = sharedTexBytes,
                     sharedGeometryPoolBytes = sharedGeomBytes,
                     sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
                     textureStagingPoolBytes = SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
+                    textureStagingSlabBytes = SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
                     geometryScratchPoolBytes = SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
+                    geometryScratchSlabBytes = SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES,
                     gpuTextureBudgetBytes = effVramMb * MIB,
                     gpuPrimCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES,
                     gpuPrimCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES,
@@ -166,31 +192,55 @@ data class MemoryBudgetProfile(
                     gpuRiggedMeshCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES,
                     gpuSculptCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES,
                     gpuSculptCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES,
+                    maxUnlitMaterials = Materials.DEFAULT_MAX_UNLIT_INSTANCES,
+                    maxLitMaterials = Materials.DEFAULT_MAX_LIT_INSTANCES,
+                    maxLitMaskedMaterials = Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES,
+                    maxLitBlendMaterials = Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES,
                 )
             }
 
-            // Constrained JVM heap (< 512 MiB): allocate 52% of maxHeapBytes across all 13
+            // Constrained JVM heap (< 512 MiB): allocate 52% of maxHeapBytes across all 15
             // JVM-heap caches so cumulative ceilings stay comfortably <= 55% of maxMemory().
             val targetHeapBytes = (safeHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
             fun heapShare(weightPercent: Long, legacyDefault: Long): Long = minOf((targetHeapBytes * weightPercent) / 100L, legacyDefault)
                 .coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
 
-            val textureDecoded = heapShare(10L, TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES)
+            val heapRatio = (safeHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
+            val deviceRamRatio = if (totalDeviceRamBytes > 0L) {
+                (totalDeviceRamBytes.toDouble() / (4.0 * GIB)).coerceIn(0.25, 1.0)
+            } else {
+                1.0
+            }
+            val unifiedScale = minOf(heapRatio, deviceRamRatio)
+
+            val textureDecoded = heapShare(9L, TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES)
             val textureMip = heapShare(3L, TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
-            val textureStagedRaw = heapShare(4L, TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
-            val meshRaw = heapShare(6L, MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
-            val meshDecoded = heapShare(12L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            val textureStagedRaw = heapShare(3L, TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
+            val meshRaw = heapShare(5L, MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
+            val meshDecoded = heapShare(11L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            val meshDecodedEntries = (MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES * heapRatio)
+                .toInt()
+                .coerceIn(24, MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
             val material = heapShare(2L, MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             val sculpt = heapShare(2L, SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+            val anim = heapShare(4L, AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
+            val legacyMaterialBudgetBytes = heapShare(
+                1L,
+                LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES,
+            )
+            val legacyMaterialEntries = minOf(
+                (LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES * heapRatio).toInt(),
+                (legacyMaterialBudgetBytes / ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES).toInt(),
+            ).coerceIn(64, LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
+            val backgroundPendingWrite = heapShare(5L, BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
             val soundRaw = heapShare(7L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
             val soundPcm = heapShare(7L, AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
-            val coilMem = heapShare(8L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
-            val backgroundWriteBehind = heapShare(4L, BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
+            val coilMem = heapShare(7L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
 
             val vramScale = (clampedVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (safeHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
             val maxSharedTex = heapShare(19L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
-            val maxSharedGeom = heapShare(16L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            val maxSharedGeom = heapShare(15L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val sharedTexBytes = minOf(
                 maxSharedTex,
                 maxOf(minOf(minSharedFloorBytes, maxSharedTex), (maxSharedTex.toDouble() * vramScale).toLong()),
@@ -204,22 +254,22 @@ data class MemoryBudgetProfile(
                 sharedGeomBytes,
             )
 
-            // Scale off-heap native staging pools and GPU unified-RAM caches using both heap
-            // and physical RAM ratios so LMK stays away on 2-3 GiB devices.
-            val heapRatio = (safeHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
-            val deviceRamRatio = if (totalDeviceRamBytes > 0L) {
-                (totalDeviceRamBytes.toDouble() / (4.0 * GIB)).coerceIn(0.25, 1.0)
-            } else {
-                1.0
-            }
-            val unifiedScale = minOf(heapRatio, deviceRamRatio)
-
+            // Scale off-heap native staging pools, Filament material pools, and GPU unified-RAM
+            // caches using both heap and physical RAM ratios so LMK stays away on 2-3 GiB devices.
             val textureStagingBytes = (SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES)
+            val textureStagingSlabBytes = minOf(
+                SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES.toLong(),
+                textureStagingBytes,
+            ).toInt()
             val geometryScratchBytes = (SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(1L * MIB, SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES)
+            val geometryScratchSlabBytes = minOf(
+                SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES.toLong(),
+                geometryScratchBytes,
+            ).toInt()
 
             val gpuTextureBytes = (effVramMb * MIB * deviceRamRatio)
                 .toLong()
@@ -250,6 +300,19 @@ data class MemoryBudgetProfile(
                 .toInt()
                 .coerceIn(48, BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES)
 
+            val maxUnlitMaterials = (Materials.DEFAULT_MAX_UNLIT_INSTANCES * unifiedScale)
+                .toInt()
+                .coerceIn(64, Materials.DEFAULT_MAX_UNLIT_INSTANCES)
+            val maxLitMaterials = (Materials.DEFAULT_MAX_LIT_INSTANCES * unifiedScale)
+                .toInt()
+                .coerceIn(64, Materials.DEFAULT_MAX_LIT_INSTANCES)
+            val maxLitMaskedMaterials = (Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES * unifiedScale)
+                .toInt()
+                .coerceIn(32, Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES)
+            val maxLitBlendMaterials = (Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES * unifiedScale)
+                .toInt()
+                .coerceIn(32, Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES)
+
             return MemoryBudgetProfile(
                 maxHeapBytes = safeHeapBytes,
                 totalDeviceRamBytes = totalDeviceRamBytes.coerceAtLeast(0L),
@@ -260,17 +323,22 @@ data class MemoryBudgetProfile(
                 textureStagedRawBytes = textureStagedRaw,
                 meshRawCacheBytes = meshRaw,
                 meshDecodedCacheBytes = meshDecoded,
+                meshDecodedCacheEntries = meshDecodedEntries,
                 materialCacheBytes = material,
                 sculptCacheBytes = sculpt,
+                animCacheBytes = anim,
+                legacyMaterialCacheEntries = legacyMaterialEntries,
+                backgroundPendingWriteBytes = backgroundPendingWrite,
                 soundRawCacheBytes = soundRaw,
                 soundPcmCacheBytes = soundPcm,
                 coilMemoryCacheBytes = coilMem,
-                backgroundWriteBehindBytes = backgroundWriteBehind,
                 sharedTexturePoolBytes = sharedTexBytes,
                 sharedGeometryPoolBytes = sharedGeomBytes,
                 sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
                 textureStagingPoolBytes = textureStagingBytes,
+                textureStagingSlabBytes = textureStagingSlabBytes,
                 geometryScratchPoolBytes = geometryScratchBytes,
+                geometryScratchSlabBytes = geometryScratchSlabBytes,
                 gpuTextureBudgetBytes = gpuTextureBytes,
                 gpuPrimCacheBytes = gpuPrimBytes,
                 gpuPrimCacheEntries = gpuPrimEntries,
@@ -280,6 +348,10 @@ data class MemoryBudgetProfile(
                 gpuRiggedMeshCacheEntries = gpuRiggedMeshEntries,
                 gpuSculptCacheBytes = gpuSculptBytes,
                 gpuSculptCacheEntries = gpuSculptEntries,
+                maxUnlitMaterials = maxUnlitMaterials,
+                maxLitMaterials = maxLitMaterials,
+                maxLitMaskedMaterials = maxLitMaskedMaterials,
+                maxLitBlendMaterials = maxLitBlendMaterials,
             )
         }
 

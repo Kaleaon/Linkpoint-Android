@@ -381,13 +381,36 @@ exit 2
         self.assertIn("merge_group:", ci_text)
         self.assertIn("workflow_dispatch:", ci_text)
 
-        audit_text = (REPO_ROOT / ".github/workflows/ruleset-audit.yml").read_text(encoding="utf-8")
-        self.assertIn("schedule:", audit_text)
-        self.assertIn("workflow_dispatch:", audit_text)
-        self.assertIn("apply_main_ruleset.sh --repo \"${TARGET_REPO}\" --verify", audit_text)
-        self.assertNotIn("contents: write", audit_text)
+        self.assertFalse(
+            (REPO_ROOT / ".github/workflows/ruleset-audit.yml").exists(),
+            "Duplicate ruleset-audit.yml workflow should be removed",
+        )
 
-        push_guard_text = (REPO_ROOT / ".github/workflows/main-push-guardrail.yml").read_text(encoding="utf-8")
+        drift_text = (REPO_ROOT / ".github/workflows/ruleset-drift-check.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("schedule:", drift_text)
+        self.assertIn("push:", drift_text)
+        self.assertIn("- main", drift_text)
+        self.assertIn("workflow_dispatch:", drift_text)
+        self.assertIn(
+            'apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify-effective',
+            drift_text,
+        )
+        self.assertIn("contents: read", drift_text)
+        self.assertNotIn("contents: write", drift_text)
+
+        for wf_path in sorted((REPO_ROOT / ".github/workflows").glob("*.yml")):
+            wf_text = wf_path.read_text(encoding="utf-8")
+            self.assertNotIn(
+                "RULESET_AUDIT_TOKEN",
+                wf_text,
+                f"{wf_path.name} must not reference RULESET_AUDIT_TOKEN",
+            )
+
+        push_guard_text = (REPO_ROOT / ".github/workflows/main-push-guardrail.yml").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("push:", push_guard_text)
         self.assertIn("- main", push_guard_text)
         self.assertIn("contents: read", push_guard_text)

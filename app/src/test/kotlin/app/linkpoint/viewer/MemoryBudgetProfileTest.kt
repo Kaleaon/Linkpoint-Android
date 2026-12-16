@@ -8,6 +8,8 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
@@ -15,7 +17,9 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.viewer.audio.AndroidSoundBackend
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.NativeBufferPool
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
@@ -44,41 +48,60 @@ class MemoryBudgetProfileTest {
     fun `constrained 192 MiB and 256 MiB heaps keep cumulative JVM heap caches at or below 55 percent`() {
         for (heapMb in listOf(128L, 192L, 256L)) {
             val heapBytes = heapMb * MIB
-            val profile = MemoryBudgetProfile.forDevice(
-                maxHeapBytes = heapBytes,
-                totalDeviceRamBytes = 2L * GIB,
-                vramBudgetMb = 256,
-            )
             val maxAllowed = (heapBytes * 55L) / 100L
-            assertTrue(
-                "Total JVM heap cache bytes (${profile.totalJvmHeapCacheBytes / MIB} MiB) must be <= 55% " +
-                    "(${maxAllowed / MIB} MiB) on a $heapMb MiB heap",
-                profile.totalJvmHeapCacheBytes <= maxAllowed,
-            )
-            assertTrue(
-                "Background write-behind buffer must scale below 12 MiB on $heapMb MiB heap",
-                profile.backgroundWriteBehindBytes in 1L until BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
-            )
-            assertTrue(
-                "Shared geometry pool must lower its 32 MiB floor on sub-256 MiB heaps",
-                if (heapMb < 256L) profile.sharedGeometryPoolBytes < 32L * MIB else true,
-            )
-            assertTrue(
-                "Shared rigged geometry pool must stay <= shared geometry pool",
-                profile.sharedRiggedGeometryPoolBytes <= profile.sharedGeometryPoolBytes,
-            )
-            assertTrue(
-                "Native staging pools must scale down on $heapMb MiB heap",
-                profile.textureStagingPoolBytes < SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES &&
-                    profile.geometryScratchPoolBytes < SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
-            )
-            assertTrue(
-                "GPU geometry caches must scale down on $heapMb MiB heap",
-                profile.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES &&
-                    profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES &&
-                    profile.gpuRiggedMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES &&
-                    profile.gpuSculptCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES,
-            )
+            for (ramGb in listOf(2L, 4L, 8L)) {
+                for (vramMb in listOf(64, 128, 256, 512, 1024)) {
+                    val profile = MemoryBudgetProfile.forDevice(
+                        maxHeapBytes = heapBytes,
+                        totalDeviceRamBytes = ramGb * GIB,
+                        vramBudgetMb = vramMb,
+                    )
+                    assertTrue(
+                        "Total JVM heap cache bytes (${profile.totalJvmHeapCacheBytes / MIB} MiB) must be <= 55% " +
+                            "(${maxAllowed / MIB} MiB) on a $heapMb MiB heap / $ramGb GiB RAM / $vramMb MiB VRAM",
+                        profile.totalJvmHeapCacheBytes <= maxAllowed,
+                    )
+                    assertTrue(
+                        "AnimFetcher, LegacyMaterialFetcher, and BackgroundAssetCacheEngine must scale down on $heapMb MiB heap",
+                        profile.animCacheBytes < AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES &&
+                            profile.legacyMaterialCacheEntries < LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES &&
+                            profile.backgroundPendingWriteBytes in 1L until BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
+                    )
+                    assertTrue(
+                        "Mesh decoded entry cap must scale down on $heapMb MiB heap",
+                        profile.meshDecodedCacheEntries < MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES,
+                    )
+                    assertTrue(
+                        "Filament material pools must scale down on $heapMb MiB heap",
+                        profile.maxUnlitMaterials < Materials.DEFAULT_MAX_UNLIT_INSTANCES &&
+                            profile.maxLitMaterials < Materials.DEFAULT_MAX_LIT_INSTANCES &&
+                            profile.maxLitMaskedMaterials < Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES &&
+                            profile.maxLitBlendMaterials < Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES,
+                    )
+                    assertTrue(
+                        "Shared geometry pool must lower its 32 MiB floor on sub-256 MiB heaps",
+                        if (heapMb < 256L) profile.sharedGeometryPoolBytes < 32L * MIB else true,
+                    )
+                    assertTrue(
+                        "Shared rigged geometry pool must stay <= shared geometry pool",
+                        profile.sharedRiggedGeometryPoolBytes <= profile.sharedGeometryPoolBytes,
+                    )
+                    assertTrue(
+                        "Native staging pools and slabs must scale down on $heapMb MiB heap",
+                        profile.textureStagingPoolBytes < SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES &&
+                            profile.geometryScratchPoolBytes < SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES &&
+                            profile.textureStagingSlabBytes.toLong() <= profile.textureStagingPoolBytes &&
+                            profile.geometryScratchSlabBytes.toLong() <= profile.geometryScratchPoolBytes,
+                    )
+                    assertTrue(
+                        "GPU geometry caches must scale down on $heapMb MiB heap",
+                        profile.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES &&
+                            profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES &&
+                            profile.gpuRiggedMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES &&
+                            profile.gpuSculptCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES,
+                    )
+                }
+            }
         }
     }
 
@@ -86,38 +109,90 @@ class MemoryBudgetProfileTest {
     fun `high-end 512 MiB and 1024 MiB heaps preserve exact legacy default ceilings`() {
         for (heapMb in listOf(512L, 1024L)) {
             val heapBytes = heapMb * MIB
-            val profile = MemoryBudgetProfile.forDevice(
-                maxHeapBytes = heapBytes,
-                totalDeviceRamBytes = 8L * GIB,
+            for (ramGb in listOf(2L, 4L, 8L)) {
+                val profile = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = heapBytes,
+                    totalDeviceRamBytes = ramGb * GIB,
+                    vramBudgetMb = 256,
+                )
+                assertEquals(TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES, profile.textureDecodedCacheBytes)
+                assertEquals(TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES, profile.textureMipCacheBytes)
+                assertEquals(TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES, profile.textureStagedRawBytes)
+                assertEquals(MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES, profile.meshRawCacheBytes)
+                assertEquals(MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES, profile.meshDecodedCacheBytes)
+                assertEquals(MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES, profile.meshDecodedCacheEntries)
+                assertEquals(MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES, profile.materialCacheBytes)
+                assertEquals(SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES, profile.sculptCacheBytes)
+                assertEquals(AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES, profile.animCacheBytes)
+                assertEquals(LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES, profile.legacyMaterialCacheEntries)
+                assertEquals(BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES, profile.backgroundPendingWriteBytes)
+                assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
+                assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
+                assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
+                assertEquals(SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES, profile.sharedRiggedGeometryPoolBytes)
+                assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
+                assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
+                assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
+                assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES, profile.geometryScratchSlabBytes)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES, profile.gpuPrimCacheBytes)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES, profile.gpuPrimCacheEntries)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES, profile.gpuMeshCacheBytes)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES, profile.gpuMeshCacheEntries)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES, profile.gpuRiggedMeshCacheBytes)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES, profile.gpuRiggedMeshCacheEntries)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES, profile.gpuSculptCacheBytes)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES, profile.gpuSculptCacheEntries)
+                assertEquals(Materials.DEFAULT_MAX_UNLIT_INSTANCES, profile.maxUnlitMaterials)
+                assertEquals(Materials.DEFAULT_MAX_LIT_INSTANCES, profile.maxLitMaterials)
+                assertEquals(Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES, profile.maxLitMaskedMaterials)
+                assertEquals(Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES, profile.maxLitBlendMaterials)
+
+                val expectedEffVramMb = effectiveVramBudgetMb(256, heapBytes, totalMemBytes = ramGb * GIB).toLong()
+                assertEquals(expectedEffVramMb * MIB, profile.gpuTextureBudgetBytes)
+                assertEquals((expectedEffVramMb / 2L).coerceIn(32L, 256L) * MIB, profile.sharedTexturePoolBytes)
+                assertEquals((expectedEffVramMb / 3L).coerceIn(32L, 192L) * MIB, profile.sharedGeometryPoolBytes)
+            }
+        }
+    }
+
+    @Test
+    fun `SharedRenderResourcePool applyBudgetProfile resizes retained bytes and max slab bytes on constrained devices`() {
+        val pool = SharedRenderResourcePool()
+        try {
+            val constrainedProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 192L * MIB,
+                totalDeviceRamBytes = 2L * GIB,
                 vramBudgetMb = 256,
             )
-            assertEquals(TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES, profile.textureDecodedCacheBytes)
-            assertEquals(TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES, profile.textureMipCacheBytes)
-            assertEquals(TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES, profile.textureStagedRawBytes)
-            assertEquals(MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES, profile.meshRawCacheBytes)
-            assertEquals(MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES, profile.meshDecodedCacheBytes)
-            assertEquals(MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES, profile.materialCacheBytes)
-            assertEquals(SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES, profile.sculptCacheBytes)
-            assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
-            assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
-            assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
-            assertEquals(BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES, profile.backgroundWriteBehindBytes)
-            assertEquals(SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES, profile.sharedRiggedGeometryPoolBytes)
-            assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
-            assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES, profile.gpuPrimCacheBytes)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES, profile.gpuPrimCacheEntries)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES, profile.gpuMeshCacheBytes)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES, profile.gpuMeshCacheEntries)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES, profile.gpuRiggedMeshCacheBytes)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES, profile.gpuRiggedMeshCacheEntries)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES, profile.gpuSculptCacheBytes)
-            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES, profile.gpuSculptCacheEntries)
+            pool.applyBudgetProfile(constrainedProfile)
+            assertEquals(constrainedProfile.sharedTexturePoolBytes, pool.maxTexturePoolBytes)
+            assertEquals(constrainedProfile.sharedGeometryPoolBytes, pool.maxGeometryPoolBytes)
+            assertEquals(constrainedProfile.sharedRiggedGeometryPoolBytes, pool.maxRiggedGeometryPoolBytes)
+            assertEquals(constrainedProfile.textureStagingPoolBytes, pool.textureStagingPool.maxTotalRetainedBytes)
+            assertEquals(constrainedProfile.textureStagingSlabBytes, pool.textureStagingPool.maxRetainedSlabBytes)
+            assertEquals(constrainedProfile.geometryScratchPoolBytes, pool.geometryScratchPool.maxTotalRetainedBytes)
+            assertEquals(constrainedProfile.geometryScratchSlabBytes, pool.geometryScratchPool.maxRetainedSlabBytes)
 
-            val expectedEffVramMb = effectiveVramBudgetMb(256, heapBytes).toLong()
-            assertEquals(expectedEffVramMb * MIB, profile.gpuTextureBudgetBytes)
-            assertEquals((expectedEffVramMb / 2L).coerceIn(32L, 256L) * MIB, profile.sharedTexturePoolBytes)
-            assertEquals((expectedEffVramMb / 3L).coerceIn(32L, 192L) * MIB, profile.sharedGeometryPoolBytes)
+            // Updating via DeviceMemoryProfile on a 4 GiB / 192 MiB heap device must never raise limits above MemoryBudgetProfile.
+            val device4Gb192Heap = DeviceMemoryProfile(
+                totalPhysicalRamBytes = 4L * GIB,
+                isLowRamDevice = false,
+                maxJavaHeapBytes = 192L * MIB,
+            )
+            for (vramMb in listOf(64, 128, 256, 512, 1024)) {
+                val expected = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = device4Gb192Heap.maxJavaHeapBytes,
+                    totalDeviceRamBytes = device4Gb192Heap.totalPhysicalRamBytes,
+                    vramBudgetMb = vramMb,
+                    isLowRamDevice = device4Gb192Heap.isLowRamDevice,
+                )
+                pool.updateVramBudgetMb(vramMb, device4Gb192Heap)
+                assertEquals(expected.sharedTexturePoolBytes, pool.maxTexturePoolBytes)
+                assertEquals(expected.sharedGeometryPoolBytes, pool.maxGeometryPoolBytes)
+                assertEquals(expected.sharedRiggedGeometryPoolBytes, pool.maxRiggedGeometryPoolBytes)
+            }
+        } finally {
+            pool.shutdown()
         }
     }
 
