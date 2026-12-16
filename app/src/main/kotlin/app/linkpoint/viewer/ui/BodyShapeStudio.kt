@@ -115,6 +115,7 @@ internal fun BodyShapeStudioContent(
     val cs = MaterialTheme.colorScheme
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
+    val wornShapeItemId = wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId ?: wornShapeItem?.id
     val defaultNewShapeName = remember(wornShapeItem, wornWearables) {
         val base = wornShapeItem?.name?.takeIf { it.isNotBlank() }
             ?: wornWearables[WearableType.SHAPE]?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
@@ -137,7 +138,9 @@ internal fun BodyShapeStudioContent(
     }
 
     LaunchedEffect(syncState) {
-        host.appearanceDraft.onSyncStateChanged(syncState)
+        val currentShapeItemId = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
+            ?: wornShapeItemId
+        host.appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
     }
 
     fun applyParamsToScene(next: ByteArray) {
@@ -422,7 +425,7 @@ internal fun BodyShapeStudioContent(
                             label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                             value = value,
                             onValueChange = { nextVal ->
-                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal)
+                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
                                 applyShapePreviewToScene(host, selfId, nextState.params, editedSpec = spec)
                             },
                             onValueChangeFinished = { host.appearanceDraft.commitSliderEdit() },

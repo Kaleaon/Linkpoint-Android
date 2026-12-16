@@ -101,9 +101,13 @@ internal class AppearanceDraftController(
         }
     }
 
-    fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState = synchronized(lock) {
+    fun onSliderChanged(
+        spec: ShapeSliderSpec,
+        normalized: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = synchronized(lock) {
         history.beginSliderEdit(_state.value)
-        commitLocked(_state.value.onSliderChanged(spec, normalized))
+        commitLocked(_state.value.onSliderChanged(spec, normalized, itemId))
     }
 
     /** Records a single undoable history step when a slider drag or stepper tap completes. */
@@ -156,10 +160,13 @@ internal class AppearanceDraftController(
         updateLocked { it.copy(syncPending = false) }
     }
 
-    fun onSyncStateChanged(syncState: AppearanceSyncState) {
+    fun onSyncStateChanged(
+        syncState: AppearanceSyncState,
+        shapeItemId: UUID? = null,
+    ) {
         synchronized(lock) {
             val wasPending = _state.value.syncPending
-            val _ = commitLocked(_state.value.onSyncStateChanged(syncState))
+            val _ = commitLocked(_state.value.onSyncStateChanged(syncState, shapeItemId))
             if (wasPending && syncState is AppearanceSyncState.Succeeded) {
                 history.clear()
                 syncHistoryFlagsLocked()

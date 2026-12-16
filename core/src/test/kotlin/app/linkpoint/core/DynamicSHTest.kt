@@ -80,6 +80,17 @@ class DynamicSHTest {
         assertEquals(1.0, DynamicSH.srgbToLinear(1.0), 1e-12)
         assertEquals(0.04045 / 12.92, DynamicSH.srgbToLinear(0.04045), 1e-9)
         assertEquals(0.2140, DynamicSH.srgbToLinear(0.5), 0.001)
+
+        assertEquals(0.0, DynamicSH.linearToSrgb(0.0), 1e-12)
+        assertEquals(0.0, DynamicSH.linearToSrgb(-0.25), 1e-12)
+        assertEquals(0.0, DynamicSH.linearToSrgb(Double.NaN), 1e-12)
+        assertEquals(1.0, DynamicSH.linearToSrgb(1.0), 1e-12)
+        assertEquals(12.92 * 0.0031308, DynamicSH.linearToSrgb(0.0031308), 1e-9)
+        assertEquals(0.735356983, DynamicSH.linearToSrgb(0.5), 1e-6)
+        assertEquals(0.484529204, DynamicSH.linearToSrgb(0.2), 1e-6)
+        for (srgb in doubleArrayOf(0.0, 0.02, 0.04045, 0.1, 0.25, 0.5, 0.75, 1.0)) {
+            assertEquals(srgb, DynamicSH.linearToSrgb(DynamicSH.srgbToLinear(srgb)), 1e-6)
+        }
     }
 
     @Test fun uniformProjection() {
