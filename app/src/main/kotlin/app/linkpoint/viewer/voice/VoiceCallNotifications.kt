@@ -464,13 +464,13 @@ object VoiceCallNotifications {
     /** Deterministic notification ID for a missed voice call keyed by session ID. */
     fun missedCallNotificationId(sessionKey: String): Int = NOTIFICATION_ID_MISSED_CALL_BASE + ((sessionKey.hashCode() and 0x7FFF) % 1000)
 
-    /** Builds a MainActivity PendingIntent that starts a return call for a missed voice call. */
+    /** Builds a non-exported trampoline PendingIntent that starts a return call for a missed voice call. */
     fun callBackMissedCallPendingIntent(
         context: Context,
         call: IncomingVoiceCall,
     ): PendingIntent {
         val sessionKey = call.sessionId.toString()
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val intent = Intent(context, VoiceCallAcceptActivity::class.java).apply {
             action = ACTION_CALL_BACK_MISSED_CALL
             putExtra(EXTRA_VOICE_SESSION_ID, sessionKey)
             call.callerId?.let { putExtra(EXTRA_VOICE_CALLER_ID, it.toString()) }

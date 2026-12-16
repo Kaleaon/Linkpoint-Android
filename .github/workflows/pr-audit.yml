@@ -1,6 +1,6 @@
 name: PR Conflict & Merge Queue Audit
 
-# Audits open non-draft pull requests every 15 minutes against `main`:
+# Audits open non-draft pull requests hourly against `main`:
 # - Detects merge conflicts and branch drift without mutating any PR branch
 # - Applies/removes `merge-conflict`, `stale-branch`, and `auto-merge-excluded`
 #   labels idempotently and maintains at most one bot triage comment per PR
@@ -10,7 +10,7 @@ name: PR Conflict & Merge Queue Audit
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   group: pr-audit-${{ github.workflow }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   audit-open-prs:

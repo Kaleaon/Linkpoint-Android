@@ -55,6 +55,7 @@ class ForegroundAlertRouterTest {
         val doNotDisturb: MutableStateFlow<Boolean> = MutableStateFlow(false),
         val mutedIds: MutableStateFlow<Set<UUID>> = MutableStateFlow(emptySet()),
         val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
+        val isGroupMuted: (UUID) -> Boolean = { false },
     ) {
         val chat = MutableStateFlow(initialChat)
         val groupChat = MutableStateFlow(initialGroupChat)
@@ -95,6 +96,7 @@ class ForegroundAlertRouterTest {
                 }
             },
             keywordMatcherProvider = keywordMatcherProvider,
+            isGroupMuted = isGroupMuted,
         )
     }
 
@@ -620,5 +622,58 @@ class ForegroundAlertRouterTest {
         runCurrent()
 
         assertEquals(1, fixture.played.size)
+    }
+
+    @Test
+    fun `silenced group suppresses foreground sounds including keyword matches and resumes cleanly on unmute`() = runTest {
+        val silencedGroup = UUID.randomUUID()
+        val loudGroup = UUID.randomUUID()
+        val senderId = UUID.randomUUID()
+        var mutedGroups = setOf(silencedGroup)
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "urgent",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = false,
+                watchPrivateIm = false,
+                watchGroupChat = true,
+            ),
+        )
+        val fixture = RouterFixture(
+            scope = this,
+            keywordMatcherProvider = { matcher },
+            isGroupMuted = { it in mutedGroups },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // Both normal and keyword-matching messages in the silenced group emit zero sounds.
+        fixture.groupChat.value = mapOf(
+            silencedGroup to listOf(
+                GroupChatEntry(1L, silencedGroup, senderId, "Alice", "Normal chatter", timestampMs = 1_000L),
+                GroupChatEntry(2L, silencedGroup, senderId, "Alice", "urgent sale now", timestampMs = 2_000L),
+            ),
+            loudGroup to listOf(
+                GroupChatEntry(3L, loudGroup, senderId, "Bob", "Hello loud group", timestampMs = 3_000L),
+            ),
+        )
+        runCurrent()
+
+        assertEquals(1, fixture.played.size)
+        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played.single().effect)
+        assertEquals(AlertBackgroundChannel.GROUP_CHAT, fixture.playedChannels.single())
+
+        // Unmuting must not replay previously silenced messages, but subsequent messages must sound.
+        mutedGroups = emptySet()
+        fixture.groupChat.value = fixture.groupChat.value + (
+            silencedGroup to fixture.groupChat.value[silencedGroup].orEmpty() +
+                GroupChatEntry(4L, silencedGroup, senderId, "Alice", "Back online", timestampMs = 4_000L)
+            )
+        runCurrent()
+
+        assertEquals(2, fixture.played.size)
+        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played[1].effect)
     }
 }

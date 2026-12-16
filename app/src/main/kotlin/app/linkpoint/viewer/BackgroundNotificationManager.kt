@@ -1752,6 +1752,7 @@ class BackgroundNotificationManager internal constructor(
     private val sessionStateFlow: StateFlow<ConnectionState> = session.state,
     private val scriptTeleportRequestsFlow: kotlinx.coroutines.flow.SharedFlow<app.linkpoint.core.model.ScriptTeleportRequestEvent> =
         session.scriptTeleportRequests,
+    private val isGroupMuted: (UUID) -> Boolean = { false },
 ) {
     constructor(
         context: Context,
@@ -1770,6 +1771,7 @@ class BackgroundNotificationManager internal constructor(
         notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
         sessionScopeProvider: () -> ChatSessionScope? = { null },
+        isGroupMuted: (UUID) -> Boolean = { false },
     ) : this(
         session = session,
         scope = scope,
@@ -1789,6 +1791,7 @@ class BackgroundNotificationManager internal constructor(
         notifyChatBubbles = notifyChatBubbles,
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = keywordMatcherProvider,
+        isGroupMuted = isGroupMuted,
     )
 
     private data class TrackedQueuedDirectReply(
@@ -2319,6 +2322,7 @@ class BackgroundNotificationManager internal constructor(
 
     internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
         if (appInForeground.value || session.doNotDisturb.value) return
+        if (isGroupMuted(groupId)) return
         val senderId = entry.fromId
         if (senderId != null && senderId in mutedIdsProvider()) return
         val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return

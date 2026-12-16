@@ -50,6 +50,7 @@ class ForegroundAlertRouter(
     private val shouldPlayRadarPresenceSound: (RadarPresenceEvent) -> Boolean = { false },
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
     private val scriptTeleportRequests: SharedFlow<ScriptTeleportRequestEvent> = MutableSharedFlow(),
+    private val isGroupMuted: (UUID) -> Boolean = { false },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -142,6 +143,7 @@ class ForegroundAlertRouter(
                         if (entry.isHistorical) continue
                         if (entry.id <= lastId) continue
                         lastId = entry.id
+                        if (isGroupMuted(gid)) continue
                         dispatch(AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider()))
                     }
                     if (lastId != Long.MIN_VALUE) {

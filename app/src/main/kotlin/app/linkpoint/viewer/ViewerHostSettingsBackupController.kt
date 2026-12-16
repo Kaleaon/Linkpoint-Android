@@ -153,6 +153,7 @@ internal class ViewerHostSettingsBackupController(
         host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
         host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
         host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)
+        host.reloadPersistedGroupChatSilence(activeGridScope, clearUntilRelog = false)
         host.chatTranslationWifiOnly.value = prefs.chatTranslationWifiOnly
         host.notifyPrivateIm.value = prefs.notifyPrivateIm
         host.notifyGroupChat.value = prefs.notifyGroupChat

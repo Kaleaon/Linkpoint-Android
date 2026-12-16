@@ -442,6 +442,7 @@ internal fun KeywordAlertsSettingsPanel(
                 enabled = config.enabled && !isSilent,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_keyword_alerts_preview_tone"),

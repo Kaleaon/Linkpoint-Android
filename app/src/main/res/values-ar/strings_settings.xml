@@ -162,9 +162,9 @@
     <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="settings_cache_confirm_clear_bucket_message">تحذف جميع الملفات المخبأة في %1$s.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
-    <string name="settings_cache_confirm_switch_root_action">Switch \" Wipe</string>
+    <string name="settings_cache_confirm_switch_root_action">تبديل ومسح</string>
     <string name="settings_cache_confirm_switch_root_message">يؤدي نقل ذاكرة التخزين المؤقت إلى %1$s إلى مسح مخازن البث النشطة وحذف مجلد الجذر السابق.</string>
-    <string name="settings_cache_confirm_switch_root_title">تغيير موقع (كيتش كاش) \" روت القديم؟</string>
+    <string name="settings_cache_confirm_switch_root_title">تبديل موقع الذاكرة المؤقتة ومسح المجلد القديم؟</string>
     <string name="settings_cache_limit_error_gb">أدخل من 0.25 إلى 100 غيغابايت</string>
     <string name="settings_cache_limit_error_mb">أدخل من 256 إلى 102400 ميغابايت</string>
     <string name="settings_cache_settings_apply">تطبيق</string>
@@ -220,10 +220,10 @@
     <string name="settings_chat_translation_wifi_only_title">تنزيل حزم اللغات عبر Wi-Fi فقط</string>
     <string name="settings_connection_auto_reconnect_summary_off">هناك اتصال مسقط يبقى مُسجلاً حتى تُوقع مُجدداً</string>
     <string name="settings_connection_auto_reconnect_summary_on">نشط، إذا تَسْقطُ الإتّصالَ أَو تَتغيّرُ الشبكاتَ، Linkpoint يَعُودُ في موقعِكَ الأخيرِ تلقائياً</string>
-    <string name="settings_connection_auto_reconnect_title">Auto-Reconnect after Network Change</string>
+    <string name="settings_connection_auto_reconnect_title">إعادة الاتصال التلقائي بعد تغيير الشبكة</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">معلومات أساسية</string>
-    <string name="settings_connection_subtitle_battery_optimized">Battery Optim</string>
+    <string name="settings_connection_subtitle_battery_optimized">مُحسّن للبطارية</string>
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
@@ -261,12 +261,12 @@
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / الأسهم للحركة، Shift+A/D للحركة الجانبية، E/C للقفز/الانحناء، F للطيران، M لمنظور الشخص الأول</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">وتنطبق التغييرات فوراً على منظور العالم الثالث، وتستمر بين الدورات، وجميع السجلات المصدّرة تُصدّر تلقائياً كلمات سر التعري، والعلامات الفاخرة، والهويات الصادرة عن الدورة، والقدرات المرتجلة، والشركات الدولية العامة.</string>
     <string name="settings_developer_settings_configured_render_profile">ملف موجز متداول</string>
-    <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s ; Eco=%2$s ; Preload=%3$s queued / %4$s ready / %5$s full</string>
+    <string name="settings_developer_settings_dynres_eco_preload_queued_ready">الدقة الديناميكية=%1$s · توفير=%2$s · تحميل مسبق=%3$s بالانتظار / %4$s جاهز / %5$s مكتمل</string>
     <string name="settings_developer_settings_export_all_bug_reports_to">تصدير جميع تقارير الأخطاء إلى التنزيلات (%1$s)</string>
-    <string name="settings_developer_settings_export_session_telemetry_log_to">Export Session \" Telemetry Log to Downloads</string>
-    <string name="settings_developer_settings_open_full_bug_reports_filamat">Open Full Bug Reports \" .filamat Diagnostics</string>
+    <string name="settings_developer_settings_export_session_telemetry_log_to">تصدير سجل الجلسة والقياس عن بُعد إلى التنزيلات</string>
+    <string name="settings_developer_settings_open_full_bug_reports_filamat">فتح تقارير الأخطاء الكاملة وتشخيصات .filamat</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">بينما في عالم 3D يمكنك إغلاق مرصد الأداء مباشرة من رئيسه أو إعادة تشغيله في أي وقت هنا</string>
-    <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Draw: %2$sm / %3$s objs ; VRAM cap: %4$sMB</string>
+    <string name="settings_developer_settings_v_sync_draw_m_objs">مزامنة رأسية: %1$s · مسافة الرسم: %2$sم / %3$s كائن · حد VRAM: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">إعدادات المطور والتشخيص والإبلاغ عن الأخطاء</string>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
     <string name="settings_estate_tools_broadcast">بث</string>
@@ -278,7 +278,7 @@
     <string name="settings_estate_tools_buy_pass_title">شراء تصريح دخول القطعة</string>
     <string name="settings_estate_tools_cancel_restart">إلغاء إعادة التشغيل</string>
     <string name="settings_estate_tools_confirm">تأكيد</string>
-    <string name="settings_estate_tools_covenant_updated">Updated: %1$s</string>
+    <string name="settings_estate_tools_covenant_updated">تم تحديث العهد: %1$s</string>
     <string name="settings_estate_tools_deed_group">المجموعة المالكة: %1$s</string>
     <string name="settings_estate_tools_deed_parcel_to_group">نقل ملكية القطعة للمجموعة</string>
     <string name="settings_estate_tools_edit_sale">تعديل البيع</string>
@@ -347,7 +347,7 @@
     <string name="settings_graphics_ssao_title">الإطباق المحيطي (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">مدفوعاً بينما (باتري سفير) نشط لحماية الإطار المتسارع</string>
     <string name="settings_graphics_ssr_summary_gles">إنعكاسات الفضاء الافتراضية تتطلب محرك Filament PBR</string>
-    <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to active SSR</string>
+    <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
     <string name="settings_graphics_ssr_summary_off">متوقفة - تستخدم انعكاسات السماء IBL فقط (الضباب على وحدات التعبئة العامة المتنقلة)</string>
     <string name="settings_graphics_ssr_summary_on">النشاط - يعكس سطحاً مجاوراً على طابقين معدنيين من طراز PBR والمياه</string>
     <string name="settings_graphics_ssr_title">انعكاسات فضاء الشاشة (SSR)</string>
@@ -387,14 +387,14 @@
     <string name="settings_large_type_summary_on">مفعّل — يكبّر النص الأساسي إلى 18sp ويرفع التسميات الصغيرة إلى 14sp في جميع حزم التخطيط</string>
     <string name="settings_large_type_title">خط كبير</string>
     <string name="settings_local_region_panel_title">منطقتك المحلية</string>
-    <string name="settings_lovense_active_objects_header">(%1$d)</string>
+    <string name="settings_lovense_active_objects_header">الكائنات المبرمجة النشطة (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">الجلسة</string>
     <string name="settings_lovense_consent_deny">ديني</string>
     <string name="settings_lovense_consent_requested">طُلب: %1$s (الحساسية المجهزة في %2$d/20)</string>
     <string name="settings_lovense_consent_subtitle">%1$s · المالك: %2$s</string>
     <string name="settings_lovense_consent_title">موافقة Lovense اللمسية</string>
     <string name="settings_lovense_consent_trust_owner">مالك الصندوق الاستئماني</string>
-    <string name="settings_lovense_disable_action">Lovense</string>
+    <string name="settings_lovense_disable_action">تعطيل Lovense</string>
     <string name="settings_lovense_discover_toys">ألعاب سرية</string>
     <string name="settings_lovense_discovered_toys_header">ألعاب مكتشفة (%1$d)</string>
     <string name="settings_lovense_enable_summary_off">غير متوقفة - لا توجد شبكة محلية ولا حاجة إلى إذن بلو توث</string>
@@ -410,8 +410,8 @@
     <string name="settings_lovense_intensity_cap_summary">كل المصابيح مصممة على مستويات الحركه و الباترن إلى هذا السقف</string>
     <string name="settings_lovense_last_status">الحالة الأخيرة: %1$s</string>
     <string name="settings_lovense_no_toys_yet">لم تكتشف أيّ ألعاب بعد، استخدموا \"ستينينغز\" ألعاباً سرية.</string>
-    <string name="settings_lovense_open_control_sheet">محطة للتوقف عن العمل \"</string>
-    <string name="settings_lovense_paired_toy_item">%1$s ; %2$s · Battery: %3$s</string>
+    <string name="settings_lovense_open_control_sheet">فتح لوحة التحكم والإيقاف الطارئ</string>
+    <string name="settings_lovense_paired_toy_item">%1$s · %2$s · البطارية: %3$s</string>
     <string name="settings_lovense_paired_toys_header">الأجهزة المقترنة (%1$d)</string>
     <string name="settings_lovense_panel_title">أجهزة Lovense اللمسية (API القياسية)</string>
     <string name="settings_lovense_panic_stop_action">1-Tap PANIC توقف جميع الألعاب</string>
@@ -444,7 +444,7 @@
     <string name="settings_lovense_status_offline">المبلغ النهائي</string>
     <string name="settings_lovense_status_online">على الإنترنت</string>
     <string name="settings_lovense_subtitle_disabled">المعاقون (الدخل)</string>
-    <string name="settings_lovense_subtitle_enabled">Enabled ; %1$s ; Cap %2$d/20</string>
+    <string name="settings_lovense_subtitle_enabled">مُفعّل · %1$s · الحد %2$d/20</string>
     <string name="settings_lovense_subtitle_paused">توقف عن العمل</string>
     <plurals name="settings_lovense_subtitle_toys">
         <item quantity="zero">لا توجد أجهزة (%1$d) · الحد الأقصى %2$d/20</item>
@@ -496,16 +496,16 @@
     <string name="settings_mcp_control_center_copy_url">نسخ URL</string>
     <string name="settings_mcp_control_center_emergency_kill_switch">قتل الطوارئ</string>
     <string name="settings_mcp_control_center_encrypted_relay_websocket_url_wss">رابط WebSocket لمرحّل مشفّر (wss://)</string>
-    <string name="settings_mcp_control_center_internet_security_active_tls_https">(أ) أمن الإنترنت النشط: TLS (https:// or wsss://), Keystore Bearer token, Host allowlist, and per-IP brute-force rate limiting (HTTP 429) are enforced.</string>
+    <string name="settings_mcp_control_center_internet_security_active_tls_https">أمان الإنترنت نشط: يتم فرض TLS (https:// أو wss://) ورمز Bearer في Keystore وقائمة المضيفين المسموح بهم وتقييد معدل المحاولات لكل IP (HTTP 429).</string>
     <string name="settings_mcp_control_center_local_loopback">الحلقة المحلية: %1$s</string>
-    <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP Server Internet bridge</string>
+    <string name="settings_mcp_control_center_mcp_server_internet_bridge">خادم MCP وجسر الإنترنت</string>
     <string name="settings_mcp_control_center_network_access_scope">النطاق المتاح للشبكة</string>
     <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">لا توجد مكالمات مع العملاء بعد عندما يتواصل عميل خارجي من برنامج المقارنات المتعددة الكلور محلياً أو عبر الإنترنت، يظهر هنا كل قراء وسرعة وأداة.</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">رابط HTTPS عام (نفق / وكيل عكسي)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">موجزات الإذن السريع</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">إعادة تفعيل خادم MCP</string>
     <string name="settings_mcp_control_center_relay_registration_token">رمز تسجيل المرحّل (مصافحة WSS)</string>
-    <string name="settings_mcp_control_center_relay_token_separation_note">تم إرسالها فقط خلال المصافحة المتحركة المتحركة، منفصلة عن مركبتك المحلية لـ (م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.م.</string>
+    <string name="settings_mcp_control_center_relay_token_separation_note">يُرسل فقط أثناء مصافحة ترحيل wss://. منفصل عن رمز MCP Bearer المحلي الذي يُتحقق منه في كل إطار داخل مغلفات العميل.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">روت نفق توكن</string>
     <string name="settings_mcp_control_center_rotate_token">طراز Token</string>
     <string name="settings_mcp_control_center_safety_floor_world_building_tools">الحد الأدنى للسلامة: تتطلب أدوات البناء العالمية دائما تأكيدا صريحا متى مُكنت.</string>
@@ -553,7 +553,7 @@
     <string name="settings_outfit_bom_dialogs_rebaking">جارٍ إعادة المعالجة…</string>
     <string name="settings_outfit_bom_dialogs_rename">الاسم</string>
     <string name="settings_outfit_bom_dialogs_rename_outfit">إعادة تسمية الزي</string>
-    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">ثوب إنقاذ \"</string>
+    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">حفظ وارتداء</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">توفير المخارج الحالية</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">أنقذوا الطيف</string>
     <string name="settings_outfit_bom_dialogs_save_shape_desc">يُنشئ شباكاً جديداً قابلاً للتعديل في أجزاء الجسم، ويرتديه، ويطلب مخبزاً لـ\"سيرفر-سايد\"</string>
@@ -566,7 +566,7 @@
     <string name="settings_outfit_bom_dialogs_wearable_required_body_part">جزء الجسم المطلوب - يرتدى بديلا لتغيير هذا المكان.</string>
     <string name="settings_outfit_bom_dialogs_wearable_slot_detail">الخانة: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">المزمار المزروعة على ميش</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (%2$s BoM layers) ; %3$s Class slot(s)</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s عناصر قابلة للارتداء (%2$s طبقات BoM) · %3$s خانات كلاسيكية نشطة بـ BoM</string>
     <string name="settings_outfits_appearance_apply_uuid">تطبيق UUID</string>
     <string name="settings_outfits_appearance_attachment">الملحق</string>
     <string name="settings_outfits_appearance_body_shape">الإفادات</string>
@@ -596,7 +596,7 @@
     <string name="settings_outfits_appearance_layers_header">الطبقات</string>
     <string name="settings_outfits_appearance_live_3d_preview">مباشرة 3D Preview</string>
     <string name="settings_outfits_appearance_live_shape_morphs">تعديلات الشكل المباشرة</string>
-    <string name="settings_outfits_appearance_live_shape_subtitle">Updates fitted-mesh collision volumes locally \' coincides VisualParams to the grid</string>
+    <string name="settings_outfits_appearance_live_shape_subtitle">يحدّث أحجام التصادم للشبكة المتلائمة محلياً ويزامن VisualParams مع الشبكة</string>
     <string name="settings_outfits_appearance_loading_wearable">التحمل قابل للارتداء</string>
     <string name="settings_outfits_appearance_no_inventory_textures">لا يوجد نسيج محملة في المخزون بعد افتح ملفك أو المعجنات</string>
     <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
@@ -609,7 +609,7 @@
     <string name="settings_outfits_appearance_redo_available_state">الإعادة متاحة (%1$d)</string>
     <string name="settings_outfits_appearance_redo_unavailable_state">لا توجد تعديلات لإعادتها</string>
     <string name="settings_outfits_appearance_removes_this_outfit_folder_and">يزيل هذا الملف و وصلاته من مخارجي</string>
-    <string name="settings_outfits_appearance_reset_local_shape">Reset local shape sliprs</string>
+    <string name="settings_outfits_appearance_reset_local_shape">إعادة ضبط منزلقات الشكل المحلية</string>
     <string name="settings_outfits_appearance_reset_neutral">إعادة تعيين محايد</string>
     <string name="settings_outfits_appearance_reset_slider_action">إعادة تعيين</string>
     <string name="settings_outfits_appearance_reset_slider_status">تمت إعادة تعيين %1$s إلى الأساس</string>
@@ -674,9 +674,9 @@
     <string name="settings_panel_state_expanded">موسع</string>
     <string name="settings_parcel_admin_add_allowed">مضافا إليه</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">متقدم: أدخل UUID</string>
-    <string name="settings_parcel_admin_allowed">(%1$s)</string>
+    <string name="settings_parcel_admin_allowed">المسموح لهم (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">يَبْدو a ثانية الحياةِ مُحَوّلَ الأرضِ فرشّطَ على إحداثياتِ أباتارِكَ الحاليةِ.</string>
-    <string name="settings_parcel_admin_apply_brush_here">Apply %1$s Brush</string>
+    <string name="settings_parcel_admin_apply_brush_here">تطبيق فرشاة %1$s هنا</string>
     <string name="settings_parcel_admin_apply_permissions">الطلبات</string>
     <string name="settings_parcel_admin_auto_return_apply">تطبيق</string>
     <string name="settings_parcel_admin_auto_return_confirmed">تم تحديث مؤقت الإرجاع التلقائي للقطعة (بتأكيد المحاكي).</string>
@@ -694,7 +694,7 @@
     <string name="settings_parcel_admin_confirm_return_selected_title">إرجاع كائنات المالكين المحددين؟</string>
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
-    <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID</string>
+    <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
     <string name="settings_parcel_admin_landing_anywhere">أي مكان</string>
     <string name="settings_parcel_admin_landing_apply">تطبيق الهبوط</string>
     <string name="settings_parcel_admin_landing_blocked">محظور</string>
@@ -742,9 +742,9 @@
     <string name="settings_rlva_mode_owner_only">المالك فقط</string>
     <string name="settings_rlva_mode_owner_only_desc">فقط الأشياء التي تملكها الأفاتار الخاص بك يمكن أن تنفذ RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">المالكون المشمولون بالوصاية</string>
-    <string name="settings_rlva_mode_trusted_owners_desc">Allows RLVa @commands from your own objects and from trust owner UUIDs listed below.</string>
+    <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa @commands من كائناتك الخاصة ومن معرّفات UUID للمالكين الموثوقين المدرجين أدناه.</string>
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
-    <string name="settings_rlva_remove_trusted_owner_cd">Remove trust owner %1$s</string>
+    <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
     <string name="settings_rlva_trusted_owner_add">مضافا إليها</string>
     <string name="settings_rlva_trusted_owner_empty">لم يُضاف بعد أي مالكين موثوقين، قُدّموا إفاتار UUID فوق للسماح بأجسامهم.</string>
     <string name="settings_rlva_trusted_owner_invalid">أدخل معرّف UUID صالحاً غير صفري (مثال: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

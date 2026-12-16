@@ -24,10 +24,8 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +49,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.util.UUID
 
@@ -170,7 +170,7 @@ internal fun WorldMapLandmarksPanel(
                         .weight(1f)
                         .testTag("world_map_landmarks_filter_input"),
                 )
-                IconButton(
+                ThemedIconButton(
                     onClick = onRefreshLandmarks,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -316,7 +316,7 @@ internal fun WorldMapLandmarksPanel(
                                         var menuExpanded by remember(lm.itemId) { mutableStateOf(false) }
                                         val canMutate = canMutateLandmark(lm)
                                         Box {
-                                            IconButton(
+                                            ThemedIconButton(
                                                 onClick = { menuExpanded = true },
                                                 modifier = Modifier
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -336,7 +336,7 @@ internal fun WorldMapLandmarksPanel(
                                                 onDismissRequest = { menuExpanded = false },
                                             ) {
                                                 if (onShareSlurl != null) {
-                                                    DropdownMenuItem(
+                                                    ThemedDropdownMenuItem(
                                                         text = {
                                                             Text(stringResource(R.string.world_places_action_share_slurl))
                                                         },
@@ -355,7 +355,7 @@ internal fun WorldMapLandmarksPanel(
                                                     )
                                                 }
                                                 if (onEditLandmark != null) {
-                                                    DropdownMenuItem(
+                                                    ThemedDropdownMenuItem(
                                                         text = {
                                                             Text(stringResource(R.string.world_places_action_edit))
                                                         },
@@ -375,7 +375,7 @@ internal fun WorldMapLandmarksPanel(
                                                     )
                                                 }
                                                 if (onDeleteLandmark != null) {
-                                                    DropdownMenuItem(
+                                                    ThemedDropdownMenuItem(
                                                         text = {
                                                             Text(
                                                                 text = stringResource(R.string.world_places_action_delete),

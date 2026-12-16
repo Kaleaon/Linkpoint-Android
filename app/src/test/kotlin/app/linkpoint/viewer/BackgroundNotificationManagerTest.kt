@@ -94,6 +94,7 @@ class BackgroundNotificationManagerTest {
         alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
         mutedIdsProvider: (() -> Set<UUID>)? = null,
+        isGroupMuted: (UUID) -> Boolean = { false },
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -116,6 +117,7 @@ class BackgroundNotificationManagerTest {
             alertCooldownMs = alertCooldownMs,
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
+            isGroupMuted = isGroupMuted,
         )
         return Triple(manager, poster, session)
     }
@@ -2560,5 +2562,69 @@ class BackgroundNotificationManagerTest {
         manager.onAppForegrounded()
         assertTrue(teleportRequests.tryEmit(request.copy(objectName = "Foreground Portal")))
         assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
+    }
+
+    @Test
+    fun `silenced group suppresses background notifications including keyword alerts while preserving notices and unmuted groups`() {
+        val silencedGroup = UUID.randomUUID()
+        val activeGroup = UUID.randomUUID()
+        var mutedGroups = setOf(silencedGroup)
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "urgent",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = false,
+                watchPrivateIm = false,
+                watchGroupChat = true,
+            ),
+        )
+        val (manager, poster, _) = createTestFixture(
+            keywordMatcherProvider = { matcher },
+            isGroupMuted = { it in mutedGroups },
+        )
+
+        manager.onIncomingGroupMessage(
+            groupId = silencedGroup,
+            groupName = "Noisy Store",
+            entry = GroupChatEntry(1L, silencedGroup, UUID.randomUUID(), "Alice", "urgent flash sale", false, 1_000L),
+        )
+        assertTrue("Silenced group must not post any background notification", poster.postedConversations.isEmpty())
+        assertNull(poster.latestSummary)
+
+        // Group notices remain controlled by server-side acceptNotices and are not muted by group chat mute.
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = silencedGroup,
+                groupName = "Noisy Store",
+                senderName = "Owner",
+                subject = "Store Update",
+                body = "New items released",
+                timestampMs = 1_500L,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.size)
+
+        // Active (unmuted) group continues to post normally.
+        manager.onIncomingGroupMessage(
+            groupId = activeGroup,
+            groupName = "Friends Guild",
+            entry = GroupChatEntry(2L, activeGroup, UUID.randomUUID(), "Bob", "Ready for the event?", false, 2_000L),
+        )
+        assertEquals(2, poster.postedConversations.size)
+
+        // Unmuting restores notifications for subsequent messages.
+        mutedGroups = emptySet()
+        manager.onIncomingGroupMessage(
+            groupId = silencedGroup,
+            groupName = "Noisy Store",
+            entry = GroupChatEntry(3L, silencedGroup, UUID.randomUUID(), "Carol", "Now unmuted", false, 3_000L),
+        )
+        val groupKey = BackgroundNotificationManager.groupChatKey(silencedGroup)
+        val snapshot = manager.store.snapshotFor(groupKey)
+        assertNotNull(snapshot)
+        assertTrue(snapshot!!.messages.any { it.text == "Now unmuted" })
     }
 }

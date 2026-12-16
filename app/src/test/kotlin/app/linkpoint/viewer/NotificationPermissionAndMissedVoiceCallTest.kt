@@ -232,8 +232,10 @@ class NotificationPermissionAndMissedVoiceCallTest {
         val mainActivity = readAppSource("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt")
         assertTrue(mainActivity.contains("host.onNotificationPermissionResult(granted)"))
         assertTrue(mainActivity.contains("shouldAutoRequestNotificationPermission("))
-        assertTrue(mainActivity.contains("VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL"))
-        assertTrue(mainActivity.contains("host.callBackMissedVoiceCall("))
+
+        val voiceTrampoline = readAppSource("src/main/kotlin/app/linkpoint/viewer/VoiceCallAcceptActivity.kt")
+        assertTrue(voiceTrampoline.contains("VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL"))
+        assertTrue(voiceTrampoline.contains("host.callBackMissedVoiceCall("))
 
         val settingsPanel = readAppSource(
             "src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
