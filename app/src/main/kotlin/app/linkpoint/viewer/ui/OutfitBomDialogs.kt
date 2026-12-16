@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Checkroom
@@ -74,7 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -146,32 +145,13 @@ fun SaveOutfitDialog(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .toggleable(
-                    value = saveThumbnail && imageBitmap != null,
-                    enabled = imageBitmap != null,
-                    role = Role.Switch,
-                    onValueChange = { saveThumbnail = it },
-                )
-                .testTag("save_outfit_thumbnail_toggle"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.outfits_save_thumbnail_toggle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (imageBitmap != null) cs.onSurface else cs.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedSwitch(
-                checked = saveThumbnail && imageBitmap != null,
-                onCheckedChange = null,
-                enabled = imageBitmap != null,
-            )
-        }
+        ThemedSwitchRow(
+            title = stringResource(R.string.outfits_save_thumbnail_toggle),
+            checked = saveThumbnail && imageBitmap != null,
+            enabled = imageBitmap != null,
+            onCheckedChange = { saveThumbnail = it },
+            modifier = Modifier.testTag("save_outfit_thumbnail_toggle"),
+        )
         Text(
             stringResource(R.string.settings_outfit_bom_dialogs_links_all_currently_worn_body),
             style = MaterialTheme.typography.bodySmall,
