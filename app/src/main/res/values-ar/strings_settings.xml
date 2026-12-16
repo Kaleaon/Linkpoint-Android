@@ -805,6 +805,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">تنبيهات الكلمات المفتاحية</string>
     <string name="sound_notif_channel_local_chat_desc">الدردشة القريبة</string>
     <string name="sound_notif_channel_local_chat_title">الدردشة المحلية</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">طلبات موافقة وكيل MCP المعلقة</string>
+    <string name="sound_notif_channel_mcp_approvals_title">موافقات MCP</string>
     <string name="sound_notif_channel_private_im_desc">الرسائل المباشرة ورسائل الكائنات</string>
     <string name="sound_notif_channel_private_im_title">الرسائل الخاصة</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · النغمة: %2$s</string>

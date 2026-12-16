@@ -17,6 +17,7 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.viewer.notifications.McpApprovalActionReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -302,9 +303,10 @@ internal class AndroidMcpApprovalNotificationPoster(
 }
 
 /**
- * Observes [pendingApprovals], [appInForeground], and [isInPictureInPictureMode] to post, update,
- * or cancel the high-priority MCP approval heads-up notification whenever Linkpoint is backgrounded
- * or displayed in Picture-in-Picture mode.
+ * Observes [pendingApprovals], [appInForeground], [isInPictureInPictureMode], [doNotDisturb], and
+ * [notifyMcpApprovals] to post, update, or cancel the high-priority MCP approval heads-up
+ * notification whenever Linkpoint is backgrounded or displayed in Picture-in-Picture mode and
+ * quiet-session / channel settings permit it.
  */
 internal class McpApprovalNotificationController(
     private val scope: CoroutineScope,
@@ -313,7 +315,17 @@ internal class McpApprovalNotificationController(
     private val isInPictureInPictureMode: StateFlow<Boolean>,
     private val poster: McpApprovalNotificationPoster,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val doNotDisturb: StateFlow<Boolean> = MutableStateFlow(false),
+    private val notifyMcpApprovals: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
+    private data class NotificationGateState(
+        val pending: List<McpPendingApproval>,
+        val inForeground: Boolean,
+        val inPip: Boolean,
+        val doNotDisturb: Boolean,
+        val enabled: Boolean,
+    )
+
     private var observerJob: Job? = null
     private var currentlyPosted = false
     private var lastAlertedRequestId: String? = null
@@ -326,10 +338,24 @@ internal class McpApprovalNotificationController(
                 pendingApprovals,
                 appInForeground,
                 isInPictureInPictureMode,
-            ) { pending, inForeground, inPip ->
-                Triple(pending, inForeground, inPip)
-            }.collect { (pending, inForeground, inPip) ->
-                reconcile(pending, inForeground, inPip)
+                doNotDisturb,
+                notifyMcpApprovals,
+            ) { pending, inForeground, inPip, dnd, enabled ->
+                NotificationGateState(
+                    pending = pending,
+                    inForeground = inForeground,
+                    inPip = inPip,
+                    doNotDisturb = dnd,
+                    enabled = enabled,
+                )
+            }.collect { state ->
+                reconcile(
+                    pending = state.pending,
+                    inForeground = state.inForeground,
+                    inPip = state.inPip,
+                    doNotDisturb = state.doNotDisturb,
+                    enabled = state.enabled,
+                )
             }
         }
     }
@@ -348,8 +374,10 @@ internal class McpApprovalNotificationController(
         pending: List<McpPendingApproval>,
         inForeground: Boolean,
         inPip: Boolean,
+        doNotDisturb: Boolean = false,
+        enabled: Boolean = true,
     ) {
-        val shouldShow = pending.isNotEmpty() && (!inForeground || inPip)
+        val shouldShow = pending.isNotEmpty() && (!inForeground || inPip) && !doNotDisturb && enabled
         if (!shouldShow) {
             if (currentlyPosted) {
                 currentlyPosted = false

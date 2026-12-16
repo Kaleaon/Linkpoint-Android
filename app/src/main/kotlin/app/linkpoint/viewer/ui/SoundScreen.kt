@@ -1075,6 +1075,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val toneUris by host.notificationToneUris.collectAsState()
     val revisions by host.notificationChannelRevisions.collectAsState()
@@ -1218,6 +1219,13 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_keyword_alerts_desc,
             enabled = keywordAlertConfig.enabled,
             onEnabledChange = host::setKeywordAlertsEnabled,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.MCP_APPROVALS,
+            titleRes = R.string.sound_notif_channel_mcp_approvals_title,
+            descRes = R.string.sound_notif_channel_mcp_approvals_desc,
+            enabled = notifyMcpApprovals,
+            onEnabledChange = host::setNotifyMcpApprovals,
         ),
     )
 

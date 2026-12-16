@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
@@ -15,6 +16,7 @@ import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -49,6 +51,8 @@ class ForegroundAlertRouter(
     private val shouldPlayRadarPresenceSound: (RadarPresenceEvent) -> Boolean = { false },
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
     private val isGroupMuted: (UUID) -> Boolean = { false },
+    private val mcpPendingApprovals: StateFlow<List<McpPendingApproval>> = MutableStateFlow(emptyList()),
+    private val isMcpApprovalsEnabled: () -> Boolean = { true },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -64,6 +68,7 @@ class ForegroundAlertRouter(
         observePaymentNotices()
         observeGroupNotices()
         observeRadarPresence()
+        observeMcpPendingApprovals()
     }
 
     /**
@@ -339,6 +344,31 @@ class ForegroundAlertRouter(
                 if (shouldPlayRadarPresenceSound(event)) {
                     dispatch(AlertEventClassifier.classifyRadarPresence(event))
                 }
+            }
+        }
+    }
+
+    private fun observeMcpPendingApprovals() {
+        val _ = scope.launch {
+            var activeApprovalIds = emptySet<String>()
+            var firstEmission = true
+            mcpPendingApprovals.collect { approvals ->
+                val currentIds = approvals.mapTo(HashSet()) { it.id }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeApprovalIds = currentIds
+                    return@collect
+                }
+                if (approvals.isEmpty()) {
+                    activeApprovalIds = emptySet()
+                    return@collect
+                }
+                for (approval in approvals) {
+                    if (approval.id !in activeApprovalIds && isMcpApprovalsEnabled()) {
+                        dispatch(AlertEventClassifier.classifyMcpApproval(approval))
+                    }
+                }
+                activeApprovalIds = currentIds
             }
         }
     }

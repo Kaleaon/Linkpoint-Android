@@ -763,6 +763,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">Alertes de mots-clés</string>
     <string name="sound_notif_channel_local_chat_desc">Chat à proximité</string>
     <string name="sound_notif_channel_local_chat_title">Chat local</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">Demandes d\'approbation d\'agent MCP en attente</string>
+    <string name="sound_notif_channel_mcp_approvals_title">Approbations MCP</string>
     <string name="sound_notif_channel_private_im_desc">MI directs et d\'objets</string>
     <string name="sound_notif_channel_private_im_title">MI privés</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Son : %2$s</string>

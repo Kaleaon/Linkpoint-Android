@@ -754,6 +754,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">Keyword Alerts</string>
     <string name="sound_notif_channel_local_chat_desc">Nearby chat</string>
     <string name="sound_notif_channel_local_chat_title">Local Chat</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">Pending MCP agent approval prompts</string>
+    <string name="sound_notif_channel_mcp_approvals_title">MCP Approvals</string>
     <string name="sound_notif_channel_private_im_desc">Direct and object IMs</string>
     <string name="sound_notif_channel_private_im_title">Private IMs</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tone: %2$s</string>

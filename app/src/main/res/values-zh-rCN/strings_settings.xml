@@ -735,6 +735,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">关键词提醒</string>
     <string name="sound_notif_channel_local_chat_desc">附近聊天</string>
     <string name="sound_notif_channel_local_chat_title">本地聊天</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">待处理的 MCP 代理审批请求</string>
+    <string name="sound_notif_channel_mcp_approvals_title">MCP 审批</string>
     <string name="sound_notif_channel_private_im_desc">直接 IM 与物体 IM</string>
     <string name="sound_notif_channel_private_im_title">私聊 IM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 提示音：%2$s</string>

@@ -1236,6 +1236,11 @@ class ViewerHost(
         }
     }
 
+    /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
+    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
+        applyPersistedPermissions(prefs.loadMcpToolPermissions())
+    }
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1268,6 +1273,8 @@ class ViewerHost(
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
         isGroupMuted = { isGroupMuted(it) },
+        mcpPendingApprovals = mcpPolicy.pendingApprovals,
+        isMcpApprovalsEnabled = { notifyMcpApprovals.value },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1702,6 +1709,7 @@ class ViewerHost(
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
+    val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
     val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
     val radarAlertDrawDistance = MutableStateFlow(prefs.radarAlertDrawDistance)
     val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
@@ -2414,10 +2422,6 @@ class ViewerHost(
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
 
-    /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
-    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
-        applyPersistedPermissions(prefs.loadMcpToolPermissions())
-    }
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
@@ -2462,6 +2466,8 @@ class ViewerHost(
                 )
             },
         ),
+        doNotDisturb = session.doNotDisturb,
+        notifyMcpApprovals = notifyMcpApprovals,
     )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
@@ -6080,6 +6086,10 @@ class ViewerHost(
     fun setNotifyRadarAlerts(on: Boolean) {
         prefs.notifyRadarAlerts = on
         notifyRadarAlerts.value = on
+    }
+    fun setNotifyMcpApprovals(on: Boolean) {
+        prefs.notifyMcpApprovals = on
+        notifyMcpApprovals.value = on
     }
     fun setRadarAlertChatRange(on: Boolean) {
         prefs.radarAlertChatRange = on
