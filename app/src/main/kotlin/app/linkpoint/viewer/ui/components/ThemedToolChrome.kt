@@ -838,6 +838,13 @@ fun ThemedToolPanel(
     val resolvedCloseContentDescription = closeContentDescription ?: "Close $title"
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val reducedMotion = rememberReducedMotionEnabled()
+    val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
+    val resolvedOnClose: (() -> Unit)? = onClose?.let { closeCallback ->
+        {
+            modalTransitionCloseAudio?.invoke()
+            closeCallback()
+        }
+    }
 
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
@@ -865,7 +872,7 @@ fun ThemedToolPanel(
                     },
                 ),
                 subtitle = subtitle,
-                onClose = onClose,
+                onClose = resolvedOnClose,
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseContentDescription,
                 playCloseSound = playCloseSound,
