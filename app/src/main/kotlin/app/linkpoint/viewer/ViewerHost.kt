@@ -196,6 +196,7 @@ import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -979,6 +980,15 @@ class ViewerHost(
         context = app,
         audioFocusCoordinator = audioFocusCoordinator,
         onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+    )
+
+    /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
+    val voiceLiveCaptions = VoiceLiveCaptionController(
+        context = app,
+        voiceEngine = voiceEngine,
+        resolveSpeakerName = { session.knownName(it) },
+        localAgentIdProvider = { session.selfId },
+        initialEnabled = prefs.voiceLiveCaptionsEnabled,
     )
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
@@ -2212,6 +2222,7 @@ class ViewerHost(
         session.voice.engine = voiceEngine
         session.voice.setPttEnabled(prefs.voicePttEnabled)
         session.voice.setPttToggleMode(prefs.voicePttToggleMode)
+        voiceLiveCaptions.startObserving(scope, session.voice)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         session.configureLovense(lovenseConfig.value)
@@ -3259,6 +3270,11 @@ class ViewerHost(
         session.voice.setPttToggleMode(toggle)
     }
 
+    fun setVoiceLiveCaptionsEnabled(enabled: Boolean) {
+        prefs.voiceLiveCaptionsEnabled = enabled
+        voiceLiveCaptions.setEnabled(enabled)
+    }
+
     fun login(
         grid: Grid,
         name: String,
@@ -4158,6 +4174,7 @@ class ViewerHost(
         loginUi.value = LoginUi.Idle
         session.clearRetainedChat()
         clearSessionTransientState(userInitiated = true)
+        voiceLiveCaptions.resetForDisconnect()
         scope.launch {
             withContext(Dispatchers.Main) {
                 parcelAudio.releaseMediaSession()

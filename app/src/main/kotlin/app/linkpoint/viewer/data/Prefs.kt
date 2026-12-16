@@ -273,6 +273,9 @@ class Prefs(
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var voiceLiveCaptionsEnabled: Boolean
+        get() = sp.getBoolean("voice_live_captions_enabled", false)
+        set(v) = sp.edit { putBoolean("voice_live_captions_enabled", v) }
     var autoSendDictatedChat: Boolean
         get() = sp.getBoolean("auto_send_dictated_chat", false)
         set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
