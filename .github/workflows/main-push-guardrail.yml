@@ -1,9 +1,10 @@
 name: Main Push Guardrail
 
 # Lightweight post-push guardrail for `refs/heads/main`:
-# - Flags any single-parent direct push that bypassed pull requests / merge queue
-# - Runs core repository guardrails and CI script unit tests without duplicating
-#   the full Android/JVM build pipeline in `ci.yml`.
+# - Verifies that every commit on `main` is either a merge commit or maps to a
+#   merged pull request via the GitHub API (flagging unauthorized direct pushes)
+# - Always runs core repository guardrails and CI script unit tests without
+#   duplicating the full Android/JVM build pipeline in `ci.yml`.
 
 on:
   push:
@@ -29,20 +30,22 @@ jobs:
       pull-requests: read
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
 
-      - name: Flag single-parent direct pushes on main
+      - name: Verify pull request provenance on main
         if: github.ref == 'refs/heads/main'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET_REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           ./tools/ci/check_main_merge_commit.sh HEAD
 
       - name: Run core repository guardrails and CI unit tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: |
           set -euo pipefail
           ./tools/ci/check_repo_guardrails.sh
