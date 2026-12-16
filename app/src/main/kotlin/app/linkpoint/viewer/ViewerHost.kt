@@ -2397,7 +2397,11 @@ class ViewerHost(
         }
         scope.launch {
             var reconnectWakeLockHeld = false
+            var seenNonDisconnectedState = false
             session.state.collect { st ->
+                if (st != ConnectionState.DISCONNECTED) {
+                    seenNonDisconnectedState = true
+                }
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 syncPowerWifiLock(state = st)
                 reconnectWakeLockHeld = syncReconnectWakeLockForState(
@@ -2549,7 +2553,9 @@ class ViewerHost(
                         activeSetId = aoProfile.value.activeSet().id,
                         activeSetName = aoProfile.value.activeSet().name,
                     )
-                    sharedRenderPool.clear()
+                    if (seenNonDisconnectedState) {
+                        sharedRenderPool.clear()
+                    }
                     if (canStartAutoReconnect) {
                         syncForegroundService(statusOverride = "Reconnecting…")
                         scheduleAutoReconnect()
@@ -2645,7 +2651,7 @@ class ViewerHost(
                 notificationPresentation.onLiveNotification(record)
             }
         }
-        // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
+        // Emit floating friend presence toasts and play FRIEND_ONLINE chime after initial roster load.
         scope.launch {
             var initialized = false
             var prevOnline = emptyMap<UUID, Boolean?>()
@@ -2663,11 +2669,52 @@ class ViewerHost(
                     return@collect
                 }
                 val muted = session.mutedIds.value
-                val newlyOnlineFriend = friends.firstOrNull { f ->
+                val newlyOnline = friends.filter { f ->
                     f.online == true && prevOnline[f.id] != true && f.id !in muted
                 }
+                val newlyOffline = friends.filter { f ->
+                    f.online == false && prevOnline[f.id] == true && f.id !in muted
+                }
                 prevOnline = friends.associate { it.id to it.online }
-                if (newlyOnlineFriend != null) {
+                if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
+
+                val now = System.currentTimeMillis()
+                val onlineBody = app.getString(R.string.friend_presence_online)
+                val offlineBody = app.getString(R.string.friend_presence_offline)
+                val fallbackName = app.getString(R.string.notif_fallback_resident)
+                fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
+                    val displayName = friend.name?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: fallbackName
+                    val statusTag = if (online) {
+                        NotificationRecord.FRIEND_PRESENCE_ONLINE
+                    } else {
+                        NotificationRecord.FRIEND_PRESENCE_OFFLINE
+                    }
+                    notificationPresentation.onLiveNotification(
+                        NotificationRecord(
+                            id = "friend_presence_${friend.id}_${statusTag}_$now",
+                            category = NotificationCategory.ALERTS,
+                            kind = NotificationKind.FRIEND_PRESENCE,
+                            title = displayName,
+                            body = if (online) onlineBody else offlineBody,
+                            timestampMs = now,
+                            status = NotificationStatus.UNREAD,
+                            senderId = friend.id.toString(),
+                            senderName = displayName,
+                            referenceId = statusTag,
+                        ),
+                    )
+                }
+
+                for (friend in newlyOnline) {
+                    emitPresenceToast(friend, online = true)
+                }
+                for (friend in newlyOffline) {
+                    emitPresenceToast(friend, online = false)
+                }
+                val newlyOnlineFriend = newlyOnline.firstOrNull()
+                if (newlyOnlineFriend != null && !session.doNotDisturb.value) {
                     playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
                 }
             }

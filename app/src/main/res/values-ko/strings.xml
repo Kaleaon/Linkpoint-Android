@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">자동</string>
     <string name="frame_rate_cap_summary">배터리 절약 모드와 별개로 렌더링 해상도나 시각 효과를 낮추지 않고 뷰포트 FPS를 제한합니다. 더 낮은 전력 제한이 우선 적용됩니다.</string>
     <string name="frame_rate_cap_title">프레임 속도 제한</string>
+    <string name="friend_presence_offline">오프라인 상태가 되었습니다</string>
+    <string name="friend_presence_online">온라인 상태가 되었습니다</string>
+    <string name="friend_presence_open_profile">프로필 열기</string>
     <string name="grid_search_failed">검색을 시작할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="grid_search_timed_out">그리드 응답을 기다리다 검색 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="group_ability_assign_role">멤버에게 역할 할당</string>

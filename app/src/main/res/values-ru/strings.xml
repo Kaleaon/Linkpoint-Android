@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">Авто</string>
     <string name="frame_rate_cap_summary">Ограничивает FPS области просмотра независимо от режима энергосбережения без снижения разрешения рендеринга или визуальных эффектов. Более строгие лимиты питания сохраняют приоритет.</string>
     <string name="frame_rate_cap_title">Ограничение частоты кадров</string>
+    <string name="friend_presence_offline">вышел из сети</string>
+    <string name="friend_presence_online">теперь в сети</string>
+    <string name="friend_presence_open_profile">Открыть профиль</string>
     <string name="grid_search_failed">Не удалось начать поиск. Попробуйте снова.</string>
     <string name="grid_search_timed_out">Превышено время ожидания поиска от грида. Попробуйте снова.</string>
     <string name="group_ability_assign_role">Назначать роли участникам</string>
