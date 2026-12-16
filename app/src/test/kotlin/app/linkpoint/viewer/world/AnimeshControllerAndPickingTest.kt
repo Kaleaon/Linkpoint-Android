@@ -317,12 +317,6 @@ class AnimeshControllerAndPickingTest {
         assertEquals(Vec3(1f, 1f, 1f), animeshChildTr.third)
 
         // GlesWorldRenderer's pure-Kotlin transform updater matches identically.
-        val decodedRigged = LlMesh.Decoded(
-            lod = "high_lod",
-            faces = listOf(sampleRiggedFace()),
-            hasSkin = true,
-            skin = sampleSkin(),
-        )
         val glesDrawn = GlesDrawnObject(
             localId = petChild.localId,
             signature = 1,
@@ -332,7 +326,7 @@ class AnimeshControllerAndPickingTest {
             isAnimesh = true,
             animeshRootLocalId = petRoot.localId,
             ownerAvatarLocalId = avatar.localId,
-            riggedDecoded = decodedRigged,
+            riggedSkin = sampleSkin(),
             isBodyAttachment = true,
         )
         updateGlesObjectTransform(
