@@ -97,6 +97,6 @@ fragment {
         // NO toneMapSky: the star term is a small additive term over the
         // already tone-mapped sky, and gamma-lifting it would brighten faint
         // stars far past the viewer (design §6, stars).
-        material.baseColor = vec4(col.rgb * col.a, col.a);
+        material.baseColor = vec4(col.rgb * getExposure() * col.a, col.a);
     }
 }
