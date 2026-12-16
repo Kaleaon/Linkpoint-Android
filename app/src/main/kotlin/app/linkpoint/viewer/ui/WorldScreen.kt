@@ -1323,6 +1323,9 @@ fun WorldScreen(
         gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
             renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
         }
+        gyroController.onRecenter = {
+            renderer.cameraRig.recenterGyro(host.session.bodyYawRadians)
+        }
         fun syncGyroTracking(resumed: Boolean) {
             if (shouldTrackHandheldGyro && resumed) {
                 gyroController.startTracking()
@@ -1343,6 +1346,7 @@ fun WorldScreen(
             owner.lifecycle.removeObserver(observer)
             gyroController.stopTracking()
             gyroController.onGyroDelta = null
+            gyroController.onRecenter = null
         }
     }
     val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
