@@ -1660,12 +1660,24 @@ gradle_rules = (
         "enables R8 resource shrinking (isShrinkResources = true)",
     ),
     (
+        re.compile(
+            r"\b(?:isRemoveUnusedCode|removeUnusedCode|isObfuscate|obfuscate"
+            r"|isRemoveUnusedResources|removeUnusedResources|isOptimizeCode|optimizeCode)\s*(?:=|\s)\s*true\b"
+            r"|\bset(?:RemoveUnusedCode|Obfuscate|RemoveUnusedResources|OptimizeCode)\s*\(\s*true\s*\)"
+        ),
+        "enables AGP postprocessing R8 minification/obfuscation",
+    ),
+    (
         re.compile(r"\b(?:proguardFiles?|consumerProguardFiles?)\b"),
         "declares ProGuard configuration (proguardFiles)",
     ),
     (
         re.compile(r"\btestProguardFiles?\b"),
         "declares test ProGuard configuration (testProguardFile)",
+    ),
+    (
+        re.compile(r"\bgetDefaultProguardFile\s*\("),
+        "references default ProGuard rules (getDefaultProguardFile)",
     ),
     (
         re.compile(r"\bminifiedDebug\b"),
@@ -1682,7 +1694,21 @@ workflow_rules = (
         re.compile(r"\bminifiedDebug\b"),
         "references prohibited minifiedDebug build type",
     ),
+    (
+        re.compile(r"\bmapping\.txt\b"),
+        "references prohibited R8 mapping artifact (mapping.txt)",
+    ),
+    (
+        re.compile(r"\bmapping\.zip\b"),
+        "references prohibited R8 mapping archive (mapping.zip)",
+    ),
+    (
+        re.compile(r"\bretrace\b", re.IGNORECASE),
+        "references prohibited R8 retrace tooling (retrace)",
+    ),
 )
+
+gradle_properties_r8_rule = re.compile(r"^android\.enableR8[^\s=:]*")
 
 errors: list[str] = []
 
@@ -1708,7 +1734,28 @@ for gradle_file in sorted(gradle_files, key=lambda p: p.relative_to(repo_root).a
             f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
         )
 
-# 2. Reject any tracked or working-tree *.pro files across the repository.
+# 2. Scan gradle.properties files outside skip_dirs for active android.enableR8* properties.
+gradle_properties_files: list[Path] = []
+for dirpath, dirnames, filenames in os.walk(repo_root):
+    dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+    for name in sorted(filenames):
+        if name == "gradle.properties":
+            gradle_properties_files.append(Path(dirpath) / name)
+
+for prop_file in sorted(gradle_properties_files, key=lambda p: p.relative_to(repo_root).as_posix()):
+    rel = prop_file.relative_to(repo_root).as_posix()
+    for line_no, line in enumerate(prop_file.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped_line = line.lstrip()
+        if not stripped_line or stripped_line.startswith("#") or stripped_line.startswith("!"):
+            continue
+        match = gradle_properties_r8_rule.match(stripped_line)
+        if match:
+            prop_name = match.group(0)
+            errors.append(
+                f"check_repo_guardrails error: {rel}:{line_no}: configures prohibited R8 Gradle property ({prop_name}). {policy_note}"
+            )
+
+# 3. Reject any tracked or working-tree *.pro files across the repository.
 pro_files: set[str] = set()
 for dirpath, dirnames, filenames in os.walk(repo_root):
     dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
@@ -1736,7 +1783,7 @@ for pro_rel in sorted(pro_files):
         f"check_repo_guardrails error: {pro_rel}: ProGuard rule file is not allowed. {policy_note}"
     )
 
-# 3. Reject R8 audit invocations and minifiedDebug references in GitHub workflows.
+# 4. Reject R8 audit, mapping, retrace, and minifiedDebug references in GitHub workflows.
 workflows_dir = repo_root / ".github" / "workflows"
 workflow_files: list[Path] = []
 if workflows_dir.is_dir():
@@ -1762,6 +1809,6 @@ if errors:
 
 print(
     f"[check_repo_guardrails] OK: no-R8 policy verified ({len(gradle_files)} Gradle script(s), "
-    f"0 *.pro files, {len(workflow_files)} workflow(s))."
+    f"{len(gradle_properties_files)} gradle.properties file(s), 0 *.pro files, {len(workflow_files)} workflow(s))."
 )
 ' "$REPO_ROOT"
