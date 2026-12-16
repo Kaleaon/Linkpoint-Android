@@ -122,6 +122,7 @@ internal class GlesTextureCache(
     blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
     private val uploadOverride: ((UUID, TextureData) -> GlesTexture)? = null,
     private val deleteOverride: ((Int) -> Unit)? = null,
+    private val clockNs: () -> Long = System::nanoTime,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -213,6 +214,7 @@ internal class GlesTextureCache(
         maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
         maxUploadBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
+        clockNs = clockNs,
         forceLinearColorSpace = true,
     )
     val uploadsDeferredThisFrame: Boolean

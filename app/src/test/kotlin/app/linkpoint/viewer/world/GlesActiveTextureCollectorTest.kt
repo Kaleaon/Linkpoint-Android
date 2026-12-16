@@ -113,6 +113,7 @@ class GlesActiveTextureCollectorTest {
                 )
             },
             deleteOverride = { glId -> deletedGlIds += glId },
+            clockNs = { 1_000_000L },
         )
         return CacheHarness(scope, pool, fetcher, cache, deletedGlIds)
     }
