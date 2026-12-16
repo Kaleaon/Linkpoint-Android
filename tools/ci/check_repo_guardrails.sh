@@ -990,6 +990,7 @@ required_ci_tasks = %w[
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
   :app:testNativeJ2k
+  :app:compileDebugAndroidTestKotlin
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
@@ -999,8 +1000,7 @@ end
 
 required_local_checks = [
   "python3 -m unittest discover -s tools/ci",
-  "python3 -m unittest discover -s tools/opensim",
-  ":app:compileDebugAndroidTestKotlin"
+  "python3 -m unittest discover -s tools/opensim"
 ]
 
 [".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
