@@ -24,6 +24,8 @@ import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
@@ -4678,6 +4680,7 @@ class WorldRenderer(
             }
         }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
+        val normalMapIsRg8 = normalTex?.pixelFormat == TexturePixelFormat.RG8
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
@@ -4692,6 +4695,7 @@ class WorldRenderer(
                     cutoff = resolvedAlpha.alphaCutoff,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
@@ -4703,6 +4707,7 @@ class WorldRenderer(
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit"
 
@@ -4714,6 +4719,7 @@ class WorldRenderer(
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 
@@ -4995,6 +5001,7 @@ class WorldRenderer(
                         targetMaxDimension = targetDim,
                         colorSpace = TextureColorSpace.LINEAR,
                         allowCompactRgb565 = false,
+                        usage = TextureUsage.TANGENT_NORMAL,
                     )
                     if (res == null || res.isPreviewMip) {
                         gpuTextures.enqueuePriority(
@@ -5005,6 +5012,7 @@ class WorldRenderer(
                             highPriority = false,
                             colorSpace = TextureColorSpace.LINEAR,
                             allowCompactRgb565 = false,
+                            usage = TextureUsage.TANGENT_NORMAL,
                         )
                     }
                     res
@@ -5054,7 +5062,7 @@ class WorldRenderer(
                     res
                 }
                 val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
-                val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+                val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
                 val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
                 val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
                 if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
@@ -5907,6 +5915,7 @@ class WorldRenderer(
                     targetMaxDimension = targetDim,
                     colorSpace = TextureColorSpace.LINEAR,
                     allowCompactRgb565 = false,
+                    usage = TextureUsage.TANGENT_NORMAL,
                 ).also { res ->
                     if (res == null || res.isPreviewMip) {
                         gpuTextures.enqueuePriority(
@@ -5917,6 +5926,7 @@ class WorldRenderer(
                             highPriority = prioritize,
                             colorSpace = TextureColorSpace.LINEAR,
                             allowCompactRgb565 = false,
+                            usage = TextureUsage.TANGENT_NORMAL,
                         )
                     }
                 }
@@ -6011,7 +6021,7 @@ class WorldRenderer(
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
             // preview-mip promotion or LRU eviction cannot leave a retired/destroyed Texture handle.
             val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
-            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
             if (effectiveId != null && liveTex == null) {

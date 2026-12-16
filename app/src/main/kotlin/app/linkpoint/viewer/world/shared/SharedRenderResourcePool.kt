@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
@@ -418,7 +419,7 @@ class SharedRenderResourcePool(
         onEvicted: (List<UUID>) -> Unit,
     ): SharedTextureEntry {
         val existing = textureLru[id]
-        if (existing != null && existing.data.pixelFormat == data.pixelFormat) {
+        if (existing != null && existing.data.usage == data.usage && existing.data.pixelFormat == data.pixelFormat) {
             if (!existing.data.isPreviewMip && data.isPreviewMip) {
                 return existing
             }
@@ -540,6 +541,7 @@ class SharedRenderResourcePool(
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         enqueueGpuUploadIfPooled: Boolean = false,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): SharedTextureEntry? = textureStreamer.requestStreamAsync(
         fetcher = fetcher,
         id = id,
@@ -548,6 +550,7 @@ class SharedRenderResourcePool(
         targetMaxDimension = targetMaxDimension,
         highPriority = highPriority,
         enqueueGpuUploadIfPooled = enqueueGpuUploadIfPooled,
+        usage = usage,
     )
 
     /** Enqueue a lower-priority predictive mip pre-fetch into the shared pool. */
