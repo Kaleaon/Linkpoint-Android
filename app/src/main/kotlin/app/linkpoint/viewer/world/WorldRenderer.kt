@@ -579,6 +579,7 @@ class WorldRenderer(
         val geometryKind: String = "Prim",
         val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
         val isolatedMaterialKey: Long = 0L,
+        var mirrorLocalId: Long = 0L,
     ) {
         var tx = FloatArray(16)
         var worldCenterPos: Vec3 = Vec3.ZERO
@@ -2344,7 +2345,11 @@ class WorldRenderer(
                             )
                             if (matrix != null && planarMirrorPass.isReady) {
                                 val copied = matrix.copyOf()
-                                materials.bindPlanarMirrorMap(planarMirrorPass.texture, copied)
+                                materials.bindPlanarMirrorMap(
+                                    texture = planarMirrorPass.texture,
+                                    mirrorMatrix = copied,
+                                    activeMirrorLocalId = visibleMirror.localId,
+                                )
                                 planarMirrorLastMatrix = copied
                                 planarMirrorTargetValid = true
                                 planarMirrorLastLocalId = visibleMirror.localId
@@ -2359,7 +2364,11 @@ class WorldRenderer(
                             planarMirrorFramesSinceRedraw++
                             val cachedMatrix = planarMirrorLastMatrix
                             if (cachedMatrix != null) {
-                                materials.bindPlanarMirrorMap(planarMirrorPass.texture, cachedMatrix)
+                                materials.bindPlanarMirrorMap(
+                                    texture = planarMirrorPass.texture,
+                                    mirrorMatrix = cachedMatrix,
+                                    activeMirrorLocalId = visibleMirror.localId,
+                                )
                             }
                         }
                         planarMirrorWasActive = true
@@ -5634,6 +5643,7 @@ class WorldRenderer(
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
             isolatedMaterialKey = if (o.textureAnim?.isEnabled == true) o.localId else 0L,
+            mirrorLocalId = if (!hud && o.reflectionProbe?.isMirror == true) o.localId else 0L,
         ).also { d ->
             val initialLitBlendAllowed = isLitBlendAllowed()
             for (i in faces.indices) {
@@ -6055,6 +6065,9 @@ class WorldRenderer(
                 (liveEmissiveTex?.isPreviewMip == true)
             d.pbrFp[i] = fp
             d.appliedShaderPath[i] = shaderLabel
+            if (!hud && shaderLabel == "prim_mirror") {
+                d.mirrorLocalId = o.localId
+            }
             d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
@@ -6228,6 +6241,9 @@ class WorldRenderer(
         EntityManager.get().destroy(d.entity)
         if (d.isolatedMaterialKey != 0L) {
             val _ = materials.retireIsolated(d.isolatedMaterialKey)
+        }
+        if (d.mirrorLocalId != 0L) {
+            val _ = materials.retireMirror(d.mirrorLocalId)
         }
         if (d.ownsFaces) {
             for (f in d.faces) f.destroy(engine)
