@@ -2229,4 +2229,129 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `updateMediaFrame enforces shared VRAM budget across world and media textures while protecting active IDs`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            var nowMs = 1_000L
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            // 16x16 media texture = 1024 bytes; budget holds 2 media textures (2048 bytes).
+            val mediaBytes = 16L * 16L * 4L
+            coordinator.budgetBytes = mediaBytes * 2L
+
+            val media1 = UUID.randomUUID()
+            val media2 = UUID.randomUUID()
+            val media3 = UUID.randomUUID()
+            val activeIds = HashSet<UUID>()
+            coordinator.collectActiveTextureIds = { activeIds }
+
+            // Frame 1: upload media1 (1024 B)
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.updateMediaFrame(media1, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            // Frame 2: upload media2 (1024 B) -> total 2048 B == budget
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.updateMediaFrame(media2, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            // Frame 3 & 4: advance so media1 and media2 age out of usedThisFrame/usedLastFrame.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+
+            // Protect media1 via collectActiveTextureIds; inserting media3 must evict media2 instead.
+            val _ = activeIds.add(media1)
+            assertTrue(coordinator.updateMediaFrame(media3, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+
+            assertTrue(
+                "Combined world + media VRAM must stay within budgetBytes",
+                coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed <= coordinator.budgetBytes,
+            )
+            assertNotNull("Active-frame media1 must stay resident", coordinator.peekResident(media1))
+            assertNull("Inactive media2 must be evicted to fit media3", coordinator.peekResident(media2))
+            assertNotNull("Newly uploaded media3 must be resident", coordinator.peekResident(media3))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == media2 })
+
+            // Evicted synthetic media ID looked up via getResidentMedia must never trigger network fetches.
+            assertNull(coordinator.getResidentMedia(media2))
+            assertFalse(fetcher.hasAny(media2))
+
+            // applyBudgetBytes / enforceBudget must evict non-active media textures down to new budget.
+            activeIds.clear()
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.applyBudgetBytes(mediaBytes)
+            assertEquals(mediaBytes, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == media1 })
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `trimMemory evicts non-active media textures to targetBytes across MODERATE NORMAL and foreground AGGRESSIVE`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val nowMs = 1_000L
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            // 4 fresh media textures (1024 B each = 4096 B total == budgetBytes).
+            val oneMediaBytes = 16L * 16L * 4L
+            coordinator.budgetBytes = oneMediaBytes * 4L
+            val mediaIds = List(4) { UUID.randomUUID() }
+            for (id in mediaIds) {
+                coordinator.beginFrameBudget()
+                assertTrue(coordinator.updateMediaFrame(id, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            }
+            // Advance 2 frames so none are protected by usedThisFrame/usedLastFrame, then protect mediaIds[3] explicitly.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.collectActiveTextureIds = { setOf(mediaIds[3]) }
+
+            // MODERATE (75% = 3072 B): evicts oldest fresh mediaIds[0] even though it is not 30s stale.
+            coordinator.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = true)
+            assertEquals(oneMediaBytes * 3L, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertNull(coordinator.peekResident(mediaIds[0]))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == mediaIds[0] })
+
+            // NORMAL (50% = 2048 B): evicts mediaIds[1].
+            coordinator.trimMemory(MemoryTrimTier.NORMAL, protectActiveFrame = true)
+            assertEquals(oneMediaBytes * 2L, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertNull(coordinator.peekResident(mediaIds[1]))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == mediaIds[1] })
+
+            // Foreground AGGRESSIVE (0 B target, protectActiveFrame = true): evicts mediaIds[2], preserves active mediaIds[3].
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertEquals(oneMediaBytes, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertNull(coordinator.peekResident(mediaIds[2]))
+            assertNotNull(coordinator.peekResident(mediaIds[3]))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == mediaIds[2] })
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

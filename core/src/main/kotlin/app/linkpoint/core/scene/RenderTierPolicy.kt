@@ -48,6 +48,8 @@ data class RenderTierPolicy(
     val maxLitMaskedMaterialInstances: Int,
     /** Maximum cached transparent lit `MaterialInstance` slots in `Materials`. */
     val maxLitBlendMaterialInstances: Int,
+    /** Maximum media texture dimension (px) permitted on this tier. */
+    val maxMediaTextureDimension: Int = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -78,6 +80,10 @@ data class RenderTierPolicy(
         const val STANDARD_MAX_LIT_MASKED_INSTANCES: Int = 256
         const val STANDARD_MAX_LIT_BLEND_INSTANCES: Int = 256
 
+        const val CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION: Int = 256
+        const val STANDARD_MAX_MEDIA_TEXTURE_DIMENSION: Int = 1024
+        const val HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION: Int = 2048
+
         val CONSTRAINED: RenderTierPolicy = RenderTierPolicy(
             tier = DeviceTier.CONSTRAINED,
             dynamicResMaxScale = CONSTRAINED_DYNAMIC_RES_MAX_SCALE,
@@ -96,6 +102,7 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = CONSTRAINED_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = CONSTRAINED_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = CONSTRAINED_MAX_LIT_BLEND_INSTANCES,
+            maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(
@@ -116,9 +123,13 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = STANDARD_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = STANDARD_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = STANDARD_MAX_LIT_BLEND_INSTANCES,
+            maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
         )
 
-        val HIGH_END: RenderTierPolicy = STANDARD.copy(tier = DeviceTier.HIGH_END)
+        val HIGH_END: RenderTierPolicy = STANDARD.copy(
+            tier = DeviceTier.HIGH_END,
+            maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
+        )
 
         fun forTier(tier: DeviceTier): RenderTierPolicy = when (tier) {
             DeviceTier.CONSTRAINED -> CONSTRAINED

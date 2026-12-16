@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
@@ -331,5 +333,71 @@ class GpuTexturesColorSpaceTest {
             "GpuTextures.kt must borrow staging buffers from uploadStagingPool instead of ByteBuffer.allocateDirect",
             src.contains("ByteBuffer.allocateDirect("),
         )
+    }
+
+    @Test
+    fun filamentMediaTextureDimensionsClampToActiveTierAndHardwareLimits() {
+        assertEquals(
+            256 to 256,
+            GpuTextures.clampMediaTextureDimensions(
+                width = 2048,
+                height = 1024,
+                tierMaxDimension = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).maxMediaTextureDimension,
+                hardwareMaxTextureSize = 2048,
+            ),
+        )
+        assertEquals(
+            1024 to 512,
+            GpuTextures.clampMediaTextureDimensions(
+                width = 2048,
+                height = 512,
+                tierMaxDimension = RenderTierPolicy.forTier(DeviceTier.STANDARD).maxMediaTextureDimension,
+                hardwareMaxTextureSize = 2048,
+            ),
+        )
+        assertEquals(
+            2048 to 2048,
+            GpuTextures.clampMediaTextureDimensions(
+                width = 4096,
+                height = 2048,
+                tierMaxDimension = RenderTierPolicy.forTier(DeviceTier.HIGH_END).maxMediaTextureDimension,
+                hardwareMaxTextureSize = 2048,
+            ),
+        )
+        // Hardware ceiling wins when lower than tier ceiling.
+        assertEquals(
+            512 to 512,
+            GpuTextures.clampMediaTextureDimensions(
+                width = 1024,
+                height = 1024,
+                tierMaxDimension = RenderTierPolicy.forTier(DeviceTier.HIGH_END).maxMediaTextureDimension,
+                hardwareMaxTextureSize = 512,
+            ),
+        )
+    }
+
+    @Test
+    fun filamentMediaSubRectValidationRejectsOverflowingDirtyRects() {
+        val valid = MediaFrame(
+            textureWidth = 256,
+            textureHeight = 256,
+            dirtyX = 64,
+            dirtyY = 64,
+            dirtyWidth = 128,
+            dirtyHeight = 128,
+            rgba = ByteArray(128 * 128 * 4),
+        )
+        assertTrue(GpuTextures.mediaSubRectFitsTexture(256, 256, valid))
+
+        val overflow = MediaFrame(
+            textureWidth = 512,
+            textureHeight = 512,
+            dirtyX = 200,
+            dirtyY = 0,
+            dirtyWidth = 128,
+            dirtyHeight = 128,
+            rgba = ByteArray(128 * 128 * 4),
+        )
+        assertFalse(GpuTextures.mediaSubRectFitsTexture(256, 256, overflow))
     }
 }
