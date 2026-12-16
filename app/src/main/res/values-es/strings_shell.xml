@@ -31,6 +31,7 @@
     </plurals>
     <string name="dest_grid_console_copy">COPIAR</string>
     <string name="dest_grid_console_download">DESCARGAR</string>
+    <string name="dest_grid_console_download_failed_notice">No se pudieron exportar los registros: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Registros exportados a %1$s</string>
     <string name="dest_grid_console_empty">Aún no se han registrado entradas de registro de telemetría.</string>
     <string name="dest_grid_console_entries_count">ENTRADAS: %1$d</string>
@@ -87,6 +88,11 @@
     <string name="local_grid_status_lan_visitors">Los visitantes de LAN pueden unirse en %1$s</string>
     <string name="local_grid_status_starting">Iniciando tu región local</string>
     <string name="local_grid_status_stopping">Deteniendo la región local</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="one">+%1$d en cola</item>
+        <item quantity="many">+%1$d en cola</item>
+        <item quantity="other">+%1$d en cola</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">Interruptor de emergencia</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No se encontró ninguna dirección IPv4 de Wi-Fi. Conéctate a Wi-Fi o usa el modo Solo dispositivo / Retransmisión WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">La sesión del visor aún no está inicializada.</string>
@@ -158,6 +164,8 @@
     <string name="more_teleport_subtitle">Marcas registradas, historia reciente &amp;amp; SLurl</string>
     <string name="more_transactions_label">Transacciones \" L$</string>
     <string name="more_transactions_subtitle">Balance \" historial de pago del período de sesiones \"</string>
+    <string name="notif_channel_mcp_approvals_desc">Avisos prioritarios para aprobar, rechazar o ampliar solicitudes pendientes de herramientas de agentes MCP en segundo plano o en modo imagen sobre imagen</string>
+    <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_no_stream">No hay secuencia de música de paquete configurado</string>
     <string name="parcel_audio_play">Jugar</string>
@@ -232,6 +240,9 @@
     <string name="service_status_reconnecting_region">Reconectando a %1$s…</string>
     <string name="service_status_region">Región: %1$s</string>
     <string name="service_status_voice_active">Voz activa</string>
+    <string name="service_teleport_stage_handshaking">Conectando con la región</string>
+    <string name="service_teleport_stage_loading_region">Cargando región</string>
+    <string name="service_teleport_stage_requesting">Solicitando teletransporte</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · Conectando</string>
     <string name="service_title_connecting_grid">%1$s · Conectando a %2$s</string>

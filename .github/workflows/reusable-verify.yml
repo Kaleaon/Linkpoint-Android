@@ -220,6 +220,7 @@ jobs:
           echo "Running Gradle tasks: ${GRADLE_ARGS[*]}"
           ./gradlew "${GRADLE_ARGS[@]}" \
             -Plinkpoint.jvmOnly=true \
+            -Plinkpoint.coreTestMaxParallelForks=2 \
             --dependency-verification=strict \
             --continue \
             --build-cache \

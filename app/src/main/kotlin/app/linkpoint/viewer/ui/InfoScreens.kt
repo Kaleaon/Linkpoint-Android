@@ -1393,13 +1393,18 @@ fun InventoryScreen(host: ViewerHost) {
                             active = true,
                             onClick = {
                                 val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
                                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                                        if (ok.itemCount > 0) {
-                                            "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
-                                        } else {
-                                            "No wearable or attachable items found in \"$folderName\"."
+                                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                                        when {
+                                            libraryDetail != null -> libraryDetail
+
+                                            ok.itemCount > 0 ->
+                                                "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+
+                                            else -> "No wearable or attachable items found in \"$folderName\"."
                                         }
                                     }
                                 }
@@ -1411,13 +1416,18 @@ fun InventoryScreen(host: ViewerHost) {
                             icon = Icons.Filled.Layers,
                             onClick = {
                                 val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
                                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                                        if (ok.itemCount > 0) {
-                                            "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
-                                        } else {
-                                            "No wearable or attachable items found in \"$folderName\"."
+                                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                                        when {
+                                            libraryDetail != null -> libraryDetail
+
+                                            ok.itemCount > 0 ->
+                                                "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+
+                                            else -> "No wearable or attachable items found in \"$folderName\"."
                                         }
                                     }
                                 }
@@ -1680,14 +1690,20 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onWearFolderOutfit = { folder, replace ->
                 activeSheetTarget = null
+                val isLibraryFolder = inv.isLibraryFolder(folder.id)
                 uiScope.launch {
                     val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                        val verb = if (replace) "Wearing" else "Added"
-                        if (ok.itemCount > 0) {
-                            "$verb ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"${folder.name}\"."
+                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                        if (libraryDetail != null) {
+                            libraryDetail
                         } else {
-                            "No wearable or attachable items found in \"${folder.name}\"."
+                            val verb = if (replace) "Wearing" else "Added"
+                            if (ok.itemCount > 0) {
+                                "$verb ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"${folder.name}\"."
+                            } else {
+                                "No wearable or attachable items found in \"${folder.name}\"."
+                            }
                         }
                     }
                 }
@@ -2479,10 +2495,11 @@ fun InventoryScreen(host: ViewerHost) {
             itemName = pendingAttach.name,
             onDismiss = { attachPickerItem = null },
             onSelect = { encodedPt, ptName, add ->
+                val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
                 val verb = if (add) "Added" else "Attached"
-                val message = InventoryActionLogic.formatOutfitActionResult(result) {
-                    "$verb ${pendingAttach.name} to $ptName."
+                val message = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
                 }
                 if (result.isSuccess) {
                     outfitNotice = message
@@ -3435,8 +3452,11 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
+                                            val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." }
+                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                            }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
                                             } else {
@@ -3453,8 +3473,11 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
+                                            val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name}." }
+                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Attached ${item.name}."
+                                            }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
                                             } else {
@@ -3564,9 +3587,12 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
+                                            val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.wearItemResult(item, replace = true)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Wearing ${item.name}." },
+                                                InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Wearing ${item.name}."
+                                                },
                                             )
                                         }
                                         .testTag("inventory_sheet_wear_item"),
@@ -3582,9 +3608,12 @@ private fun InventoryActionBottomSheet(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .clickable(role = Role.Button) {
                                                 onDismiss()
+                                                val isLibraryItem = inv.isLibraryItem(resolved)
                                                 val res = host.session.wearItemResult(item, replace = false)
                                                 onOutfitNotice(
-                                                    InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
+                                                    InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                                    },
                                                 )
                                             }
                                             .testTag("inventory_sheet_add_layer"),
@@ -5531,13 +5560,36 @@ private fun PostGroupNoticeDialog(
     onDismiss: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
-    val attachableItems = remember(inv.items) {
-        inv.items.values.flatten().sortedBy { it.name.lowercase() }.take(100)
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val hasAttachableItems = remember(inv.items) {
+        inv.items.values.any { it.isNotEmpty() }
     }
     var subject by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     var pickerExpanded by remember { mutableStateOf(false) }
+    var attachableItems by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedAttachableItems by remember { mutableStateOf(false) }
+    LaunchedEffect(pickerExpanded, inv.items) {
+        if (!pickerExpanded) {
+            hasLoadedAttachableItems = false
+            return@LaunchedEffect
+        }
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedAttachableItems,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        attachableItems = InventoryActionLogic.selectTopAttachableItemsOffMainThread(
+            items = inv.items,
+            limit = 100,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedAttachableItems = true
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
@@ -5616,7 +5668,7 @@ private fun PostGroupNoticeDialog(
                 Box {
                     ThemedButton(
                         onClick = { pickerExpanded = true },
-                        enabled = attachableItems.isNotEmpty(),
+                        enabled = hasAttachableItems,
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -5639,7 +5691,7 @@ private fun PostGroupNoticeDialog(
                     }
                 }
             }
-            if (attachableItems.isEmpty()) {
+            if (!hasAttachableItems) {
                 Text(
                     text = stringResource(R.string.group_post_notice_no_items),
                     style = MaterialTheme.typography.labelSmall,

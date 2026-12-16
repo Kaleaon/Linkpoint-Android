@@ -1,11 +1,30 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.gles.handleGlesTerrainDetailTextureDestroy
 import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
+import app.linkpoint.viewer.world.shared.SharedTextureEntry
+import app.linkpoint.viewer.world.shared.TextureCacheBackend
+import app.linkpoint.viewer.world.shared.TextureColorSpace
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -339,5 +358,131 @@ class TerrainDetailLifecycleTest {
             "GlesWorldRenderer forwards pre-destroy hook to env.onBeforeDestroyTexture",
             rendererSrc.contains("env.onBeforeDestroyTexture(oldGlId, replacementGlId)"),
         )
+    }
+
+    @Test
+    fun filamentFallbackColorsPreLinearizeWithDynamicShSrgbToLinear() {
+        for (layer in TerrainComposition.FALLBACK_COLORS.indices) {
+            val srgb = TerrainComposition.FALLBACK_COLORS[layer]
+            val linear = linearizeTerrainFallbackColor(srgb)
+            assertEquals("Layer $layer fallback must have 3 channels", 3, linear.size)
+            for (channel in 0..2) {
+                val expected = DynamicSH.srgbToLinear(srgb[channel].toDouble()).toFloat()
+                assertEquals(
+                    "Layer $layer channel $channel must match DynamicSH.srgbToLinear",
+                    expected,
+                    linear[channel],
+                    1e-6f,
+                )
+            }
+        }
+        val boundary = linearizeTerrainFallbackColor(floatArrayOf(0f, 0.04045f, 1f))
+        assertEquals(0f, boundary[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.04045).toFloat(), boundary[1], 1e-6f)
+        assertEquals(1f, boundary[2], 1e-6f)
+    }
+
+    @Test
+    fun filamentDetailTexturesUseSrgbAndShareSingleCoordinatorUploadWithLitPrims() {
+        assertEquals(TextureColorSpace.SRGB, TERRAIN_DETAIL_COLOR_SPACE)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val dummyHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val uploads = mutableListOf<Pair<UUID, TextureColorSpace>>()
+            val backend = object : TextureCacheBackend<FakeTex> {
+                override fun isPreviewMip(texture: FakeTex): Boolean = false
+                override fun targetMaxDimension(texture: FakeTex): Int = 16
+                override fun supportsFormat(format: TexturePixelFormat): Boolean = format == TexturePixelFormat.RGBA8
+                override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
+                override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): FakeTex = upload(id, data, entry, TextureColorSpace.LINEAR, allowCompactRgb565 = true)
+
+                override fun upload(
+                    id: UUID,
+                    data: TextureData,
+                    entry: SharedTextureEntry?,
+                    colorSpace: TextureColorSpace,
+                    allowCompactRgb565: Boolean,
+                ): FakeTex {
+                    uploads += id to colorSpace
+                    return FakeTex("${id}_${colorSpace}_${uploads.size}")
+                }
+
+                override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): FakeTex = FakeTex("media")
+
+                override fun uploadMediaSubRect(texture: FakeTex, frame: MediaFrame) = Unit
+                override fun destroyPromotedPreview(id: UUID, oldTexture: FakeTex, replacement: FakeTex) = Unit
+                override fun destroyReplacedMedia(id: UUID, oldTexture: FakeTex, replacement: FakeTex) = Unit
+                override fun destroyPrunedMedia(id: UUID, oldTexture: FakeTex) = Unit
+                override fun destroyEvictedTexture(id: UUID, oldTexture: FakeTex) = Unit
+                override fun destroyOnTeardown(texture: FakeTex) = Unit
+            }
+
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            val sharedData = TextureData(
+                width = 16,
+                height = 16,
+                hasAlpha = false,
+                levels = listOf(ByteArray(16 * 16 * 4) { 0x80.toByte() }),
+                isFullyTransparent = false,
+                isPreviewMip = false,
+            )
+            pool.putTexture(uuidA, sharedData)
+
+            val white = FakeTex("white")
+            val applied = BooleanArray(4)
+            val boundTex = arrayOfNulls<FakeTex>(4)
+            val ids = arrayOfNulls<UUID>(4)
+            val isPreview = BooleanArray(4)
+            val samplerBindings = Array(4) { white }
+
+            coordinator.beginFrameBudget()
+            reconcileTerrainDetailSlots(
+                detailTextureIds = listOf(uuidA, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID),
+                detailApplied = applied,
+                detailTex = boundTex,
+                detailIds = ids,
+                detailIsPreview = isPreview,
+                fallbackTexture = white,
+                resolveTexture = { id ->
+                    coordinator.get(id, colorSpace = TERRAIN_DETAIL_COLOR_SPACE)?.let { it to false }
+                },
+                bindSlot = { slot, texture -> samplerBindings[slot] = texture },
+                updateDetailUse = {},
+            )
+
+            val litPrimHandle = coordinator.get(uuidA, colorSpace = TextureColorSpace.SRGB)
+            assertNotNull("Lit prim lookup must resolve shared SRGB handle", litPrimHandle)
+            assertSame("Terrain detail and lit prim must share the exact same SRGB GPU texture", boundTex[0], litPrimHandle)
+            assertEquals("Shared texture must upload only once in SRGB color space", listOf(uuidA to TextureColorSpace.SRGB), uploads)
+            coordinator.destroy()
+        } finally {
+            scope.cancel()
+        }
     }
 }
