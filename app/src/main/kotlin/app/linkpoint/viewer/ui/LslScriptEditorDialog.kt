@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -382,7 +381,7 @@ private fun LslScriptEditorDialogContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
+                .safeAreaChromePadding()
                 .imePadding()
                 .padding(12.dp),
             contentAlignment = Alignment.Center,

@@ -54,8 +54,8 @@ class KeyboardAvoidanceSourceTest {
             rootFrameUsages >= 7,
         )
         assertTrue(
-            "LCARS shell must union navigationBars and ime insets",
-            root.contains("WindowInsets.navigationBars.union(WindowInsets.ime)"),
+            "LCARS shell must union safe-area chrome and ime insets",
+            root.contains("safeAreaChromeInsets().union(WindowInsets.ime)"),
         )
 
         // All 4 linkpoint-design shells in DesignPackShells must delegate to ShellScaffoldFrame.

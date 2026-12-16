@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -390,7 +388,7 @@ fun AlertToastHost(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .safeTopBarPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .widthIn(max = 460.dp)
             .testTag("alert_toast_host"),
@@ -922,7 +920,7 @@ fun NotificationCenterDrawer(
                 tonalElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxSize()
-                    .systemBarsPadding()
+                    .safeAreaChromePadding()
                     .accessibleOverlayPane(drawerTitle)
                     .testTag("notification_center_drawer"),
             ) {

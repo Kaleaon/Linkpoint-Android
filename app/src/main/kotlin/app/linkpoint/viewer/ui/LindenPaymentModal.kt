@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -413,7 +412,7 @@ fun LindenPaymentModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
+                .safeAreaChromePadding()
                 .imePadding()
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center,
