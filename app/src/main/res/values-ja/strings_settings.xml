@@ -757,6 +757,17 @@
     <string name="settings_parcel_admin_saving_changes">シミュレータ確認待ち…</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">地域からの小包データを待って…</string>
+    <string name="settings_parcel_script_info_empty">この区画にはスクリプト付きオブジェクトがありません。</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s KB · URL数: %2$s</string>
+    <string name="settings_parcel_script_info_error">区画のスクリプト情報を読み込めませんでした (%1$s)。</string>
+    <string name="settings_parcel_script_info_loading">区画のスクリプト使用状況を読み込み中…</string>
+    <string name="settings_parcel_script_info_refresh">更新</string>
+    <string name="settings_parcel_script_info_summary">合計: %1$s KB · URL: %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">合計: %1$s / %2$s KB · URL: %3$s</string>
+    <string name="settings_parcel_script_info_title">区画のスクリプト情報</string>
+    <string name="settings_parcel_script_info_toggle_hide">スクリプト情報を隠す</string>
+    <string name="settings_parcel_script_info_toggle_show">スクリプト情報</string>
+    <string name="settings_parcel_script_info_unavailable">このグリッドまたはオフライン時は区画のスクリプト情報を利用できません。</string>
     <string name="settings_reduce_motion">動きを減らす</string>
     <string name="settings_reduce_motion_disabled_summary">フォロー アンドロイド アニメーションの設定を削除します。Linkpointで非必須動作を無効にするためにオンにします</string>
     <string name="settings_reduce_motion_enabled_summary">有効化 — 装飾的なブランディングと回復アニメーションは、すぐに静的フレームにスナップ</string>

@@ -791,6 +791,17 @@
     <string name="settings_parcel_admin_saving_changes">Esperando confirmação do simulador…</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando os dados da região…</string>
+    <string name="settings_parcel_script_info_empty">Nenhum objeto com script relatado neste terreno.</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s KB · Endereços: %2$s</string>
+    <string name="settings_parcel_script_info_error">Não foi possível carregar as informações de scripts do terreno (%1$s).</string>
+    <string name="settings_parcel_script_info_loading">Carregando uso de scripts do terreno…</string>
+    <string name="settings_parcel_script_info_refresh">Atualizar</string>
+    <string name="settings_parcel_script_info_summary">Total: %1$s KB · Endereços: %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">Total: %1$s / %2$s KB · Endereços: %3$s</string>
+    <string name="settings_parcel_script_info_title">Informações de scripts do terreno</string>
+    <string name="settings_parcel_script_info_toggle_hide">Ocultar info de scripts</string>
+    <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
+    <string name="settings_parcel_script_info_unavailable">As informações de scripts do terreno não estão disponíveis nesta grade ou desconectado.</string>
     <string name="settings_reduce_motion">Reduzir o movimento</string>
     <string name="settings_reduce_motion_disabled_summary">Segue Android Remove Animações configuração; ligue para desativar movimento não essencial em Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Activadas: animações decorativas de branding e recuperação se encaixam em quadros estáticos imediatamente.</string>

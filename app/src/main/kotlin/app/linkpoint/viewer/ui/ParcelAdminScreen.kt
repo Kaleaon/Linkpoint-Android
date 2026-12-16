@@ -54,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -140,6 +142,10 @@ internal fun validateParcelAccessInput(
 fun ParcelAdminScreen(host: ViewerHost) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val connState by host.session.state.collectAsState()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val capabilities by host.session.capabilities.collectAsState()
+    val hasLandResourcesCap = !capabilities["LandResources"].isNullOrBlank()
     val parcel by host.session.parcel.collectAsState()
     val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
@@ -204,6 +210,39 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var terraformAction by remember { mutableStateOf(TerraformAction.FLATTEN) }
     var brushSize by remember { mutableIntStateOf(1) }
     var brushRadius by remember { mutableFloatStateOf(4f) }
+    var showScriptInfo by remember(p?.localId) { mutableStateOf(false) }
+    var landResourcesState by remember(p?.localId) {
+        mutableStateOf<ResourceLoadState<LandResourcesReport>>(
+            if (!isConnected || !hasLandResourcesCap) {
+                ResourceLoadState.Unavailable
+            } else {
+                ResourceLoadState.Idle
+            },
+        )
+    }
+
+    fun refreshParcelScriptInfo() {
+        if (!isConnected || !hasLandResourcesCap) {
+            landResourcesState = ResourceLoadState.Unavailable
+            return
+        }
+        landResourcesState = ResourceLoadState.Loading
+        scope.launch {
+            landResourcesState = try {
+                host.session.requestCurrentParcelLandResources().toResourceLoadState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ResourceLoadState.Error(e.message ?: "Request failed")
+            }
+        }
+    }
+
+    LaunchedEffect(showScriptInfo, p?.localId, isConnected, hasLandResourcesCap) {
+        if (showScriptInfo) {
+            refreshParcelScriptInfo()
+        }
+    }
 
     fun awaitParcelConfirmation(
         revBefore: Long,
@@ -431,6 +470,31 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         .testTag("parcel_prim_usage_meter"),
                                 )
                             }
+                        }
+
+                        ThemedButton(
+                            onClick = { showScriptInfo = !showScriptInfo },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("parcel_general_script_info_toggle"),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (showScriptInfo) {
+                                        R.string.settings_parcel_script_info_toggle_hide
+                                    } else {
+                                        R.string.settings_parcel_script_info_toggle_show
+                                    },
+                                ),
+                            )
+                        }
+                        if (showScriptInfo) {
+                            ParcelScriptInfoSection(
+                                state = landResourcesState,
+                                onRefresh = ::refreshParcelScriptInfo,
+                            )
                         }
 
                         ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_details_section_title))
@@ -912,6 +976,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             },
                             onRequestReturnOthers = { pendingReturnType = 8L },
                             onRequestReturnGroup = { pendingReturnType = 4L },
+                            showScriptInfo = showScriptInfo,
+                            onToggleScriptInfo = { showScriptInfo = !showScriptInfo },
+                            landResourcesState = landResourcesState,
+                            onRefreshScriptInfo = ::refreshParcelScriptInfo,
                         )
                     }
 
@@ -1397,6 +1465,10 @@ private fun ParcelObjectsSection(
     onRequestReturnSelected: () -> Unit,
     onRequestReturnOthers: () -> Unit,
     onRequestReturnGroup: () -> Unit,
+    showScriptInfo: Boolean,
+    onToggleScriptInfo: () -> Unit,
+    landResourcesState: ResourceLoadState<LandResourcesReport>,
+    onRefreshScriptInfo: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
@@ -1439,6 +1511,31 @@ private fun ParcelObjectsSection(
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )
         }
+    }
+
+    ThemedButton(
+        onClick = onToggleScriptInfo,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_objects_script_info_toggle"),
+    ) {
+        Text(
+            stringResource(
+                if (showScriptInfo) {
+                    R.string.settings_parcel_script_info_toggle_hide
+                } else {
+                    R.string.settings_parcel_script_info_toggle_show
+                },
+            ),
+        )
+    }
+    if (showScriptInfo) {
+        ParcelScriptInfoSection(
+            state = landResourcesState,
+            onRefresh = onRefreshScriptInfo,
+        )
     }
 
     ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_objects_section_title))

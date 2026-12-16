@@ -73,6 +73,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
@@ -287,6 +289,58 @@ fun BuildStudioSheet(
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
     var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
+    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
+    var showWeightsInfo by remember(selectedObject?.localId) { mutableStateOf(false) }
+    var objectCostState by remember(selectedObject?.localId, objId) {
+        mutableStateOf<ResourceLoadState<ObjectCostData>>(
+            liveSelectedObject?.costData?.let { ResourceLoadState.Loaded(it) }
+                ?: if (!isConnected || !hasObjectCostCap) {
+                    ResourceLoadState.Unavailable
+                } else {
+                    ResourceLoadState.Idle
+                },
+        )
+    }
+
+    fun refreshObjectCost() {
+        val targetFullId = objId ?: liveSelectedObject?.fullId
+        if (!isConnected || !hasObjectCostCap || targetFullId == null) {
+            objectCostState = liveSelectedObject?.costData?.let { ResourceLoadState.Loaded(it) }
+                ?: ResourceLoadState.Unavailable
+            return
+        }
+        objectCostState = ResourceLoadState.Loading
+        scope.launch {
+            objectCostState = try {
+                session.requestObjectCostResult(targetFullId).toResourceLoadState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ResourceLoadState.Error(e.message ?: "Request failed")
+            }
+        }
+    }
+
+    LaunchedEffect(selectedObject?.localId, objId, isConnected, hasObjectCostCap) {
+        val cached = liveSelectedObject?.costData
+        if (cached != null) {
+            objectCostState = ResourceLoadState.Loaded(cached)
+            return@LaunchedEffect
+        }
+        val targetFullId = objId ?: liveSelectedObject?.fullId
+        if (!isConnected || !hasObjectCostCap || targetFullId == null) {
+            objectCostState = ResourceLoadState.Unavailable
+            return@LaunchedEffect
+        }
+        objectCostState = ResourceLoadState.Loading
+        objectCostState = try {
+            session.requestObjectCostResult(targetFullId).toResourceLoadState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ResourceLoadState.Error(e.message ?: "Request failed")
+        }
+    }
 
     val availableTabs =
         if (selectedObject == null) {
@@ -591,14 +645,56 @@ fun BuildStudioSheet(
                         } else {
                             stringResource(R.string.world_build_studio_multi_select)
                         }
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    val loadedCost = (objectCostState as? ResourceLoadState.Loaded)?.data ?: liveSelectedObject?.costData
+                    val landImpactLabel = stringResource(
+                        R.string.world_object_weights_land_impact_short,
+                        loadedCost?.landImpact?.toString() ?: "—",
                     )
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selectedObject != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = landImpactLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("build_selection_land_impact"),
+                                )
+                                ThemedButton(
+                                    onClick = { showWeightsInfo = !showWeightsInfo },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("build_weights_more_info"),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (showWeightsInfo) {
+                                                R.string.world_object_weights_less_info
+                                            } else {
+                                                R.string.world_object_weights_more_info
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -652,6 +748,14 @@ fun BuildStudioSheet(
                         }
                     }
                 }
+            }
+            if (selectedObject != null && showWeightsInfo) {
+                ObjectWeightsBreakdownCard(
+                    state = objectCostState,
+                    onRefresh = ::refreshObjectCost,
+                    cardTestTag = "build_weights_breakdown_card",
+                    refreshTestTag = "build_weights_refresh",
+                )
             }
         }
 
