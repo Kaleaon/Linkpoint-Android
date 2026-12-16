@@ -15,7 +15,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +55,6 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -128,13 +126,14 @@ import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -779,7 +778,7 @@ fun SharedMediaSheet(
                                 )
                             },
                             trailingIcon = {
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         if (resolvedPlugin == MediaPlugin.WEB) {
                                             webViewRef?.reload()
@@ -1142,13 +1141,12 @@ fun SharedMediaSheet(
                     }
 
                     // Prominent Play/Pause Pill
-                    val playPauseInteractionSource = remember { MutableInteractionSource() }
-                    Surface(
+                    ThemedClickableSurface(
                         onClick = {
                             if (!canControl) {
                                 isErrorStatus = true
                                 statusMessage = "Playback control denied by prim permissions"
-                                return@Surface
+                                return@ThemedClickableSurface
                             }
                             if (isPlaying) {
                                 if (targetId != null) {
@@ -1184,13 +1182,8 @@ fun SharedMediaSheet(
                         color = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                         shape = CircleShape,
-                        interactionSource = playPauseInteractionSource,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)
-                            .linkpointFocusRing(
-                                interactionSource = playPauseInteractionSource,
-                                shape = CircleShape,
-                            )
                             .testTag("shared_media_play_pause"),
                     ) {
                         Box(
@@ -1371,21 +1364,15 @@ private fun TransportCircleButton(
     stateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
         color = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainer,
         contentColor = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = if (enabled) 1f else 0.4f)),
-        interactionSource = interactionSource,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .linkpointFocusRing(
-                interactionSource = interactionSource,
-                shape = CircleShape,
-            )
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics {

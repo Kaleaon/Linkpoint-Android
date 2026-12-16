@@ -10,6 +10,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.toNotificationChannel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -30,6 +31,8 @@ import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,6 +50,7 @@ class LocalUiSoundsTest {
         var loadStatus: Int = 0,
         var failLoadWithZero: Boolean = false,
         var throwOnLoad: Exception? = null,
+        var onLoad: (() -> Unit)? = null,
     ) : UiSoundPoolHandle {
         private var listener: ((sampleId: Int, status: Int) -> Unit)? = null
         private val nextSampleId = AtomicInteger(1)
@@ -66,6 +70,7 @@ class LocalUiSoundsTest {
         override fun load(path: String): Int {
             throwOnLoad?.let { throw it }
             loadedPaths += path
+            onLoad?.invoke()
             if (failLoadWithZero) return 0
             val id = nextSampleId.getAndIncrement()
             loadedSampleIds += id
@@ -1422,5 +1427,63 @@ class LocalUiSoundsTest {
         assertEquals(1, pool.playCalls.size)
 
         sounds.release()
+    }
+
+    @Test
+    fun `cold start concurrent synthesis serializes cache pruning before temp file writes`() = withTempDir { dir ->
+        val staleTmpFiles = (1..24).map { idx ->
+            File(dir, "stale_$idx.tmp").apply { writeText("stale-$idx") }
+        }
+        val staleOldWav = File(dir, "legacy_v1.wav").apply { writeBytes(ByteArray(16)) }
+
+        val effectCount = UiSoundEffect.entries.size
+        val loadedLatch = CountDownLatch(effectCount)
+        val pool = FakeUiSoundPoolHandle(
+            autoCompleteOnLoad = true,
+            onLoad = { loadedLatch.countDown() },
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = Dispatchers.IO,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        try {
+            val startGate = CountDownLatch(1)
+            val workers = UiSoundEffect.entries.map { effect ->
+                Thread {
+                    val _ = startGate.await(5, TimeUnit.SECONDS)
+                    val _ = sounds.play(effect, userInitiated = true)
+                }.apply { start() }
+            }
+            startGate.countDown()
+            for (worker in workers) {
+                worker.join(5_000L)
+            }
+
+            assertTrue(
+                "All $effectCount concurrent effects must synthesize, rename, and load without losing .tmp files",
+                loadedLatch.await(10, TimeUnit.SECONDS),
+            )
+            assertEquals(effectCount, pool.loadedPaths.size)
+            for (path in pool.loadedPaths) {
+                assertTrue("Loaded WAV file must exist: $path", File(path).isFile)
+            }
+            for (stale in staleTmpFiles) {
+                assertFalse("Stale temp file ${stale.name} should be pruned", stale.exists())
+            }
+            assertFalse("Stale versioned WAV should be pruned", staleOldWav.exists())
+            val remainingTmp = dir.listFiles()?.filter { it.name.endsWith(".tmp") }.orEmpty()
+            assertTrue("No .tmp files should remain after synthesis, found $remainingTmp", remainingTmp.isEmpty())
+        } finally {
+            sounds.release()
+            scope.cancel()
+        }
     }
 }

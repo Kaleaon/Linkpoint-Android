@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,6 +92,7 @@ import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
@@ -384,7 +384,7 @@ fun WorldMinimapOverlay(
                         .weight(1f, fill = false)
                         .linkpointFocusableHeader(headerFocusRequester),
                 )
-                IconButton(
+                ThemedIconButton(
                     onClick = onClose,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -428,7 +428,7 @@ fun WorldMinimapOverlay(
                     color = cs.onSurface,
                     modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                 )
-                IconButton(
+                ThemedIconButton(
                     onClick = onClose,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -975,7 +975,7 @@ private fun MinimapResidentCalloutPill(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1125,7 +1125,7 @@ fun WaypointAutopilotStrip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            IconButton(
+            ThemedIconButton(
                 onClick = onStop,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

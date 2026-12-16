@@ -55,7 +55,9 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
@@ -95,11 +97,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.GroupAccountingState
+import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
@@ -128,7 +133,12 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -146,9 +156,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -175,9 +187,10 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
     restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
 )
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(host: ViewerHost) {
+    val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
@@ -826,7 +839,7 @@ fun InventoryScreen(host: ViewerHost) {
                             .testTag("inventory_multi_select_toolbar"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { selectionState = selectionState.exitMultiSelect() },
                             enabled = !mutationBusy,
                             modifier = Modifier
@@ -897,7 +910,7 @@ fun InventoryScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = {
                                     if (hasActiveSearch) {
                                         clearSearchAndFilters()
@@ -981,7 +994,7 @@ fun InventoryScreen(host: ViewerHost) {
                             }
                         }
                         if (!isLibraryTab) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { selectionState = selectionState.enterMultiSelect() },
                                 enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
                                 modifier = Modifier
@@ -995,7 +1008,7 @@ fun InventoryScreen(host: ViewerHost) {
                             }
                         }
                         val manualRefreshFolderId = tabContext.manualRefreshFolderId
-                        IconButton(
+                        ThemedIconButton(
                             onClick = {
                                 if (manualRefreshFolderId != null) {
                                     triggerManualRefresh(manualRefreshFolderId)
@@ -1009,7 +1022,7 @@ fun InventoryScreen(host: ViewerHost) {
                             Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
                         }
                         if (tabContext.canEmptyTrash) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { confirmEmptyTrash = true },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1020,7 +1033,7 @@ fun InventoryScreen(host: ViewerHost) {
                         } else if (tabContext.canCreateInFolder) {
                             val actionFolderId = tabContext.actionFolderId
                             if (actionFolderId != null) {
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = { notecardEditorMode = NotecardEditMode.Create(actionFolderId) },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1028,7 +1041,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Notecard")
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         uploadTargetFolderId = actionFolderId
                                         showAssetUpload = true
@@ -1039,7 +1052,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 ) {
                                     Icon(Icons.Filled.CloudUpload, contentDescription = "Upload local asset")
                                 }
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         newFolderName = ""
                                         createFolderParentId = actionFolderId
@@ -1139,7 +1152,7 @@ fun InventoryScreen(host: ViewerHost) {
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (filterQuery.isNotEmpty()) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { clearSearchAndFilters() },
                                 enabled = !mutationBusy,
                             ) {
@@ -1399,19 +1412,23 @@ fun InventoryScreen(host: ViewerHost) {
                 }
                 val outfitFolderId = tabContext.actionFolderId
                 if (wearableCountInFolder > 0 && tabContext.canWearFolderOutfit && outfitFolderId != null) {
-                    Row(
+                    val folderFallbackName = stringResource(R.string.social_info_folder_fallback)
+                    val removeFolderChipLabel = stringResource(R.string.social_info_remove_folder_chip)
+                    val removeFolderActionLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedHudChip(
                             label = "Replace ($wearableCountInFolder)",
                             icon = Icons.Filled.Checkroom,
                             active = true,
                             onClick = {
-                                val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
@@ -1434,7 +1451,7 @@ fun InventoryScreen(host: ViewerHost) {
                             label = "Add ($wearableCountInFolder)",
                             icon = Icons.Filled.Layers,
                             onClick = {
-                                val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
@@ -1452,6 +1469,33 @@ fun InventoryScreen(host: ViewerHost) {
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_add_current_folder"),
+                        )
+                        ThemedHudChip(
+                            label = removeFolderChipLabel,
+                            icon = Icons.Filled.RemoveCircleOutline,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                removeFolderActionLabel,
+                                tabContext.actionFolder?.name,
+                                fallbackEntity = folderFallbackName,
+                            ),
+                            onClick = {
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
+                                uiScope.launch {
+                                    outfitNotice = try {
+                                        val result = host.session.removeOutfitFolderResult(outfitFolderId)
+                                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                            ok.detail?.takeIf { it.isNotBlank() }
+                                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folderName)
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        e.message?.takeIf { it.isNotBlank() }
+                                            ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folderName)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_remove_current_folder"),
                         )
                     }
                 }
@@ -1728,6 +1772,23 @@ fun InventoryScreen(host: ViewerHost) {
                                 "No wearable or attachable items found in \"${folder.name}\"."
                             }
                         }
+                    }
+                }
+            },
+            onRemoveFolderOutfit = { folder ->
+                activeSheetTarget = null
+                uiScope.launch {
+                    outfitNotice = try {
+                        val result = host.session.removeOutfitFolderResult(folder.id)
+                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() }
+                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folder.name)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folder.name)
                     }
                 }
             },
@@ -3099,7 +3160,7 @@ private fun ItemRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InventoryActionBottomSheet(
+internal fun InventoryActionBottomSheet(
     target: InventoryTarget,
     inv: InventoryState,
     host: ViewerHost,
@@ -3111,6 +3172,7 @@ private fun InventoryActionBottomSheet(
     onEditNotecard: (InventoryItem) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
     onOutfitNotice: (String) -> Unit,
     onOutfitError: (String) -> Unit,
@@ -3325,6 +3387,22 @@ private fun InventoryActionBottomSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
+                        )
+                        val removeFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                        SafeListItem(
+                            headlineContent = { Text(removeFolderLabel) },
+                            supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        removeFolderLabel,
+                                        target.folder.name,
+                                    )
+                                }
+                                .clickable(role = Role.Button) { onRemoveFolderOutfit(target.folder) }
+                                .testTag("inventory_sheet_remove_folder"),
                         )
                     }
                     if (caps.canCreateSubfolder) {
@@ -3651,6 +3729,22 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
                                         .testTag("inventory_sheet_add_folder"),
+                                )
+                                val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                                SafeListItem(
+                                    headlineContent = { Text(removeLinkedFolderLabel) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                removeLinkedFolderLabel,
+                                                linkedFolder.name,
+                                            )
+                                        }
+                                        .clickable(role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+                                        .testTag("inventory_sheet_remove_folder"),
                                 )
                             }
                         }
@@ -4120,6 +4214,7 @@ private enum class GroupDetailTab {
     MEMBERS,
     ROLES,
     BANS,
+    LAND_AND_MONEY,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -4135,6 +4230,8 @@ fun GroupsScreen(host: ViewerHost) {
     val roleMembersMap by host.session.groupRoleMembers.collectAsState()
     val membersMap by host.session.groupMembers.collectAsState()
     val banListsMap by host.session.groupBanLists.collectAsState()
+    val parcelsMap by host.session.groupParcels.collectAsState()
+    val accountingMap by host.session.groupAccounting.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -4357,6 +4454,7 @@ fun GroupsScreen(host: ViewerHost) {
         val canInvite = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_INVITE)
         val canEject = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_EJECT)
         val canBanAccess = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_BAN_ACCESS)
+        val canViewAccounting = GroupPowers.hasPower(effectivePowers, GroupPowers.GP_ACCOUNTING_ACCOUNTABLE)
         val canChangeIdentity = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_CHANGE_IDENTITY)
         val canManageMemberRoles = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER) ||
             GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
@@ -4365,6 +4463,15 @@ fun GroupsScreen(host: ViewerHost) {
             groupId = current.id,
             capAvailable = host.session.hasGroupBanListCap(),
         )
+        val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
+        val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
+        val totalContributedTier = remember(membersState) {
+            if (membersState.complete) membersState.members.sumOf { it.contribution } else null
+        }
+        val teleportFailedMsg = stringResource(R.string.group_land_teleport_failed)
+        var accountingSubView by remember(current.id) { mutableStateOf(GroupAccountingSubView.PLANNING) }
+        var accountingInterval by remember(current.id) { mutableIntStateOf(0) }
+        var landTeleportError by remember(current.id) { mutableStateOf<String?>(null) }
         val unbanFailedMsg = stringResource(R.string.group_unban_failed)
         val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
             ?: profile?.memberTitle?.ifBlank { null }
@@ -4433,6 +4540,42 @@ fun GroupsScreen(host: ViewerHost) {
                     }
                 }
 
+                GroupDetailTab.LAND_AND_MONEY -> {
+                    landTeleportError = null
+                    val _ = runCatching {
+                        val _ = host.session.requestGroupParcels(current.id)
+                        if (membersState.members.isEmpty() && !membersState.loading) {
+                            host.session.requestGroupMembers(current.id)
+                        }
+                        if (canViewAccounting) {
+                            when (accountingSubView) {
+                                GroupAccountingSubView.PLANNING -> {
+                                    val _ = host.session.requestGroupAccountSummary(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+
+                                GroupAccountingSubView.DETAILS -> {
+                                    val _ = host.session.requestGroupAccountDetails(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+
+                                GroupAccountingSubView.SALES -> {
+                                    val _ = host.session.requestGroupAccountTransactions(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+                            }
+                        }
+                    }.onFailure { err ->
+                        if (err is kotlinx.coroutines.CancellationException) throw err
+                    }
+                }
+
                 else -> Unit
             }
         }
@@ -4450,7 +4593,7 @@ fun GroupsScreen(host: ViewerHost) {
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { selectedGroup = null },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
@@ -4500,6 +4643,7 @@ fun GroupsScreen(host: ViewerHost) {
                         SubViewEntry("members", "Members"),
                         SubViewEntry("roles", "Roles"),
                         SubViewEntry("bans", "Bans"),
+                        SubViewEntry("land_and_money", "Land & L$"),
                     )
                 }
                 ThemedSegmentedSubViewBar(
@@ -4518,7 +4662,8 @@ fun GroupsScreen(host: ViewerHost) {
                             "notices" -> stringResource(R.string.group_tab_notices)
                             "members" -> stringResource(R.string.group_tab_members)
                             "roles" -> stringResource(R.string.group_tab_roles)
-                            else -> stringResource(R.string.group_tab_bans)
+                            "bans" -> stringResource(R.string.group_tab_bans)
+                            else -> stringResource(R.string.group_tab_land_and_money)
                         }
                     },
                     testTagProvider = { entry ->
@@ -4527,7 +4672,8 @@ fun GroupsScreen(host: ViewerHost) {
                             "notices" -> "group_tab_notices"
                             "members" -> "group_tab_members"
                             "roles" -> "group_tab_roles"
-                            else -> "group_tab_bans"
+                            "bans" -> "group_tab_bans"
+                            else -> "group_tab_land_and_money"
                         }
                     },
                 )
@@ -4626,6 +4772,27 @@ fun GroupsScreen(host: ViewerHost) {
                                             }
                                         },
                                         modifier = Modifier.testTag("group_toggle_show_in_profile"),
+                                    )
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    val groupSilenceState by host.groupChatSilence.collectAsState()
+                                    var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
+                                    LaunchedEffect(groupSilenceState, current.id) {
+                                        while (true) {
+                                            val now = System.currentTimeMillis()
+                                            silenceClockMs = now
+                                            val persistedRule = groupSilenceState.persisted[current.id] as? PersistedGroupSilence.SnoozedUntil
+                                                ?: break
+                                            val remaining = persistedRule.expiresAtMs - now
+                                            if (remaining <= 0L) break
+                                            kotlinx.coroutines.delay(minOf(remaining + 50L, 30_000L).coerceAtLeast(1_000L))
+                                        }
+                                    }
+                                    GroupChatSilencePreferenceRow(
+                                        groupName = current.name.ifBlank { "—" },
+                                        activeRule = groupSilenceState.activeRuleFor(current.id, silenceClockMs),
+                                        nowMs = silenceClockMs,
+                                        onSilence = { duration -> host.silenceGroup(current.id, duration) },
+                                        onUnmute = { host.unmuteGroup(current.id) },
                                     )
                                 }
                             }
@@ -4771,7 +4938,7 @@ fun GroupsScreen(host: ViewerHost) {
                                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                         trailingIcon = {
                                             Box {
-                                                IconButton(
+                                                ThemedIconButton(
                                                     onClick = { roleFilterExpanded = true },
                                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                                 ) {
@@ -4785,7 +4952,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                     expanded = roleFilterExpanded,
                                                     onDismissRequest = { roleFilterExpanded = false },
                                                 ) {
-                                                    DropdownMenuItem(
+                                                    ThemedDropdownMenuItem(
                                                         text = { Text(stringResource(R.string.group_filter_role_all)) },
                                                         onClick = {
                                                             selectedRoleFilter = null
@@ -4797,7 +4964,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                             membersState.members.map { it.title }
                                                         ).filter { it.isNotBlank() }.distinct().sorted()
                                                     roleTitles.forEach { roleLabel ->
-                                                        DropdownMenuItem(
+                                                        ThemedDropdownMenuItem(
                                                             text = { Text(roleLabel) },
                                                             onClick = {
                                                                 selectedRoleFilter = roleLabel
@@ -4941,6 +5108,129 @@ fun GroupsScreen(host: ViewerHost) {
                                         if (!ok) banActionError = unbanFailedMsg
                                     }
                                 },
+                            )
+                        }
+
+                        GroupDetailTab.LAND_AND_MONEY -> {
+                            groupLandAndMoneyTabContent(
+                                groupId = current.id,
+                                personalContribution = current.contribution,
+                                totalContributed = totalContributedTier,
+                                parcelsState = parcelsState,
+                                accountingState = accountingState.copy(currentInterval = accountingInterval),
+                                canViewAccounting = canViewAccounting,
+                                activeSubView = accountingSubView,
+                                onSelectSubView = { subView ->
+                                    accountingSubView = subView
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (subView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onSelectInterval = { newInterval ->
+                                    val clamped = newInterval.coerceAtLeast(0)
+                                    accountingInterval = clamped
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (accountingSubView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onApplyContribution = { amount ->
+                                    runCatching {
+                                        host.session.setGroupContribution(current.id, amount)
+                                    }.getOrElse { false }
+                                },
+                                onTeleportToParcel = { parcel ->
+                                    landTeleportError = null
+                                    val _ = uiScope.launch {
+                                        val ok = try {
+                                            host.session.teleportToParcel(parcel)
+                                        } catch (err: kotlinx.coroutines.CancellationException) {
+                                            throw err
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                        if (!ok) landTeleportError = teleportFailedMsg
+                                    }
+                                },
+                                onRefreshParcels = {
+                                    val _ = runCatching {
+                                        val _ = host.session.requestGroupParcels(current.id)
+                                    }
+                                },
+                                onRefreshAccounting = {
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (accountingSubView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                teleportError = landTeleportError,
                             )
                         }
                     }
@@ -5441,6 +5731,119 @@ private fun GroupPreferenceToggleRow(
 }
 
 @Composable
+internal fun GroupChatSilencePreferenceRow(
+    groupName: String,
+    activeRule: GroupSilenceRule?,
+    nowMs: Long,
+    onSilence: (GroupSilenceDuration) -> Unit,
+    onUnmute: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val statusText = when (activeRule) {
+        null -> stringResource(R.string.group_pref_mute_status_active)
+
+        GroupSilenceRule.Indefinite -> stringResource(R.string.group_pref_mute_status_indefinite)
+
+        GroupSilenceRule.UntilRelog -> stringResource(R.string.group_pref_mute_status_until_relog)
+
+        is GroupSilenceRule.SnoozedUntil -> {
+            val mins = GroupChatSilenceState.remainingMinutes(activeRule.expiresAtMs, nowMs)
+            pluralStringResource(R.plurals.group_pref_mute_status_snoozed, mins, mins)
+        }
+    }
+    val rowCd = stringResource(R.string.group_pref_mute_chat_cd, groupName)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clickable(role = Role.Button) { menuExpanded = true }
+                .semantics(mergeDescendants = true) { contentDescription = "$rowCd, $statusText" }
+                .padding(vertical = 6.dp)
+                .testTag("group_pref_mute_selector"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.group_pref_mute_chat),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                contentDescription = null,
+                tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            if (activeRule != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.group_mute_option_unmute)) },
+                    onClick = {
+                        menuExpanded = false
+                        onUnmute()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_pref_mute_option_unmute"),
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_15m)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_15m"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_1h)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.ONE_HOUR)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_1h"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.UNTIL_RELOG)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_until_relog"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.INDEFINITE)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_indefinite"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun GroupMemberCard(
     displayName: String,
     subtitle: String,
@@ -5500,7 +5903,7 @@ private fun GroupMemberCard(
             }
             if (hasActions) {
                 Box {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { menuExpanded = true },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
@@ -5514,7 +5917,7 @@ private fun GroupMemberCard(
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         if (canAssignRoles) {
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.group_action_assign_roles)) },
                                 onClick = {
                                     menuExpanded = false
@@ -5523,7 +5926,7 @@ private fun GroupMemberCard(
                             )
                         }
                         if (canEject) {
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
                                 onClick = {
                                     menuExpanded = false
@@ -5532,7 +5935,7 @@ private fun GroupMemberCard(
                             )
                         }
                         if (canBan) {
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
                                 onClick = {
                                     menuExpanded = false
@@ -5674,7 +6077,7 @@ private fun PostGroupNoticeDialog(
                         onDismissRequest = { pickerExpanded = false },
                     ) {
                         attachableItems.forEach { item ->
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 onClick = {
                                     selectedItem = item
@@ -5814,7 +6217,7 @@ private fun InviteGroupMemberDialog(
                         expanded = roleMenuExpanded,
                         onDismissRequest = { roleMenuExpanded = false },
                     ) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.group_invite_role_everyone)) },
                             onClick = {
                                 selectedRoleId = Messages.NULL_UUID
@@ -5822,7 +6225,7 @@ private fun InviteGroupMemberDialog(
                             },
                         )
                         roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(role.name.ifBlank { role.title }) },
                                 onClick = {
                                     selectedRoleId = role.roleId

@@ -73,7 +73,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -174,6 +173,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -951,7 +951,7 @@ fun MoreScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
+                ThemedIconButton(
                     onClick = navigateBack,
                     modifier =
                     Modifier
@@ -1201,7 +1201,7 @@ internal fun DestinationsGuideScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(
+            ThemedIconButton(
                 onClick = { webController.goBack() },
                 enabled = webController.canGoBack,
                 modifier = Modifier
@@ -1218,7 +1218,7 @@ internal fun DestinationsGuideScreen(
                     },
                 )
             }
-            IconButton(
+            ThemedIconButton(
                 onClick = { reloadNonce++ },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

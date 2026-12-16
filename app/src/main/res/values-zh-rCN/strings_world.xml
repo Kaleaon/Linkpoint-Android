@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
+    <string name="outfits_remove_folder_failed_fallback">无法脱下 %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">已脱下 %1$s</string>
     <string name="planet_action_backward_cd">后退</string>
     <string name="planet_action_fly">飞行</string>
     <string name="planet_action_fly_active">飞行 ✓</string>
@@ -300,8 +302,10 @@
     <string name="world_build_studio_features_section_light">点光源</string>
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">灯光投影仪</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">应用前请修正无效的数字字段</string>
     <string name="world_build_studio_hide_uuid">隐藏 UUID</string>
     <string name="world_build_studio_inspect">检查</string>
+    <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
     <string name="world_build_studio_link">链接</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">正在从模拟器装入对象内容…</string>
@@ -537,6 +541,7 @@
     <string name="world_map_go">走开</string>
     <string name="world_map_ground_default_hint">默认地面 (%1$d m)</string>
     <string name="world_map_hud_coords">网格 %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">无效数字</string>
     <string name="world_map_jump_dialog_title">跳转到网格坐标</string>
     <string name="world_map_jump_go">跳转</string>
     <string name="world_map_jump_grid_x">网格 X（0–65535）</string>
@@ -564,7 +569,7 @@
     <string name="world_map_offline_water">离线/ 水</string>
     <string name="world_map_places">地点</string>
     <string name="world_map_refresh">刷新地图</string>
-    <string name="world_map_region_128_128_30_or">区域128/128/30或二生肖:.</string>
+    <string name="world_map_region_128_128_30_or">区域/128/128/30 或 secondlife://…</string>
     <string name="world_map_same_region_altitude_hint">当前高度 (%1$d m)</string>
     <string name="world_map_searching_regions">正在搜索区域…</string>
     <string name="world_map_set_home">设定主机</string>
@@ -603,6 +608,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">置顶装扮</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">更新缩略图</string>
+    <string name="world_outfit_lookbook_remove">脱下</string>
     <string name="world_outfit_lookbook_search_cd">搜索装扮</string>
     <string name="world_outfit_lookbook_thumb_unavailable">没有可用于截取缩略图的视口快照。</string>
     <string name="world_outfit_lookbook_thumb_updated">已更新「%1$s」的缩略图</string>
@@ -893,9 +899,9 @@
     <string name="world_world_loading_meshes_textures">装入: %1$s meshes, %2$s 纹理</string>
     <string name="world_world_menu">菜单</string>
     <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
-    <string name="world_world_objs_fps_mb">[%1$s]. %2$s/%3$s objs%4$s → %5$s fps%6$s → %7$sMB</string>
+    <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
-    <string name="world_world_performance_perf_fps">PERF [%1$s] → %2$s/%3$s FPS → %4$s</string>
+    <string name="world_world_performance_perf_fps">性能 [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">队列: %1$sm/%2$st(%3$s故障) ^ Ptcl: %4$s → 预装: %5$s/%6$s → 3D HUD%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">场景:%1$s/%2$s取出(%3$s culled) · %4$s灯 · %5$s取出水</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">显存: %1$s/%2$sMB · 同步: %3$s · CSM=%4$s · IBL=%5$s</string>

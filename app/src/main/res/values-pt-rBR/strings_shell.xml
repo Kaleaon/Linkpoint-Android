@@ -289,7 +289,7 @@
     </plurals>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Envie-o para o ponto final de relatório, questões do GitHub, downloads ou inspecionar detalhes.</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Coletor de Bugs HTTPS Endpoint</string>
-    <string name="shell_bug_report_capabilities">[%1$s] %2$s</string>
+    <string name="shell_bug_report_capabilities">Capacidades (%1$s): %2$s</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Afastem-se.</string>
     <string name="shell_bug_report_clear_all">Tudo limpo.</string>
@@ -374,7 +374,7 @@
     <string name="shell_grid_splash_start_destination_selected">Iniciar destino selecionado</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Toque em qualquer destino ou SLurl link abaixo para definir sua região de login.</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">Toque em \"Visite este local\" ou em qualquer segunda vida:// / hop:// link para começar no login.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">Toque em \"Visitar este local\" ou em qualquer link secondlife:// ou hop:// para iniciar lá ao entrar.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Esta grade não publica uma página de splash na web.</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Toque em qualquer link SLurl para selecionar seu local inicial</string>
     <string name="shell_grid_splash_webview_cd">Página inicial de %1$s</string>
@@ -402,7 +402,7 @@
     <string name="shell_login_add_grid_failed_error">Não foi possível adicionar a grade personalizada</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass - Acesso à grade</string>
     <string name="shell_login_agree_tos_checkbox">Concordo com os Termos de Serviço da grade em que estou entrando</string>
-    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou segunda vida://…</string>
+    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou secondlife://…</string>
     <string name="shell_login_avatar_name">Nome Avatar</string>
     <string name="shell_login_back_cd">Voltar</string>
     <string name="shell_login_before_logging_in_read_the">Antes de entrar, leia os Termos de Serviço publicados pela %1$s em seu site.</string>

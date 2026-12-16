@@ -3,10 +3,15 @@
 
 from __future__ import annotations
 
+import http.server
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
+import textwrap
+import threading
 import unittest
 from pathlib import Path
 
@@ -90,6 +95,25 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_instrumentation"])
         self.assertFalse(flags["opensim"])
 
+    def test_audit_r8_outputs_and_allowlist_trigger_app_build(self) -> None:
+        for path in ("tools/ci/audit_r8_outputs.py", "tools/ci/r8_audit_allowlist.json"):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["code"])
+                self.assertTrue(flags["app_build"])
+                self.assertFalse(flags["app_instrumentation"])
+                self.assertFalse(flags["opensim"])
+
+    def test_app_proguard_rules_triggers_app_build_and_instrumentation(self) -> None:
+        flags = detector.classify_changed_files(["app/proguard-rules.pro"])
+        self.assertTrue(flags["code"])
+        self.assertTrue(flags["app"])
+        self.assertTrue(flags["app_build"])
+        self.assertTrue(flags["app_instrumentation"])
+        self.assertFalse(flags["jvm_gradle"])
+        self.assertFalse(flags["filament_matc"])
+        self.assertFalse(flags["opensim"])
+
     def test_opensim_flag_matches_expected_paths_only(self) -> None:
         opensim_paths = [
             "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
@@ -170,7 +194,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
-    def test_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
+    def test_core_main_triggers_core_mockgrid_app_app_build_and_instrumentation_without_matc(self) -> None:
         flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/Protocol.kt"])
         self.assertEqual(
             flags,
@@ -184,7 +208,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": False,
+                "app_instrumentation": True,
                 "opensim": True,
             },
         )
@@ -357,6 +381,16 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
+    def test_app_proguard_triggers_app_and_instrumentation(self) -> None:
+        flags = detector.classify_changed_files(["app/proguard-rules.pro"])
+        self.assertTrue(flags["code"])
+        self.assertTrue(flags["app"])
+        self.assertTrue(flags["app_instrumentation"])
+        self.assertFalse(flags["core"])
+        self.assertFalse(flags["mockgrid"])
+        self.assertFalse(flags["jvm_gradle"])
+        self.assertFalse(flags["filament_matc"])
+
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
         instrumentation_paths = [
             "app/src/main/AndroidManifest.xml",
@@ -372,6 +406,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallActionReceiver.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/LinkpointAudioProcessingFactory.kt",
@@ -1148,6 +1183,272 @@ class SensitivePathGateTest(unittest.TestCase):
             workflow_text,
         )
         self.assertNotIn("needs.preflight.outputs.sensitive != 'true'", workflow_text)
+
+
+class _StubPrFilesServerMixin:
+    def _start_pr_files_server(
+        self,
+        pages: dict[str, tuple[int, object, dict[str, str] | None]],
+    ) -> tuple[str, list[dict[str, str | None]]]:
+        recorded: list[dict[str, str | None]] = []
+        lock = threading.Lock()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                with lock:
+                    recorded.append({
+                        "path": self.path,
+                        "authorization": self.headers.get("Authorization"),
+                        "accept": self.headers.get("Accept"),
+                    })
+                status, payload, extra_headers = pages.get(self.path, (404, {"message": "not found"}, None))
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                if extra_headers:
+                    for key, value in extra_headers.items():
+                        self.send_header(key, value)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def cleanup() -> None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+        self.addCleanup(cleanup)  # type: ignore[attr-defined]
+        host, port = server.server_address
+        return f"http://{host}:{port}", recorded
+
+
+class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
+    def test_fetch_pr_changed_files_from_api_paginates_and_includes_previous_filename(self) -> None:
+        page1_path = "/repos/Kaleaon/Linkpoint-Android/pulls/77/files?per_page=100"
+        page2_path = "/repos/Kaleaon/Linkpoint-Android/pulls/77/files?per_page=100&page=2"
+        live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
+        api_url, recorded = self._start_pr_files_server(live_pages)
+        live_pages[page1_path] = (
+            200,
+            [{"filename": "app/src/main/kotlin/Hud.kt", "previous_filename": "core/src/main/kotlin/Old.kt"}],
+            {"Link": f'<{api_url}{page2_path}>; rel="next"'},
+        )
+        live_pages[page2_path] = (200, [{"filename": "docs/README.md"}], None)
+
+        files = detector.fetch_pr_changed_files_from_api(
+            "Kaleaon/Linkpoint-Android",
+            "77",
+            token="test-token",
+            api_url=api_url,
+        )
+        self.assertEqual(
+            files,
+            [
+                "app/src/main/kotlin/Hud.kt",
+                "core/src/main/kotlin/Old.kt",
+                "docs/README.md",
+            ],
+        )
+        self.assertEqual(len(recorded), 2)
+        self.assertEqual(recorded[0]["authorization"], "Bearer test-token")
+
+    def test_fetch_pr_changed_files_from_api_returns_none_on_error_or_missing_args(self) -> None:
+        self.assertIsNone(detector.fetch_pr_changed_files_from_api("", "42"))
+        self.assertIsNone(detector.fetch_pr_changed_files_from_api("Kaleaon/Linkpoint-Android", ""))
+
+        api_url, _ = self._start_pr_files_server({
+            "/repos/Kaleaon/Linkpoint-Android/pulls/99/files?per_page=100": (
+                500,
+                {"message": "Internal Server Error"},
+                None,
+            )
+        })
+        self.assertIsNone(
+            detector.fetch_pr_changed_files_from_api("Kaleaon/Linkpoint-Android", "99", api_url=api_url)
+        )
+
+    def test_fetch_pr_changed_files_from_api_returns_none_on_pagination_cap(self) -> None:
+        live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
+        api_url, _ = self._start_pr_files_server(live_pages)
+        p1 = "/repos/Kaleaon/Linkpoint-Android/pulls/88/files?per_page=100"
+        p2 = "/repos/Kaleaon/Linkpoint-Android/pulls/88/files?per_page=100&page=2"
+        live_pages[p1] = (200, [{"filename": "app/A.kt"}], {"Link": f'<{api_url}{p2}>; rel="next"'})
+        live_pages[p2] = (200, [{"filename": "app/B.kt"}], None)
+
+        # Cap at max_pages=1 while rel="next" still exists
+        self.assertIsNone(
+            detector.fetch_pr_changed_files_from_api(
+                "Kaleaon/Linkpoint-Android",
+                "88",
+                api_url=api_url,
+                max_pages=1,
+            )
+        )
+        # Cap at max_files=2 when 2 files returned
+        self.assertIsNone(
+            detector.fetch_pr_changed_files_from_api(
+                "Kaleaon/Linkpoint-Android",
+                "88",
+                api_url=api_url,
+                max_files=2,
+            )
+        )
+
+    def test_detect_flags_uses_api_when_enabled_and_falls_back_to_git_diff(self) -> None:
+        empty_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        flags, reason = detector.detect_flags(
+            "pull_request",
+            repo_root=str(empty_dir),
+            use_github_api=True,
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="12",
+            files_fetcher=lambda _r, _p, _t: ["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"],
+        )
+        self.assertTrue(flags["app"])
+        self.assertFalse(flags["opensim"])
+        self.assertIn("GitHub API", reason)
+
+        # When API returns None and repo_root is not a merge commit, falls back and fails open.
+        fallback_flags, fallback_reason = detector.detect_flags(
+            "pull_request",
+            repo_root=str(empty_dir),
+            use_github_api=True,
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="12",
+            files_fetcher=lambda _r, _p, _t: None,
+        )
+        self.assertEqual(fallback_flags, detector.ALL_TRUE_FLAGS)
+        self.assertIn("Could not determine PR merge-commit diff", fallback_reason)
+
+
+class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCase):
+    REPO_ROOT = Path(__file__).resolve().parents[2]
+
+    def _extract_opensim_preflight_script(self) -> str:
+        wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
+        match = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, re.DOTALL)
+        self.assertIsNotNone(match, "Expected inline python3 preflight script in opensim-live.yml")
+        return textwrap.dedent(match.group(1))
+
+    def _run_preflight_script(self, env_overrides: dict[str, str]) -> dict[str, str]:
+        script = self._extract_opensim_preflight_script()
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        out_file = tmpdir / "github_output.txt"
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "GITHUB_OUTPUT": str(out_file),
+            **env_overrides,
+        }
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
+        return dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+
+    def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
+        wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", wf_text)
+        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", wf_text)
+        self.assertIn("name: OpenSim Live Gate", wf_text)
+        self.assertNotIn("\n  changes:\n", wf_text)
+        self.assertNotIn("\n  opensim-live:\n", wf_text)
+        self.assertNotIn("\n    paths:\n", wf_text)
+        self.assertIn("pull-requests: read", wf_text)
+
+        # Keep inline DOC_ONLY_RE and OPENSIM_RE in sync with detect_ci_changes.py
+        script = self._extract_opensim_preflight_script()
+        ns: dict[str, object] = {}
+        # Compile just the regex declarations by executing up to MAX_PAGES
+        header_code = script.split("MAX_PAGES", 1)[0]
+        exec(header_code, ns)  # noqa: S102
+        self.assertEqual(ns["DOC_ONLY_RE"].pattern, detector.DOC_ONLY_RE.pattern)  # type: ignore[union-attr]
+        self.assertEqual(ns["OPENSIM_RE"].pattern, detector.OPENSIM_RE.pattern)  # type: ignore[union-attr]
+
+    def test_opensim_preflight_inline_script_handles_api_skip_run_fallback_and_events(self) -> None:
+        live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
+        api_url, _ = self._start_pr_files_server(live_pages)
+
+        # App-only PR -> skip checkout and simulator
+        live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/101/files?per_page=100"] = (
+            200,
+            [{"filename": "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"}],
+            None,
+        )
+        out = self._run_preflight_script({
+            "EVENT_NAME": "pull_request",
+            "GITHUB_API_URL": api_url,
+            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+            "PR_NUMBER": "101",
+            "GITHUB_TOKEN": "tok",
+        })
+        self.assertEqual(out, {"run_opensim": "false", "needs_fallback_detect": "false", "big_oar": "false"})
+
+        # Core PR -> run checkout and simulator
+        live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/102/files?per_page=100"] = (
+            200,
+            [{"filename": "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"}],
+            None,
+        )
+        out = self._run_preflight_script({
+            "EVENT_NAME": "pull_request",
+            "GITHUB_API_URL": api_url,
+            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+            "PR_NUMBER": "102",
+            "GITHUB_TOKEN": "tok",
+        })
+        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+
+        # API error -> fallback to shallow checkout + detect_ci_changes.py
+        live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/103/files?per_page=100"] = (
+            503,
+            {"message": "unavailable"},
+            None,
+        )
+        out = self._run_preflight_script({
+            "EVENT_NAME": "pull_request",
+            "GITHUB_API_URL": api_url,
+            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+            "PR_NUMBER": "103",
+            "GITHUB_TOKEN": "tok",
+        })
+        self.assertEqual(out, {"run_opensim": "unknown", "needs_fallback_detect": "true", "big_oar": "false"})
+
+        # merge_group -> shallow checkout + detect_ci_changes.py
+        out = self._run_preflight_script({"EVENT_NAME": "merge_group"})
+        self.assertEqual(out, {"run_opensim": "unknown", "needs_fallback_detect": "true", "big_oar": "false"})
+
+        # schedule -> run with big_oar=true
+        out = self._run_preflight_script({"EVENT_NAME": "schedule"})
+        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "true"})
+
+        # workflow_dispatch with big_oar=true and false
+        out_big = self._run_preflight_script({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "true"})
+        self.assertEqual(out_big, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "true"})
+        out_small = self._run_preflight_script({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "false"})
+        self.assertEqual(out_small, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+
+    def test_ci_and_pr_audit_workflow_contracts(self) -> None:
+        ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", ci_text)
+        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", ci_text)
+        self.assertNotIn("\n    paths:\n", ci_text)
+
+        audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
+        self.assertIn("cron: '0 * * * *'", audit_text)
+        self.assertNotIn("cron: '*/15 * * * *'", audit_text)
+        self.assertIn("cancel-in-progress: true", audit_text)
+        self.assertIn("workflow_dispatch:", audit_text)
 
 
 if __name__ == "__main__":

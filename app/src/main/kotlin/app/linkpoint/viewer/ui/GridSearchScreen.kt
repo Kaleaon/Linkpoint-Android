@@ -62,8 +62,10 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -331,7 +333,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     ),
                     trailingIcon = if (query.isNotEmpty() || searchState.hasSearched || searchState.searching) {
                         {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { clearSearch() },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -653,7 +655,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 when (tab) {
                                     GridSearchTab.PLACES -> {
                                         for (cat in GridSearchPlaceCategory.entries) {
-                                            DropdownMenuItem(
+                                            ThemedDropdownMenuItem(
                                                 text = { Text(cat.label) },
                                                 onClick = {
                                                     categoryMenuOpen = false
@@ -673,7 +675,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                             } else {
                                                 cat.label
                                             }
-                                            DropdownMenuItem(
+                                            ThemedDropdownMenuItem(
                                                 text = { Text(optionLabel) },
                                                 onClick = {
                                                     categoryMenuOpen = false
@@ -687,7 +689,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     }
 
                                     else -> {
-                                        DropdownMenuItem(
+                                        ThemedDropdownMenuItem(
                                             text = { Text(anyLabel) },
                                             onClick = {
                                                 categoryMenuOpen = false
@@ -701,7 +703,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                             },
                                         )
                                         for (cat in ClassifiedCategory.entries) {
-                                            DropdownMenuItem(
+                                            ThemedDropdownMenuItem(
                                                 text = { Text(cat.label) },
                                                 onClick = {
                                                     categoryMenuOpen = false
