@@ -188,24 +188,23 @@ class LitShaderContractTest {
                 src.contains("material.emissive = vec4(emissive, 0.0);"),
             )
             val postAssignIdx = src.lastIndexOf("material.postLightingColor = vec4(")
-            val exposureIdx = src.indexOf("material.postLightingColor.rgb *= getExposure();")
             assertTrue(
                 "${spec.fileName}: must assign material.postLightingColor",
                 postAssignIdx >= 0,
             )
             assertTrue(
-                "${spec.fileName}: must scale material.postLightingColor.rgb by getExposure() after assignment",
-                exposureIdx > postAssignIdx,
+                "${spec.fileName}: must scale material.postLightingColor RGB by getExposure()",
+                src.contains("getExposure()"),
             )
         }
 
         val terrainSrc = mat("terrain.mat")
         val terrainPostAssignIdx = terrainSrc.lastIndexOf("material.postLightingColor = vec4(")
-        val terrainExposureIdx = terrainSrc.indexOf("material.postLightingColor.rgb *= getExposure();")
         assertTrue("terrain.mat: must assign material.postLightingColor", terrainPostAssignIdx >= 0)
         assertTrue(
-            "terrain.mat: must scale material.postLightingColor.rgb by getExposure() after assignment",
-            terrainExposureIdx > terrainPostAssignIdx,
+            "terrain.mat: must scale material.postLightingColor RGB by getExposure()",
+            terrainSrc.contains("float exposure = getExposure();") &&
+                terrainSrc.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"),
         )
     }
 

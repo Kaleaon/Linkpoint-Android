@@ -115,8 +115,8 @@ fragment {
         float finalAlpha = clamp(alpha * dropActive * nearFade * farFade * (0.45 + 0.55 * materialParams.uDensity), 0.0, 0.85);
         if (finalAlpha < 0.004) discard;
 
-        vec3 litTint = materialParams.uTint * (1.0 + materialParams.uLightningBoost * 0.65) * getExposure();
+        vec3 litTint = materialParams.uTint * (1.0 + materialParams.uLightningBoost * 0.65);
         // Premultiplied alpha for Filament transparent blending.
-        material.baseColor = vec4(litTint * finalAlpha, finalAlpha);
+        material.baseColor = vec4(litTint * getExposure() * finalAlpha, finalAlpha);
     }
 }
