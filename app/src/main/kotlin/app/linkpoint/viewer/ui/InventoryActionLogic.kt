@@ -153,6 +153,7 @@ data class InventoryChipFilterSelection(
 data class InventoryActionCapabilities(
     val isProtectedSystemFolder: Boolean,
     val isTrashRootFolder: Boolean,
+    val isLostAndFoundRootFolder: Boolean = false,
     val canCreateSubfolder: Boolean,
     val canRename: Boolean,
     val canMove: Boolean,
@@ -162,6 +163,7 @@ data class InventoryActionCapabilities(
     val canMoveToTrash: Boolean,
     val canDeletePermanentlyWithConfirm: Boolean,
     val canEmptyTrashWithConfirm: Boolean,
+    val canEmptyLostAndFoundWithConfirm: Boolean = false,
     val canShare: Boolean = false,
     val requiresNoCopyTransferConfirm: Boolean = false,
     val hasUnloadedShareSubtree: Boolean = false,
@@ -211,9 +213,11 @@ data class InventoryTabFolderContext(
     val actionFolderId: UUID?,
     val actionFolder: InventoryFolder?,
     val isTrashRoot: Boolean,
+    val isLostAndFoundRoot: Boolean = false,
     val isInTrashSubtree: Boolean,
     val isInCurrentOutfitSubtree: Boolean,
     val canEmptyTrash: Boolean,
+    val canEmptyLostAndFound: Boolean = false,
     val canCreateInFolder: Boolean,
     val canWearFolderOutfit: Boolean,
     val manualRefreshFolderId: UUID?,
@@ -653,6 +657,7 @@ object InventoryActionLogic {
         selectedAssetTypes: Set<Int> = emptySet(),
         minCreationDateSec: Int = 0,
         sortOrder: InventorySortOrder? = null,
+        knownNames: Map<UUID, String> = emptyMap(),
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): InventoryVisibleEntries = withContext(dispatcher) {
         resolveVisibleEntries(
@@ -665,6 +670,7 @@ object InventoryActionLogic {
             selectedAssetTypes = selectedAssetTypes,
             minCreationDateSec = minCreationDateSec,
             sortOrder = sortOrder,
+            knownNames = knownNames,
         )
     }
 
@@ -814,10 +820,15 @@ object InventoryActionLogic {
         val actionFolder = actionFolderId?.let { state.folders[it] }
         val isLibraryContext = tab == InventoryTab.LIBRARY || (actionFolderId != null && state.isLibraryFolder(actionFolderId))
         val trashId = state.trashFolderId()
+        val lostAndFoundId = state.lostAndFoundFolderId()
         val isTrashRoot =
             !isLibraryContext &&
                 actionFolderId != null &&
                 (actionFolder?.typeDefault == 14 || (trashId != null && actionFolderId == trashId))
+        val isLostAndFoundRoot =
+            !isLibraryContext &&
+                actionFolderId != null &&
+                (actionFolder?.typeDefault == FOLDER_TYPE_LOST_AND_FOUND || (lostAndFoundId != null && actionFolderId == lostAndFoundId))
         val isInTrashSubtree =
             !isLibraryContext &&
                 actionFolderId != null &&
@@ -828,6 +839,7 @@ object InventoryActionLogic {
                 state.isCurrentOutfitFolder(actionFolderId)
         val isDirectFolderView = actionFolderId != null && !visible.isGlobalSearch && !visible.isRecentView
         val canEmptyTrash = !isLibraryContext && isDirectFolderView && isTrashRoot
+        val canEmptyLostAndFound = !isLibraryContext && isDirectFolderView && isLostAndFoundRoot
         val canCreateInFolder = !isLibraryContext && isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val firstUnloadedPersonalFolderId = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
@@ -855,9 +867,11 @@ object InventoryActionLogic {
             actionFolderId = actionFolderId,
             actionFolder = actionFolder,
             isTrashRoot = isTrashRoot,
+            isLostAndFoundRoot = isLostAndFoundRoot,
             isInTrashSubtree = isInTrashSubtree,
             isInCurrentOutfitSubtree = isInCurrentOutfitSubtree,
             canEmptyTrash = canEmptyTrash,
+            canEmptyLostAndFound = canEmptyLostAndFound,
             canCreateInFolder = canCreateInFolder,
             canWearFolderOutfit = canWearFolderOutfit,
             manualRefreshFolderId = manualRefreshFolderId,
@@ -871,7 +885,8 @@ object InventoryActionLogic {
         item: InventoryItem,
         query: String,
         filter: InventoryFilterState,
-    ): Boolean = matchesFilters(state, item, query, filter, emptySet())
+        knownNames: Map<UUID, String> = emptyMap(),
+    ): Boolean = matchesFilters(state, item, query, filter, emptySet(), knownNames)
 
     /**
      * Returns true when [item] matches [query], [filter], and optional [selectedAssetTypes],
@@ -883,17 +898,12 @@ object InventoryActionLogic {
         query: String,
         filter: InventoryFilterState,
         selectedAssetTypes: Set<Int>,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): Boolean {
         val resolved = state.resolveItem(item)
         val trimmed = query.trim()
-        if (trimmed.isNotEmpty()) {
-            val hitName =
-                item.name.contains(trimmed, ignoreCase = true) ||
-                    (resolved !== item && resolved.name.contains(trimmed, ignoreCase = true))
-            val hitDesc =
-                item.description.contains(trimmed, ignoreCase = true) ||
-                    (resolved !== item && resolved.description.contains(trimmed, ignoreCase = true))
-            if (!hitName && !hitDesc) return false
+        if (trimmed.isNotEmpty() && !state.matchesSearchQuery(item, trimmed, knownNames, resolved)) {
+            return false
         }
         val needsAssetType = filter.assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isNotEmpty()
         if (needsAssetType) {
@@ -985,6 +995,7 @@ object InventoryActionLogic {
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         assetFilter: InventoryAssetFilter? = null,
         includeTrash: Boolean = false,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         val unloadedCount = state.unloadedFolderCount
@@ -1002,6 +1013,7 @@ object InventoryActionLogic {
                     assetTypes = effectiveAssetTypes,
                     query = trimmed,
                     sortOrder = sortOrder,
+                    knownNames = knownNames,
                 ),
                 isRecentView = true,
                 unloadedFolderCount = unloadedCount,
@@ -1032,6 +1044,7 @@ object InventoryActionLogic {
                     assetTypes = effectiveAssetTypes.ifEmpty { null },
                     includeTrash = includeTrash,
                     sortOrder = sortOrder,
+                    knownNames = knownNames,
                 ),
                 isRecentView = false,
                 unloadedFolderCount = unloadedCount,
@@ -1053,6 +1066,7 @@ object InventoryActionLogic {
         selectedAssetTypes: Set<Int> = emptySet(),
         minCreationDateSec: Int = 0,
         sortOrder: InventorySortOrder? = null,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         val unloadedCount = state.unloadedFolderCount
@@ -1084,13 +1098,14 @@ object InventoryActionLogic {
                                 query = trimmed,
                                 assetTypes = filter.assetFilter.assetTypes.ifEmpty { null },
                                 includeTrash = filter.includeTrash,
+                                knownNames = knownNames,
                             )
                         } else {
                             state.allLoadedItems(excludeTrash = !filter.includeTrash)
                         }
                     val matchedItems =
                         sourceItems
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                             .sortedByOrder(InventorySortOrder.NAME_ASC)
                     InventoryVisibleEntries(
                         isGlobalSearch = true,
@@ -1109,7 +1124,7 @@ object InventoryActionLogic {
                         .filter {
                             !it.isLink &&
                                 (minCreationDateSec <= 0 || it.creationDate >= minCreationDateSec) &&
-                                matchesFilters(state, it, trimmed, filter, selectedAssetTypes)
+                                matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames)
                         }
                         .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                 InventoryVisibleEntries(
@@ -1153,7 +1168,7 @@ object InventoryActionLogic {
                 }
                 val filteredWorn =
                     wornList
-                        .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                        .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                         .sortedByOrder(InventorySortOrder.NAME_ASC)
                 InventoryVisibleEntries(
                     isGlobalSearch = true,
@@ -1186,7 +1201,7 @@ object InventoryActionLogic {
                     val inboxItems =
                         state.items[inboxId]
                             .orEmpty()
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                             .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                     InventoryVisibleEntries(
                         isGlobalSearch = false,
@@ -1227,7 +1242,7 @@ object InventoryActionLogic {
                         val matchedItems =
                             state
                                 .allLoadedLibraryItems()
-                                .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                                .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                                 .sortedByOrder(InventorySortOrder.NAME_ASC)
                         InventoryVisibleEntries(
                             isGlobalSearch = true,
@@ -1292,6 +1307,7 @@ object InventoryActionLogic {
         target: InventoryTarget,
     ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
+        val lostAndFoundId = state.lostAndFoundFolderId()
         return when (target) {
             is InventoryTarget.Folder -> {
                 val folder = target.folder
@@ -1299,6 +1315,7 @@ object InventoryActionLogic {
                     return InventoryActionCapabilities(
                         isProtectedSystemFolder = true,
                         isTrashRootFolder = false,
+                        isLostAndFoundRootFolder = false,
                         canCreateSubfolder = false,
                         canRename = false,
                         canMove = false,
@@ -1308,6 +1325,7 @@ object InventoryActionLogic {
                         canMoveToTrash = false,
                         canDeletePermanentlyWithConfirm = false,
                         canEmptyTrashWithConfirm = false,
+                        canEmptyLostAndFoundWithConfirm = false,
                         canShare = false,
                         requiresNoCopyTransferConfirm = false,
                         canViewProperties = false,
@@ -1316,6 +1334,8 @@ object InventoryActionLogic {
                 }
                 val protected = state.isProtectedFolder(folder.id)
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
+                val isLostAndFoundRoot =
+                    folder.typeDefault == FOLDER_TYPE_LOST_AND_FOUND || (lostAndFoundId != null && folder.id == lostAndFoundId)
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
                 val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
@@ -1345,6 +1365,7 @@ object InventoryActionLogic {
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
+                    isLostAndFoundRootFolder = isLostAndFoundRoot,
                     canCreateSubfolder = !inTrashSubtree && !inCurrentOutfit,
                     canRename = !protected && !inCurrentOutfit,
                     canMove = !protected && !inCurrentOutfit,
@@ -1354,6 +1375,7 @@ object InventoryActionLogic {
                     canMoveToTrash = !protected && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && !inCurrentOutfit && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
+                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot,
                     canShare = canShareFolder,
                     requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     hasUnloadedShareSubtree = canShareFolder && hasUnloadedDescendant,
@@ -1906,7 +1928,7 @@ object InventoryActionLogic {
             canAdd = canAdd,
             canWearReplace = canWearReplace,
             canTakeOffOrDetach = canTakeOffOrDetach,
-            canRemoveFromOutfit = true,
+            canRemoveFromOutfit = item.assetType == ASSET_LINK,
         )
     }
 }
@@ -1932,4 +1954,7 @@ data class SavedOutfitItemActionState(
     val canWearReplace: Boolean,
     val canTakeOffOrDetach: Boolean,
     val canRemoveFromOutfit: Boolean,
-)
+) {
+    val hasOverflowActions: Boolean
+        get() = canAdd || canWearReplace || isWorn || canRemoveFromOutfit
+}

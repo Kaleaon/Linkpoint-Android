@@ -71,6 +71,13 @@
     <string name="commerce_grid_search_search">Поиск: %1$s</string>
     <string name="commerce_grid_search_show_on_map">Показать на карте</string>
     <string name="commerce_grid_search_teleport">Телепорт</string>
+    <string name="commerce_guardrail_ack_label">Я проверил предупреждение и хочу продолжить</string>
+    <string name="commerce_guardrail_daily_cap_exceeded">Этот платеж увеличит расход за сегодня до L$ %1$d, превысив дневной лимит L$ %2$d.</string>
+    <string name="commerce_guardrail_duplicate_detected">Возможный дубль: вы уже отправили L$ %1$d получателю %2$s в %3$s.</string>
+    <string name="commerce_guardrail_hard_block_hint">Увеличьте или ослабьте лимит расходов в разделе Транзакции, чтобы отправить платеж.</string>
+    <string name="commerce_guardrail_hard_block_title">Заблокировано лимитом расходов</string>
+    <string name="commerce_guardrail_single_limit_exceeded">Этот платеж (L$ %1$d) достигает или превышает порог разового платежа L$ %2$d.</string>
+    <string name="commerce_guardrail_warning_title">Предупреждение о лимите расходов</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s байт UTF-8</string>
@@ -141,6 +148,8 @@
     <string name="commerce_object_buy_remaining_label">"Остаток: "</string>
     <string name="commerce_object_buy_sale_type">"Тип продажи: %1$s · "</string>
     <string name="commerce_object_buy_your_balance_label">"Ваш баланс: "</string>
+    <string name="commerce_spend_today_summary">Расход сегодня: L$ %1$d</string>
+    <string name="commerce_spend_today_with_cap">Расход сегодня: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Приоритет анимации (0–6)</string>
     <string name="commerce_upload_balance_pill">Баланс: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">Вес земли: %1$s  ·  Загрузка %2$s · Физика %3$s · Сервер %4$s</string>
@@ -148,6 +157,35 @@
     <string name="commerce_upload_quoted_fee_remaining">Расчётная плата: %1$s  →  Остаток: %2$s</string>
     <string name="commerce_upload_refresh_balance">Обновить баланс</string>
     <string name="commerce_upload_server_fee_quote">РАСЧЁТ ПЛАТЫ СЕРВЕРА</string>
+    <string name="transactions_7d_outflow">Расход за 7 дней</string>
+    <string name="transactions_clear_history">Очистить историю</string>
+    <string name="transactions_clear_history_confirm">Очистить</string>
+    <string name="transactions_clear_history_done">Локальный журнал L$ очищен.</string>
+    <string name="transactions_clear_history_message">Локальные квитанции L$ для активной учетной записи на этом устройстве будут удалены безвозвратно.</string>
+    <string name="transactions_clear_history_title">Очистить журнал L$?</string>
+    <string name="transactions_daily_budget_over">Дневной лимит достигнут (+L$ %1$d)</string>
+    <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d сегодня</string>
+    <string name="transactions_daily_budget_title">Дневной бюджет L$</string>
+    <string name="transactions_export_csv">Экспорт CSV</string>
+    <string name="transactions_export_csv_failed">Ошибка экспорта CSV: %1$s</string>
+    <string name="transactions_export_csv_success">Экспортировано транзакций в CSV: %1$d.</string>
+    <string name="transactions_guardrails_button">Лимиты расходов</string>
+    <string name="transactions_guardrails_daily_cap_label">Дневной лимит (L$, 0 = выкл)</string>
+    <string name="transactions_guardrails_duplicate_window_label">Окно проверки дублей (секунды, 0 = выкл)</string>
+    <string name="transactions_guardrails_mode_hard">Жесткий блок</string>
+    <string name="transactions_guardrails_mode_label">Режим ограничения</string>
+    <string name="transactions_guardrails_mode_soft">Предупреждение</string>
+    <string name="transactions_guardrails_save">Сохранить</string>
+    <string name="transactions_guardrails_saved">Лимиты расходов сохранены.</string>
+    <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
+    <string name="transactions_guardrails_title">Лимиты расходов L$</string>
+    <string name="transactions_today_outflow">Расход сегодня</string>
+    <string name="transactions_top_recipients_title">Частые получатели</string>
+    <string name="transactions_window_30d">30 дней</string>
+    <string name="transactions_window_7d">7 дней</string>
+    <string name="transactions_window_all">Все</string>
+    <string name="transactions_window_session">Сессия</string>
+    <string name="transactions_window_today">Сегодня</string>
     <string name="upload_choose_file">Выбрать файл %1$s…</string>
     <string name="upload_folder_current">Текущая папка</string>
     <string name="upload_folder_default">По умолчанию (%1$s)</string>
