@@ -23,6 +23,8 @@ enum class GlesShaderProgramId(
     POST_BLOOM("gles_post_bloom"),
     SHADOW_DEPTH("gles_shadow_depth"),
     SHADOW_RIGGED("gles_shadow_rigged"),
+    SHADOW_DEPTH_MASKED("gles_shadow_depth_masked"),
+    SHADOW_RIGGED_MASKED("gles_shadow_rigged_masked"),
     WEATHER_PRECIP("gles_weather_precip"),
 }
 
@@ -307,6 +309,8 @@ object GlesShaderCatalog {
         GlesShaderProgramId.POST_BLOOM -> postBloomShader(useEs3)
         GlesShaderProgramId.SHADOW_DEPTH -> shadowDepthShader(useEs3)
         GlesShaderProgramId.SHADOW_RIGGED -> shadowRiggedShader(useEs3)
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> shadowDepthMaskedShader(useEs3)
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> shadowRiggedMaskedShader(useEs3)
         GlesShaderProgramId.WEATHER_PRECIP -> weatherPrecipShader(useEs3)
     }
 
@@ -365,6 +369,7 @@ object GlesShaderCatalog {
                 "uGlow",
                 "uFullbright",
                 "uEmissiveFactor",
+                "uEmissiveMask",
                 "uLightDir",
                 "uLightColor",
                 "uAmbientColor",
@@ -415,6 +420,7 @@ object GlesShaderCatalog {
                 "uGlow",
                 "uFullbright",
                 "uEmissiveFactor",
+                "uEmissiveMask",
                 "uLightDir",
                 "uLightColor",
                 "uAmbientColor",
@@ -497,6 +503,33 @@ object GlesShaderCatalog {
             listOf("uLightViewProj", "uModel", "uBones")
         }
 
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uBones",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
         GlesShaderProgramId.WEATHER_PRECIP -> {
             listOf(
                 "uViewProj",
@@ -546,10 +579,19 @@ object GlesShaderCatalog {
                 "uKhrMrRot",
                 "uKhrEmissiveXform",
                 "uKhrEmissiveRot",
+                "uLegacyNormalUv",
+                "uLegacySpecularMode",
+                "uSpecColor",
+                "uSpecExp",
+                "uEnvIntensity",
                 "uLightViewProj",
                 "uShadowMap",
                 "uShadowParams",
             )
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED, GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf("uKhrBaseXform", "uKhrBaseRot")
         }
 
         else -> {
@@ -592,6 +634,14 @@ object GlesShaderCatalog {
 
         GlesShaderProgramId.SHADOW_RIGGED -> {
             listOf("aPosition", "aJoints", "aWeights")
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> {
+            listOf("aPosition", "aUv")
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf("aPosition", "aUv", "aJoints", "aWeights")
         }
 
         GlesShaderProgramId.WEATHER_PRECIP -> {
@@ -905,6 +955,8 @@ object GlesShaderCatalog {
     private fun primLitShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
         val viewProjDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
+        val rawUvDecl = if (isEs3) "\n                ${d.vOut} vec2 vRawUv;" else ""
+        val rawUvAssign = if (isEs3) "\n                    vRawUv = aUv;" else ""
         return GlesShaderPair(
             glslVersionLabel = d.label,
             vertexSource =
@@ -920,13 +972,13 @@ object GlesShaderCatalog {
                 uniform vec2 uUvRot;
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec3 vNormal;
-                ${d.vOut} vec2 vUv;
+                ${d.vOut} vec2 vUv;$rawUvDecl
                 ${transformNormalSnippet("                ")}
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
                     vNormal = transformNormal(uModel, aNormal);
-                    ${uvTransformSnippet("                    ")}
+                    ${uvTransformSnippet("                    ")}$rawUvAssign
                     gl_Position = uViewProj * wp;
                 }
             """.trimIndent(),
@@ -1072,6 +1124,8 @@ object GlesShaderCatalog {
                     "                ",
                 )
             }
+        val rawUvDecl = if (isEs3) "\n                ${d.vOut} vec2 vRawUv;" else ""
+        val rawUvAssign = if (isEs3) "\n                    vRawUv = aUv;" else ""
         return GlesShaderPair(
             glslVersionLabel = d.label,
             vertexSource =
@@ -1089,7 +1143,7 @@ object GlesShaderCatalog {
                 uniform vec2 uUvRot;
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec3 vNormal;
-                ${d.vOut} vec2 vUv;
+                ${d.vOut} vec2 vUv;$rawUvDecl
                 ${transformNormalSnippet("                ")}
                 void main() {
                     ${skinningSnippet(maxBones, "                    ")}
@@ -1097,7 +1151,7 @@ object GlesShaderCatalog {
                     vec4 wp = uModel * vec4(skinnedPos, 1.0);
                     vWorldPos = wp.xyz;
                     vNormal = transformNormal(uModel, skinnedNrm);
-                    ${uvTransformSnippet("                    ")}
+                    ${uvTransformSnippet("                    ")}$rawUvAssign
                     gl_Position = uViewProj * wp;
                 }
             """.trimIndent(),
@@ -1396,6 +1450,106 @@ object GlesShaderCatalog {
                     ${d.outAssign} = vec4(1.0);
                 }
             """.trimIndent(),
+        )
+    }
+
+    private fun shadowMaskedFragmentShader(
+        d: GlslDialect,
+        isEs3: Boolean,
+    ): String {
+        val khrDeclsAndHelper =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    uniform vec4 uKhrBaseXform;
+                    uniform vec2 uKhrBaseRot;
+                    vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
+                        vec2 kuv = uv * xform.zw;
+                        return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+                    }
+                    """,
+                    "            ",
+                )
+            } else {
+                ""
+            }
+        val baseUvExpr = if (isEs3) "khrUv(vUv, uKhrBaseXform, uKhrBaseRot)" else "vUv"
+        return """
+            ${d.header}
+            precision mediump float;
+            ${d.vIn} vec2 vUv;
+            uniform sampler2D uTex;
+            uniform vec4 uColor;
+            uniform float uTexFlipY;
+            uniform float uAlphaCutoff;
+            $khrDeclsAndHelper
+            ${d.outDecl}
+            void main() {
+                vec2 baseUv = $baseUvExpr;
+                vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
+                vec4 tex = ${d.texFn}(uTex, sampleUv);
+                if (tex.a * uColor.a < uAlphaCutoff) discard;
+                ${d.outAssign} = vec4(1.0);
+            }
+        """.trimIndent()
+    }
+
+    private fun shadowDepthMaskedShader(isEs3: Boolean): GlesShaderPair {
+        val d = GlslDialect(isEs3)
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec2 aUv;
+                uniform mat4 uLightViewProj;
+                uniform mat4 uModel;
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec2 vUv;
+                void main() {
+                    ${uvTransformSnippet("                    ")}
+                    gl_Position = uLightViewProj * (uModel * vec4(aPosition, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
+        )
+    }
+
+    private fun shadowRiggedMaskedShader(isEs3: Boolean): GlesShaderPair {
+        val d = GlslDialect(isEs3)
+        val maxBones = if (isEs3) MAX_GPU_BONES_ES3 else MAX_GPU_BONES_ES2
+        val boneDecl =
+            if (isEs3) {
+                "layout(std140) uniform BoneUniforms { highp mat4 uBones[$maxBones]; };"
+            } else {
+                "uniform mat4 uBones[$maxBones];"
+            }
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec2 aUv;
+                ${d.attr} vec4 aJoints;
+                ${d.attr} vec4 aWeights;
+                $boneDecl
+                uniform mat4 uLightViewProj;
+                uniform mat4 uModel;
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec2 vUv;
+                void main() {
+                    ${skinningSnippet(maxBones, "                    ")}
+                    ${uvTransformSnippet("                    ")}
+                    gl_Position = uLightViewProj * (uModel * vec4(skinnedPos, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
         )
     }
 
@@ -1744,6 +1898,7 @@ object GlesShaderCatalog {
                 uniform float uGlow;
                 uniform float uFullbright;
                 uniform vec3 uEmissiveFactor;
+                uniform float uEmissiveMask;
                 ${acesFilmSnippet("                ")}
                 void main() {
                     vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
@@ -1763,7 +1918,11 @@ object GlesShaderCatalog {
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * ndl;
                     ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
                     vec3 shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
-                    vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + uEmissiveFactor + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
+                    vec3 emissive = uEmissiveFactor;
+                    if (uEmissiveMask > 0.5) {
+                        emissive += base.rgb * tex.a;
+                    }
+                    vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                     ${litFogAndToneMapTailSnippet(d.outAssign, "                    ")}
                 }
             """.trimIndent()
@@ -1774,6 +1933,7 @@ object GlesShaderCatalog {
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
+            ${d.vIn} vec2 vRawUv;
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
             uniform float uTexFlipY;
@@ -1791,6 +1951,12 @@ object GlesShaderCatalog {
             uniform vec4 uPbrMapFlags;
             uniform vec4 uPbrMapFlipY;
             uniform vec3 uEmissiveFactor;
+            uniform float uEmissiveMask;
+            uniform float uLegacyNormalUv;
+            uniform float uLegacySpecularMode;
+            uniform vec3 uSpecColor;
+            uniform float uSpecExp;
+            uniform float uEnvIntensity;
             uniform vec4 uKhrBaseXform;
             uniform vec2 uKhrBaseRot;
             uniform vec4 uKhrNormalXform;
@@ -1802,6 +1968,11 @@ object GlesShaderCatalog {
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
+
+            vec2 teUv(vec2 uv, vec2 repeat, vec2 offset, vec2 rot) {
+                vec2 centered = uv - vec2(0.5);
+                return vec2(centered.x * rot.x - centered.y * rot.y, centered.x * rot.y + centered.y * rot.x) * repeat + vec2(0.5) + offset;
+            }
 
             vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
                 vec2 kuv = uv * xform.zw;
@@ -1827,14 +1998,13 @@ object GlesShaderCatalog {
 
             ${sampleShadowPcfSnippet("            ")}
 
-            vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
+            vec3 evalPbrLightF0(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness, vec3 F0) {
                 float NdotL = max(dot(N, L), 0.0);
                 if (NdotL <= 0.0) return vec3(0.0);
                 vec3 H = normalize(V + L);
                 float NdotV = max(dot(N, V), 0.001);
                 float NdotH = max(dot(N, H), 0.0);
                 float HdotV = max(dot(H, V), 0.0);
-                vec3 F0 = mix(vec3(0.04), albedo, metallic);
                 vec3 F = F0 + (vec3(1.0) - F0) * pow(1.0 - HdotV, 5.0);
                 float a = roughness * roughness;
                 float a2 = max(a * a, 0.0001);
@@ -1849,6 +2019,10 @@ object GlesShaderCatalog {
                 return (kD * albedo / 3.14159265 + spec) * radiance * NdotL;
             }
 
+            vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
+                return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
+            }
+
             void main() {
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
@@ -1858,10 +2032,15 @@ object GlesShaderCatalog {
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
                 vec3 n = geomN;
+                float normalAlpha = 1.0;
                 if (uPbrMapFlags.x > 0.5) {
-                    vec2 normUv = khrUv(vUv, uKhrNormalXform, uKhrNormalRot);
+                    vec2 normUv = (uLegacyNormalUv > 0.5)
+                        ? teUv(vRawUv, uKhrNormalXform.zw, uKhrNormalXform.xy, uKhrNormalRot)
+                        : khrUv(vUv, uKhrNormalXform, uKhrNormalRot);
                     vec2 normSampleUv = vec2(normUv.x, mix(normUv.y, 1.0 - normUv.y, uPbrMapFlipY.x));
-                    vec3 mapN = ${d.texFn}(uNormalMap, normSampleUv).xyz * 2.0 - 1.0;
+                    vec4 normalSample = ${d.texFn}(uNormalMap, normSampleUv);
+                    normalAlpha = normalSample.a;
+                    vec3 mapN = normalSample.xyz * 2.0 - 1.0;
                     mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
                     n = normalize(tbn * mapN);
                 }
@@ -1888,16 +2067,38 @@ object GlesShaderCatalog {
                     float ao = 1.0;
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
-                    if (uPbrMapFlags.y > 0.5) {
+                    vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;
+                    vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
+                    if (uLegacySpecularMode > 0.5) {
+                        vec4 specSample = vec4(1.0);
+                        if (uPbrMapFlags.y > 0.5) {
+                            vec2 specUv = teUv(vRawUv, uKhrMrXform.zw, uKhrMrXform.xy, uKhrMrRot);
+                            vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uPbrMapFlipY.y));
+                            specSample = ${d.texFn}(uMetallicRoughnessMap, specSampleUv);
+                        }
+                        vec3 specTint = specSample.rgb * uSpecColor;
+                        float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
+                        float gloss = clamp(uSpecExp * normalAlpha * specPeak, 0.0, 1.0);
+                        float env = clamp(uEnvIntensity * specSample.a, 0.0, 1.0);
+                        roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
+                        metallic = 0.0;
+                        float reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
+                        float f0Scalar = 0.16 * reflectance * reflectance;
+                        vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
+                        F0 = vec3(f0Scalar) * srgbToLinear(clamp(specChroma, 0.0, 1.0));
+                    } else if (uPbrMapFlags.y > 0.5) {
                         vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
                         vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
                         vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
                         ao = mr.r;
                         roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                         metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
+                        F0 = mix(vec3(0.04), albedoLin, metallic);
                     }
-                    vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;
-                    vec3 direct = evalPbrLight(n, viewDir, lDir, uLightColor * (2.2 * shadow), albedoLin, metallic, roughness);
+                    if (uEmissiveMask > 0.5) {
+                        emissive += albedoLin * tex.a;
+                    }
+                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, uLightColor * (2.2 * shadow), albedoLin, metallic, roughness, F0);
                     for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
                         if (i >= uLightCount) break;
                         highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -1907,11 +2108,10 @@ object GlesShaderCatalog {
                             float att = 1.0 - (d / radius);
                             att = att * att;
                             vec3 pDir = toLight / max(d, 0.001);
-                            direct += evalPbrLight(n, viewDir, pDir, uLightColorInt[i].rgb * (uLightColorInt[i].a * att * 2.2), albedoLin, metallic, roughness);
+                            direct += evalPbrLightF0(n, viewDir, pDir, uLightColorInt[i].rgb * (uLightColorInt[i].a * att * 2.2), albedoLin, metallic, roughness, F0);
                         }
                     }
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
-                    vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                     vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
@@ -1920,6 +2120,9 @@ object GlesShaderCatalog {
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
                     base.rgb = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
+                    if (uEmissiveMask > 0.5) {
+                        emissive += base.rgb * tex.a;
+                    }
                     vec3 halfVec = normalize(lDir + viewDir);
                     float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl) * shadow;
                     float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
@@ -1973,6 +2176,18 @@ internal class GlesProgram(
         private set
     var uEmissiveFactorLoc: Int = -1
         private set
+    var uEmissiveMaskLoc: Int = -1
+        private set
+    var uLegacyNormalUvLoc: Int = -1
+        private set
+    var uLegacySpecularModeLoc: Int = -1
+        private set
+    var uSpecColorLoc: Int = -1
+        private set
+    var uSpecExpLoc: Int = -1
+        private set
+    var uEnvIntensityLoc: Int = -1
+        private set
     var uModelLoc: Int = -1
         private set
     var uColorLoc: Int = -1
@@ -2023,6 +2238,12 @@ internal class GlesProgram(
         uKhrEmissiveXformLoc = uniformLookup("uKhrEmissiveXform")
         uKhrEmissiveRotLoc = uniformLookup("uKhrEmissiveRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
+        uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
+        uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
+        uLegacySpecularModeLoc = uniformLookup("uLegacySpecularMode")
+        uSpecColorLoc = uniformLookup("uSpecColor")
+        uSpecExpLoc = uniformLookup("uSpecExp")
+        uEnvIntensityLoc = uniformLookup("uEnvIntensity")
         uModelLoc = uniformLookup("uModel")
         uColorLoc = uniformLookup("uColor")
         uUvTransformLoc = uniformLookup("uUvTransform")
@@ -2067,6 +2288,12 @@ internal class GlesProgram(
         uKhrEmissiveXformLoc = -1
         uKhrEmissiveRotLoc = -1
         uEmissiveFactorLoc = -1
+        uEmissiveMaskLoc = -1
+        uLegacyNormalUvLoc = -1
+        uLegacySpecularModeLoc = -1
+        uSpecColorLoc = -1
+        uSpecExpLoc = -1
+        uEnvIntensityLoc = -1
         uModelLoc = -1
         uColorLoc = -1
         uUvTransformLoc = -1
@@ -2447,6 +2674,8 @@ internal class GlesShaderLibrary(
                 GlesShaderProgramId.PARTICLE,
                 GlesShaderProgramId.SHADOW_DEPTH,
                 GlesShaderProgramId.SHADOW_RIGGED,
+                GlesShaderProgramId.SHADOW_DEPTH_MASKED,
+                GlesShaderProgramId.SHADOW_RIGGED_MASKED,
                 GlesShaderProgramId.POST_BLOOM,
                 GlesShaderProgramId.GOD_RAYS,
                 GlesShaderProgramId.WEATHER_PRECIP,

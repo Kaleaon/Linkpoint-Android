@@ -114,8 +114,8 @@ class WaterFogMaterialTest {
         val particle = mat("particle.mat")
         val particleAdd = mat("particle_add.mat")
         assertTrue("prim_blend.mat must disable depthWrite", blend.contains("depthWrite : false"))
-        assertTrue("particle.mat must premultiply RGB by alpha", particle.contains("material.baseColor = vec4(c.rgb * c.a, c.a);"))
-        assertTrue("particle_add.mat must weight additive RGB by alpha", particleAdd.contains("material.baseColor = vec4(c.rgb * c.a, c.a);"))
+        assertTrue("particle.mat must premultiply exposed RGB by alpha", particle.contains("material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);"))
+        assertTrue("particle_add.mat must weight exposed additive RGB by alpha", particleAdd.contains("material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);"))
 
         val assetsMaterialsDir = listOf(
             File("src/main/assets/materials"),
@@ -151,10 +151,10 @@ class WaterFogMaterialTest {
         // blends `post.rgb + lit.rgb * (1 - post.a)` = `(lit + postAdd) * D + fogAdd`.
         for ((name, src) in listOf("prim_lit.mat" to opaqueLit, "prim_lit_mask.mat" to masked, "terrain.mat" to terrain)) {
             assertTrue("$name: postLightingBlending : transparent", src.contains("postLightingBlending : transparent,"))
-            assertTrue("$name: above-water postLightingColor", src.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
+            assertTrue("$name: above-water postLightingColor", src.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
             assertTrue(
                 "$name: underwater postLightingColor blends (lit + postAdd) * D + fogAdd",
-                src.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
+                src.contains("(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,") &&
                     src.contains("clamp(1.0 - D, 0.0, 1.0)"),
             )
         }
@@ -170,8 +170,8 @@ class WaterFogMaterialTest {
             litBlend.contains("waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;"),
         )
         assertTrue(
-            "prim_lit_blend.mat: adds postAdd + waterFogAdd with alpha 0.0",
-            litBlend.contains("material.postLightingColor = vec4(postAdd + waterFogAdd, 0.0);"),
+            "prim_lit_blend.mat: adds exposed postAdd + waterFogAdd with alpha 0.0",
+            litBlend.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"),
         )
         assertFalse("prim_lit_blend.mat: must not double-attenuate postAdd by D", litBlend.contains("postAdd * D"))
     }

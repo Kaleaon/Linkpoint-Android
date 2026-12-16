@@ -109,7 +109,7 @@ class MemoryBudgetProfileTest {
     fun `high-end 512 MiB and 1024 MiB heaps preserve exact legacy default ceilings`() {
         for (heapMb in listOf(512L, 1024L)) {
             val heapBytes = heapMb * MIB
-            for (ramGb in listOf(2L, 4L, 8L)) {
+            for (ramGb in listOf(0L, 6L, 8L)) {
                 val profile = MemoryBudgetProfile.forDevice(
                     maxHeapBytes = heapBytes,
                     totalDeviceRamBytes = ramGb * GIB,
@@ -129,7 +129,6 @@ class MemoryBudgetProfileTest {
                 assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
                 assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
                 assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
-                assertEquals(SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES, profile.sharedRiggedGeometryPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
@@ -148,10 +147,200 @@ class MemoryBudgetProfileTest {
                 assertEquals(Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES, profile.maxLitBlendMaterials)
 
                 val expectedEffVramMb = effectiveVramBudgetMb(256, heapBytes, totalMemBytes = ramGb * GIB).toLong()
+                val expectedSharedGeom = (expectedEffVramMb / 3L).coerceIn(32L, 192L) * MIB
+                val expectedSharedRigged = minOf(
+                    expectedSharedGeom,
+                    ((expectedEffVramMb * 24L) / 256L).coerceIn(6L, 48L) * MIB,
+                )
                 assertEquals(expectedEffVramMb * MIB, profile.gpuTextureBudgetBytes)
                 assertEquals((expectedEffVramMb / 2L).coerceIn(32L, 256L) * MIB, profile.sharedTexturePoolBytes)
-                assertEquals((expectedEffVramMb / 3L).coerceIn(32L, 192L) * MIB, profile.sharedGeometryPoolBytes)
+                assertEquals(expectedSharedGeom, profile.sharedGeometryPoolBytes)
+                assertEquals(expectedSharedRigged, profile.sharedRiggedGeometryPoolBytes)
+                if (expectedEffVramMb == 256L) {
+                    assertEquals(SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES, profile.sharedRiggedGeometryPoolBytes)
+                }
             }
+        }
+    }
+
+    @Test
+    fun `constrained 2-4 GiB and low-RAM devices with 512 MiB largeHeap scale below legacy defaults`() {
+        val largeHeapBytes = 512L * MIB
+        val deviceCases = listOf(
+            Triple(2L * GIB, true, "2 GiB low-RAM"),
+            Triple(2L * GIB, false, "2 GiB"),
+            Triple(3L * GIB, false, "3 GiB"),
+            Triple(4L * GIB, false, "4 GiB"),
+        )
+        for ((ramBytes, isLowRam, label) in deviceCases) {
+            val expectedEffectiveHeap = MemoryBudgetProfile.physicalRamHeapCeilingBytes(ramBytes, isLowRam)
+            val maxAllowedJvmBytes = (expectedEffectiveHeap * 55L) / 100L
+            for (vramMb in listOf(64, 128, 256, 512, 1024)) {
+                val profile = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = largeHeapBytes,
+                    totalDeviceRamBytes = ramBytes,
+                    vramBudgetMb = vramMb,
+                    isLowRamDevice = isLowRam,
+                )
+                val expectedEffVramMb = effectiveVramBudgetMb(
+                    requestedMb = vramMb,
+                    maxHeapBytes = largeHeapBytes,
+                    totalMemBytes = ramBytes,
+                    isLowRamDevice = isLowRam,
+                ).toLong()
+                val maxEffRiggedProportionBytes = ((expectedEffVramMb * 24L) / 256L).coerceIn(6L, 48L) * MIB
+
+                assertTrue(
+                    "$label ($vramMb MiB VRAM) total JVM cache (${profile.totalJvmHeapCacheBytes / MIB} MiB) " +
+                        "must stay <= 55% of effective heap (${maxAllowedJvmBytes / MIB} MiB)",
+                    profile.totalJvmHeapCacheBytes <= maxAllowedJvmBytes,
+                )
+                // All 15 JVM caches scale below legacy defaults.
+                assertTrue("$label textureDecoded must scale down", profile.textureDecodedCacheBytes < TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES)
+                assertTrue("$label textureMip must scale down", profile.textureMipCacheBytes < TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
+                assertTrue("$label textureStagedRaw must scale down", profile.textureStagedRawBytes < TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
+                assertTrue("$label meshRaw must scale down", profile.meshRawCacheBytes < MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
+                assertTrue("$label meshDecoded must scale down", profile.meshDecodedCacheBytes < MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+                assertTrue("$label meshDecodedEntries must scale down", profile.meshDecodedCacheEntries < MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
+                assertTrue("$label material must scale down", profile.materialCacheBytes < MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
+                assertTrue("$label sculpt must scale down", profile.sculptCacheBytes < SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+                assertTrue("$label anim must scale down", profile.animCacheBytes < AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
+                assertTrue(
+                    "$label legacyMaterialEntries must scale down",
+                    profile.legacyMaterialCacheEntries < LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES,
+                )
+                assertTrue(
+                    "$label backgroundPendingWrite must scale down",
+                    profile.backgroundPendingWriteBytes < BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
+                )
+                assertTrue("$label soundRaw must scale down", profile.soundRawCacheBytes < SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+                assertTrue("$label soundPcm must scale down", profile.soundPcmCacheBytes < AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
+                assertTrue("$label coilMemory must scale down", profile.coilMemoryCacheBytes < StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES)
+                assertTrue(
+                    "$label sharedTexturePool must scale down",
+                    profile.sharedTexturePoolBytes < SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES,
+                )
+                assertTrue(
+                    "$label sharedGeometryPool must scale down",
+                    profile.sharedGeometryPoolBytes < SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES,
+                )
+                assertTrue(
+                    "$label sharedRiggedGeometryPool must scale down",
+                    profile.sharedRiggedGeometryPoolBytes < SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES,
+                )
+                assertTrue(
+                    "$label sharedRiggedGeometryPool must stay <= sharedGeometryPool",
+                    profile.sharedRiggedGeometryPoolBytes <= profile.sharedGeometryPoolBytes,
+                )
+                assertTrue(
+                    "$label sharedRiggedGeometryPool (${profile.sharedRiggedGeometryPoolBytes / MIB} MiB) " +
+                        "must not exceed effective VRAM proportion (${maxEffRiggedProportionBytes / MIB} MiB) at $vramMb MiB VRAM",
+                    profile.sharedRiggedGeometryPoolBytes <= maxEffRiggedProportionBytes,
+                )
+                // Native staging pools scale down.
+                assertTrue(
+                    "$label textureStagingPool must scale down",
+                    profile.textureStagingPoolBytes < SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
+                )
+                assertTrue(
+                    "$label geometryScratchPool must scale down",
+                    profile.geometryScratchPoolBytes < SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
+                )
+                // GPU geometry caches and entry counts scale down.
+                assertTrue("$label gpuPrimBytes must scale down", profile.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+                assertTrue("$label gpuPrimEntries must scale down", profile.gpuPrimCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
+                assertTrue("$label gpuMeshBytes must scale down", profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
+                assertTrue("$label gpuMeshEntries must scale down", profile.gpuMeshCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
+                assertTrue(
+                    "$label gpuRiggedMeshBytes must scale down",
+                    profile.gpuRiggedMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES,
+                )
+                assertTrue(
+                    "$label gpuRiggedMeshEntries must scale down",
+                    profile.gpuRiggedMeshCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES,
+                )
+                assertTrue("$label gpuSculptBytes must scale down", profile.gpuSculptCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES)
+                assertTrue(
+                    "$label gpuSculptEntries must scale down",
+                    profile.gpuSculptCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES,
+                )
+                // Filament material pools scale down.
+                assertTrue("$label maxUnlitMaterials must scale down", profile.maxUnlitMaterials < Materials.DEFAULT_MAX_UNLIT_INSTANCES)
+                assertTrue("$label maxLitMaterials must scale down", profile.maxLitMaterials < Materials.DEFAULT_MAX_LIT_INSTANCES)
+                assertTrue(
+                    "$label maxLitMaskedMaterials must scale down",
+                    profile.maxLitMaskedMaterials < Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES,
+                )
+                assertTrue("$label maxLitBlendMaterials must scale down", profile.maxLitBlendMaterials < Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES)
+            }
+        }
+    }
+
+    @Test
+    fun `low-RAM flag scales down 512 MiB largeHeap even when totalDeviceRamBytes is unknown`() {
+        val largeHeapBytes = 512L * MIB
+        for (vramMb in listOf(64, 128, 256, 512, 1024)) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = largeHeapBytes,
+                totalDeviceRamBytes = 0L,
+                vramBudgetMb = vramMb,
+                isLowRamDevice = true,
+            )
+            val expectedEffVramMb = effectiveVramBudgetMb(
+                requestedMb = vramMb,
+                maxHeapBytes = largeHeapBytes,
+                totalMemBytes = 0L,
+                isLowRamDevice = true,
+            ).toLong()
+            assertTrue(
+                "Unknown-RAM low-RAM device must scale textureDecoded below legacy default",
+                profile.textureDecodedCacheBytes < TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES,
+            )
+            assertTrue(
+                "Unknown-RAM low-RAM device must scale textureStagingPool below legacy default",
+                profile.textureStagingPoolBytes < SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
+            )
+            assertTrue(
+                "Unknown-RAM low-RAM device must scale gpuMeshCacheBytes below legacy default",
+                profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES,
+            )
+            assertTrue(
+                "Unknown-RAM low-RAM device must scale maxLitMaterials below legacy default",
+                profile.maxLitMaterials < Materials.DEFAULT_MAX_LIT_INSTANCES,
+            )
+            assertTrue(
+                "Unknown-RAM low-RAM device must clamp gpuTextureBudgetBytes via deviceRamRatio",
+                profile.gpuTextureBudgetBytes <= (expectedEffVramMb * MIB) / 2L,
+            )
+        }
+    }
+
+    @Test
+    fun `high-end sharedRiggedGeometryPoolBytes derives from effVramMb at 512 and 1024 MiB VRAM`() {
+        val heapBytes = 512L * MIB
+        for (vramMb in listOf(512, 1024)) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = heapBytes,
+                totalDeviceRamBytes = 0L,
+                vramBudgetMb = vramMb,
+                isLowRamDevice = false,
+            )
+            val expectedEffVramMb = effectiveVramBudgetMb(
+                requestedMb = vramMb,
+                maxHeapBytes = heapBytes,
+                totalMemBytes = 0L,
+                isLowRamDevice = false,
+            ).toLong()
+            val expectedRigged = minOf(
+                profile.sharedGeometryPoolBytes,
+                ((expectedEffVramMb * 24L) / 256L).coerceIn(6L, 48L) * MIB,
+            )
+            assertEquals(expectedRigged, profile.sharedRiggedGeometryPoolBytes)
+            assertTrue(profile.sharedRiggedGeometryPoolBytes <= profile.sharedGeometryPoolBytes)
+            assertTrue(
+                "sharedRiggedGeometryPoolBytes must use effVramMb ($expectedEffVramMb) instead of unclamped $vramMb",
+                profile.sharedRiggedGeometryPoolBytes < 48L * MIB,
+            )
         }
     }
 
