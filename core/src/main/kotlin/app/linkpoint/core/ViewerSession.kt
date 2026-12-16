@@ -17731,21 +17731,27 @@ class ViewerSession(
                         }
                         continue
                     }
-                    val attachItemId = event.attachItemId ?: continue
+                    val attachItemId = event.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
                     attachmentStateReconciler.onSimulatorAttached(
                         attachItemId = attachItemId,
                         fullId = event.fullId,
                         attachmentPoint = event.attachmentPoint,
                         expandIds = ::expandAttachmentItemIds,
                     )
+                    val matchedPendingWorldAttach =
+                        attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
+                    val inv = _inventory.value
+                    val allowSimulatorDrivenCofAdd =
+                        !attachmentStateReconciler.hasActiveRegionTransition() &&
+                            cofId != null &&
+                            cofId in inv.loaded
                     if (
                         canMutateCof &&
                         cofId != null &&
+                        (matchedPendingWorldAttach || allowSimulatorDrivenCofAdd) &&
                         !attachmentStateReconciler.isPendingOptimisticCofAdd(attachItemId) &&
-                        !isItemLinkedInCof(cofId, attachItemId) &&
-                        attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
+                        !isItemLinkedInCof(cofId, attachItemId)
                     ) {
-                        val inv = _inventory.value
                         val itemToLink = inv.findItem(attachItemId) ?: InventoryItem(
                             id = attachItemId,
                             parentId = inv.rootId ?: Messages.NULL_UUID,
@@ -17756,9 +17762,14 @@ class ViewerSession(
                             assetId = null,
                         )
                         attachmentStateReconciler.markPendingOptimisticCofAdd(attachItemId)
-                        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                        appearanceBakeCoordinator.enqueueConditionalCofMutationAndSync {
                             try {
-                                val _ = cofCoordinator.syncAddItems(itemsToLink = listOf(itemToLink))
+                                var mutated = false
+                                val _ = cofCoordinator.syncAddItems(
+                                    itemsToLink = listOf(itemToLink),
+                                    onCofMutated = { mutated = true },
+                                )
+                                mutated
                             } finally {
                                 attachmentStateReconciler.clearPendingOptimisticCofAdd(attachItemId)
                             }
@@ -18164,7 +18175,7 @@ class ViewerSession(
                 _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             }
             if (count > 0) {
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = appliedWearables.isNotEmpty()) {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                     try {
                         val added = cofCoordinator.syncAddItems(
                             itemsToLink = appliedWearables + attachments,
