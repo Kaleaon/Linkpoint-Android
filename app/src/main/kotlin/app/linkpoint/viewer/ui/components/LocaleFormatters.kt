@@ -205,6 +205,53 @@ object LocaleFormatters {
         locale: Locale = Locale.getDefault(),
     ): Float? = normalizeDecimalString(raw, locale)?.toFloatOrNull()?.takeIf(Float::isFinite)
 
+    /**
+     * Parse a user-entered floating-point string safely under [locale], accepting both
+     * the active locale's decimal separator (e.g. `,` in de/fr/es/pt-BR/ru/it) and `.`
+     * while rejecting NaN, infinity, and trailing non-numeric characters.
+     */
+    fun parseDecimal(
+        input: String,
+        locale: Locale = Locale.getDefault(),
+    ): Double? {
+        val trimmed = input.trim().replace("\u00A0", "").replace(" ", "")
+        if (trimmed.isEmpty()) return null
+        val symbols = DecimalFormatSymbols.getInstance(locale)
+        val decSep = symbols.decimalSeparator
+        val grpSep = symbols.groupingSeparator
+        val normalized = buildString(trimmed.length) {
+            var seenDecimal = false
+            for (i in trimmed.indices) {
+                val ch = trimmed[i]
+                when {
+                    ch in '0'..'9' -> append(ch)
+
+                    (ch == '+' || ch == '-') && i == 0 -> append(ch)
+
+                    ch == decSep || ch == '.' -> {
+                        if (seenDecimal) return null
+                        seenDecimal = true
+                        append('.')
+                    }
+
+                    ch == grpSep && grpSep != decSep && grpSep != '.' -> {
+                        // Ignore valid grouping separators before decimal point
+                        if (seenDecimal) return null
+                    }
+
+                    else -> return null
+                }
+            }
+        }
+        return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
+    }
+
+    /** Convenience [Float] overload of [parseDecimal]. */
+    fun parseFloat(
+        input: String,
+        locale: Locale = Locale.getDefault(),
+    ): Float? = parseDecimal(input, locale)?.toFloat()?.takeIf { it.isFinite() }
+
     private fun normalizeDecimalString(
         raw: String,
         locale: Locale,

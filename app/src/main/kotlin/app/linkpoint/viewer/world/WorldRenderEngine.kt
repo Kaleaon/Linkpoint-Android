@@ -22,8 +22,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+
+private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnapshot> =
+    MutableStateFlow(VideoRecordingSnapshot()).asStateFlow()
 
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
@@ -178,6 +183,18 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
 
     val stats: WorldStats
+    val supportsViewportVideoRecording: Boolean
+        get() = false
+    val videoRecordingState: StateFlow<VideoRecordingSnapshot>
+        get() = DefaultUnavailableVideoRecordingState
+
+    fun startVideoRecording(
+        resolution: VideoResolution,
+        metadata: SnapshotMetadata? = null,
+    ): Boolean = false
+
+    fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
+
     val wornHuds: List<HudOption>
     val visibleHudIds: List<Long>
     val displayedHudId: Long?

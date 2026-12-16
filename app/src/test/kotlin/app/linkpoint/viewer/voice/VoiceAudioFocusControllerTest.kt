@@ -815,4 +815,160 @@ class VoiceAudioFocusControllerTest {
         assertEquals(4, recordedModes.size)
         assertEquals(AudioManager.MODE_NORMAL, recordedModes.last())
     }
+
+    @Test
+    fun api31SelectRouteSwitchesDevicesAndPreservesChoiceAcrossTransientFocusLoss() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableCommDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            )
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        // Auto-selects Bluetooth SCO first on acquire
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, bridge.selectedCommDeviceType)
+        assertEquals(VoiceAudioRouteKind.BLUETOOTH, controller.routingState.value.activeRoute?.kind)
+        assertTrue(controller.routingState.value.isHeadsetActive)
+
+        // User explicitly selects Speaker
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, bridge.selectedCommDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+        assertFalse(controller.routingState.value.isHeadsetActive)
+
+        // Transient focus loss + gain must preserve user's Speaker choice instead of reverting to Bluetooth
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, bridge.selectedCommDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        // User switches to Wired Headset
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_WIRED_HEADSET))
+        assertEquals(AudioDeviceInfo.TYPE_WIRED_HEADSET, bridge.selectedCommDeviceType)
+        assertEquals(VoiceAudioRouteKind.WIRED_HEADSET, controller.routingState.value.activeRoute?.kind)
+
+        // toggleSpeakerphone switches from Wired Headset to Speaker, then back to Earpiece
+        controller.toggleSpeakerphone()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, bridge.selectedCommDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        controller.toggleSpeakerphone()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, bridge.selectedCommDeviceType)
+        assertFalse(controller.routingState.value.isSpeakerActive)
+
+        controller.release()
+    }
+
+    @Test
+    fun api26To30SelectRouteControlsSpeakerphoneAndScoAndPreservesAcrossTransientFocusLoss() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+            scoAvailableOffCall = true
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        assertEquals(1, bridge.scoStartedCount)
+
+        // User selects Speaker -> stops SCO and enables speakerphone
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertFalse(bridge.currentBluetoothScoOn)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        // Transient focus loss + gain preserves Speaker choice
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        // User selects Earpiece -> disables speakerphone
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE))
+        assertFalse(bridge.currentSpeakerphoneOn)
+        assertEquals(VoiceAudioRouteKind.EARPIECE, controller.routingState.value.activeRoute?.kind)
+
+        // User selects Bluetooth SCO -> starts SCO again
+        val scoStartsBefore = bridge.scoStartedCount
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        assertEquals(scoStartsBefore + 1, bridge.scoStartedCount)
+        assertEquals(VoiceAudioRouteKind.BLUETOOTH, controller.routingState.value.activeRoute?.kind)
+
+        controller.release()
+    }
+
+    @Test
+    fun noisyDisconnectFallsBackToConfiguredHandheldDefaultSpeakerOrEarpiece() {
+        // Default handheld = Earpiece
+        val earpieceBridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+        }
+        val earpieceController = VoiceAudioFocusController(
+            bridge = earpieceBridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            defaultHandheldSpeaker = false,
+        )
+        assertTrue(earpieceController.acquire())
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, earpieceBridge.selectedCommDeviceType)
+
+        // Headset disconnects (noisy + device list updated)
+        earpieceBridge.availableCommDevices = listOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+        )
+        earpieceBridge.dispatchNoisy()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, earpieceBridge.selectedCommDeviceType)
+        assertEquals(VoiceAudioRouteKind.EARPIECE, earpieceController.routingState.value.activeRoute?.kind)
+        earpieceController.release()
+
+        // Default handheld = Speaker
+        val speakerBridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+            )
+        }
+        val speakerController = VoiceAudioFocusController(
+            bridge = speakerBridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            defaultHandheldSpeaker = true,
+        )
+        assertTrue(speakerController.acquire())
+        assertEquals(AudioDeviceInfo.TYPE_USB_HEADSET, speakerBridge.selectedCommDeviceType)
+
+        speakerBridge.availableCommDevices = listOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+        )
+        speakerBridge.dispatchNoisy()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, speakerBridge.selectedCommDeviceType)
+        assertTrue(speakerController.routingState.value.isSpeakerActive)
+        speakerController.release()
+    }
 }

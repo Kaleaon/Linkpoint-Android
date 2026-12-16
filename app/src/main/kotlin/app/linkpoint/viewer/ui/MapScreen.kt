@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -55,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -97,6 +95,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -488,6 +487,9 @@ internal data class WorldMapViewport(
     }
 }
 
+/** Stable per-region cache key for procedural terrain tiles in [MapTileBitmapLruCache]. */
+internal fun localTerrainTileCacheKey(gridX: Int, gridY: Int): String = "$gridX,$gridY"
+
 /** Bounded LRU cache for procedural or decoded map tile bitmaps. */
 internal class MapTileBitmapLruCache<V>(val maxEntries: Int = 64) {
     private val map = object : LinkedHashMap<String, V>(maxEntries + 1, 0.75f, true) {
@@ -546,17 +548,10 @@ fun MapScreen(host: ViewerHost) {
     val inventoryState by host.session.inventory.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val trackedFriend by host.session.trackedFriendLocation.collectAsState()
-    val terrainVersion by host.session.terrainVersion.collectAsState()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
     var destination by rememberSaveable { mutableStateOf("") }
-    val pendingMapDest by host.pendingMapDestination.collectAsState()
-    LaunchedEffect(pendingMapDest) {
-        val target = pendingMapDest ?: return@LaunchedEffect
-        destination = target.toCoordinatePath()
-        host.consumePendingMapDestination()
-    }
     val r = region
     if (r == null || r.handle == 0L) {
         LinkpointStateBlock(
@@ -694,20 +689,45 @@ fun MapScreen(host: ViewerHost) {
         ).toString()
     }
 
-    val selectSearchResult: (MapBlockInfo) -> Unit = { block ->
-        val target = MapScreenAccessibility.searchResultToTarget(block)
+    fun selectSearchResult(
+        block: MapBlockInfo,
+        preserveDestination: SlurlDestination? = null,
+    ) {
+        val baseTarget = MapScreenAccessibility.searchResultToTarget(block)
         viewport = MapScreenAccessibility.centerViewportOnBlock(viewport, block)
-        selectedTarget = target
-        val landingZ = MapScreenAccessibility.resolveLandingAltitude(
-            isSameRegion = block.x == r.gridX && block.y == r.gridY,
-            agentZ = host.session.agentPosition.value?.z,
-            targetWaterHeight = block.waterHeight,
-        )
-        syncSelectedCoords(target.localX, target.localY, landingZ)
-        destination = "${block.name}/${target.localX.toInt()}/${target.localY.toInt()}/${landingZ.toInt()}"
+        if (preserveDestination != null) {
+            val targetX = preserveDestination.x.toFloat().coerceIn(
+                MapScreenAccessibility.MIN_OVERRIDE_XY,
+                MapScreenAccessibility.MAX_OVERRIDE_XY,
+            )
+            val targetY = preserveDestination.y.toFloat().coerceIn(
+                MapScreenAccessibility.MIN_OVERRIDE_XY,
+                MapScreenAccessibility.MAX_OVERRIDE_XY,
+            )
+            val targetZ = preserveDestination.z.toFloat().coerceIn(
+                MapScreenAccessibility.MIN_OVERRIDE_Z,
+                MapScreenAccessibility.MAX_OVERRIDE_Z,
+            )
+            selectedTarget = baseTarget.copy(localX = targetX, localY = targetY)
+            syncSelectedCoords(targetX, targetY, targetZ)
+            destination = preserveDestination.toCoordinatePath()
+        } else {
+            selectedTarget = baseTarget
+            val landingZ = MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = block.x == r.gridX && block.y == r.gridY,
+                agentZ = host.session.agentPosition.value?.z,
+                targetWaterHeight = block.waterHeight,
+            )
+            syncSelectedCoords(baseTarget.localX, baseTarget.localY, landingZ)
+            destination = "${block.name}/${baseTarget.localX.toInt()}/${baseTarget.localY.toInt()}/${landingZ.toInt()}"
+        }
     }
 
-    val triggerRegionSearch: (String, Boolean) -> Unit = { rawQuery, autoSelectFirst ->
+    fun triggerRegionSearch(
+        rawQuery: String,
+        autoSelectFirst: Boolean,
+        preserveDestination: SlurlDestination? = null,
+    ) {
         val query = rawQuery.trim()
         if (query.isEmpty()) {
             searchResults = emptyList()
@@ -731,7 +751,10 @@ fun MapScreen(host: ViewerHost) {
                     if (dispatched) {
                         searchResults = found
                         if (autoSelectFirst && found.isNotEmpty()) {
-                            selectSearchResult(found.first())
+                            val chosen = preserveDestination?.let { dest ->
+                                found.firstOrNull { it.name.equals(dest.region, ignoreCase = true) }
+                            } ?: found.first()
+                            selectSearchResult(chosen, preserveDestination)
                         }
                     } else {
                         searchResults = emptyList()
@@ -745,6 +768,17 @@ fun MapScreen(host: ViewerHost) {
                     isSearching = false
                 }
             }
+        }
+    }
+
+    val pendingMapDest by host.pendingMapDestination.collectAsState()
+    LaunchedEffect(pendingMapDest) {
+        val target = pendingMapDest ?: return@LaunchedEffect
+        destination = target.toCoordinatePath()
+        syncSelectedCoords(target.x.toFloat(), target.y.toFloat(), target.z.toFloat())
+        host.consumePendingMapDestination()
+        if (target.region.isNotBlank()) {
+            triggerRegionSearch(target.region, true, preserveDestination = target)
         }
     }
 
@@ -790,19 +824,19 @@ fun MapScreen(host: ViewerHost) {
     LaunchedEffect(inspectedRegionHandle) {
         val _ = host.session.requestRegionMapItems(inspectedRegionHandle)
     }
-    val localTerrainTile = remember(r.handle, terrainVersion, r.waterHeight, mapServerUrl) {
-        if (mapServerUrl == null && host.session.heightmap.patchCount > 0) {
-            val cacheKey = "${r.gridX},${r.gridY}:v$terrainVersion"
-            tileBitmapCache.get(cacheKey) ?: run {
-                val size = 128
-                val pixels = MapTiles.renderTerrainTileArgb(
-                    heights = host.session.heightmap.heights,
-                    waterHeight = r.waterHeight ?: 20f,
-                    size = size,
-                )
-                Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
-                    .asImageBitmap()
-                    .also { tileBitmapCache.put(cacheKey, it) }
+    val sharedTerrainTile: ImageBitmap? = if (mapServerUrl == null) {
+        host.terrainTileBitmap.collectAsState().value
+    } else {
+        null
+    }
+    val localTerrainTile = remember(r.gridX, r.gridY, mapServerUrl, sharedTerrainTile) {
+        if (mapServerUrl == null) {
+            val cacheKey = localTerrainTileCacheKey(r.gridX, r.gridY)
+            if (sharedTerrainTile != null) {
+                tileBitmapCache.put(cacheKey, sharedTerrainTile)
+                sharedTerrainTile
+            } else {
+                tileBitmapCache.get(cacheKey)
             }
         } else {
             null
