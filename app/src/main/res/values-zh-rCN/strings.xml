@@ -533,14 +533,11 @@
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
     <string name="profile_picks_load_failed">无法从网格加载精选内容。</string>
     <string name="qs_tile_away_label">Linkpoint 远去</string>
-    <string name="qs_tile_away_offline_legacy_label">离开：离线</string>
     <string name="qs_tile_busy_label">Linkpoint 忙碌</string>
     <string name="qs_tile_content_description">%1$s，%2$s</string>
     <string name="qs_tile_voice_mic_live">麦克风开启</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 语音</string>
     <string name="qs_tile_voice_off">语音关闭</string>
-    <string name="qs_tile_voice_off_legacy_label">语音：关闭</string>
-    <string name="qs_tile_voice_offline_legacy_label">语音：离线</string>
     <string name="radar_alert_anonymous_resident">某人</string>
     <string name="radar_alert_background_desc">默认关闭以减少打扰</string>
     <string name="radar_alert_background_title">后台通知</string>

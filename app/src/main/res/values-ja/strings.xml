@@ -533,14 +533,11 @@
     <string name="profile_picks_empty">この住人のピックはまだ読み込まれていません。</string>
     <string name="profile_picks_load_failed">グリッドからピックを読み込めませんでした。</string>
     <string name="qs_tile_away_label">Linkpoint とにかく</string>
-    <string name="qs_tile_away_offline_legacy_label">離席中: オフライン</string>
     <string name="qs_tile_busy_label">Linkpoint 取り込み中</string>
     <string name="qs_tile_content_description">%1$s、%2$s</string>
     <string name="qs_tile_voice_mic_live">マイク有効</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 音声</string>
     <string name="qs_tile_voice_off">ボイスオフ</string>
-    <string name="qs_tile_voice_off_legacy_label">ボイス: オフ</string>
-    <string name="qs_tile_voice_offline_legacy_label">ボイス: オフライン</string>
     <string name="radar_alert_anonymous_resident">誰か</string>
     <string name="radar_alert_background_desc">通知過多を防ぐため既定でオフ</string>
     <string name="radar_alert_background_title">バックグラウンド通知</string>

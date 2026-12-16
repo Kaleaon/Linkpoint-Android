@@ -533,14 +533,11 @@
     <string name="profile_picks_empty">이 거주민의 추천 장소가 아직 로드되지 않았습니다.</string>
     <string name="profile_picks_load_failed">그리드에서 추천 항목을 불러올 수 없습니다.</string>
     <string name="qs_tile_away_label">Linkpoint 고속도로</string>
-    <string name="qs_tile_away_offline_legacy_label">자리 비움: 오프라인</string>
     <string name="qs_tile_busy_label">Linkpoint 다른 용무 중</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="qs_tile_voice_mic_live">마이크 활성</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 음성</string>
     <string name="qs_tile_voice_off">음성 꺼짐</string>
-    <string name="qs_tile_voice_off_legacy_label">음성: 꺼짐</string>
-    <string name="qs_tile_voice_offline_legacy_label">음성: 오프라인</string>
     <string name="radar_alert_anonymous_resident">누군가</string>
     <string name="radar_alert_background_desc">소음을 줄이기 위해 기본 꺼짐</string>
     <string name="radar_alert_background_title">백그라운드 알림</string>
