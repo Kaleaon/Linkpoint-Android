@@ -415,6 +415,32 @@ jobs:
           --no-daemon
           --stacktrace
 
+      - name: Audit merged R8 outputs and release APK size
+        run: |
+          set -euo pipefail
+          APK_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          fi
+          ./tools/ci/audit_r8_outputs.py \
+            --configuration app/build/outputs/mapping/release/configuration.txt \
+            --mapping app/build/outputs/mapping/release/mapping.txt \
+            --apk "$APK_SRC" \
+            --allowlist tools/ci/r8_audit_allowlist.json \
+            --report-json app/build/outputs/mapping/release/r8-audit-report.json
+
+      - name: Upload R8 configuration and audit report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: r8-audit-report-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/mapping/release/configuration.txt
+            app/build/outputs/mapping/release/r8-audit-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
       - name: Verify release APK ABI parity and 16 KB alignment
         env:
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}

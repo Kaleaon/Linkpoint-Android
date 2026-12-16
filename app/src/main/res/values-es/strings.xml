@@ -148,7 +148,7 @@
     <string name="group_eject_failed">No podía expulsar a un miembro del grupo.</string>
     <string name="group_enrollment_invite_only">Invitar sólo</string>
     <string name="group_enrollment_open">Inscripción abierta</string>
-    <string name="group_fetching_profile">Fetching group charter &amp;amp; roster Estadísticas…</string>
+    <string name="group_fetching_profile">Obteniendo estatutos del grupo y estadísticas de miembros…</string>
     <string name="group_filter_role_all">Todas las funciones</string>
     <string name="group_filter_roles_cd">Filtrar a los miembros por función</string>
     <string name="group_invite_candidates_empty">Seleccione un amigo, avatar cercano, o busque por nombre.</string>
@@ -384,7 +384,7 @@
     <string name="inventory_properties_everyone_copy">Permitir a todos copiar</string>
     <string name="inventory_properties_for_sale">En venta</string>
     <string name="inventory_properties_group_copy">Compartir con Grupo (Copiar)</string>
-    <string name="inventory_properties_group_everyone">Grupo \" Todos \"</string>
+    <string name="inventory_properties_group_everyone">Grupo y todos</string>
     <string name="inventory_properties_identifiers">Identificadores</string>
     <string name="inventory_properties_item_uuid">UUID del objeto</string>
     <string name="inventory_properties_next_owner">Permisos del siguiente propietario</string>
@@ -777,7 +777,7 @@
     <string name="snapshot_preview_default_folder">Álbum de fotos</string>
     <string name="snapshot_preview_description_label">Descripción</string>
     <string name="snapshot_preview_destination">Destino: %1$s</string>
-    <string name="snapshot_preview_encoding_quote">Codificación de JPEG2000 &amp;amp; cotización de tarifas solicitando…</string>
+    <string name="snapshot_preview_encoding_quote">Codificando JPEG2000 y solicitando cotización de tarifa…</string>
     <string name="snapshot_preview_fee_free">Fee: Gratis</string>
     <string name="snapshot_preview_fee_paid">Pagado: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Cotización en subida</string>

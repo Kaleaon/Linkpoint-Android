@@ -821,6 +821,166 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun canEditWearableSlidersRequiresLoadedActiveWearableAndIdleSync() {
+        val wearable = LLWearable.createDefault(WearableType.SHAPE, "Test Shape")
+        val loaded = WearableLoadState.Loaded(wearable)
+
+        assertFalse(
+            "Null loadState must disable wearable sliders",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = null,
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            "Loading state must disable wearable sliders",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = WearableLoadState.Loading,
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            "LoadFailed state must disable wearable sliders",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = WearableLoadState.LoadFailed("timeout"),
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            "Loaded state without active wearable must disable sliders",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = loaded,
+                hasActiveWearable = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            "Active save must disable wearable sliders",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = loaded,
+                hasActiveWearable = true,
+                saving = true,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            "Active sync must disable wearable sliders",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = loaded,
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = true,
+            ),
+        )
+        assertTrue(
+            "Loaded state with active wearable and idle save/sync must enable sliders",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = loaded,
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun onWearableEditedIgnoresNullWearableDuringLoadingAndLoadFailed() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555570")
+        val itemId = UUID.fromString("11111111-2222-3333-4444-555555555571")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 150.toByte() }
+        val editedParams = VisualParams.writeSlider(baseParams, heightSpec, 0.90f)
+
+        val hydrated =
+            BodyShapeEditorState.initial(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams, revision = 1L),
+            )
+
+        // Loading + null wearable -> ignored.
+        val loadingState = hydrated.onWearableLoading(WearableType.SHAPE, itemId)
+        val afterLoadingEdit = loadingState.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedParams, itemId = itemId)
+        assertEquals("Null-wearable edit during Loading must leave state unchanged", loadingState, afterLoadingEdit)
+        assertFalse(afterLoadingEdit.isSlotDirty(WearableType.SHAPE, itemId))
+        assertEquals(150.toByte(), afterLoadingEdit.params[VisualParams.IDX_HEIGHT])
+
+        // LoadFailed + null wearable -> ignored.
+        val failedState = loadingState.onWearableLoadFailed(WearableType.SHAPE, "Asset fetch failed", itemId)
+        val afterFailedEdit = failedState.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedParams, itemId = itemId)
+        assertEquals("Null-wearable edit during LoadFailed must leave state unchanged", failedState, afterFailedEdit)
+        assertFalse(afterFailedEdit.isSlotDirty(WearableType.SHAPE, itemId))
+        assertEquals(150.toByte(), afterFailedEdit.params[VisualParams.IDX_HEIGHT])
+
+        // Null loadState (hydrated shape-only edit) + null wearable -> still allowed.
+        val afterUnloadedShapeEdit = hydrated.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedParams)
+        assertTrue(afterUnloadedShapeEdit.isSlotDirty(WearableType.SHAPE))
+        assertEquals(editedParams[VisualParams.IDX_HEIGHT], afterUnloadedShapeEdit.params[VisualParams.IDX_HEIGHT])
+    }
+
+    @Test
+    fun onWearableLoadedRebasesDirtySlotOntoDraftWearablesWhenMissingDraft() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555572")
+        val itemId = UUID.fromString("11111111-2222-3333-4444-555555555573")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val torsoSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_TORSO_LENGTH }
+        val serverParams =
+            VisualParams.defaultParams().also {
+                it[VisualParams.IDX_HEIGHT] = 128.toByte()
+                it[VisualParams.IDX_TORSO_LENGTH] = 128.toByte()
+            }
+        val serverWearable =
+            LLWearable.createDefault(WearableType.SHAPE, "Server Shape")
+                .withSliderNormalized(heightSpec, 128f / 255f)
+                .withSliderNormalized(torsoSpec, 128f / 255f)
+
+        // Simulate loading started in AppearanceEditorTab, then user edits Height in BodyShapeStudio
+        // (creating a dirty slot without a draftWearables entry) before the fetch completes.
+        var state =
+            BodyShapeEditorState.initial(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L),
+            )
+        state = state.onWearableLoading(WearableType.SHAPE, itemId)
+        state = state.onSliderChanged(heightSpec, 0.90f)
+        assertTrue(state.isSlotDirty(WearableType.SHAPE, itemId))
+        assertEquals(null, state.draftWearables[WearableType.SHAPE to itemId])
+
+        // When the wearable finishes loading, draftWearables[key] must be populated by rebasing params
+        // onto the loaded wearable instead of falling back to unedited savedWearables.
+        state = state.onWearableLoaded(WearableType.SHAPE, serverWearable, itemId)
+        val rebasedDraft = state.draftWearables[WearableType.SHAPE to itemId]
+        assertNotNull("onWearableLoaded must populate draftWearables when dirty slot lacks a draft", rebasedDraft)
+        assertEquals(
+            "Active wearable must reflect the edited Height rather than unedited server wearable",
+            VisualParams.readSlider(state.params, heightSpec),
+            state.activeWearableFor(WearableType.SHAPE, itemId)!!.readSliderNormalized(heightSpec),
+            1e-3f,
+        )
+        assertEquals(
+            "savedWearables must retain the unedited server wearable for Discard",
+            128f / 255f,
+            state.savedWearables[WearableType.SHAPE to itemId]!!.readSliderNormalized(heightSpec),
+            1e-3f,
+        )
+
+        // Subsequent load when draftWearables already exists must preserve the existing draft.
+        val existingDraft = rebasedDraft!!.withSliderNormalized(torsoSpec, 0.15f)
+        state = state.onWearableEdited(WearableType.SHAPE, existingDraft, VisualParams.writeSlider(state.params, torsoSpec, 0.15f), itemId)
+        state = state.onWearableLoaded(WearableType.SHAPE, serverWearable, itemId)
+        assertEquals(
+            "Existing draftWearables entry must be preserved on reload",
+            0.15f,
+            state.activeWearableFor(WearableType.SHAPE, itemId)!!.readSliderNormalized(torsoSpec),
+            1e-3f,
+        )
+    }
+
+    @Test
     fun composeInlineNumericEntryCommitsValueOnImeDoneAndTogglesWorldInputFocus() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -892,6 +1052,132 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun onWearableLoadedPromotesUnkeyedDirtySlotAndRebasesStudioEdits() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555574")
+        val itemId = UUID.fromString("11111111-2222-3333-4444-555555555575")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val serverParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 128.toByte() }
+        val serverWearable =
+            LLWearable.createDefault(WearableType.SHAPE, "Server Shape")
+                .withSliderNormalized(heightSpec, 128f / 255f)
+
+        // User opens BodyShapeStudio BEFORE opening AppearanceEditorTab, so onSliderChanged runs
+        // before onWearableLoading/onWearableLoaded and marks the unkeyed (SHAPE to null) slot dirty.
+        var state =
+            BodyShapeEditorState.initial(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L),
+            )
+        state = state.onSliderChanged(heightSpec, 0.90f)
+        assertTrue(state.isSlotDirty(WearableType.SHAPE, null))
+        assertEquals(setOf(WearableType.SHAPE to null), state.dirtySlots)
+
+        // User then opens AppearanceEditorTab, which fetches the keyed worn wearable.
+        state = state.onWearableLoading(WearableType.SHAPE, itemId)
+        state = state.onWearableLoaded(WearableType.SHAPE, serverWearable, itemId)
+
+        assertTrue(
+            "Unkeyed dirty slot must be promoted to keyed (SHAPE to itemId) on load",
+            state.isSlotDirty(WearableType.SHAPE, itemId),
+        )
+        assertEquals(
+            "Stale unkeyed (SHAPE to null) dirty entry must be replaced by keyed (SHAPE to itemId) after promotion",
+            setOf(WearableType.SHAPE to itemId),
+            state.dirtySlots,
+        )
+        assertNotNull(
+            "Rebased draft wearable must be populated for promoted dirty key",
+            state.draftWearables[WearableType.SHAPE to itemId],
+        )
+        assertEquals(
+            "Active wearable must reflect the BodyShapeStudio edit instead of snapping back to server value",
+            VisualParams.readSlider(state.params, heightSpec),
+            state.activeWearableFor(WearableType.SHAPE, itemId)!!.readSliderNormalized(heightSpec),
+            1e-3f,
+        )
+        assertEquals(
+            "savedWearables must retain the unedited server value for Discard",
+            128f / 255f,
+            state.savedWearables[WearableType.SHAPE to itemId]!!.readSliderNormalized(heightSpec),
+            1e-3f,
+        )
+
+        // Saving the keyed wearable must cleanly clear dirty state without leaving an unkeyed entry behind.
+        val saved = state.onWearableSaved(WearableType.SHAPE, state.activeWearableFor(WearableType.SHAPE, itemId), itemId)
+        assertFalse("Dirty state must clear completely after saving promoted keyed wearable", saved.hasAnyDirty)
+        assertTrue(saved.dirtySlots.isEmpty())
+    }
+
+    @Test
+    fun shouldSkipWearableFetchRequiresLoadedActiveWearableForDirtySlot() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555576")
+        val itemId = UUID.fromString("11111111-2222-3333-4444-555555555577")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val serverParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 128.toByte() }
+        val serverWearable =
+            LLWearable.createDefault(WearableType.SHAPE, "Server Shape")
+                .withSliderNormalized(heightSpec, 128f / 255f)
+
+        // Simulate AppearanceEditorTab starting a fetch, getting cancelled when opening BodyShapeStudioSheet,
+        // and the user editing Height in BodyShapeStudioSheet before returning to AppearanceEditorTab.
+        var state =
+            BodyShapeEditorState.initial(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L),
+            )
+        state = state.onWearableLoading(WearableType.SHAPE, itemId)
+        state = state.onSliderChanged(heightSpec, 0.85f)
+
+        assertTrue(state.isSlotDirty(WearableType.SHAPE, itemId))
+        assertFalse(
+            "Dirty slot stuck in Loading after cancelled fetch must NOT skip re-fetch",
+            BodyShapeEditorLogic.shouldSkipWearableFetch(state, WearableType.SHAPE, itemId),
+        )
+
+        // LoadFailed dirty slot must also NOT skip re-fetch.
+        val failedState = state.onWearableLoadFailed(WearableType.SHAPE, "cancelled", itemId)
+        assertFalse(
+            "Dirty slot in LoadFailed must NOT skip re-fetch",
+            BodyShapeEditorLogic.shouldSkipWearableFetch(failedState, WearableType.SHAPE, itemId),
+        )
+
+        // Loaded state without an active wearable must NOT skip re-fetch.
+        val loadedWithoutActive =
+            state.copy(
+                wearableLoadStates = state.wearableLoadStates + ((WearableType.SHAPE to itemId) to WearableLoadState.Loaded(serverWearable)),
+            )
+        assertFalse(
+            "Dirty slot with Loaded state but missing active wearable must NOT skip re-fetch",
+            BodyShapeEditorLogic.shouldSkipWearableFetch(loadedWithoutActive, WearableType.SHAPE, itemId),
+        )
+
+        // Clean loaded slot must NOT skip re-fetch (allows fresh reload on key/retry change).
+        val cleanLoaded =
+            BodyShapeEditorState.initial(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L),
+            ).onWearableLoaded(WearableType.SHAPE, serverWearable, itemId)
+        assertFalse(
+            "Clean loaded slot must NOT skip fetch",
+            BodyShapeEditorLogic.shouldSkipWearableFetch(cleanLoaded, WearableType.SHAPE, itemId),
+        )
+
+        // Once re-fetch completes via onWearableLoaded, the dirty slot is Loaded with a rebased active wearable,
+        // so sliders unlock and subsequent effect runs skip overwriting the active dirty draft.
+        val recovered = state.onWearableLoaded(WearableType.SHAPE, serverWearable, itemId)
+        assertTrue(
+            "Dirty slot with Loaded state and active wearable must skip redundant fetch",
+            BodyShapeEditorLogic.shouldSkipWearableFetch(recovered, WearableType.SHAPE, itemId),
+        )
+        assertTrue(
+            "Sliders must unlock once recovered wearable finishes loading",
+            BodyShapeEditorLogic.canEditWearableSliders(
+                loadState = recovered.loadStateFor(WearableType.SHAPE, itemId),
+                hasActiveWearable = recovered.activeWearableFor(WearableType.SHAPE, itemId) != null,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+    }
+
+    @Test
     fun composeHistoryAndPerSliderResetButtonsExistWith48dpTargetsInBodyShapeStudio() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -949,6 +1235,9 @@ class BodyShapeStudioTest {
                 revision = 1L,
             ),
         )
+        val baselineWearable = LLWearable.createDefault(WearableType.SHAPE, "Test Shape")
+            .withSliderNormalized(heightSpec, 100f / 255f)
+        host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baselineWearable)
         val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
 
         composeRule.setContent {

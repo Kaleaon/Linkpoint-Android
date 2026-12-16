@@ -2,7 +2,9 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -138,7 +140,7 @@ object InboundShareParser {
     private const val DIRECT_SHARE_IM_PREFIX = "conv_im_"
     private const val DIRECT_SHARE_GROUP_PREFIX = "conv_group_"
 
-    private val SUPPORTED_IMAGE_URI_SCHEMES = setOf("content", "file")
+    private val SUPPORTED_IMAGE_URI_SCHEMES = setOf("content")
     private val BARE_MAPS_SLURL_REGEX =
         Regex("""(?i)(?:^|[\s(])((?:maps\.secondlife\.com|www\.slurl\.com|slurl\.com)/secondlife/[^\s<>"]+)""")
 
@@ -170,21 +172,16 @@ object InboundShareParser {
         sharedText: String?,
         sharedSubject: String? = null,
         shortcutId: String? = null,
+        ownPackageName: String? = null,
     ): InboundShareResult {
         val normalizedMime = mimeType?.trim()?.lowercase(Locale.US).orEmpty()
         if (normalizedMime.startsWith("image/")) {
             val raw = streamUriString?.trim().orEmpty()
-            if (raw.isEmpty()) {
+            val invalidReason = validateImageUri(streamUriString, ownPackageName)
+            if (invalidReason != null) {
                 return InboundShareResult.InvalidUri(
-                    rawUri = streamUriString,
-                    reason = "Shared image intent is missing a stream URI.",
-                )
-            }
-            val scheme = extractUriScheme(raw)
-            if (!isSupportedImageUriScheme(scheme)) {
-                return InboundShareResult.InvalidUri(
-                    rawUri = raw,
-                    reason = "Unsupported image URI scheme: ${scheme ?: "none"}.",
+                    rawUri = raw.ifEmpty { streamUriString },
+                    reason = invalidReason,
                 )
             }
             return InboundShareResult.SharedImage(uriString = raw)
@@ -223,13 +220,14 @@ object InboundShareParser {
 
     /**
      * Parses raw `ACTION_SEND_MULTIPLE` image URI lists without depending on Android framework types.
-     * Validates URI schemes (`content`/`file`), caps batches at [MAX_SHARED_IMAGE_BATCH_COUNT],
+     * Validates external `content://` URIs, caps batches at [MAX_SHARED_IMAGE_BATCH_COUNT],
      * and reports skipped invalid or truncated counts.
      */
     fun parseSendMultiple(
         mimeType: String?,
         streamUriStrings: List<String?>,
         maxBatchCount: Int = MAX_SHARED_IMAGE_BATCH_COUNT,
+        ownPackageName: String? = null,
     ): InboundShareResult {
         val normalizedMime = mimeType?.trim()?.lowercase(Locale.US).orEmpty()
         if (!normalizedMime.startsWith("image/")) {
@@ -247,8 +245,7 @@ object InboundShareParser {
         var firstInvalid: String? = null
         for (rawCandidate in streamUriStrings) {
             val raw = rawCandidate?.trim().orEmpty()
-            val scheme = if (raw.isEmpty()) null else extractUriScheme(raw)
-            if (raw.isEmpty() || !isSupportedImageUriScheme(scheme)) {
+            if (validateImageUri(rawCandidate, ownPackageName) != null) {
                 skippedInvalid++
                 if (firstInvalid == null) firstInvalid = rawCandidate
                 continue
@@ -277,7 +274,10 @@ object InboundShareParser {
      * `EXTRA_STREAM` (plus `clipData` fallback) for images and `EXTRA_TEXT` + `EXTRA_SHORTCUT_ID`
      * for Direct Share, SLURLs, and plain text.
      */
-    fun parseIntent(intent: Intent?): InboundShareResult {
+    fun parseIntent(
+        intent: Intent?,
+        ownPackageName: String? = null,
+    ): InboundShareResult {
         if (intent == null) return InboundShareResult.Unsupported
         return when (intent.action) {
             Intent.ACTION_SEND -> {
@@ -295,6 +295,7 @@ object InboundShareParser {
                     sharedText = sharedText,
                     sharedSubject = sharedSubject,
                     shortcutId = shortcutId,
+                    ownPackageName = ownPackageName,
                 )
             }
 
@@ -315,6 +316,7 @@ object InboundShareParser {
                 parseSendMultiple(
                     mimeType = intent.type,
                     streamUriStrings = uriStrings,
+                    ownPackageName = ownPackageName,
                 )
             }
 
@@ -358,6 +360,52 @@ object InboundShareParser {
     }
 
     fun isSupportedImageUriScheme(scheme: String?): Boolean = scheme?.trim()?.lowercase(Locale.US) in SUPPORTED_IMAGE_URI_SCHEMES
+
+    fun isOwnPackageAuthority(
+        authority: String?,
+        ownPackageName: String?,
+    ): Boolean {
+        val normalizedPkg = ownPackageName?.trim()?.lowercase(Locale.US).orEmpty()
+        if (normalizedPkg.isEmpty()) return false
+        val rawAuthority = authority?.trim().orEmpty()
+        if (rawAuthority.isEmpty()) return false
+        val normalizedAuthority = rawAuthority.substringAfterLast('@').trim().lowercase(Locale.US)
+        if (normalizedAuthority.isEmpty()) return false
+        return normalizedAuthority == normalizedPkg || normalizedAuthority.startsWith("$normalizedPkg.")
+    }
+
+    internal fun extractUriAuthority(rawUri: String): String? {
+        val trimmed = rawUri.trim()
+        if (trimmed.isEmpty()) return null
+        val schemeEnd = trimmed.indexOf("://")
+        if (schemeEnd <= 0) return null
+        val afterScheme = trimmed.substring(schemeEnd + 3)
+        val endIdx = afterScheme.indexOfFirst { it == '/' || it == '?' || it == '#' }
+        val rawAuthority = (if (endIdx >= 0) afterScheme.substring(0, endIdx) else afterScheme).trim()
+        if (rawAuthority.isEmpty()) return null
+        val withoutUserInfo = rawAuthority.substringAfterLast('@').trim()
+        return withoutUserInfo.takeIf { it.isNotEmpty() }?.lowercase(Locale.US)
+    }
+
+    private fun validateImageUri(
+        rawUri: String?,
+        ownPackageName: String?,
+    ): String? {
+        val raw = rawUri?.trim().orEmpty()
+        if (raw.isEmpty()) {
+            return "Shared image intent is missing a stream URI."
+        }
+        val scheme = extractUriScheme(raw)
+        if (!isSupportedImageUriScheme(scheme)) {
+            return "Unsupported image URI scheme: ${scheme ?: "none"}."
+        }
+        val authority = extractUriAuthority(raw)
+            ?: return "Shared image URI is missing a content authority."
+        if (isOwnPackageAuthority(authority, ownPackageName)) {
+            return "Shared image URI authority belongs to this application."
+        }
+        return null
+    }
 
     internal fun extractUriScheme(rawUri: String): String? {
         val trimmed = rawUri.trim()
@@ -514,7 +562,7 @@ object InboundShareStager {
         uri: Uri,
         maxBytes: Long = InboundShareParser.MAX_SHARED_IMAGE_BYTES,
     ): StagedShareImageResult {
-        if (!InboundShareParser.isSupportedImageUriScheme(uri.scheme)) {
+        if (!isAllowedExternalContentUri(context, uri)) {
             return StagedShareImageResult.Error("Unsupported shared image URI.")
         }
         val displayName = resolveDisplayName(context, uri)
@@ -563,7 +611,7 @@ object InboundShareStager {
         var errors = 0
 
         for ((index, uri) in uris.withIndex()) {
-            if (!InboundShareParser.isSupportedImageUriScheme(uri.scheme)) {
+            if (!isAllowedExternalContentUri(context, uri)) {
                 errors++
                 continue
             }
@@ -601,6 +649,31 @@ object InboundShareStager {
             oversizedCount = oversized,
             errorCount = errors,
         )
+    }
+
+    internal fun isAllowedExternalContentUri(
+        context: Context,
+        uri: Uri,
+    ): Boolean {
+        if (!InboundShareParser.isSupportedImageUriScheme(uri.scheme)) return false
+        val rawAuthority = uri.authority?.trim().orEmpty()
+        if (rawAuthority.isEmpty()) return false
+        val authority = rawAuthority.substringAfterLast('@').trim()
+        if (authority.isEmpty()) return false
+        val ownPackage = context.packageName
+        if (InboundShareParser.isOwnPackageAuthority(authority, ownPackage)) return false
+        val providerInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.resolveContentProvider(authority, PackageManager.ComponentInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveContentProvider(authority, 0)
+            }
+        }.getOrNull()
+        if (providerInfo != null && providerInfo.packageName.equals(ownPackage, ignoreCase = true)) {
+            return false
+        }
+        return true
     }
 
     private fun resolveDisplayName(context: Context, uri: Uri): String {

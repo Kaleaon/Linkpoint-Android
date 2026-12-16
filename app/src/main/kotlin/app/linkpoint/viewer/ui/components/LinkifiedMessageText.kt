@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -252,7 +251,7 @@ fun LinkifiedMessageText(
         ) {
             if (parsed.links.size == 1) {
                 val singleLink = parsed.links[0]
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = {
                         Text(
                             text = copyLinkLabel,
@@ -285,7 +284,7 @@ fun LinkifiedMessageText(
                             .removePrefix("http://")
                             .take(28)
                     val label = stringResource(R.string.chat_link_copy_specific_link, shortTarget)
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         text = {
                             Text(
                                 text = label,
@@ -314,7 +313,7 @@ fun LinkifiedMessageText(
                     )
                 }
             }
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = {
                     Text(
                         text = copyMessageLabel,

@@ -377,6 +377,7 @@ class ViewerSession(
     private val agentUpdatePausedIntervalMs: Long = backgroundIdleUpdateIntervalMs,
     private val appearanceBakeDebounceMs: Long = AppearanceBakeCoordinator.DEFAULT_DEBOUNCE_MS,
     private val appearanceBakeRetryBaseDelayMs: Long = AppearanceBakeCoordinator.DEFAULT_RETRY_BASE_DELAY_MS,
+    private val isGroupMuted: (UUID) -> Boolean = { false },
     private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
@@ -7483,6 +7484,7 @@ class ViewerSession(
     ) {
         val now = clock()
         var appended = false
+        var appendedEntryId = 0L
         _groupChat.update { cur ->
             val existing = cur[groupId].orEmpty()
             // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
@@ -7492,9 +7494,11 @@ class ViewerSession(
                 if (recentSelf != null) return@update cur
             }
             appended = true
+            val entryId = nextId()
+            appendedEntryId = entryId
             val updated = (
                 existing + GroupChatEntry(
-                    id = nextId(),
+                    id = entryId,
                     groupId = groupId,
                     fromId = fromId,
                     fromName = fromName.ifBlank { "—" },
@@ -7519,6 +7523,14 @@ class ViewerSession(
             next
         }
         if (appended) {
+            if (isGroupMuted(groupId)) {
+                synchronized(unreadCursorLock) {
+                    val prev = groupChatReadCursorIds[groupId] ?: 0L
+                    if (appendedEntryId > prev) {
+                        groupChatReadCursorIds[groupId] = appendedEntryId
+                    }
+                }
+            }
             enforceGlobalGroupAndConferenceChatBudget(protectedGroupId = groupId)
             recomputeChatUnreadState()
         }
@@ -21818,6 +21830,11 @@ class ViewerSession(
         }
     }
 
+    /** Recomputes reactive unread chat counters (e.g. after per-group mute rules change). */
+    fun refreshChatUnreadState() {
+        recomputeChatUnreadState()
+    }
+
     private fun recomputeChatUnreadState() {
         synchronized(unreadCursorLock) {
             val chatSnapshot = _chat.value
@@ -21858,6 +21875,7 @@ class ViewerSession(
 
             val groupCounts = LinkedHashMap<UUID, Int>()
             for ((groupId, entries) in groupSnapshot) {
+                if (isGroupMuted(groupId)) continue
                 val cursor = groupChatReadCursorIds[groupId] ?: 0L
                 var count = 0
                 for (entry in entries) {

@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">Residents blocked from joining or re-entering this group</string>
     <string name="group_bans_panel_title">Banned Residents</string>
     <string name="group_charter_section">Charter</string>
+    <string name="group_chat_muted_cd">Group chat muted</string>
     <string name="group_create_charter_label">Charter</string>
     <string name="group_create_confirm_action">Pay L$100 &amp; Create</string>
     <string name="group_create_confirm_body">Confirm creating \"%1$s\". Second Life will charge L$100 for group creation.</string>
@@ -170,6 +171,19 @@
     <string name="group_members_loading">Loading member roster…</string>
     <string name="group_membership_default_title">Group Membership</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">Mute or snooze group chat</string>
+    <string name="group_mute_chip_label">Mute</string>
+    <string name="group_mute_option_15m">Snooze 15 min</string>
+    <string name="group_mute_option_1h">Snooze 1 hour</string>
+    <string name="group_mute_option_indefinite">Mute indefinitely</string>
+    <string name="group_mute_option_unmute">Unmute</string>
+    <string name="group_mute_option_until_relog">Mute until relog</string>
+    <string name="group_mute_status_indefinite">Muted</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="one">Snoozed %1$dm</item>
+        <item quantity="other">Snoozed %1$dm</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">Until relog</string>
     <string name="group_post_notice_attachment_label">Inventory Attachment (Optional)</string>
     <string name="group_post_notice_attachment_none">None</string>
     <string name="group_post_notice_body">Message</string>
@@ -180,6 +194,15 @@
     <string name="group_post_notice_send">Send Notice</string>
     <string name="group_post_notice_subject">Subject</string>
     <string name="group_post_notice_title">Post Group Notice</string>
+    <string name="group_pref_mute_chat">Mute group chat</string>
+    <string name="group_pref_mute_chat_cd">Mute or snooze group chat for %1$s</string>
+    <string name="group_pref_mute_status_active">Alerts active</string>
+    <string name="group_pref_mute_status_indefinite">Muted indefinitely</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="one">Snoozed (%1$d min left)</item>
+        <item quantity="other">Snoozed (%1$d min left)</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">Snoozed until relog</string>
     <string name="group_pref_receive_notices">Receive group notices</string>
     <string name="group_pref_receive_notices_desc">Deliver incoming notices and attachments from this group</string>
     <string name="group_pref_show_in_profile">Show in profile</string>
