@@ -127,6 +127,12 @@ tasks.test {
 }
 
 if (liveTest != null) {
+    tasks.named("testClasses") {
+        dependsOn("compileLiveTestKotlin")
+    }
+    tasks.named("check") {
+        dependsOn("compileLiveTestKotlin")
+    }
     tasks.register<Test>("liveTest") {
         description = "Runs live simulator tests against a real OpenSim or Second Life grid."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -149,6 +155,12 @@ if (liveTest != null) {
 }
 
 if (benchmarkTest != null) {
+    tasks.named("testClasses") {
+        dependsOn("compileBenchmarkTestKotlin")
+    }
+    tasks.named("check") {
+        dependsOn("compileBenchmarkTestKotlin")
+    }
     tasks.register<Test>("benchmarkTest") {
         description = "Runs opt-in wall-clock microbenchmark tests for :core in isolation."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
