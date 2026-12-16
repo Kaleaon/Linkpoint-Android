@@ -353,6 +353,11 @@ class MainActivity :
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        if (app.linkpoint.viewer.update.UpdateNotifications.isInstallReadyIntent(intent)) {
+            app.linkpoint.viewer.update.UpdateNotifications.clearFromIntent(intent)
+            host.updates.onInstallNotificationTapped()
+            return
+        }
         if (intent.action == app.linkpoint.viewer.voice.VoiceCallNotifications.ACTION_OPEN_VOICE_UI ||
             intent.getBooleanExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_OPEN_VOICE_UI, false)
         ) {

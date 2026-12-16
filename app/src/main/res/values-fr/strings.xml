@@ -337,6 +337,8 @@
     <string name="inbound_share_sheet_title">Partager vers Linkpoint</string>
     <string name="inbound_share_text_banner">Texte partagé · Prêt en tant que Notecard (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">Copier dans Mon inventaire…</string>
+    <string name="inventory_action_find_original">Trouver l\'original</string>
+    <string name="inventory_action_find_original_subtitle">Aller à l\'objet ou au dossier d\'origine dans l\'inventaire</string>
     <string name="inventory_action_properties">Propriétés</string>
     <string name="inventory_action_properties_subtitle">Permissions, création et paramètres de vente</string>
     <string name="inventory_action_share">Partager…</string>
@@ -413,6 +415,8 @@
     <string name="inventory_filter_settings">Paramètres EEP</string>
     <string name="inventory_filter_textures">Textes</string>
     <string name="inventory_filter_transfer">Transfert</string>
+    <string name="inventory_find_original_broken">L\'objet d\'origine est introuvable — le lien est peut-être rompu ou supprimé.</string>
+    <string name="inventory_find_original_not_loaded">L\'objet d\'origine est encore en cours de chargement depuis l\'inventaire. Réessayez après la synchronisation des dossiers.</string>
     <string name="inventory_folder_empty">Ce dossier est vide.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">Poste %1$d</item>

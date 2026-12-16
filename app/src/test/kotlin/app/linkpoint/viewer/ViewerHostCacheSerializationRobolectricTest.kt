@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.env.Env
@@ -510,6 +511,172 @@ class ViewerHostCacheSerializationRobolectricTest {
                 host.caches.meshesAssets.get("settings_$settingsId"),
             )
         } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun reloadPreferencesFromStoreSerializesWithSwitchActiveGridAndPreservesStreamingRoot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val originalLimitMb = host.prefs.cacheTotalLimitMb
+        val originalAutoPurge = host.prefs.cacheAutoPurgeEnabled
+        val originalMinFreeMb = host.prefs.cacheMinFreeDiskMb
+        val originalStreamingEnabled = host.prefs.isCacheBucketEnabled(CacheBucket.STREAMING)
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            awaitIdleBlocking(host)
+
+            // Pause switchActiveGridCache(OSGRID) while it holds gridCacheMutex.
+            val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone.complete(Unit)
+            }
+            assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
+
+            // Simulate settings restore while grid switch is in flight.
+            val restoredLimitMb = 768
+            val restoredMinFreeMb = 128
+            host.prefs.cacheTotalLimitMb = restoredLimitMb
+            host.prefs.cacheAutoPurgeEnabled = true
+            host.prefs.cacheMinFreeDiskMb = restoredMinFreeMb
+            host.prefs.setCacheBucketEnabled(CacheBucket.STREAMING, false)
+            host.reloadPreferencesFromStore()
+
+            releaseSwitch.countDown()
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            awaitIdleBlocking(host)
+
+            val expectedKey = GridCacheKey.fromGrid(Grid.OSGRID)
+            val expectedRoot = host.caches.rootDirectory()
+            assertEquals(expectedKey, host.caches.activeGridKey())
+            assertEquals(expectedKey, host.activeGridCacheKey.value)
+            assertEquals(
+                "reloadPreferencesFromStore must not overwrite StreamingCacheController with a stale grid root",
+                expectedRoot.absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+            assertEquals(restoredLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB, host.caches.totalLimitBytes())
+            assertTrue(host.caches.diskSpacePolicy().autoPurgeEnabled)
+            assertEquals(
+                restoredMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                host.caches.diskSpacePolicy().minFreeDiskBytes,
+            )
+            assertFalse(host.caches.isBucketEnabled(CacheBucket.STREAMING))
+        } finally {
+            host.prefs.cacheTotalLimitMb = originalLimitMb
+            host.prefs.cacheAutoPurgeEnabled = originalAutoPurge
+            host.prefs.cacheMinFreeDiskMb = originalMinFreeMb
+            host.prefs.setCacheBucketEnabled(CacheBucket.STREAMING, originalStreamingEnabled)
+            host.reloadPreferencesFromStore()
+            awaitIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun cachePolicyUpdatesAndMaintenanceSerializeAgainstSwitchActiveGridWithoutDeadlock() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val originalAutoPurge = host.prefs.cacheAutoPurgeEnabled
+        val originalMinFreeMb = host.prefs.cacheMinFreeDiskMb
+
+        try {
+            seedGridData(host, Grid.OSGRID, "tex_osgrid_maint", "osgrid-maint-bytes".toByteArray())
+            seedGridData(host, Grid.AGNI, "tex_agni_maint", "agni-maint-bytes".toByteArray())
+
+            // Case A: switchActiveGridCache(OSGRID) holds gridCacheMutex while policy updates and
+            // manual maintenance arrive concurrently.
+            val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone.complete(Unit)
+            }
+            assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
+
+            host.setCacheAutoPurgeEnabled(true)
+            host.setCacheMinFreeDiskMb(256)
+            host.runBackgroundCacheMaintenanceNow()
+
+            releaseSwitch.countDown()
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            val expectedRoot = host.caches.rootDirectory()
+            assertEquals(GridCacheKey.fromGrid(Grid.OSGRID), host.caches.activeGridKey())
+            assertEquals(expectedRoot.absolutePath, host.streamingCache.currentRootDir().absolutePath)
+            assertTrue(host.caches.diskSpacePolicy().autoPurgeEnabled)
+            assertEquals(
+                256L * AssetCacheManager.BYTES_PER_MIB,
+                host.caches.diskSpacePolicy().minFreeDiskBytes,
+            )
+            assertTrue(
+                "Manual maintenance sweep should have recorded lastSweepMs",
+                host.backgroundCacheTelemetry.value.lastSweepMs > 0L,
+            )
+
+            // Case B: runBackgroundCacheMaintenanceNow() acquires gridCacheMutex first and pauses
+            // during its sweep while switchActiveGridCache(AGNI) arrives concurrently.
+            host.streamingCache.clearStreamingCache()
+            val originalScanner = host.streamingCache.directorySizeScanner
+            val hookEntered = CountDownLatch(1)
+            val hookRelease = CountDownLatch(1)
+            host.streamingCache.directorySizeScanner = { dir ->
+                if (hookEntered.count > 0L) {
+                    hookEntered.countDown()
+                    val _ = hookRelease.await(10, TimeUnit.SECONDS)
+                }
+                originalScanner(dir)
+            }
+            try {
+                host.runBackgroundCacheMaintenanceNow()
+                assertTrue(
+                    "runBackgroundCacheMaintenanceNow must enter directorySizeScanner while holding gridCacheMutex",
+                    hookEntered.await(10, TimeUnit.SECONDS),
+                )
+
+                val switchBackDone = CompletableDeferred<Unit>()
+                val _ = CoroutineScope(Dispatchers.IO).launch {
+                    host.switchActiveGridCache(Grid.AGNI)
+                    switchBackDone.complete(Unit)
+                }
+                assertFalse(
+                    "switchActiveGridCache must wait on gridCacheMutex while maintenance holds it",
+                    switchBackDone.isCompleted,
+                )
+
+                hookRelease.countDown()
+                runBlocking { withTimeout(10_000L) { switchBackDone.await() } }
+                awaitCacheOperationNotRunning(host)
+                awaitIdleBlocking(host)
+
+                assertEquals(GridCacheKey.fromGrid(Grid.AGNI), host.caches.activeGridKey())
+                assertEquals(
+                    host.caches.rootDirectory().absolutePath,
+                    host.streamingCache.currentRootDir().absolutePath,
+                )
+            } finally {
+                host.streamingCache.directorySizeScanner = originalScanner
+            }
+        } finally {
+            host.setCacheAutoPurgeEnabled(originalAutoPurge)
+            host.setCacheMinFreeDiskMb(originalMinFreeMb)
+            awaitIdleBlocking(host)
             host.webViewStorage.backend = originalBackend
         }
     }

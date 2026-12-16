@@ -14,6 +14,7 @@ import android.speech.SpeechRecognizer
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.locale.AppLocaleController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,11 +22,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.nio.ByteBuffer
 import java.util.Calendar
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** Typed error states surfaced by on-device voice live captions for localized UI rendering. */
+enum class VoiceCaptionError {
+    LANGUAGE_UNAVAILABLE,
+    RECOGNIZER_BUSY,
+    AUDIO_INTERRUPTED,
+    UNAVAILABLE,
+}
 
 /** A single speaker-attributed live caption line (partial or finalized). */
 data class VoiceCaptionSegment(
@@ -45,7 +52,7 @@ data class VoiceCaptionState(
     val activeSpeakerName: String? = null,
     val segments: List<VoiceCaptionSegment> = emptyList(),
     val partialSegment: VoiceCaptionSegment? = null,
-    val errorMessage: String? = null,
+    val error: VoiceCaptionError? = null,
 ) {
     /**
      * Returns up to [maxLines] latest lines for the compact overlay, combining recent finalized
@@ -127,9 +134,9 @@ interface VoiceCaptionRecognizerClient {
  */
 class AndroidPipeVoiceCaptionRecognizer(
     context: Context,
-    private val languageTagProvider: () -> String = { Locale.getDefault().toLanguageTag() },
+    private val languageTagProvider: () -> String = { resolveLanguageTag(context) },
 ) : VoiceCaptionRecognizerClient {
-    private val appContext = context.applicationContext
+    private val appContext = context.applicationContext ?: context
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val stateLock = Any()
@@ -394,6 +401,12 @@ class AndroidPipeVoiceCaptionRecognizer(
     companion object {
         private const val PUMP_CHUNK_BYTES = 1600 // 50 ms of 16 kHz mono PCM16
         private const val RESTART_DELAY_MS = 200L
+
+        internal fun resolveLanguageTag(context: Context): String {
+            val appContext = context.applicationContext ?: context
+            val activeTag = AppLocaleController.readActiveTag(appContext)
+            return activeTag.ifEmpty { AppLocaleController.resolveSystemLocale(appContext).toLanguageTag() }
+        }
     }
 }
 
@@ -483,7 +496,7 @@ class VoiceLiveCaptionController(
                 _state.value = _state.value.copy(
                     activeSpeakerName = speakerName.takeIf { it != unknownSpeakerLabel },
                     partialSegment = partial,
-                    errorMessage = null,
+                    error = null,
                 )
             }
         }
@@ -507,7 +520,7 @@ class VoiceLiveCaptionController(
                     activeSpeakerName = speakerName.takeIf { it != unknownSpeakerLabel },
                     segments = updated,
                     partialSegment = null,
-                    errorMessage = null,
+                    error = null,
                 )
             }
         }
@@ -520,7 +533,7 @@ class VoiceLiveCaptionController(
                 } else {
                     _state.value = _state.value.copy(
                         partialSegment = null,
-                        errorMessage = mapErrorMessage(errorCode),
+                        error = mapError(errorCode),
                     )
                 }
             }
@@ -554,7 +567,7 @@ class VoiceLiveCaptionController(
             enabled = enable
             _state.value = _state.value.copy(
                 enabled = enable,
-                errorMessage = if (!enable) null else _state.value.errorMessage,
+                error = if (!enable) null else _state.value.error,
             )
             reconcilePipelineLocked()
         }
@@ -596,13 +609,25 @@ class VoiceLiveCaptionController(
         }
     }
 
+    /**
+     * Restarts an active on-device recognition session so the recognizer rebuilds its
+     * `RecognizerIntent` with the latest active app locale while keeping finalized [VoiceCaptionState.segments].
+     */
+    fun refreshLocale() {
+        synchronized(lock) {
+            if (!pipelineActive) return
+            stopPipelineLocked()
+            reconcilePipelineLocked()
+        }
+    }
+
     /** Clears stored session transcript lines and any live partial caption. */
     fun clearTranscript() {
         synchronized(lock) {
             _state.value = _state.value.copy(
                 segments = emptyList(),
                 partialSegment = null,
-                errorMessage = null,
+                error = null,
             )
         }
     }
@@ -621,7 +646,7 @@ class VoiceLiveCaptionController(
                 activeSpeakerName = null,
                 segments = emptyList(),
                 partialSegment = null,
-                errorMessage = null,
+                error = null,
             )
         }
     }
@@ -643,7 +668,7 @@ class VoiceLiveCaptionController(
             ringBuffer.reset()
             setAudioTap(true, pcmSink)
             recognizerClient.start(ringBuffer, recognizerCallback)
-            _state.value = _state.value.copy(active = true, errorMessage = null)
+            _state.value = _state.value.copy(active = true, error = null)
         } else if (!shouldRun && pipelineActive) {
             stopPipelineLocked()
         }
@@ -695,19 +720,19 @@ class VoiceLiveCaptionController(
         const val DEFAULT_MAX_SEGMENTS: Int = 200
         const val DEFAULT_SPEAKER_HOLD_MS: Long = 2_500L
 
-        internal fun mapErrorMessage(errorCode: Int): String = when (errorCode) {
+        internal fun mapError(errorCode: Int): VoiceCaptionError = when (errorCode) {
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
-            -> "On-device speech language pack unavailable."
+            -> VoiceCaptionError.LANGUAGE_UNAVAILABLE
 
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                "On-device speech recognizer is busy."
+                VoiceCaptionError.RECOGNIZER_BUSY
 
             SpeechRecognizer.ERROR_AUDIO ->
-                "Voice caption audio stream interrupted."
+                VoiceCaptionError.AUDIO_INTERRUPTED
 
             else ->
-                "Live captions temporarily unavailable."
+                VoiceCaptionError.UNAVAILABLE
         }
     }
 }

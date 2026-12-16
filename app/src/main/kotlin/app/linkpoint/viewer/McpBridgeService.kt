@@ -42,8 +42,16 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** Live runtime status of Linkpoint's embedded MCP Server. */
 sealed interface McpRuntimeStatus {
-    data object Stopped : McpRuntimeStatus
-    data object Starting : McpRuntimeStatus
+    val wireName: String
+
+    data object Stopped : McpRuntimeStatus {
+        override val wireName: String get() = "Stopped"
+    }
+
+    data object Starting : McpRuntimeStatus {
+        override val wireName: String get() = "Starting"
+    }
+
     data class Running(
         val endpointUrl: String,
         val lanEnabled: Boolean,
@@ -54,8 +62,13 @@ sealed interface McpRuntimeStatus {
         val relayUrl: String? = null,
         val tlsEnabled: Boolean = false,
         val tlsCertFingerprintSha256: String? = null,
-    ) : McpRuntimeStatus
-    data class Failed(val message: String) : McpRuntimeStatus
+    ) : McpRuntimeStatus {
+        override val wireName: String get() = "Running"
+    }
+
+    data class Failed(val message: String) : McpRuntimeStatus {
+        override val wireName: String get() = "Failed"
+    }
 }
 
 /**

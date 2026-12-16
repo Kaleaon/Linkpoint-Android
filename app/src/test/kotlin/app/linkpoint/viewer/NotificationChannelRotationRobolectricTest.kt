@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.data.Prefs
@@ -21,6 +22,7 @@ import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -402,6 +404,74 @@ class NotificationChannelRotationRobolectricTest {
             "Local chat keyword alert must not attach inline reply action",
             localNotif.actions.isNullOrEmpty(),
         )
+    }
+
+    @Test
+    fun incomingVoiceCallRingtoneRotatesVersionedChannelsPreservesRingtoneUsageAndTargetsActiveRevision() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+
+        // Initial default revision is 2 (voice_incoming_call_v2) with default ringtone URI.
+        assertEquals(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION, host.incomingVoiceCallChannelRevision.value)
+        assertEquals(2, host.prefs.incomingVoiceCallChannelRevision)
+        VoiceCallNotifications.ensureChannels(
+            context = app,
+            nm = nm,
+            incomingRevision = host.incomingVoiceCallChannelRevision.value,
+            incomingToneUri = host.incomingVoiceCallRingtoneUri.value,
+        )
+        val v2 = nm.getNotificationChannel("voice_incoming_call_v2")
+        assertNotNull(v2)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION_RINGTONE, v2!!.audioAttributes?.usage)
+        assertEquals(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), v2.sound)
+
+        // Setting a custom ringtone rotates v2 -> v3 and deletes v2.
+        val customRingtone = "content://media/internal/audio/media/321"
+        host.setIncomingVoiceCallRingtone(customRingtone)
+        assertEquals(3, host.incomingVoiceCallChannelRevision.value)
+        assertEquals(customRingtone, host.incomingVoiceCallRingtoneUri.value)
+        assertNull(nm.getNotificationChannel("voice_incoming_call_v2"))
+        val v3 = nm.getNotificationChannel("voice_incoming_call_v3")
+        assertNotNull(v3)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION_RINGTONE, v3!!.audioAttributes?.usage)
+
+        // Channel settings intent targets the active revision (v3).
+        val settingsIntent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+            packageName = app.packageName,
+            revision = host.incomingVoiceCallChannelRevision.value,
+        )
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, settingsIntent.action)
+        assertEquals("voice_incoming_call_v3", settingsIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
+        // Setting Silent rotates v3 -> v4 with null sound.
+        host.setIncomingVoiceCallRingtone(Prefs.NOTIFICATION_TONE_SILENT)
+        assertEquals(4, host.incomingVoiceCallChannelRevision.value)
+        assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.incomingVoiceCallRingtoneUri.value)
+        assertNull(nm.getNotificationChannel("voice_incoming_call_v3"))
+        val v4 = nm.getNotificationChannel("voice_incoming_call_v4")
+        assertNotNull(v4)
+        assertNull(v4!!.sound)
+
+        // Backup exports notify_tone_voice_incoming_call under SOCIAL_AO and excludes notify_channel_rev_*.
+        val exportedJson = host.exportSettingsBackupJson(setOf(SettingsCategory.SOCIAL_AO))
+        assertTrue(exportedJson.contains("notify_tone_voice_incoming_call"))
+        assertFalse(exportedJson.contains("notify_channel_rev_"))
+
+        // Reset restores default ringtone (null) and rotates v4 -> v5; undo restores Silent and rotates v5 -> v6.
+        val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        assertNull(host.incomingVoiceCallRingtoneUri.value)
+        assertEquals(5, host.incomingVoiceCallChannelRevision.value)
+        val v5 = nm.getNotificationChannel("voice_incoming_call_v5")
+        assertNotNull(v5)
+        assertEquals(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), v5!!.sound)
+
+        host.restoreSettingsRollback(rollback)
+        assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.incomingVoiceCallRingtoneUri.value)
+        assertEquals(6, host.incomingVoiceCallChannelRevision.value)
+        val v6 = nm.getNotificationChannel("voice_incoming_call_v6")
+        assertNotNull(v6)
+        assertNull(v6!!.sound)
     }
 }
 
