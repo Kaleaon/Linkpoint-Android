@@ -722,6 +722,61 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun appearanceDraftControllerSyncsDirtySlotsPerWearableAndReconcilesSessionDivergence() {
+        val selfA = UUID.fromString("11111111-2222-3333-4444-555555555511")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        var sessionSlots: Set<WearableType> = emptySet()
+        val reportedSlots = mutableListOf<Set<WearableType>>()
+        val controller = AppearanceDraftController(
+            setSessionDirtySlots = { slots ->
+                sessionSlots = slots
+                reportedSlots += slots
+            },
+            getSessionDirtySlots = { sessionSlots },
+        )
+
+        val baseline = VisualParams.defaultParams()
+        controller.bindSelfId(selfA, AvatarAppearanceState(avatarId = selfA, visualParams = baseline, revision = 1L))
+        assertTrue("Clean hydration must not push dirty slot updates", reportedSlots.isEmpty())
+
+        // 1. Editing SHAPE then SKIN must push {SHAPE} then {SHAPE, SKIN} without boolean suppression.
+        val shapeEdited = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.8f)
+        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = shapeEdited)
+        val skinEdited = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.7f)
+        controller.onWearableEdited(WearableType.SKIN, nextWearable = null, nextParams = skinEdited)
+        assertEquals(
+            listOf(setOf(WearableType.SHAPE), setOf(WearableType.SHAPE, WearableType.SKIN)),
+            reportedSlots,
+        )
+
+        // 2. Saving SKIN pushes {SHAPE} while SHAPE remains dirty.
+        controller.onWearableSaved(WearableType.SKIN, savedWearable = null)
+        assertEquals(setOf(WearableType.SHAPE), sessionSlots)
+        assertEquals(
+            listOf(
+                setOf(WearableType.SHAPE),
+                setOf(WearableType.SHAPE, WearableType.SKIN),
+                setOf(WearableType.SHAPE),
+            ),
+            reportedSlots,
+        )
+
+        // 3. If session state diverges externally, the next commit reconciles by re-pushing the dirty slot set.
+        sessionSlots = emptySet()
+        val shapeEditedAgain = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.9f)
+        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = shapeEditedAgain)
+        assertEquals(setOf(WearableType.SHAPE), sessionSlots)
+        assertEquals(4, reportedSlots.size)
+
+        // 4. Saving the last remaining dirty wearable pushes emptySet().
+        controller.onWearableSaved(WearableType.SHAPE, savedWearable = null)
+        assertTrue(sessionSlots.isEmpty())
+        assertFalse(controller.state.value.hasAnyDirty)
+        assertEquals(emptySet<WearableType>(), reportedSlots.last())
+    }
+
+    @Test
     fun sharedAppearanceDraftContractRemovesLocalStateAndDisposableEffectLeak() {
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
