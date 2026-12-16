@@ -24,6 +24,7 @@ internal class GlesDrawnObject(
     val ownsFaces: Boolean = false,
     val isRiggedAttachment: Boolean = false,
     val isAnimesh: Boolean = false,
+    val animeshRootLocalId: Long? = null,
     val ownerAvatarLocalId: Long? = null,
     val riggedDecoded: LlMesh.Decoded? = null,
     val baseFlexMesh: List<MeshFace>? = null,

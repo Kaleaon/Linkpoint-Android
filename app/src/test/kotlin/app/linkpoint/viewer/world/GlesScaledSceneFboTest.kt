@@ -373,6 +373,104 @@ class GlesScaledSceneFboTest {
         assertFalse(brokenPlan.allocateSceneFbo)
         assertFalse(brokenPlan.allocateBloomFbos)
         assertFalse(brokenPlan.allocateDofFbos)
+        assertFalse(brokenPlan.preferHdrColorTarget)
+    }
+
+    @Test
+    fun postBloomAllocationPlanUsesSdrTargetForScaledOnlyAndReallocatesOnlyOnHdrRequestChange() {
+        val sdrScaledPlan =
+            GlesPostBloomPass.resolveAllocationPlan(
+                isEs3 = true,
+                fboBroken = false,
+                sceneWidth = 864,
+                sceneHeight = 1920,
+                wantOffscreenScene = true,
+                wantBloom = false,
+                wantDofDepth = false,
+                preferHdrColorTarget = false,
+            )
+        assertTrue(sdrScaledPlan.allocateSceneFbo)
+        assertFalse(sdrScaledPlan.allocateBloomFbos)
+        assertFalse(sdrScaledPlan.allocateDofFbos)
+        assertFalse(sdrScaledPlan.preferHdrColorTarget)
+
+        // Grading-only HDR post (no bloom, no DoF) keeps preferHdrColorTarget = true.
+        val gradingHdrPlan =
+            GlesPostBloomPass.resolveAllocationPlan(
+                isEs3 = true,
+                fboBroken = false,
+                sceneWidth = 864,
+                sceneHeight = 1920,
+                wantOffscreenScene = true,
+                wantBloom = false,
+                wantDofDepth = false,
+                preferHdrColorTarget = true,
+            )
+        assertTrue(gradingHdrPlan.allocateSceneFbo)
+        assertTrue(gradingHdrPlan.preferHdrColorTarget)
+
+        // Bloom forces preferHdrColorTarget = true even if caller omits the flag.
+        val bloomHdrPlan =
+            GlesPostBloomPass.resolveAllocationPlan(
+                isEs3 = true,
+                fboBroken = false,
+                sceneWidth = 864,
+                sceneHeight = 1920,
+                wantOffscreenScene = true,
+                wantBloom = true,
+                wantDofDepth = false,
+                preferHdrColorTarget = false,
+            )
+        assertTrue(bloomHdrPlan.preferHdrColorTarget)
+
+        // Steady-state SDR does not reallocate.
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = false,
+                depthTexAllocated = false,
+                plan = sdrScaledPlan,
+            ),
+        )
+
+        // Toggling HDR post-processing on during a scaled session triggers a single reallocation.
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = false,
+                depthTexAllocated = false,
+                plan = gradingHdrPlan,
+            ),
+        )
+
+        // Once allocated with allocatedHdrRequested = true (even if the GPU fell back to RGBA8),
+        // subsequent frames do not thrash reallocation.
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = false,
+                plan = gradingHdrPlan,
+            ),
+        )
+
+        // Toggling HDR post-processing off triggers a single reallocation back to SDR RGBA8.
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = false,
+                plan = sdrScaledPlan,
+            ),
+        )
     }
 
     @Test

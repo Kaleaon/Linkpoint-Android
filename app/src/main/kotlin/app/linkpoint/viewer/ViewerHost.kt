@@ -731,13 +731,13 @@ class ViewerHost(
             }
         },
         externalReclaimer = { bucket, bytesToFree ->
-            val sc = streamingCacheRef
-            if (sc == null || bytesToFree <= 0L) {
+            if (bytesToFree <= 0L) {
                 PurgeResult()
             } else {
                 when (bucket) {
-                    CacheBucket.DOWNLOADS -> sc.reclaimDownloadsExtraBytes(bytesToFree)
-                    CacheBucket.STREAMING -> sc.reclaimStreamingBytes(bytesToFree)
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.reclaimDownloadsExtraBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.reclaimStagedBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.reclaimStreamingBytes(bytesToFree) ?: PurgeResult()
                     else -> PurgeResult()
                 }
             }
@@ -802,6 +802,7 @@ class ViewerHost(
     val backgroundCache = BackgroundAssetCacheEngine(
         cacheManager = caches,
         scope = scope,
+        maxPendingWriteBytes = memoryBudgetProfile.backgroundWriteBehindBytes,
         onOverviewChanged = { overview -> cacheOverview.value = overview },
     )
     val backgroundCacheTelemetry = backgroundCache.telemetry
@@ -1283,7 +1284,11 @@ class ViewerHost(
             override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
             override val inventoryDeliveries get() = session.inventoryDeliveries
             override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
-            override fun receivedItemsOrObjectsFolderId(): UUID = session.receivedItemsOrObjectsFolderId()
+            override fun isWritableUnpackParent(item: InventoryItem): Boolean = isWritableUnpackParentFolder(session.inventory.value, item)
+            override fun receivedItemsOrObjectsFolderId(): UUID = resolvePersonalUnpackFallbackFolderId(
+                session.inventory.value,
+                session.receivedItemsOrObjectsFolderId(),
+            )
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
@@ -1442,6 +1447,7 @@ class ViewerHost(
         antiAliasingMode = antiAliasingMode.value,
         batterySaverEnabled = batterySaverEnabled.value,
         vsyncMode = vsyncMode.value,
+        frameRateCap = frameRateCap.value,
         renderEngineBackend = renderEngineBackend.value,
         filamentGraphicsApi = filamentGraphicsApi.value,
     )
@@ -1872,6 +1878,25 @@ class ViewerHost(
 
     @Volatile private var lastDisconnectWasKick = false
 
+    /**
+     * Non-null when a previous process died mid-Filament-attempt (leftover
+     * render-attempt marker): the persisted backend is reverted to Lumiya GLES
+     * below so a native Filament crash cannot crash-loop every launch. The user
+     * can re-select Filament manually; a successful start clears the marker.
+     */
+    private val interruptedRenderAttemptDetail: String? =
+        RenderBackendProbe.interruptedRenderAttemptDetail(
+            marker = prefs.renderAttemptMarker,
+            persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
+        ).also { detail ->
+            if (detail != null) {
+                prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
+            }
+            if (prefs.renderAttemptMarker.isNotEmpty()) {
+                prefs.renderAttemptMarker = ""
+            }
+        }
+
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
@@ -1885,13 +1910,26 @@ class ViewerHost(
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
     val renderBackendStatus = MutableStateFlow(
         RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
-            RenderBackendProbe.evaluatePreFlight(
-                requested = renderEngineBackend.value,
-                glesMajor = major,
-                glesMinor = minor,
-                filamentApiPreference = filamentGraphicsApi.value,
-                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false),
-            )
+            val capability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false)
+            val detail = interruptedRenderAttemptDetail
+            if (detail != null) {
+                RenderBackendProbe.buildInitFailureFallback(
+                    requested = RenderEngineBackend.FILAMENT,
+                    glesMajor = major,
+                    glesMinor = minor,
+                    error = IllegalStateException(detail),
+                    filamentApiPreference = filamentGraphicsApi.value,
+                    vulkanCapability = capability,
+                )
+            } else {
+                RenderBackendProbe.evaluatePreFlight(
+                    requested = renderEngineBackend.value,
+                    glesMajor = major,
+                    glesMinor = minor,
+                    filamentApiPreference = filamentGraphicsApi.value,
+                    vulkanCapability = capability,
+                )
+            }
         },
     )
 
@@ -1933,6 +1971,7 @@ class ViewerHost(
         meshes.updateCacheLimits(
             maxRawCacheBytes = budget.maxRawMeshCacheBytes,
             maxDecodedEntries = budget.maxDecodedMeshEntries,
+            maxDecodedCacheBytes = budget.maxDecodedMeshCacheBytes,
         )
         materials.updateCacheLimits(budget.maxMaterialCacheBytes)
         sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
@@ -2188,9 +2227,21 @@ class ViewerHost(
         val avatarPrefetchEnabled = combine(
             session.powerProfile,
             _worldTabActive,
-        ) { profile, worldActive ->
-            profile.avatarPrefetchEnabled && worldActive
-        }.stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled && _worldTabActive.value)
+            predictiveTexturePreloading,
+        ) { profile, worldActive, predictivePreload ->
+            profile.avatarPrefetchEnabled && worldActive && predictivePreload
+        }.stateIn(
+            scope,
+            SharingStarted.Eagerly,
+            session.powerProfile.value.avatarPrefetchEnabled &&
+                _worldTabActive.value &&
+                predictiveTexturePreloading.value,
+        )
+        val avatarPrefetchMaxAvatars = if (deviceTier == DeviceTier.CONSTRAINED) {
+            BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS
+        } else {
+            BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS
+        }
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -2206,6 +2257,7 @@ class ViewerHost(
                 requestAnim = { animations.request(it) },
             ),
             enabled = avatarPrefetchEnabled,
+            maxAvatars = avatarPrefetchMaxAvatars,
         )
         try {
             worldInput.refreshConnectedGamepads()
@@ -3757,6 +3809,9 @@ class ViewerHost(
                 clearActiveGridCachesOnIo()
                 return@launch
             }
+            withContext(Dispatchers.Main) {
+                webViewStorage.clearGridStorage(targetKey)
+            }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             cacheOverview.value = caches.overview()
@@ -4957,6 +5012,7 @@ class ViewerHost(
         meshes.updateCacheLimits(
             maxRawCacheBytes = budget.maxRawMeshCacheBytes,
             maxDecodedEntries = budget.maxDecodedMeshEntries,
+            maxDecodedCacheBytes = budget.maxDecodedMeshCacheBytes,
         )
         materials.updateCacheLimits(budget.maxMaterialCacheBytes)
         sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
@@ -4968,13 +5024,23 @@ class ViewerHost(
         applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
+    internal fun applyMaxTextureDimension(dimension: Int) {
+        maxTextureDimension.value = dimension
+        val prev = textures.maxDimension
+        textures.updateMaxDimension(dimension)
+        val current = textures.maxDimension
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
+        if (prev != current) {
+            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+            )
+        }
+    }
+
     fun setMaxTextureDimension(dimension: Int) {
         prefs.maxTextureDimension = dimension
-        val clamped = prefs.maxTextureDimension
-        maxTextureDimension.value = clamped
-        val prev = textures.maxDimension
-        textures.updateMaxDimension(clamped)
-        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
+        applyMaxTextureDimension(prefs.maxTextureDimension)
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5609,7 +5675,29 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Record that a Filament engine attempt is starting, synchronously, so a
+     * native crash during engine creation is detected at next launch and the
+     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptDetail]).
+     */
+    fun beginRenderAttempt() {
+        if (renderEngineBackend.value == RenderEngineBackend.FILAMENT) {
+            prefs.renderAttemptMarker =
+                RenderBackendProbe.encodeRenderAttemptMarker(filamentGraphicsApi.value)
+        }
+    }
+
+    /** Clear the render-attempt marker once any engine is ready (success or fallback). */
+    fun completeRenderAttempt() {
+        if (prefs.renderAttemptMarker.isNotEmpty()) {
+            prefs.renderAttemptMarker = ""
+        }
+    }
+
     fun setRenderEngineBackend(backend: RenderEngineBackend) {
+        if (backend != RenderEngineBackend.FILAMENT) {
+            completeRenderAttempt()
+        }
         prefs.renderEngineBackendKey = backend.key
         renderEngineBackend.value = backend
         val cur = renderBackendStatus.value
@@ -6280,6 +6368,7 @@ class ViewerHost(
         animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
+        backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
