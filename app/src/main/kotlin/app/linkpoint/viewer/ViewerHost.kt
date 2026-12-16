@@ -295,6 +295,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -2354,7 +2355,12 @@ class ViewerHost(
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
     // beyond the existing opt-in saved-password store.
-    @Volatile private var userWantsConnected = false
+    private val _userWantsConnected = MutableStateFlow(false)
+    private var userWantsConnected: Boolean
+        get() = _userWantsConnected.value
+        set(value) {
+            _userWantsConnected.value = value
+        }
 
     @Volatile private var retainedGrid: Grid? = null
 
@@ -5051,9 +5057,9 @@ class ViewerHost(
                         isAutoReconnect = true,
                     )
                     awaitReconnectAttempt(
-                        isUserWantingConnected = { userWantsConnected },
-                        connectionState = { session.state.value },
-                        loginUiState = { loginUi.value },
+                        userWantsConnected = _userWantsConnected,
+                        connectionState = session.state,
+                        loginUiState = loginUi,
                         onNeedsMfa = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             stopViewerService()
@@ -9521,41 +9527,93 @@ internal fun shouldRecordCriticalMessageSeen(
     failureCode: String?,
 ): Boolean = !isAutoReconnect && failureCode == "critical_message"
 
+private sealed class ReconnectAttemptOutcome {
+    data object Connected : ReconnectAttemptOutcome()
+    data object NeedsMfa : ReconnectAttemptOutcome()
+    data class PermanentFailure(val code: String?) : ReconnectAttemptOutcome()
+    data object Retry : ReconnectAttemptOutcome()
+    data object UserAborted : ReconnectAttemptOutcome()
+}
+
 internal suspend fun awaitReconnectAttempt(
-    isUserWantingConnected: () -> Boolean,
-    connectionState: () -> ConnectionState,
-    loginUiState: () -> LoginUi,
+    userWantsConnected: StateFlow<Boolean>,
+    connectionState: StateFlow<ConnectionState>,
+    loginUiState: StateFlow<LoginUi>,
     onNeedsMfa: () -> Unit,
     onPermanentFailure: (code: String?) -> Unit = { _ -> onNeedsMfa() },
     onTimeoutCleanup: suspend () -> Unit,
     timeoutMs: Long = 45_000L,
-    pollIntervalMs: Long = 500L,
 ): ReconnectAttemptResult {
-    var waitedMs = 0L
-    while (waitedMs < timeoutMs && isUserWantingConnected()) {
-        if (connectionState() == ConnectionState.CONNECTED) {
-            return ReconnectAttemptResult.CONNECTED
-        }
-        val ui = loginUiState()
-        if (ui is LoginUi.NeedsMfa) {
-            onNeedsMfa()
-            return ReconnectAttemptResult.ABORT
-        }
-        if (ui is LoginUi.Failed && connectionState() == ConnectionState.DISCONNECTED) {
-            if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
-                onPermanentFailure(ui.code)
-                return ReconnectAttemptResult.ABORT
+    var seenAttemptActivity = false
+    val outcome = withTimeoutOrNull(timeoutMs) {
+        combine(
+            userWantsConnected,
+            connectionState,
+            loginUiState,
+        ) { wantsConnected, state, ui ->
+            Triple(wantsConnected, state, ui)
+        }.mapNotNull { (wantsConnected, state, ui) ->
+            when {
+                !wantsConnected -> ReconnectAttemptOutcome.UserAborted
+
+                state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
+
+                ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
+
+                ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
+                    if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
+                        ReconnectAttemptOutcome.PermanentFailure(ui.code)
+                    } else {
+                        ReconnectAttemptOutcome.Retry
+                    }
+                }
+
+                state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
+                    seenAttemptActivity = true
+                    null
+                }
+
+                seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
+                    ReconnectAttemptOutcome.Retry
+                }
+
+                else -> null
             }
-            return ReconnectAttemptResult.RETRY
+        }.first()
+    }
+
+    return when (outcome) {
+        ReconnectAttemptOutcome.Connected -> ReconnectAttemptResult.CONNECTED
+
+        ReconnectAttemptOutcome.NeedsMfa -> {
+            onNeedsMfa()
+            ReconnectAttemptResult.ABORT
         }
-        delay(pollIntervalMs)
-        waitedMs += pollIntervalMs
+
+        is ReconnectAttemptOutcome.PermanentFailure -> {
+            onPermanentFailure(outcome.code)
+            ReconnectAttemptResult.ABORT
+        }
+
+        ReconnectAttemptOutcome.Retry -> ReconnectAttemptResult.RETRY
+
+        ReconnectAttemptOutcome.UserAborted -> {
+            onTimeoutCleanup()
+            ReconnectAttemptResult.ABORT
+        }
+
+        null -> {
+            if (!userWantsConnected.value) {
+                onTimeoutCleanup()
+                ReconnectAttemptResult.ABORT
+            } else if (connectionState.value == ConnectionState.CONNECTED) {
+                ReconnectAttemptResult.CONNECTED
+            } else {
+                onTimeoutCleanup()
+                ReconnectAttemptResult.RETRY
+            }
+        }
     }
-    if (connectionState() == ConnectionState.CONNECTED) {
-        return ReconnectAttemptResult.CONNECTED
-    }
-    onTimeoutCleanup()
-    return ReconnectAttemptResult.RETRY
 }
 
 internal enum class IncomingCallAlertMode {
