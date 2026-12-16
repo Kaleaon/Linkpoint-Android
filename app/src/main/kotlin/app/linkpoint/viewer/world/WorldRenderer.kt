@@ -839,6 +839,7 @@ class WorldRenderer(
         val scheduled = materials.warmOptionalVariant(
             name = name,
             handler = mainHandler,
+            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled) {
@@ -856,6 +857,7 @@ class WorldRenderer(
         if (destroyed) return
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
+            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled > 0) {

@@ -1,7 +1,7 @@
 // Second Life prim, mesh, and GPU-skinned avatar faces, LIT BLEND
 // (Filament metallic-roughness, transparent blending, depthWrite : false).
-// Default vertexDomain : object without variantFilter so matc compiles GPU
-// skinning variants automatically. Renders translucent PBR faces (glass,
+// Default vertexDomain : object; variantFilter strips only unused vsm and ste
+// variants so GPU skinning remains enabled. Renders translucent PBR faces (glass,
 // tinted windows, translucent hair) with IBL reflections, normal maps,
 // metallic-roughness maps, TE uGlow, spot-light projector, analytic amblit,
 // and underwater fog using premultiplied alpha.
@@ -13,6 +13,7 @@ material {
     transparency : default,
     doubleSided : false,
     postLightingBlending : add,
+    variantFilter : [ vsm, stereo ],
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_lit_params.glsl

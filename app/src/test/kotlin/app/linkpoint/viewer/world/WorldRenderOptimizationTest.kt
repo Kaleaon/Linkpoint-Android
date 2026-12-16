@@ -1064,11 +1064,16 @@ class WorldRenderOptimizationTest {
         val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_blend.mat")
         for (name in corePrimNames) {
             val expanded = readExpanded(name)
+            val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
             assertFalse(
                 "$name must not strip Filament skinning variants via variantFilter",
-                Regex("""(?m)^\s*variantFilter\s*:""").containsMatchIn(expanded),
+                parsed.variantFilter.any { it.equals("skinning", ignoreCase = true) },
             )
-            val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
+            assertTrue(
+                "$name must strip unused vsm and stereo variants via variantFilter",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) } &&
+                    parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
+            )
             assertEquals(name.removeSuffix(".mat"), parsed.name)
             assertTrue("$name requires uv0 & tangents", "uv0" in parsed.requires && "tangents" in parsed.requires)
             assertTrue("$name declares uGlow", parsed.parameters.any { it.name == "uGlow" })

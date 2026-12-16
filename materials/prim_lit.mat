@@ -1,6 +1,6 @@
 // Second Life prim, mesh, and GPU-skinned avatar faces, LIT OPAQUE
-// (Filament metallic-roughness). Default vertexDomain : object without
-// variantFilter so matc compiles GPU skinning variants automatically.
+// (Filament metallic-roughness). Default vertexDomain : object; variantFilter
+// strips only unused vsm and ste variants so GPU skinning remains enabled.
 // Shared PBR channel sampling, KHR_texture_transform, spot-light projector,
 // analytic amblit, and underwater fog live in materials/include/ and are shared
 // identically with prim_lit_mask.mat and prim_lit_blend.mat.
@@ -10,6 +10,7 @@ material {
     blending : opaque,
     doubleSided : false,
     postLightingBlending : transparent,
+    variantFilter : [ vsm, stereo ],
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_lit_params.glsl

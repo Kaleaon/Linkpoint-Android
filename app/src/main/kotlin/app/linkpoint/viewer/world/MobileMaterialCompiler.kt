@@ -658,6 +658,10 @@ object MobileMaterialCompiler {
 
         parsed.depthWrite?.let { builder.depthWrite(it) }
         parsed.maskThreshold?.let { builder.maskThreshold(it) }
+        val variantFilterMask = mapVariantFilterMask(parsed.variantFilter)
+        if (variantFilterMask != 0) {
+            builder.variantFilter(variantFilterMask)
+        }
 
         for (attr in parsed.requires) {
             mapVertexAttribute(attr)?.let { builder.require(it) }
@@ -723,6 +727,26 @@ object MobileMaterialCompiler {
         "cloth" -> MaterialBuilder.Shading.CLOTH
         "specularglossiness", "specular_glossiness" -> MaterialBuilder.Shading.SPECULAR_GLOSSINESS
         else -> MaterialBuilder.Shading.LIT
+    }
+
+    internal fun mapVariantFilterMask(variantFilter: List<String>): Int {
+        var mask = 0
+        for (raw in variantFilter) {
+            mask = mask or when (raw.trim().lowercase()) {
+                "directionallighting", "directional_lighting" -> Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING
+                "dynamiclighting", "dynamic_lighting" -> Material.UserVariantFilterBit.DYNAMIC_LIGHTING
+                "shadowreceiver", "shadow_receiver" -> Material.UserVariantFilterBit.SHADOW_RECEIVER
+                "skinning" -> Material.UserVariantFilterBit.SKINNING
+                "fog" -> Material.UserVariantFilterBit.FOG
+                "vsm" -> Material.UserVariantFilterBit.VSM
+                "ssr" -> Material.UserVariantFilterBit.SSR
+                "ste", "stereo" -> Material.UserVariantFilterBit.STE
+                "motionvectors", "motion_vectors" -> Material.UserVariantFilterBit.MOTION_VECTORS
+                "all" -> Material.UserVariantFilterBit.ALL
+                else -> 0
+            }
+        }
+        return mask
     }
 
     private fun mapBlending(raw: String): MaterialBuilder.BlendingMode = when (raw.lowercase()) {
