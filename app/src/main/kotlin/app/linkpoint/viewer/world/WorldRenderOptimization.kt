@@ -595,6 +595,27 @@ object WorldRenderOptimization {
         )
     }
 
+    /**
+     * Decide whether `WorldRenderer.syncGlow` must set `qualityPostDirty = true` so
+     * `syncQualityPostOptions` re-applies anti-aliasing, dithering, shadow, SSAO, and SSR options.
+     *
+     * Returns `true` only when [nextColorGradingProfile], [nextBloomEnabled], [nextViewDithering],
+     * or [nextQualityRequiresPost] changed from the previously applied values.
+     */
+    fun shouldMarkQualityPostDirtyAfterGlowSync(
+        previousColorGradingProfile: ColorGradingOutputProfile?,
+        nextColorGradingProfile: ColorGradingOutputProfile,
+        previousBloomEnabled: Boolean,
+        nextBloomEnabled: Boolean,
+        previousViewDithering: FilamentDithering?,
+        nextViewDithering: FilamentDithering,
+        previousQualityRequiresPost: Boolean,
+        nextQualityRequiresPost: Boolean,
+    ): Boolean = previousColorGradingProfile != nextColorGradingProfile ||
+        previousBloomEnabled != nextBloomEnabled ||
+        previousViewDithering != nextViewDithering ||
+        previousQualityRequiresPost != nextQualityRequiresPost
+
     const val MIN_DRAW_DISTANCE_METERS = 32f
     const val MAX_DRAW_DISTANCE_METERS = 512f
     const val DEFAULT_DRAW_DISTANCE_METERS = 128f
