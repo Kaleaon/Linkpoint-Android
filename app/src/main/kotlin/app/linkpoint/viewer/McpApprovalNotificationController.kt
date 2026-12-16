@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpPolicyController
@@ -76,6 +75,7 @@ object McpApprovalNotificationActions {
 
     const val EXTRA_REQUEST_ID = "app.linkpoint.extra.MCP_APPROVAL_REQUEST_ID"
     const val EXTRA_ACTION_NONCE = "app.linkpoint.extra.MCP_APPROVAL_ACTION_NONCE"
+    const val EXTRA_SESSION_EPOCH = "app.linkpoint.extra.MCP_APPROVAL_SESSION_EPOCH"
 
     internal const val REQUEST_CODE_CONTENT = 2050
     internal const val REQUEST_CODE_APPROVE = 2051
@@ -87,10 +87,12 @@ object McpApprovalNotificationActions {
         action: String,
         requestId: String,
         nonce: String = McpApprovalActionSecurity.processNonce,
+        sessionEpoch: Long = 0L,
     ): Intent = Intent(context, McpApprovalActionReceiver::class.java).apply {
         this.action = action
         putExtra(EXTRA_REQUEST_ID, requestId)
         putExtra(EXTRA_ACTION_NONCE, nonce)
+        putExtra(EXTRA_SESSION_EPOCH, sessionEpoch)
     }
 
     fun buildActionPendingIntent(
@@ -99,10 +101,11 @@ object McpApprovalNotificationActions {
         requestCode: Int,
         requestId: String,
         nonce: String = McpApprovalActionSecurity.processNonce,
+        sessionEpoch: Long = 0L,
     ): PendingIntent = PendingIntent.getBroadcast(
         context,
         requestCode,
-        buildActionIntent(context, action, requestId, nonce),
+        buildActionIntent(context, action, requestId, nonce, sessionEpoch),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -128,21 +131,40 @@ internal class McpApprovalActionDispatcher(
     private val expectedNonceProvider: () -> String = { McpApprovalActionSecurity.processNonce },
     private val policyControllerProvider: () -> McpPolicyController?,
 ) {
-    fun dispatch(action: String?, requestId: String?, providedNonce: String?): Boolean {
+    fun dispatch(
+        action: String?,
+        requestId: String?,
+        providedNonce: String?,
+        providedSessionEpoch: Long? = null,
+    ): Boolean {
         if (action.isNullOrBlank() || requestId.isNullOrBlank()) return false
         if (!McpApprovalActionSecurity.verifyNonce(providedNonce, expectedNonceProvider())) {
             return false
         }
         val policy = policyControllerProvider() ?: return false
+        if (providedSessionEpoch != null && providedSessionEpoch != policy.currentSessionEpoch()) {
+            return false
+        }
         return when (action) {
             McpApprovalNotificationActions.ACTION_APPROVE ->
-                policy.resolveApproval(requestId, McpApprovalChoice.APPROVE_ONCE)
+                policy.resolveApproval(
+                    requestId = requestId,
+                    choice = McpApprovalChoice.APPROVE_ONCE,
+                    expectedSessionEpoch = providedSessionEpoch,
+                )
 
             McpApprovalNotificationActions.ACTION_DENY ->
-                policy.resolveApproval(requestId, McpApprovalChoice.DENY)
+                policy.resolveApproval(
+                    requestId = requestId,
+                    choice = McpApprovalChoice.DENY,
+                    expectedSessionEpoch = providedSessionEpoch,
+                )
 
             McpApprovalNotificationActions.ACTION_EXTEND ->
-                policy.extendApproval(requestId)
+                policy.extendApproval(
+                    requestId = requestId,
+                    expectedSessionEpoch = providedSessionEpoch,
+                )
 
             else -> false
         }
@@ -248,6 +270,7 @@ internal class AndroidMcpApprovalNotificationPoster(
                     requestCode = McpApprovalNotificationActions.REQUEST_CODE_APPROVE,
                     requestId = pending.id,
                     nonce = nonce,
+                    sessionEpoch = pending.sessionEpoch,
                 ),
             )
             .addAction(
@@ -259,6 +282,7 @@ internal class AndroidMcpApprovalNotificationPoster(
                     requestCode = McpApprovalNotificationActions.REQUEST_CODE_DENY,
                     requestId = pending.id,
                     nonce = nonce,
+                    sessionEpoch = pending.sessionEpoch,
                 ),
             )
 
@@ -283,6 +307,7 @@ internal class AndroidMcpApprovalNotificationPoster(
                     requestCode = McpApprovalNotificationActions.REQUEST_CODE_EXTEND,
                     requestId = pending.id,
                     nonce = nonce,
+                    sessionEpoch = pending.sessionEpoch,
                 ),
             )
         }
@@ -292,8 +317,7 @@ internal class AndroidMcpApprovalNotificationPoster(
 
     private fun canPostNotifications(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
+            val granted = context.checkSelfPermission(
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return false
@@ -368,6 +392,17 @@ internal class McpApprovalNotificationController(
                 )
             }
         }
+    }
+
+    /**
+     * Explicitly dismiss any posted MCP approval heads-up notification during session teardown
+     * (logout, account switch, grid switch, or disconnect) while keeping observation active for
+     * subsequent sessions.
+     */
+    fun cancelForSessionReset() {
+        currentlyPosted = false
+        lastAlertedRequestId = null
+        poster.cancelApproval()
     }
 
     fun stop() {

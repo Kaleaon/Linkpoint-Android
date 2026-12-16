@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -250,13 +250,8 @@ fun WorldAoDrawer(
 
             // AO Set selector + create/delete controls
             ThemedSectionTitle("AO Sets")
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (set in profile.sets) {
                     ThemedChip(
@@ -362,12 +357,8 @@ fun WorldAoDrawer(
 
             // Locomotion slot selector & assigned animations
             ThemedSectionTitle("Animation Slots")
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (slot in AoSlot.entries) {
                     val count = activeSet.animationsFor(slot).size
@@ -888,12 +879,8 @@ fun AddAnimationToAoDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (slot in AoSlot.entries) {
                     ThemedChip(

@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -67,6 +65,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -74,6 +73,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -367,7 +367,7 @@ fun SnapshotPreviewSheet(
                     Box(
                         modifier = Modifier
                             .size(width = 32.dp, height = 4.dp)
-                            .clip(CircleShape)
+                            .clip(LocalLinkpointLayout.current.dragHandleShape())
                             .background(cs.outlineVariant.copy(alpha = 0.8f)),
                     )
                 }
@@ -401,7 +401,6 @@ fun SnapshotPreviewSheet(
                             .testTag("snapshot_preview_retake"),
                         variant = ThemedButtonVariant.TONAL,
                         enabled = !retaking && !isUploadingOrQuoting && !savingToDevice,
-                        shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                     ) {
                         Icon(
@@ -462,13 +461,14 @@ fun SnapshotPreviewSheet(
                         }
 
                         // Segmented Crop / Fit toggle in bottom-right corner
+                        val segShape = LocalLinkpointLook.current.segShape
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(8.dp)
-                                .clip(CircleShape)
+                                .clip(segShape)
                                 .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
-                                .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), CircleShape)
+                                .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), segShape)
                                 .padding(2.dp)
                                 .selectableGroup(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -478,7 +478,7 @@ fun SnapshotPreviewSheet(
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
+                                        .clip(segShape)
                                         .background(
                                             if (selected) cs.primaryContainer else Color.Transparent,
                                         )
@@ -518,15 +518,13 @@ fun SnapshotPreviewSheet(
                 }
 
                 // 2. Resolution Preset & Local Format Chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         allowedResolutions.forEach { res ->
                             ThemedChip(
@@ -543,9 +541,9 @@ fun SnapshotPreviewSheet(
                             )
                         }
                     }
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         SnapshotFormat.entries.forEach { fmt ->
                             ThemedChip(
@@ -806,7 +804,6 @@ fun SnapshotPreviewSheet(
                                 .testTag("snapshot_preview_save_device"),
                             variant = ThemedButtonVariant.OUTLINED,
                             enabled = hasValidBitmap && !retaking && !savingToDevice && !sharingSnapshot && uploadState !is SnapshotUploadState.Uploading,
-                            shape = CircleShape,
                         ) {
                             Text(
                                 text = stringResource(
@@ -869,7 +866,6 @@ fun SnapshotPreviewSheet(
                                 .testTag("snapshot_preview_share"),
                             variant = ThemedButtonVariant.TONAL,
                             enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && uploadState !is SnapshotUploadState.Uploading,
-                            shape = CircleShape,
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Share,
@@ -1017,7 +1013,6 @@ fun SnapshotPreviewSheet(
                             .testTag("snapshot_preview_upload_action"),
                         variant = ThemedButtonVariant.PRIMARY,
                         enabled = uploadButtonEnabled,
-                        shape = CircleShape,
                     ) {
                         Text(
                             text = uploadButtonText,
