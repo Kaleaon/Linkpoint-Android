@@ -138,6 +138,7 @@ internal class ViewerHostSettingsBackupController(
         host.movementControlStyle.value = prefs.movementControlStyle
         host.joystickHorizontalMode.value = prefs.joystickHorizontalMode
         host.thumbstickPlacement.value = prefs.thumbstickPlacement
+        host.doubleTapLandAction.value = prefs.doubleTapLandAction
         host.hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
@@ -187,6 +188,8 @@ internal class ViewerHostSettingsBackupController(
         host.radarAlertToast.value = prefs.radarAlertToast
         host.radarAlertSound.value = prefs.radarAlertSound
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
+        host.notifyMissedVoiceCalls.value = prefs.notifyMissedVoiceCalls
+        host.notifyAppUpdates.value = prefs.notifyAppUpdates
         host.keywordAlertConfig.value = prefs.loadKeywordAlertConfig()
         syncNotificationTonesFromPrefs()
         host.rlvaEnabled.value = prefs.rlvaEnabled
@@ -339,6 +342,38 @@ internal class ViewerHostSettingsBackupController(
                 previousRevision = previousRevision,
                 newRevision = nextRevision,
                 toneUri = reloadedVoiceTone,
+            )
+        }
+        val previousMissedVoiceTone = normalizeNotificationToneUri(host.missedVoiceCallToneUri.value)
+        val reloadedMissedVoiceTone = normalizeNotificationToneUri(prefs.missedVoiceCallToneUri)
+        host.missedVoiceCallToneUri.value = reloadedMissedVoiceTone
+        if (previousMissedVoiceTone != reloadedMissedVoiceTone) {
+            val previousRevision = host.missedVoiceCallChannelRevision.value
+                .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+            val nextRevision = previousRevision + 1
+            prefs.missedVoiceCallChannelRevision = nextRevision
+            host.missedVoiceCallChannelRevision.value = nextRevision
+            val _ = app.linkpoint.viewer.voice.VoiceCallNotifications.rotateMissedCallChannel(
+                context = host.app,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = reloadedMissedVoiceTone,
+            )
+        }
+        val previousAppUpdatesTone = normalizeNotificationToneUri(host.appUpdatesToneUri.value)
+        val reloadedAppUpdatesTone = normalizeNotificationToneUri(prefs.appUpdatesToneUri)
+        host.appUpdatesToneUri.value = reloadedAppUpdatesTone
+        if (previousAppUpdatesTone != reloadedAppUpdatesTone) {
+            val previousRevision = host.appUpdatesChannelRevision.value
+                .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+            val nextRevision = previousRevision + 1
+            prefs.appUpdatesChannelRevision = nextRevision
+            host.appUpdatesChannelRevision.value = nextRevision
+            val _ = app.linkpoint.viewer.update.UpdateNotifications.rotateChannel(
+                context = host.app,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = reloadedAppUpdatesTone,
             )
         }
     }
