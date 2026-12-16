@@ -75,7 +75,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -225,6 +226,8 @@ fun OutfitLookbookSheet(
     val isConnected = connState == ConnectionState.CONNECTED
     val pinnedIds by host.pinnedOutfitIds.collectAsState()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
 
     var localExpanded by rememberSaveable { mutableStateOf(true) }
@@ -245,7 +248,6 @@ fun OutfitLookbookSheet(
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
-    var busyOutfitId by remember { mutableStateOf<UUID?>(null) }
 
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
@@ -476,9 +478,9 @@ fun OutfitLookbookSheet(
                 items(visibleOutfits, key = { it.id }) { folder ->
                     val isActive = folder.id == activeBaseOutfitId
                     val isPinned = folder.id in pinnedIds
+                    val isThisOutfitBusy = activeOutfitOperationFolderId == folder.id
                     val isFolderExpanded = folder.id in expandedOutfitIds
                     val isFolderLoading = folder.id in loadingOutfitIds
-                    val isOutfitSwapBusy = busyOutfitId != null
                     val itemCount = remember(inv, folder.id) {
                         if (folder.id in inv.loaded) {
                             inv.items[folder.id]
@@ -554,6 +556,16 @@ fun OutfitLookbookSheet(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    if (isThisOutfitBusy) {
+                                        CrystalLoader(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .linkpointPoliteStatus("Updating ${folder.name}…")
+                                                .testTag("lookbook_outfit_busy_${folder.id}"),
+                                            variant = CrystalLoaderVariant.Inline,
+                                            contentDescription = null,
+                                        )
+                                    }
                                     Icon(
                                         imageVector = if (isFolderExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                         contentDescription = stringResource(
@@ -577,7 +589,7 @@ fun OutfitLookbookSheet(
                                         isConnected = isConnected,
                                         isOutfitSwapBusy = isOutfitSwapBusy,
                                         onWearItem = { contentItem: InventoryItem, replace: Boolean ->
-                                            if (busyOutfitId == null && isConnected) {
+                                            if (!isOutfitSwapBusy && isConnected) {
                                                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                                 status = executeOutfitItemWearAction(resolvedName, replace = replace) {
                                                     host.session.wearItemResult(contentItem, replace = replace)
@@ -585,7 +597,7 @@ fun OutfitLookbookSheet(
                                             }
                                         },
                                         onTakeOffOrDetachItem = { contentItem: InventoryItem ->
-                                            if (busyOutfitId == null && isConnected) {
+                                            if (!isOutfitSwapBusy && isConnected) {
                                                 val itemState = InventoryActionLogic.resolveSavedOutfitItemActions(
                                                     state = inv,
                                                     item = contentItem,
@@ -601,7 +613,7 @@ fun OutfitLookbookSheet(
                                             }
                                         },
                                         onRemoveItemFromOutfit = { contentItem: InventoryItem ->
-                                            if (busyOutfitId == null && isConnected) {
+                                            if (!isOutfitSwapBusy && isConnected) {
                                                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                                 scope.launch {
                                                     status = executeOutfitItemRemoveFromOutfitAction(
@@ -623,15 +635,10 @@ fun OutfitLookbookSheet(
                                 ) {
                                     ThemedButton(
                                         onClick = {
-                                            if (busyOutfitId != null) return@ThemedButton
-                                            busyOutfitId = folder.id
+                                            if (isOutfitSwapBusy) return@ThemedButton
                                             scope.launch {
-                                                try {
-                                                    status = executeOutfitWearAction(folder.name, replace = true) {
-                                                        host.session.wearOutfitFolderResult(folder.id, replace = true)
-                                                    }
-                                                } finally {
-                                                    busyOutfitId = null
+                                                status = executeOutfitWearAction(folder.name, replace = true) {
+                                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
                                                 }
                                             }
                                         },
@@ -651,15 +658,10 @@ fun OutfitLookbookSheet(
                                     }
                                     ThemedButton(
                                         onClick = {
-                                            if (busyOutfitId != null) return@ThemedButton
-                                            busyOutfitId = folder.id
+                                            if (isOutfitSwapBusy) return@ThemedButton
                                             scope.launch {
-                                                try {
-                                                    status = executeOutfitWearAction(folder.name, replace = false) {
-                                                        host.session.wearOutfitFolderResult(folder.id, replace = false)
-                                                    }
-                                                } finally {
-                                                    busyOutfitId = null
+                                                status = executeOutfitWearAction(folder.name, replace = false) {
+                                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
                                                 }
                                             }
                                         },
@@ -686,41 +688,15 @@ fun OutfitLookbookSheet(
         }
     }
 
-    if (showSaveOutfit) {
-        val pendingThumb = candidateThumbnail
-        SaveOutfitDialog(
-            host = host,
-            candidateThumbnail = pendingThumb,
-            onDismiss = {
-                showSaveOutfit = false
-                candidateThumbnail = null
-            },
-            onSave = { outfitName, saveThumb ->
-                showSaveOutfit = false
-                candidateThumbnail = null
-                scope.launch {
-                    try {
-                        val result = host.session.saveCurrentOutfitResult(outfitName)
-                        val savedFolderId = extractSavedOutfitFolderId(result)
-                        if (saveThumb && pendingThumb != null && savedFolderId != null) {
-                            withContext(Dispatchers.IO) {
-                                val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
-                            }
-                        }
-                        status = OutfitStatusMessage(
-                            text = InventoryActionLogic.formatSaveOutfitResult(result),
-                            isError = !result.isSuccess,
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        status = OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() } ?: "—",
-                            isError = true,
-                        )
-                    }
-                }
-            },
-        )
-    }
+    SaveOutfitDialogHost(
+        visible = showSaveOutfit,
+        host = host,
+        candidateThumbnail = candidateThumbnail,
+        scope = scope,
+        onDismiss = {
+            showSaveOutfit = false
+            candidateThumbnail = null
+        },
+        onStatus = { status = it },
+    )
 }

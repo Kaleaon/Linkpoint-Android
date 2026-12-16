@@ -748,7 +748,7 @@ private fun OutfitsAndWornTab(
     val cs = MaterialTheme.colorScheme
     var loading by remember { mutableStateOf(false) }
     var savingInPlace by remember { mutableStateOf(false) }
-    var busyOutfitId by remember { mutableStateOf<UUID?>(null) }
+    val busyOutfitId by host.session.activeOutfitOperationFolderId.collectAsState()
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
@@ -1273,48 +1273,33 @@ private fun OutfitsAndWornTab(
                             },
                             onWear = {
                                 if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                                busyOutfitId = folder.id
                                 scope.launch {
-                                    try {
-                                        status =
-                                            executeOutfitWearAction(folder.name, replace = true) {
-                                                host.session.wearOutfitFolderResult(folder.id, replace = true)
-                                            }
-                                    } finally {
-                                        busyOutfitId = null
-                                    }
+                                    status =
+                                        executeOutfitWearAction(folder.name, replace = true) {
+                                            host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                        }
                                 }
                             },
                             onAdd = {
                                 if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                                busyOutfitId = folder.id
                                 scope.launch {
-                                    try {
-                                        status =
-                                            executeOutfitWearAction(folder.name, replace = false) {
-                                                host.session.wearOutfitFolderResult(folder.id, replace = false)
-                                            }
-                                    } finally {
-                                        busyOutfitId = null
-                                    }
+                                    status =
+                                        executeOutfitWearAction(folder.name, replace = false) {
+                                            host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                        }
                                 }
                             },
                             onRemove = {
                                 if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                                busyOutfitId = folder.id
                                 scope.launch {
-                                    try {
-                                        status =
-                                            executeOutfitRemoveAction(
-                                                folderName = folder.name,
-                                                fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
-                                                fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
-                                            ) {
-                                                host.session.removeOutfitFolderResult(folder.id)
-                                            }
-                                    } finally {
-                                        busyOutfitId = null
-                                    }
+                                    status =
+                                        executeOutfitRemoveAction(
+                                            folderName = folder.name,
+                                            fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                            fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                        ) {
+                                            host.session.removeOutfitFolderResult(folder.id)
+                                        }
                                 }
                             },
                             onRename = { renameTarget = folder },
@@ -1394,48 +1379,33 @@ private fun OutfitsAndWornTab(
                     },
                     onWear = {
                         if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                        busyOutfitId = folder.id
                         scope.launch {
-                            try {
-                                status =
-                                    executeOutfitWearAction(folder.name, replace = true) {
-                                        host.session.wearOutfitFolderResult(folder.id, replace = true)
-                                    }
-                            } finally {
-                                busyOutfitId = null
-                            }
+                            status =
+                                executeOutfitWearAction(folder.name, replace = true) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                }
                         }
                     },
                     onAdd = {
                         if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                        busyOutfitId = folder.id
                         scope.launch {
-                            try {
-                                status =
-                                    executeOutfitWearAction(folder.name, replace = false) {
-                                        host.session.wearOutfitFolderResult(folder.id, replace = false)
-                                    }
-                            } finally {
-                                busyOutfitId = null
-                            }
+                            status =
+                                executeOutfitWearAction(folder.name, replace = false) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                }
                         }
                     },
                     onRemove = {
                         if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                        busyOutfitId = folder.id
                         scope.launch {
-                            try {
-                                status =
-                                    executeOutfitRemoveAction(
-                                        folderName = folder.name,
-                                        fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
-                                        fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
-                                    ) {
-                                        host.session.removeOutfitFolderResult(folder.id)
-                                    }
-                            } finally {
-                                busyOutfitId = null
-                            }
+                            status =
+                                executeOutfitRemoveAction(
+                                    folderName = folder.name,
+                                    fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                    fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                ) {
+                                    host.session.removeOutfitFolderResult(folder.id)
+                                }
                         }
                     },
                     onRename = { renameTarget = folder },
@@ -1664,43 +1634,17 @@ private fun OutfitsAndWornTab(
         }
     }
 
-    if (showSaveOutfit) {
-        val pendingThumb = candidateThumbnail
-        SaveOutfitDialog(
-            host = host,
-            candidateThumbnail = pendingThumb,
-            onDismiss = {
-                showSaveOutfit = false
-                candidateThumbnail = null
-            },
-            onSave = { outfitName, saveThumb ->
-                showSaveOutfit = false
-                candidateThumbnail = null
-                scope.launch {
-                    try {
-                        val result = host.session.saveCurrentOutfitResult(outfitName)
-                        val savedFolderId = extractSavedOutfitFolderId(result)
-                        if (saveThumb && pendingThumb != null && savedFolderId != null) {
-                            withContext(Dispatchers.IO) {
-                                val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
-                            }
-                        }
-                        status = OutfitStatusMessage(
-                            text = InventoryActionLogic.formatSaveOutfitResult(result),
-                            isError = !result.isSuccess,
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        status = OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() } ?: "Save failed",
-                            isError = true,
-                        )
-                    }
-                }
-            },
-        )
-    }
+    SaveOutfitDialogHost(
+        visible = showSaveOutfit,
+        host = host,
+        candidateThumbnail = candidateThumbnail,
+        scope = scope,
+        onDismiss = {
+            showSaveOutfit = false
+            candidateThumbnail = null
+        },
+        onStatus = { status = it },
+    )
 
     val pendingRename = renameTarget
     if (pendingRename != null) {

@@ -7,8 +7,14 @@
     <string name="automation_builder_new_title">新建例程</string>
     <string name="automation_builtin_routines_heading">内置例程</string>
     <string name="automation_cancel_button">取消</string>
+    <string name="automation_cancel_edit_button">取消编辑</string>
     <string name="automation_cooldown_section_title">冷却时间</string>
+    <string name="automation_custom_chip">自定义</string>
+    <string name="automation_custom_cooldown_label">自定义冷却（%1$d–%2$d秒）</string>
+    <string name="automation_custom_debounce_label">自定义延迟（%1$d–%2$d秒）</string>
+    <string name="automation_custom_range_error">请输入%1$d到%2$d秒之间的整数。</string>
     <string name="automation_custom_routines_heading">自定义例程</string>
+    <string name="automation_custom_seconds_chip">自定义：%1$d秒</string>
     <string name="automation_debounce_section_title">运行前延迟</string>
     <string name="automation_delete_button">删除</string>
     <string name="automation_delete_routine_body">要移除“%1$s”及其绑定的自动规则吗？</string>
@@ -17,11 +23,17 @@
     <string name="automation_delete_rule_title">删除自动规则？</string>
     <string name="automation_duplicate_button">复制</string>
     <string name="automation_edit_button">编辑</string>
+    <string name="automation_edit_step_cd">编辑步骤</string>
+    <string name="automation_edit_step_section_title">编辑第 %1$d 步</string>
+    <string name="automation_hint_pick_or_enter_ao_set">请选择一个 AO 套装或输入 AO 套装名称。</string>
+    <string name="automation_hint_pick_or_enter_landmark">请选择主页、地标，或输入区域名称或 SLURL。</string>
+    <string name="automation_hint_pick_or_enter_outfit">请选择已保存的穿搭或输入穿搭文件夹名称。</string>
     <string name="automation_icon_club">俱乐部</string>
     <string name="automation_icon_custom">自定义</string>
     <string name="automation_icon_safety">安全</string>
     <string name="automation_icon_section_title">图标</string>
     <string name="automation_icon_stealth">隐身</string>
+    <string name="automation_landmark_home_chip">主页</string>
     <string name="automation_match_parcel_label">地块名称过滤（留空匹配任意）</string>
     <string name="automation_match_region_label">区域名称过滤（留空匹配任意）</string>
     <string name="automation_move_down_cd">下移</string>
@@ -42,6 +54,14 @@
     <string name="automation_rules_subtitle">在区域、地块、省电、温控或后台切换时自动运行例程。</string>
     <string name="automation_run_button">运行</string>
     <string name="automation_save_button">保存</string>
+    <string name="automation_save_hint_routine_name">请输入例程名称以保存。</string>
+    <string name="automation_save_hint_routine_name_and_steps">请输入例程名称并至少添加一个步骤以保存。</string>
+    <string name="automation_save_hint_routine_steps">请至少添加一个步骤以保存。</string>
+    <string name="automation_save_hint_rule_custom_timing">请输入有效的自定义延迟或冷却时间以保存。</string>
+    <string name="automation_save_hint_rule_loop_guard">请选择不含传送步骤的例程或更改触发条件以保存。</string>
+    <string name="automation_save_hint_rule_name">请输入规则名称以保存。</string>
+    <string name="automation_save_hint_rule_name_and_routine">请输入规则名称并选择一个例程以保存。</string>
+    <string name="automation_save_hint_rule_routine">请选择一个例程以保存。</string>
     <string name="automation_seconds_short">%1$d 秒</string>
     <string name="automation_step_ao_set">AO 套装</string>
     <string name="automation_step_camera">镜头</string>
@@ -76,6 +96,7 @@
     <string name="automation_trigger_section_title">触发事件</string>
     <string name="automation_trigger_thermal">温控</string>
     <string name="automation_undo_button">撤销</string>
+    <string name="automation_update_step_button">更新步骤</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
     <string name="hud_layout_padding_bottom_label">底部边距</string>
@@ -121,6 +142,8 @@
     <string name="planet_readout_grounded">地面</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · 种子 %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">隐私护盾开启时消息已隐藏</string>
+    <string name="privacy_shield_redacted_chat_sender">私密聊天</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
     <string name="quick_routines_dismiss_button">关闭</string>
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>
@@ -241,6 +264,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">停止动画、撤销脚本权限并释放控制</string>
     <string name="world_avatar_health_stop_revoke_title">停止动画并撤销权限</string>
     <string name="world_avatar_health_title">化身状态</string>
+    <string name="world_beacon_media">媒体</string>
+    <string name="world_beacon_media_title">媒体源信标</string>
+    <string name="world_beacon_particle">粒子</string>
+    <string name="world_beacon_particle_title">粒子源信标</string>
+    <string name="world_beacon_physical">物理</string>
+    <string name="world_beacon_physical_title">物理对象信标</string>
+    <string name="world_beacon_range_label">信标范围</string>
+    <string name="world_beacon_scripted">脚本</string>
+    <string name="world_beacon_scripted_title">脚本对象信标</string>
+    <string name="world_beacon_sound">声音</string>
+    <string name="world_beacon_sound_title">声源对象信标</string>
+    <string name="world_beacon_touch_scripted">触摸</string>
+    <string name="world_beacon_touch_scripted_title">触摸脚本信标</string>
+    <string name="world_beacon_width_label">信标宽度</string>
+    <string name="world_beacons_highlights_section">信标与透明高亮</string>
+    <string name="world_beacons_highlights_subtitle">高亮显示透明表面，并在 3D 场景中定位脚本、物理、声音、粒子或媒体对象</string>
     <string name="world_build_axis_decrease_cd">将 %1$s 减少 %2$s</string>
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
@@ -264,6 +303,7 @@
     <string name="world_build_studio_delink">脱钩</string>
     <string name="world_build_studio_description">说明</string>
     <string name="world_build_studio_edit">编辑</string>
+    <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
     <string name="world_build_studio_f">F%1$s 号机车</string>
     <string name="world_build_studio_face_selected">F%1$d 脸部图像</string>
@@ -322,6 +362,8 @@
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
     <string name="world_build_studio_link">链接</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">正在从模拟器装入对象内容…</string>
+    <string name="world_build_studio_local_offset_section">局部偏移 (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">局部偏移 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">手动 UUID</string>
     <string name="world_build_studio_mode_legacy">遗产</string>
     <string name="world_build_studio_mode_pbr">PBR 材料</string>
@@ -331,10 +373,13 @@
     <string name="world_build_studio_multi_select">多选择</string>
     <string name="world_build_studio_name">名称</string>
     <string name="world_build_studio_new_script">新建脚本</string>
+    <string name="world_build_studio_next_part">下一个部件</string>
     <string name="world_build_studio_no_asset_selected">无选中</string>
     <string name="world_build_studio_no_copy_badge">不可复制（将移出库存）</string>
     <string name="world_build_studio_object_contains_no_items">对象没有项目 。</string>
     <string name="world_build_studio_open_full_perms">打开完整圆形标签</string>
+    <string name="world_build_studio_part_child_badge">子部件 %1$d / %2$d</string>
+    <string name="world_build_studio_part_root_badge">根部件 (1 / %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">组合</string>
     <string name="world_build_studio_pbr_alpha_cutoff">阿尔法截断</string>
     <string name="world_build_studio_pbr_alpha_mask">遮罩</string>
@@ -392,9 +437,12 @@
     <string name="world_build_studio_picker_title_texture">选择纹理</string>
     <string name="world_build_studio_picker_up">上边</string>
     <string name="world_build_studio_position_section">职位(m)</string>
+    <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_quick_permissions">快速权限</string>
     <string name="world_build_studio_read">读取</string>
+    <string name="world_build_studio_region_pos_section">区域坐标 (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">区域坐标 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">永久删除此对象的内容中的\"%1$s\"吗 ?</string>
     <string name="world_build_studio_remove_from_object_title">从对象中移除吗 ?</string>
     <string name="world_build_studio_repeat_u">重复 U 时</string>
@@ -404,6 +452,35 @@
     <string name="world_build_studio_rot_z">烂Z</string>
     <string name="world_build_studio_rotation">旋转</string>
     <string name="world_build_studio_rotation_section">旋转( deg)</string>
+    <string name="world_build_studio_script_reset">重置脚本</string>
+    <string name="world_build_studio_script_reset_status">已重置 %1$s</string>
+    <string name="world_build_studio_script_run">运行脚本</string>
+    <string name="world_build_studio_script_started_status">已启动 %1$s</string>
+    <string name="world_build_studio_script_status_running">运行中</string>
+    <string name="world_build_studio_script_status_stopped">已停止</string>
+    <string name="world_build_studio_script_stop">停止脚本</string>
+    <string name="world_build_studio_script_stopped_status">已停止 %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">全部重置</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="other">确定要重置 %2$s 中的 %1$d 个脚本吗？</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">重置全部脚本？</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="other">已重置 %2$s 中的 %1$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">全部运行</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="other">已启动 %2$s 中的 %1$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">脚本 (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">全部停止</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="other">确定要停止 %2$s 中的 %1$d 个脚本吗？</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">停止全部脚本？</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="other">已停止 %2$s 中的 %1$d 个脚本</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
@@ -443,6 +520,8 @@
         <item quantity="other">显示最近本地聊天，%1$d 条未读消息</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">打开最近本地聊天</string>
+    <string name="world_clear_overlays_cd">清除所有已启用的分类信标和透明高亮</string>
+    <string name="world_clear_overlays_chip">清除叠加</string>
     <string name="world_confirm_delete_action">删除</string>
     <string name="world_confirm_delete_object_message">删除区域中的\"%1$s\", 如果您有权限, 将其发送到回收站。 此动作运行在模拟器上 。</string>
     <string name="world_confirm_delete_object_title">删除 Inter- World 对象 ?</string>
@@ -474,6 +553,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">还没有主动的手势。 请从下面的目录中激活手势 。</string>
     <string name="world_gestures_open_your_gestures_folder_in">如果您的手势尚未加载, 请在目录中打开您的手势文件夹 。</string>
     <string name="world_gyro_recenter_chip">陀螺仪居中</string>
+    <string name="world_highlight_transparent_summary">将不可见和半透明的图元及网格面以半透明红色着色显示</string>
+    <string name="world_highlight_transparent_title">高亮透明表面</string>
     <string name="world_hud_action_adjust">调整</string>
     <string name="world_hud_action_detach">调试</string>
     <string name="world_hud_hidden_badge">隐藏</string>
@@ -662,8 +743,13 @@
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
     <string name="world_phototools_sun_elevation">太阳升华</string>
+    <string name="world_phototools_tab_camera">相机</string>
+    <string name="world_phototools_tab_capture">拍摄</string>
+    <string name="world_phototools_tab_environment">天空</string>
+    <string name="world_phototools_tab_look">风格</string>
     <string name="world_phototools_temperature">色温</string>
     <string name="world_phototools_three_way_color_grading">三向调色</string>
     <string name="world_phototools_tint">色调</string>
@@ -738,6 +824,10 @@
     <string name="world_quick_prefs_hover_text">悬浮文本</string>
     <string name="world_quick_prefs_joystick_horizontal_section">横向游戏棒</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
+    <string name="world_quick_prefs_privacy_section">隐私</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
+    <string name="world_quick_prefs_privacy_shield_summary">隐藏 L$ 余额、区域名称、名牌、悬浮文本和通知预览</string>
+    <string name="world_quick_prefs_privacy_shield_title">隐私护盾</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
     <string name="world_quick_prefs_thumbstick_section">缩略图插座</string>
@@ -765,6 +855,7 @@
     <string name="world_shared_media_chip_label">媒体</string>
     <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
     <string name="world_shared_media_face_chip">面额 %1$d</string>
+    <string name="world_shared_media_hud_subtitle">所有者: %1$s · HUD · 面 %2$d</string>
     <string name="world_shared_media_live">活着</string>
     <string name="world_shared_media_no_url">在 Face %1$d 上没有配置媒体 URL</string>
     <string name="world_shared_media_probing">探测媒体…</string>

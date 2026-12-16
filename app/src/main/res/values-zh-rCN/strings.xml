@@ -194,12 +194,18 @@
     <string name="group_land_teleport_failed">无法传送到此地块。</string>
     <string name="group_land_tier_panel_title">土地与配额贡献</string>
     <string name="group_land_your_contribution_label">你的贡献 (m²)</string>
+    <string name="group_member_action_send_im">发送私聊</string>
+    <string name="group_member_action_view_profile">查看资料</string>
     <string name="group_member_actions_cd">成员操作</string>
     <plurals name="group_member_count">
         <item quantity="other">%1$d成员</item>
     </plurals>
+    <string name="group_member_friend_request_failed">无法发送好友请求。</string>
+    <string name="group_member_friend_request_sent">已向 %1$s 发送好友请求。</string>
     <string name="group_member_owner_badge">拥有者</string>
     <string name="group_member_status_unknown">离线</string>
+    <string name="group_member_teleport_offer_failed">无法发送传送邀请。</string>
+    <string name="group_member_teleport_offer_sent">已向 %1$s 发送传送邀请。</string>
     <string name="group_members_empty">没有成员符合你的过滤器。</string>
     <string name="group_members_load_more">加载更多成员(%2$d中的%1$d)</string>
     <string name="group_members_loading">正在装入会员名册…</string>
@@ -452,6 +458,7 @@
     <string name="inventory_settings_use_shared">使用共享环境</string>
     <string name="inventory_settings_use_shared_desc">清除本地覆盖并恢复区域/地块光照</string>
     <string name="inventory_share_action_short">分享</string>
+    <string name="inventory_share_clear_search_cd">清除搜索</string>
     <string name="inventory_share_dialog_title">共享\"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">按名称或 UUID 搜索目录…</string>
     <string name="inventory_share_empty_friends">没有朋友跟你的过滤器吻合</string>
@@ -699,6 +706,10 @@
     <string name="qs_tile_away_label">Linkpoint 远去</string>
     <string name="qs_tile_busy_label">Linkpoint 忙碌</string>
     <string name="qs_tile_content_description">%1$s，%2$s</string>
+    <string name="qs_tile_privacy_shield_label">隐私护盾</string>
+    <string name="qs_tile_privacy_shield_off">已关闭</string>
+    <string name="qs_tile_privacy_shield_on">已保护</string>
+    <string name="qs_tile_privacy_shield_recording">自动（录屏中）</string>
     <string name="qs_tile_voice_mic_live">麦克风开启</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 语音</string>
     <string name="qs_tile_voice_off">语音关闭</string>

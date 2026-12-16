@@ -14,14 +14,21 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -564,9 +571,64 @@ internal fun ShellBadgedTabIcon(
 }
 
 /**
+ * Combined non-IME safe-area [WindowInsets] covering system bars (status & navigation),
+ * display cutouts (notches, punch-holes, waterfalls), and desktop/freeform window caption bars.
+ *
+ * Intentionally omits [WindowInsets.ime] so persistent chrome (top bars, navigation rails, and
+ * `Scaffold` outer frames) remains anchored while [keyboardSafeScaffoldBody] or explicit
+ * `.imePadding()` lifts text inputs above the soft keyboard.
+ */
+@Composable
+internal fun safeAreaChromeInsets(): WindowInsets = WindowInsets.systemBars
+    .union(WindowInsets.displayCutout)
+    .union(WindowInsets.captionBar)
+
+/**
+ * Pads and consumes safe-area chrome insets (system bars, display cutouts, and desktop caption
+ * bars) along the specified [sides]. Uses [WindowInsetsSides.Start]/[WindowInsetsSides.End]
+ * rather than hardcoded left/right edges so RTL layouts mirror automatically.
+ */
+internal fun Modifier.safeAreaChromePadding(sides: WindowInsetsSides): Modifier = composed {
+    val insets = safeAreaChromeInsets().only(sides)
+    this
+        .windowInsetsPadding(insets)
+        .consumeWindowInsets(insets)
+}
+
+/**
+ * Pads and consumes all four edges of [safeAreaChromeInsets] (system bars, display cutouts,
+ * and desktop caption bars) without IME insets so drawers, overlays, and full-screen dialogs
+ * stay clear of cutouts and window title bars while pairing cleanly with `.imePadding()`.
+ */
+internal fun Modifier.safeAreaChromePadding(): Modifier = composed {
+    val insets = safeAreaChromeInsets()
+    this
+        .windowInsetsPadding(insets)
+        .consumeWindowInsets(insets)
+}
+
+/**
+ * Top-bar safe-area inset modifier covering top and horizontal edges
+ * (status bar, desktop caption bar, and top/side display cutouts).
+ */
+internal fun Modifier.safeTopBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+
+/**
+ * Navigation-rail safe-area inset modifier covering start and vertical edges
+ * (status bar, desktop caption bar, navigation bar, and start/top/bottom display cutouts).
+ */
+internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
+
+/**
+ * Bottom-bar safe-area inset modifier covering bottom and horizontal edges
+ * (navigation bar and bottom/side display cutouts).
+ */
+internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+
+/**
  * Reusable vertically scrollable wide-screen navigation rail container that guarantees
- * `.verticalScroll(rememberScrollState())`, `.selectableGroup()`, and optional system-bar
- * insets so lower tabs never clip in compact landscape viewports.
+ * `.verticalScroll(rememberScrollState())`, `.selectableGroup()`, and optional safe-area
+ * start/vertical insets so tabs never clip or intersect cutouts or caption bars.
  */
 @Composable
 internal fun ScrollableShellRail(
@@ -585,14 +647,14 @@ internal fun ScrollableShellRail(
     }
     Column(
         modifier = modifier
-            .then(adaptiveWidthModifier)
             .then(
                 if (applySystemBarPadding) {
-                    Modifier.statusBarsPadding().navigationBarsPadding()
+                    Modifier.safeStartRailPadding()
                 } else {
                     Modifier
                 },
             )
+            .then(adaptiveWidthModifier)
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
             .selectableGroup(),
@@ -604,7 +666,8 @@ internal fun ScrollableShellRail(
 
 /**
  * Shared top-bar frame that anchors [ErrorRecoveryBanner] inside the `Scaffold` `topBar` slot
- * with status-bar padding across all 17 shells.
+ * with top and horizontal safe-area insets (status bar, desktop caption bar, and display cutouts)
+ * across all 17 shells.
  */
 @Composable
 internal fun ShellTopBarFrame(
@@ -616,7 +679,7 @@ internal fun ShellTopBarFrame(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier),
+            .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
     ) {
         ErrorRecoveryBanner(host)
         content()

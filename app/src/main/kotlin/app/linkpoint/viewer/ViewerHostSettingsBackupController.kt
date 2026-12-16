@@ -82,6 +82,7 @@ internal class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.syncPrivacyShieldFromPrefs()
         host.antiAliasingMode.value = prefs.antiAliasingMode
         host.ssaoQuality.value = prefs.ssaoQuality
         host.ssrEnabled.value = prefs.ssrEnabled
@@ -133,6 +134,13 @@ internal class ViewerHostSettingsBackupController(
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
         host.hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        host.worldHapticsEnabled.value = prefs.worldHapticsEnabled
+        host.gamepadRumbleEnabled.value = prefs.gamepadRumbleEnabled
+        host.worldHapticsIntensity.value = prefs.worldHapticsIntensity
+        host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
+        if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
+            host.worldHaptics.cancelAll()
+        }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
         host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
@@ -197,6 +205,14 @@ internal class ViewerHostSettingsBackupController(
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
 
@@ -206,6 +222,7 @@ internal class ViewerHostSettingsBackupController(
         host.biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
         host.biometricSavedAccountUnlockEnabled.value = prefs.biometricSavedAccountUnlockEnabled
+        host.lindenLedger.reloadGuardrails(accountKey)
         host.bugReporter.reloadPreferences()
         val scopePref = prefs.mcpAccessScope
         host.mcpAccessScope.value = scopePref

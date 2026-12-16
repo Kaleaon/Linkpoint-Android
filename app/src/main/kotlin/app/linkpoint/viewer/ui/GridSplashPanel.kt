@@ -436,7 +436,7 @@ fun GridSplashPanel(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .systemBarsPadding()
+                    .safeAreaChromePadding()
                     .padding(12.dp)
                     .testTag("grid_splash_web_dialog"),
             ) {

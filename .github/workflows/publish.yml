@@ -322,54 +322,7 @@ jobs:
       attestations: write
       id-token: write
     steps:
-      - name: Check release tag and monotonic version
-        id: release-guard
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_NUMBER: ${{ github.run_number }}
-        run: |
-          set -euo pipefail
-          TAG="v2.0.0.${RUN_NUMBER}"
-          if VIEW_ERR=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" 2>&1 >/dev/null); then
-            echo "Release ${TAG} already exists; skipping publish."
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-            echo "is_latest=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          VIEW_ERR_LOWER="${VIEW_ERR,,}"
-          if [[ "$VIEW_ERR_LOWER" != *"not found"* && "$VIEW_ERR_LOWER" != *"404"* && "$VIEW_ERR_LOWER" != *"no release"* ]]; then
-            echo "Unexpected error querying release ${TAG}: ${VIEW_ERR}" >&2
-            exit 1
-          fi
-
-          LATEST_TAG=""
-          if LATEST_OUT=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName' 2>&1); then
-            LATEST_TAG="$LATEST_OUT"
-          else
-            LATEST_ERR_LOWER="${LATEST_OUT,,}"
-            if [[ "$LATEST_ERR_LOWER" != *"not found"* && "$LATEST_ERR_LOWER" != *"404"* && "$LATEST_ERR_LOWER" != *"no release"* ]]; then
-              echo "Unexpected error querying latest release: ${LATEST_OUT}" >&2
-              exit 1
-            fi
-          fi
-
-          LATEST_RUN=0
-          if [[ "$LATEST_TAG" =~ \.([0-9]+)$ ]]; then
-            LATEST_RUN="${BASH_REMATCH[1]}"
-          fi
-
-          if (( 10#$RUN_NUMBER > 10#$LATEST_RUN )); then
-            IS_LATEST="true"
-          else
-            IS_LATEST="false"
-          fi
-
-          echo "Release ${TAG} does not exist yet (latest tag: ${LATEST_TAG:-none}, latest run: ${LATEST_RUN}); should_publish=true, is_latest=${IS_LATEST}"
-          echo "should_publish=true" >> "$GITHUB_OUTPUT"
-          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
-
       - name: Download release APK and symbol artifacts
-        if: steps.release-guard.outputs.should_publish == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}
@@ -377,7 +330,6 @@ jobs:
 
       - name: Derive release metadata and verify checksums
         id: metadata
-        if: steps.release-guard.outputs.should_publish == 'true'
         env:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
@@ -433,6 +385,95 @@ jobs:
             fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Check release tag and monotonic version
+        id: release-guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+          APK_FILENAME: ${{ steps.metadata.outputs.apk_filename }}
+          SHA256_FILENAME: ${{ steps.metadata.outputs.sha256_filename }}
+          HAS_NATIVE_SYMBOLS: ${{ steps.metadata.outputs.has_native_symbols }}
+          NATIVE_SYMBOLS_FILENAME: ${{ steps.metadata.outputs.native_symbols_filename }}
+          NATIVE_SYMBOLS_SHA256_FILENAME: ${{ steps.metadata.outputs.native_symbols_sha256_filename }}
+        run: |
+          set -euo pipefail
+          TAG="v2.0.0.${RUN_NUMBER}"
+
+          EXPECTED_FILES=(
+            "$APK_FILENAME"
+            "$SHA256_FILENAME"
+          )
+          if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+            EXPECTED_FILES+=("$NATIVE_SYMBOLS_FILENAME" "$NATIVE_SYMBOLS_SHA256_FILENAME")
+          fi
+
+          for f in "${EXPECTED_FILES[@]}"; do
+            if [ ! -s "release-assets/${f}" ]; then
+              echo "ERROR: Expected local release asset missing or empty: release-assets/${f}" >&2
+              exit 1
+            fi
+          done
+
+          RELEASE_STATE="missing"
+          VIEW_ERR_FILE="$(mktemp)"
+          trap 'rm -f "$VIEW_ERR_FILE"' EXIT
+
+          if VIEW_JSON=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets 2>"$VIEW_ERR_FILE"); then
+            IS_DRAFT="$(printf '%s' "$VIEW_JSON" | jq -r '.isDraft')"
+            ALL_ASSETS_MATCH="true"
+            for f in "${EXPECTED_FILES[@]}"; do
+              LOCAL_SIZE="$(stat -c '%s' "release-assets/${f}")"
+              REMOTE_SIZE="$(printf '%s' "$VIEW_JSON" | jq -r --arg name "$f" '[.assets[]? | select(.name == $name) | .size] | first // -1')"
+              if [ "$LOCAL_SIZE" -le 0 ] || [ "$REMOTE_SIZE" != "$LOCAL_SIZE" ]; then
+                echo "Release ${TAG} asset mismatch for ${f}: local=${LOCAL_SIZE} bytes, remote=${REMOTE_SIZE} bytes."
+                ALL_ASSETS_MATCH="false"
+              fi
+            done
+
+            if [ "$IS_DRAFT" = "false" ] && [ "$ALL_ASSETS_MATCH" = "true" ]; then
+              echo "Release ${TAG} is already published with all expected assets verified; skipping publish."
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              echo "is_latest=false" >> "$GITHUB_OUTPUT"
+              echo "release_state=published" >> "$GITHUB_OUTPUT"
+              exit 0
+            elif [ "$IS_DRAFT" = "true" ]; then
+              RELEASE_STATE="draft"
+              echo "Release ${TAG} exists as a draft; resuming asset upload and promotion."
+            else
+              RELEASE_STATE="partial_published"
+              echo "Release ${TAG} is published but missing or mismatched expected assets; repairing uploads."
+            fi
+          else
+            VIEW_ERR="$(cat "$VIEW_ERR_FILE")"
+            VIEW_ERR_LOWER="${VIEW_ERR,,}"
+            if [[ "$VIEW_ERR_LOWER" != *"not found"* && "$VIEW_ERR_LOWER" != *"404"* && "$VIEW_ERR_LOWER" != *"no release"* ]]; then
+              echo "Unexpected error querying release ${TAG}: ${VIEW_ERR}" >&2
+              exit 1
+            fi
+          fi
+
+          LATEST_TAG="$(
+            gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" | \
+              jq -r --arg current_tag "$TAG" \
+                '[.[] | select(.draft == false and .tag_name != $current_tag and (.tag_name | test("^v2\\.0\\.0\\.[0-9]+$")))] | sort_by(.tag_name | split(".") | last | tonumber) | last | .tag_name // ""'
+          )"
+
+          LATEST_RUN=0
+          if [[ "$LATEST_TAG" =~ \.([0-9]+)$ ]]; then
+            LATEST_RUN="${BASH_REMATCH[1]}"
+          fi
+
+          if (( 10#$RUN_NUMBER > 10#$LATEST_RUN )); then
+            IS_LATEST="true"
+          else
+            IS_LATEST="false"
+          fi
+
+          echo "Release ${TAG} state=${RELEASE_STATE} (latest published tag: ${LATEST_TAG:-none}, latest run: ${LATEST_RUN}); should_publish=true, is_latest=${IS_LATEST}"
+          echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
+          echo "release_state=${RELEASE_STATE}" >> "$GITHUB_OUTPUT"
 
       - name: Attest APK and symbol archive build provenance
         if: steps.release-guard.outputs.should_publish == 'true'
@@ -496,6 +537,7 @@ jobs:
           NATIVE_SYMBOLS_FILENAME: ${{ steps.metadata.outputs.native_symbols_filename }}
           NATIVE_SYMBOLS_SHA256_FILENAME: ${{ steps.metadata.outputs.native_symbols_sha256_filename }}
           IS_LATEST: ${{ steps.release-guard.outputs.is_latest }}
+          RELEASE_STATE: ${{ steps.release-guard.outputs.release_state }}
         run: |
           set -euo pipefail
           APK_PATH="release-assets/${APK_FILENAME}"
@@ -514,10 +556,63 @@ jobs:
             test -f "$NATIVE_SYMBOLS_SHA256_PATH"
             ASSETS+=("$NATIVE_SYMBOLS_PATH" "$NATIVE_SYMBOLS_SHA256_PATH")
           fi
-          gh release create "$RELEASE_TAG" \
-            "${ASSETS[@]}" \
-            --target "$COMMIT_SHA" \
-            --title "$RELEASE_TITLE" \
-            --notes-file release-body.md \
-            --generate-notes \
-            --latest="${IS_LATEST}"
+
+          # Phase 1: Create draft release or update existing draft metadata.
+          if [ "$RELEASE_STATE" = "missing" ]; then
+            gh release create "$RELEASE_TAG" \
+              --draft \
+              --target "$COMMIT_SHA" \
+              --title "$RELEASE_TITLE" \
+              --notes-file release-body.md \
+              --generate-notes
+          elif [ "$RELEASE_STATE" = "draft" ]; then
+            gh release edit "$RELEASE_TAG" \
+              --target "$COMMIT_SHA" \
+              --title "$RELEASE_TITLE" \
+              --notes-file release-body.md
+          elif [ "$RELEASE_STATE" = "partial_published" ]; then
+            echo "Repairing existing published release ${RELEASE_TAG}; skipping draft creation."
+          else
+            echo "ERROR: Unexpected RELEASE_STATE: ${RELEASE_STATE}" >&2
+            exit 1
+          fi
+
+          # Phase 2: Upload all expected assets with bounded retries and verify remote sizes.
+          MAX_UPLOAD_ATTEMPTS=3
+          UPLOAD_RETRY_BASE_SECONDS="${UPLOAD_RETRY_BASE_SECONDS:-5}"
+          UPLOAD_OK="false"
+          for attempt in $(seq 1 "$MAX_UPLOAD_ATTEMPTS"); do
+            echo "Uploading release assets to ${RELEASE_TAG} (attempt ${attempt}/${MAX_UPLOAD_ATTEMPTS})..."
+            if gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber; then
+              UPLOAD_OK="true"
+              break
+            fi
+            if [ "$attempt" -lt "$MAX_UPLOAD_ATTEMPTS" ]; then
+              BACKOFF_SECONDS=$((attempt * UPLOAD_RETRY_BASE_SECONDS))
+              echo "Asset upload attempt ${attempt} failed; retrying in ${BACKOFF_SECONDS}s..." >&2
+              sleep "$BACKOFF_SECONDS"
+            fi
+          done
+          if [ "$UPLOAD_OK" != "true" ]; then
+            echo "ERROR: Failed to upload release assets to ${RELEASE_TAG} after ${MAX_UPLOAD_ATTEMPTS} attempts." >&2
+            exit 1
+          fi
+
+          REMOTE_ASSETS_JSON="$(gh release view "$RELEASE_TAG" --json assets)"
+          for asset_path in "${ASSETS[@]}"; do
+            asset_name="$(basename "$asset_path")"
+            local_size="$(stat -c '%s' "$asset_path")"
+            remote_size="$(printf '%s' "$REMOTE_ASSETS_JSON" | jq -r --arg name "$asset_name" '[.assets[]? | select(.name == $name) | .size] | first // -1')"
+            if [ "$local_size" -le 0 ] || [ "$remote_size" != "$local_size" ]; then
+              echo "ERROR: Remote asset verification failed for ${asset_name}: local=${local_size} bytes, remote=${remote_size} bytes." >&2
+              exit 1
+            fi
+            echo "Verified remote asset ${asset_name} (${remote_size} bytes)."
+          done
+
+          # Phase 3: Promote the draft release (or update --latest when repairing a partial release).
+          if [ "$RELEASE_STATE" = "partial_published" ]; then
+            gh release edit "$RELEASE_TAG" --latest="${IS_LATEST}"
+          else
+            gh release edit "$RELEASE_TAG" --draft=false --latest="${IS_LATEST}"
+          fi

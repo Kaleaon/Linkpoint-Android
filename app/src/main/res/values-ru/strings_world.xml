@@ -7,8 +7,14 @@
     <string name="automation_builder_new_title">Новый сценарий</string>
     <string name="automation_builtin_routines_heading">Встроенные сценарии</string>
     <string name="automation_cancel_button">Отмена</string>
+    <string name="automation_cancel_edit_button">Отменить правку</string>
     <string name="automation_cooldown_section_title">Пауза повтора</string>
+    <string name="automation_custom_chip">Своё</string>
+    <string name="automation_custom_cooldown_label">Своя пауза (%1$d–%2$d с)</string>
+    <string name="automation_custom_debounce_label">Своя задержка (%1$d–%2$d с)</string>
+    <string name="automation_custom_range_error">Введите целое число от %1$d до %2$d секунд.</string>
     <string name="automation_custom_routines_heading">Пользовательские сценарии</string>
+    <string name="automation_custom_seconds_chip">Своё: %1$d с</string>
     <string name="automation_debounce_section_title">Задержка перед запуском</string>
     <string name="automation_delete_button">Удалить</string>
     <string name="automation_delete_routine_body">Удалить «%1$s» и все привязанные автоправила?</string>
@@ -17,11 +23,17 @@
     <string name="automation_delete_rule_title">Удалить автоправило?</string>
     <string name="automation_duplicate_button">Дублировать</string>
     <string name="automation_edit_button">Изменить</string>
+    <string name="automation_edit_step_cd">Изменить шаг</string>
+    <string name="automation_edit_step_section_title">Изменить шаг %1$d</string>
+    <string name="automation_hint_pick_or_enter_ao_set">Выберите набор AO или введите его название.</string>
+    <string name="automation_hint_pick_or_enter_landmark">Выберите Дом, закладку или введите имя региона либо SLURL.</string>
+    <string name="automation_hint_pick_or_enter_outfit">Выберите сохранённый образ или введите имя папки образа.</string>
     <string name="automation_icon_club">Клуб</string>
     <string name="automation_icon_custom">Свой</string>
     <string name="automation_icon_safety">Защита</string>
     <string name="automation_icon_section_title">Значок</string>
     <string name="automation_icon_stealth">Невидимка</string>
+    <string name="automation_landmark_home_chip">Дом</string>
     <string name="automation_match_parcel_label">Фильтр участка (пусто — любой)</string>
     <string name="automation_match_region_label">Фильтр региона (пусто — любой)</string>
     <string name="automation_move_down_cd">Вниз</string>
@@ -42,6 +54,14 @@
     <string name="automation_rules_subtitle">Автозапуск сценариев при смене региона, участка, батареи, нагрева или фона.</string>
     <string name="automation_run_button">Запустить</string>
     <string name="automation_save_button">Сохранить</string>
+    <string name="automation_save_hint_routine_name">Введите название сценария для сохранения.</string>
+    <string name="automation_save_hint_routine_name_and_steps">Введите название сценария и добавьте хотя бы один шаг для сохранения.</string>
+    <string name="automation_save_hint_routine_steps">Добавьте хотя бы один шаг для сохранения.</string>
+    <string name="automation_save_hint_rule_custom_timing">Введите корректную задержку или паузу для сохранения.</string>
+    <string name="automation_save_hint_rule_loop_guard">Выберите сценарий без телепортации или измените триггер для сохранения.</string>
+    <string name="automation_save_hint_rule_name">Введите название правила для сохранения.</string>
+    <string name="automation_save_hint_rule_name_and_routine">Введите название правила и выберите сценарий для сохранения.</string>
+    <string name="automation_save_hint_rule_routine">Выберите сценарий для сохранения.</string>
     <string name="automation_seconds_short">%1$d с</string>
     <string name="automation_step_ao_set">Набор AO</string>
     <string name="automation_step_camera">Камера</string>
@@ -76,6 +96,7 @@
     <string name="automation_trigger_section_title">Триггер</string>
     <string name="automation_trigger_thermal">Перегрев</string>
     <string name="automation_undo_button">Отменить</string>
+    <string name="automation_update_step_button">Обновить шаг</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
@@ -121,6 +142,8 @@
     <string name="planet_readout_grounded">На земле</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f м · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Зерно %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">Сообщение скрыто при активном Щите приватности</string>
+    <string name="privacy_shield_redacted_chat_sender">Личный чат</string>
     <string name="quick_routines_cancelled_banner">%1$s остановлен (%2$s)</string>
     <string name="quick_routines_dismiss_button">Закрыть</string>
     <string name="quick_routines_failed_banner">Сбой %1$s на шаге %2$d (%3$s): %4$s</string>
@@ -256,6 +279,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Остановить анимации, отозвать права скриптов и освободить управление</string>
     <string name="world_avatar_health_stop_revoke_title">Остановить анимации и отозвать права</string>
     <string name="world_avatar_health_title">Здоровье аватара</string>
+    <string name="world_beacon_media">Медиа</string>
+    <string name="world_beacon_media_title">Маяки источников медиа</string>
+    <string name="world_beacon_particle">Частицы</string>
+    <string name="world_beacon_particle_title">Маяки источников частиц</string>
+    <string name="world_beacon_physical">Физика</string>
+    <string name="world_beacon_physical_title">Маяки физических объектов</string>
+    <string name="world_beacon_range_label">Дальность маяков</string>
+    <string name="world_beacon_scripted">Скрипты</string>
+    <string name="world_beacon_scripted_title">Маяки скриптов</string>
+    <string name="world_beacon_sound">Звук</string>
+    <string name="world_beacon_sound_title">Маяки источников звука</string>
+    <string name="world_beacon_touch_scripted">Касание</string>
+    <string name="world_beacon_touch_scripted_title">Маяки скриптов касания</string>
+    <string name="world_beacon_width_label">Ширина маяков</string>
+    <string name="world_beacons_highlights_section">Маяки и подсветка</string>
+    <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
     <string name="world_build_axis_decrease_cd">Уменьшить %1$s на %2$s</string>
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
@@ -279,6 +318,7 @@
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
     <string name="world_build_studio_edit">Изменить</string>
+    <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
     <string name="world_build_studio_f">Г%1$s</string>
     <string name="world_build_studio_face_selected">Грань %1$d</string>
@@ -337,6 +377,8 @@
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_link">Связать</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Загрузка содержимого объекта с симулятора…</string>
+    <string name="world_build_studio_local_offset_section">Локальное смещение (м)</string>
+    <string name="world_build_studio_local_offset_subtitle">Локальное смещение %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">Ввести UUID</string>
     <string name="world_build_studio_mode_legacy">Классика</string>
     <string name="world_build_studio_mode_pbr">PBR-материал</string>
@@ -346,10 +388,13 @@
     <string name="world_build_studio_multi_select">Мультивыбор</string>
     <string name="world_build_studio_name">Имя</string>
     <string name="world_build_studio_new_script">Новый скрипт</string>
+    <string name="world_build_studio_next_part">Следующая часть</string>
     <string name="world_build_studio_no_asset_selected">Не выбрано</string>
     <string name="world_build_studio_no_copy_badge">Без копирования (переместится из инвентаря)</string>
     <string name="world_build_studio_object_contains_no_items">Объект не содержит предметов.</string>
     <string name="world_build_studio_open_full_perms">Открыть полную вкладку прав</string>
+    <string name="world_build_studio_part_child_badge">Дочерняя %1$d из %2$d</string>
+    <string name="world_build_studio_part_root_badge">Корень (1 из %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">Смешивание</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Порог альфы</string>
     <string name="world_build_studio_pbr_alpha_mask">Маска</string>
@@ -407,9 +452,12 @@
     <string name="world_build_studio_picker_title_texture">Выбрать текстуру</string>
     <string name="world_build_studio_picker_up">Вверх</string>
     <string name="world_build_studio_position_section">Позиция (м)</string>
+    <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_quick_permissions">Быстрые права</string>
     <string name="world_build_studio_read">Читать</string>
+    <string name="world_build_studio_region_pos_section">Позиция в регионе (м)</string>
+    <string name="world_build_studio_region_pos_subtitle">Позиция в регионе %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Безвозвратно удалить «%1$s» из содержимого этого объекта?</string>
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
@@ -419,6 +467,50 @@
     <string name="world_build_studio_rot_z">Повор. Z</string>
     <string name="world_build_studio_rotation">Поворот</string>
     <string name="world_build_studio_rotation_section">Поворот (град.)</string>
+    <string name="world_build_studio_script_reset">Сбросить скрипт</string>
+    <string name="world_build_studio_script_reset_status">Сброшен скрипт %1$s</string>
+    <string name="world_build_studio_script_run">Запустить скрипт</string>
+    <string name="world_build_studio_script_started_status">Запущен скрипт %1$s</string>
+    <string name="world_build_studio_script_status_running">Выполняется</string>
+    <string name="world_build_studio_script_status_stopped">Остановлен</string>
+    <string name="world_build_studio_script_stop">Остановить скрипт</string>
+    <string name="world_build_studio_script_stopped_status">Остановлен скрипт %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">Сбросить все</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">Сбросить %1$d скрипт в %2$s?</item>
+        <item quantity="few">Сбросить скрипты (%1$d) в %2$s?</item>
+        <item quantity="many">Сбросить скрипты (%1$d) в %2$s?</item>
+        <item quantity="other">Сбросить скрипты (%1$d) в %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">Сбросить все скрипты?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Сброшен %1$d скрипт в %2$s</item>
+        <item quantity="few">Сброшены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Сброшены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Сброшены скрипты (%1$d) в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Запустить все</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Запущен %1$d скрипт в %2$s</item>
+        <item quantity="few">Запущены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Запущены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Запущены скрипты (%1$d) в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Скрипты (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Остановить все</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">Остановить %1$d скрипт в %2$s?</item>
+        <item quantity="few">Остановить скрипты (%1$d) в %2$s?</item>
+        <item quantity="many">Остановить скрипты (%1$d) в %2$s?</item>
+        <item quantity="other">Остановить скрипты (%1$d) в %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">Остановить все скрипты?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Остановлен %1$d скрипт в %2$s</item>
+        <item quantity="few">Остановлены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">Выбран %1$d прим · #%2$d</item>
         <item quantity="few">Выбраны %1$d прима · Корень #%2$d</item>
@@ -464,6 +556,8 @@
         <item quantity="other">Показать недавний локальный чат, %1$d непрочитанного сообщения</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">Открыть недавний локальный чат</string>
+    <string name="world_clear_overlays_cd">Отключить все активные маяки категорий и подсветку прозрачного</string>
+    <string name="world_clear_overlays_chip">Скрыть слои</string>
     <string name="world_confirm_delete_action">Удалить</string>
     <string name="world_confirm_delete_object_message">Удаляет «%1$s» из региона и отправляет в Корзину, если у вас есть права. Действие выполняется на симуляторе.</string>
     <string name="world_confirm_delete_object_title">Удалить объект в мире?</string>
@@ -495,6 +589,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">Активных жестов пока нет. Активируйте жест из инвентаря ниже.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Откройте папку «Жесты» в Инвентаре, если ваши жесты ещё не загрузились.</string>
     <string name="world_gyro_recenter_chip">Центрировать гироскоп</string>
+    <string name="world_highlight_transparent_summary">Окрашивает невидимые и полупрозрачные грани примов и мешей в полупрозрачный красный</string>
+    <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
     <string name="world_hud_action_adjust">Настроить</string>
     <string name="world_hud_action_detach">Снять</string>
     <string name="world_hud_hidden_badge">Скрыт</string>
@@ -692,8 +788,13 @@
     <string name="world_phototools_shadows">Тени</string>
     <string name="world_phototools_sky_aurora">Небесное сияние</string>
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>
     <string name="world_phototools_sun_elevation">Высота солнца</string>
+    <string name="world_phototools_tab_camera">Камера</string>
+    <string name="world_phototools_tab_capture">Съемка</string>
+    <string name="world_phototools_tab_environment">Небо</string>
+    <string name="world_phototools_tab_look">Стиль</string>
     <string name="world_phototools_temperature">Температура</string>
     <string name="world_phototools_three_way_color_grading">3-полосная цветокоррекция</string>
     <string name="world_phototools_tint">Оттенок</string>
@@ -768,6 +869,10 @@
     <string name="world_quick_prefs_hover_text">Парящий текст</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Горизонталь джойстика</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
+    <string name="world_quick_prefs_privacy_section">Приватность</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">Автоматически активно во время записи экрана</string>
+    <string name="world_quick_prefs_privacy_shield_summary">Скрывает баланс L$, название региона, таблички имён, всплывающий текст и предпросмотр уведомлений</string>
+    <string name="world_quick_prefs_privacy_shield_title">Щит приватности</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_subtitle">Сценарии · Статус · Освещение · Графика</string>
     <string name="world_quick_prefs_thumbstick_section">Расположение стика</string>
@@ -795,6 +900,7 @@
     <string name="world_shared_media_chip_label">Медиа</string>
     <string name="world_shared_media_details_heading">Сведения об объекте и медиа</string>
     <string name="world_shared_media_face_chip">Грань %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Владелец: %1$s · HUD · Грань %2$d</string>
     <string name="world_shared_media_live">ЭФИР</string>
     <string name="world_shared_media_no_url">На грани %1$d не задан URL медиа</string>
     <string name="world_shared_media_probing">Проверка медиа…</string>

@@ -101,6 +101,8 @@ class AutoBugReporter(
 
     private val breadcrumbLock = Any()
     private val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
+    private val _breadcrumbRevision = MutableStateFlow(0L)
+    internal val breadcrumbRevision: StateFlow<Long> = _breadcrumbRevision.asStateFlow()
     private val storeLock = Any()
     private val diskLoadLock = Any()
     private val uploadMutex = Mutex()
@@ -310,6 +312,7 @@ class AutoBugReporter(
             if (last != null && last.category == category && last.message == sanitized) return
             if (breadcrumbs.size >= MAX_BREADCRUMBS) breadcrumbs.removeFirst()
             breadcrumbs.addLast(BugBreadcrumb(System.currentTimeMillis(), category, sanitized))
+            _breadcrumbRevision.value += 1L
         }
     }
 
@@ -638,6 +641,51 @@ class AutoBugReporter(
         return payload
     }
 
+    private fun buildOrCaptureUserFeedbackReport(
+        summary: String,
+        cleanNotes: String,
+        sceneReportMarkdown: String,
+        sceneObjectCount: Int,
+        sceneDrawnCount: Int,
+        snapshotJpegBytes: ByteArray?,
+        snapshotWidthPx: Int,
+        snapshotHeightPx: Int,
+        snapshotMimeType: String?,
+        snapshotThumbnailDataUri: String?,
+    ): BugReport {
+        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${appVersion.versionName}" }
+        val message = cleanNotes.ifBlank { cleanSummary }
+        return captureEvent(
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = cleanSummary,
+            message = message,
+            userNotes = cleanNotes,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotJpegBytes = snapshotJpegBytes,
+            snapshotWidthPx = snapshotWidthPx,
+            snapshotHeightPx = snapshotHeightPx,
+            snapshotMimeType = snapshotMimeType,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
+        ) ?: buildReport(
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = cleanSummary,
+            exceptionClass = null,
+            message = message,
+            stackTrace = "",
+            threadName = Thread.currentThread().name,
+            userNotes = cleanNotes,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotWidthPx = snapshotWidthPx,
+            snapshotHeightPx = snapshotHeightPx,
+            snapshotMimeType = snapshotMimeType,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
+        )
+    }
+
     /**
      * Convenience helper for manual "Send bug report" submission: creates a sanitized user report
      * with live session/device diagnostics and opens it as a pre-filled GitHub issue.
@@ -656,33 +704,15 @@ class AutoBugReporter(
         snapshotMimeType: String? = null,
         snapshotThumbnailDataUri: String? = null,
     ): GitHubIssuePayload {
-        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${appVersion.versionName}" }
         val cleanNotes = notes.trim()
         val created =
-            captureEvent(
-                severity = BugReportSeverity.USER_FEEDBACK,
-                title = cleanSummary,
-                message = cleanNotes.ifBlank { cleanSummary },
-                userNotes = cleanNotes,
+            buildOrCaptureUserFeedbackReport(
+                summary = summary,
+                cleanNotes = cleanNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotJpegBytes = snapshotJpegBytes,
-                snapshotWidthPx = snapshotWidthPx,
-                snapshotHeightPx = snapshotHeightPx,
-                snapshotMimeType = snapshotMimeType,
-                snapshotThumbnailDataUri = snapshotThumbnailDataUri,
-            ) ?: buildReport(
-                severity = BugReportSeverity.USER_FEEDBACK,
-                title = cleanSummary,
-                exceptionClass = null,
-                message = cleanNotes.ifBlank { cleanSummary },
-                stackTrace = "",
-                threadName = Thread.currentThread().name,
-                userNotes = cleanNotes,
-                sceneReportMarkdown = sceneReportMarkdown,
-                sceneObjectCount = sceneObjectCount,
-                sceneDrawnCount = sceneDrawnCount,
                 snapshotWidthPx = snapshotWidthPx,
                 snapshotHeightPx = snapshotHeightPx,
                 snapshotMimeType = snapshotMimeType,
@@ -1402,33 +1432,15 @@ class AutoBugReporter(
         snapshotMimeType: String? = null,
         snapshotThumbnailDataUri: String? = null,
     ): Pair<BugReport, BugReportSaveResult> {
-        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${appVersion.versionName}" }
         val cleanNotes = notes.trim()
         val created =
-            captureEvent(
-                severity = BugReportSeverity.USER_FEEDBACK,
-                title = cleanSummary,
-                message = cleanNotes.ifBlank { cleanSummary },
-                userNotes = cleanNotes,
+            buildOrCaptureUserFeedbackReport(
+                summary = summary,
+                cleanNotes = cleanNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotJpegBytes = snapshotJpegBytes,
-                snapshotWidthPx = snapshotWidthPx,
-                snapshotHeightPx = snapshotHeightPx,
-                snapshotMimeType = snapshotMimeType,
-                snapshotThumbnailDataUri = snapshotThumbnailDataUri,
-            ) ?: buildReport(
-                severity = BugReportSeverity.USER_FEEDBACK,
-                title = cleanSummary,
-                exceptionClass = null,
-                message = cleanNotes.ifBlank { cleanSummary },
-                stackTrace = "",
-                threadName = Thread.currentThread().name,
-                userNotes = cleanNotes,
-                sceneReportMarkdown = sceneReportMarkdown,
-                sceneObjectCount = sceneObjectCount,
-                sceneDrawnCount = sceneDrawnCount,
                 snapshotWidthPx = snapshotWidthPx,
                 snapshotHeightPx = snapshotHeightPx,
                 snapshotMimeType = snapshotMimeType,
