@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
@@ -1271,7 +1272,7 @@ private fun Messages(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { openId = null },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
@@ -1297,7 +1298,7 @@ private fun Messages(
                         )
                     }
                     if (id != me && sid != null) {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = {
                                 val hasMic = ContextCompat.checkSelfPermission(
                                     imCtx,
@@ -1333,7 +1334,7 @@ private fun Messages(
                             )
                         }
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { host.openProfile(id, openName) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1646,7 +1647,7 @@ internal fun ConferenceConversationView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                IconButton(
+                ThemedIconButton(
                     onClick = onBack,
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
@@ -2248,7 +2249,7 @@ private fun GroupsChat(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { openGroupId = null },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
@@ -2275,7 +2276,7 @@ private fun GroupsChat(
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = {
                                     val hasMic = ContextCompat.checkSelfPermission(
                                         groupCtx,
@@ -3266,7 +3267,7 @@ private fun Composer(
                     maxLines = 4,
                 )
                 if (onToggleReplyTranslate != null) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = onToggleReplyTranslate,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -3283,7 +3284,7 @@ private fun Composer(
                         )
                     }
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = onSend,
                     enabled = text.isNotBlank(),
                     modifier = Modifier

@@ -115,8 +115,10 @@ import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1069,7 +1071,7 @@ fun MapScreen(host: ViewerHost) {
                     canvasSize.width.toFloat().coerceAtLeast(1f),
                     canvasSize.height.toFloat().coerceAtLeast(1f),
                 )
-                Surface(
+                ThemedClickableSurface(
                     onClick = {
                         val blk = mapBlocks[lmGridX to lmGridY]
                         val regionName = lm.regionName?.takeIf { it.isNotBlank() }
@@ -1192,7 +1194,7 @@ fun MapScreen(host: ViewerHost) {
                             bounded = false,
                         )
                     } else {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = {
                                 val _ = host.session.requestMapBlocksForViewport(
                                     minX = visibleBounds.minX,
@@ -1229,7 +1231,7 @@ fun MapScreen(host: ViewerHost) {
                 tonalElevation = 4.dp,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { applyWorldZoom(1.25f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1238,7 +1240,7 @@ fun MapScreen(host: ViewerHost) {
                         Icon(Icons.Filled.Add, contentDescription = "Zoom in")
                     }
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { applyWorldZoom(0.8f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1247,7 +1249,7 @@ fun MapScreen(host: ViewerHost) {
                         Icon(Icons.Filled.Remove, contentDescription = "Zoom out")
                     }
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
-                    IconButton(
+                    ThemedIconButton(
                         onClick = {
                             worldZoomLevel = 1
                             viewport = WorldMapViewport(
@@ -1276,7 +1278,7 @@ fun MapScreen(host: ViewerHost) {
                 border = BorderStroke(1.dp, cs.outlineVariant),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1284,7 +1286,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan west")
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1292,7 +1294,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan north")
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1300,7 +1302,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan south")
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1505,7 +1507,7 @@ fun MapScreen(host: ViewerHost) {
                                             color = if (isUnavailable) cs.onErrorContainer else cs.onSurfaceVariant,
                                         )
                                     }
-                                    IconButton(
+                                    ThemedIconButton(
                                         onClick = { host.session.clearTrackedFriendLocation() },
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1657,7 +1659,7 @@ fun MapScreen(host: ViewerHost) {
                             ),
                             singleLine = true,
                             trailingIcon = {
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         val slurlToCopy = destination.trim().ifBlank {
                                             val pos = host.session.agentPosition.value
