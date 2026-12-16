@@ -329,7 +329,7 @@
     <string name="shell_grid_splash_start_destination_selected">선택된 목적지</string>
     <string name="shell_grid_splash_status">상태: %1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">모든 목적지 또는 SLurl 링크를 눌러 로그인 지역을 설정하십시오.</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">탭 \"이 위치\"또는 두 번째 라이프:// / hop:// 로그인에 시작 링크.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">\"이 위치 방문\" 또는 임의의 secondlife:// / hop:// 링크를 탭하면 로그인 시 해당 위치에서 시작합니다.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">이 그리드는 웹 스플래시 페이지를 게시하지 않습니다. 그리드 정보 탭을 라이브 그리드 엔드 포인트에 확인하십시오.</string>
     <string name="shell_grid_splash_web_dialog_subtitle">SLurl 링크를 탭하여 시작 위치를 선택하세요</string>
     <string name="shell_grid_splash_webview_cd">%1$s 시작 페이지</string>
@@ -357,7 +357,7 @@
     <string name="shell_login_add_grid_failed_error">사용자 지정 그리드를 추가할 수 없습니다</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · 그리드 액세스</string>
     <string name="shell_login_agree_tos_checkbox">로그인하려는 그리드의 서비스 약관에 동의합니다</string>
-    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 또는 두 번째 생활://…</string>
+    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 또는 secondlife://…</string>
     <string name="shell_login_avatar_name">Avatar 이름</string>
     <string name="shell_login_back_cd">뒤로</string>
     <string name="shell_login_before_logging_in_read_the">로그인하기 전에 %1$s에 의해 게시 된 서비스 약관을 읽으십시오.</string>
@@ -480,7 +480,7 @@
     <string name="shell_more_filter_blocked_residents_objects">필터 블록 주민 및 개체</string>
     <string name="shell_more_invite_code">Invite 부호: %1$s</string>
     <string name="shell_more_length_in_minutes">분에 있는 길이</string>
-    <string name="shell_more_links">의 의 의</string>
+    <string name="shell_more_links">링크</string>
     <string name="shell_more_mute_flag_particles">파티클</string>
     <string name="shell_more_mute_flag_sounds">소리</string>
     <string name="shell_more_mute_flag_text">텍스트</string>

@@ -282,6 +282,7 @@
     <string name="social_info_filter_all">Todos.</string>
     <string name="social_info_filter_destination_folders">Filtrar pastas de destino</string>
     <string name="social_info_filter_destination_folders_2">Filtrar pastas de destino…</string>
+    <string name="social_info_folder_fallback">pasta</string>
     <string name="social_info_folder_name">Nome da pasta</string>
     <string name="social_info_group_notices_count">Avisos de Grupo (%1$d)</string>
     <string name="social_info_has_attachment_suffix">\"Tem apego\"</string>
@@ -314,6 +315,11 @@
     <string name="social_info_protected_system_folders">Pastas de sistema protegidas não podem ser renomeadas, movidas ou deletadas.</string>
     <string name="social_info_read">Leia.</string>
     <string name="social_info_read_notecard">Leia o cartão de notas.</string>
+    <string name="social_info_remove_folder_chip">Remover</string>
+    <string name="social_info_remove_folder_failed_fallback">Não foi possível remover itens de \"%1$s\".</string>
+    <string name="social_info_remove_folder_success_fallback">Removidos %1$d itens de \"%2$s\".</string>
+    <string name="social_info_remove_from_current_outfit">Remover do traje atual</string>
+    <string name="social_info_remove_from_current_outfit_desc">Retira roupas, anexos e gestos vestidos desta pasta</string>
     <string name="social_info_remove_from_layer">Remova do %1$s.</string>
     <string name="social_info_rename">Renomear</string>
     <string name="social_info_required_body_part_cannot_be">A parte necessária do corpo não pode ser removida sem um substituto.</string>

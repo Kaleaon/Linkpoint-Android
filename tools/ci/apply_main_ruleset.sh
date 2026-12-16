@@ -285,17 +285,37 @@ verify_effective_rules() {
         pr_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "pull_request" }
         if exp_pr && !pr_rules.empty?
             exp_pr_params = exp_pr["parameters"].is_a?(Hash) ? exp_pr["parameters"] : {}
-            %w[
+            pr_keys = %w[
+                required_approving_review_count
                 dismiss_stale_reviews_on_push
                 require_code_owner_review
+                require_last_push_approval
                 required_review_thread_resolution
-            ].each do |flag|
-                next unless exp_pr_params[flag] == true
-                flag_ok = pr_rules.any? do |r|
-                    r["parameters"].is_a?(Hash) && r["parameters"][flag] == true
+            ].select { |key| exp_pr_params.key?(key) }
+
+            pr_match = pr_rules.any? do |r|
+                params = r["parameters"]
+                params.is_a?(Hash) && pr_keys.all? { |key| params[key] == exp_pr_params[key] }
+            end
+            unless pr_match
+                key_errors = []
+                pr_keys.each do |key|
+                    key_ok = pr_rules.any? do |r|
+                        r["parameters"].is_a?(Hash) && r["parameters"][key] == exp_pr_params[key]
+                    end
+                    next if key_ok
+                    actual_vals = pr_rules.map { |r| r["parameters"].is_a?(Hash) ? r["parameters"][key] : nil }.uniq
+                    live_repr = actual_vals.length == 1 ? actual_vals[0].inspect : actual_vals.inspect
+                    if exp_pr_params[key] == true
+                        key_errors << "pull_request.#{key} must be true (live=#{live_repr})"
+                    else
+                        key_errors << "pull_request.#{key} mismatch: live=#{live_repr}, expected=#{exp_pr_params[key].inspect}"
+                    end
                 end
-                unless flag_ok
-                    errors << "pull_request.#{flag} must be true"
+                if key_errors.empty?
+                    errors << "no effective pull_request rule matches all expected parameters"
+                else
+                    errors.concat(key_errors)
                 end
             end
         end

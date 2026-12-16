@@ -39,6 +39,12 @@ android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
     ndkVersion = "28.2.13676358"
+    testBuildType =
+        providers
+            .gradleProperty("linkpoint.testBuildType")
+            .orNull
+            ?.takeIf { it.isNotBlank() }
+            ?: "debug"
 
     fun readDotEnvValue(
         dotEnvText: String?,
@@ -169,6 +175,23 @@ android {
             isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
         }
+        create("minifiedDebug") {
+            initWith(getByName("debug"))
+            // Keep BUG_REPORT_KEY blank so emulator smoke runs never upload synthetic crash reports.
+            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
+            // Run R8 in full shrinking/obfuscation mode while signing with the debug keystore and
+            // retaining x86_64 native libraries for pixel6Api34Atd Gradle Managed Device smoke tests.
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            matchingFallbacks += listOf("debug", "release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            testProguardFile("proguard-test-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             val releaseBugReportKey =
                 normalizeBugReportKey(
@@ -272,7 +295,7 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = true
-        checkReleaseBuilds = false
+        checkReleaseBuilds = true
         // Release APKs intentionally ship ARM ABIs only (arm64-v8a, armeabi-v7a),
         // enforced by tools/ci/verify_apk_native_alignment.py.
         informational += "ChromeOsAbiSupport"
@@ -392,6 +415,8 @@ dependencies {
     testImplementation(libs.org.json)
     debugImplementation(platform(libs.compose.bom))
     debugImplementation(libs.compose.ui.test.manifest)
+    "minifiedDebugImplementation"(platform(libs.compose.bom))
+    "minifiedDebugImplementation"(libs.compose.ui.test.manifest)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
@@ -400,6 +425,11 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
+    // to androidTest so MinifiedStartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
+    androidTestImplementation("androidx.work:work-runtime:2.7.1") {
+        isTransitive = false
+    }
 }
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
@@ -956,7 +986,7 @@ tasks.register<Test>("benchmarkTest") {
 }
 
 afterEvaluate {
-    val debugUnitTestTask = tasks.named<Test>("testDebugUnitTest").get()
+    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
     tasks.named<Test>("benchmarkTest").configure {
         testClassesDirs = debugUnitTestTask.testClassesDirs
         classpath = debugUnitTestTask.classpath

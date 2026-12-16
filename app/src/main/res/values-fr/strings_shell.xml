@@ -343,7 +343,7 @@
     <string name="shell_grid_splash_start_destination_selected">Démarrer la destination sélectionnée</string>
     <string name="shell_grid_splash_status">État : %1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Appuyez sur n\'importe quelle destination ou sur le lien SLurl ci-dessous pour définir votre région de connexion.</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">Appuyez sur \"Visitez cet emplacement\" ou sur n\'importe quel lien de seconde vie:// / hop:// pour commencer sur login.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">Appuyez sur \"Visiter cet emplacement\" ou sur n\'importe quel lien secondlife:// ou hop:// pour y démarrer à la connexion.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Cette grille ne publie pas de page de projection web. Cochez l\'onglet Info de grille pour les paramètres de grille en direct.</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Appuyez sur n\'importe quel lien SLurl pour choisir votre lieu de départ</string>
     <string name="shell_grid_splash_webview_cd">Page d\'accueil de %1$s</string>
@@ -371,7 +371,7 @@
     <string name="shell_login_add_grid_failed_error">Impossible d\'ajouter la grille personnalisée</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Accès au réseau</string>
     <string name="shell_login_agree_tos_checkbox">J\'accepte les conditions d\'utilisation de la grille à laquelle je me connecte</string>
-    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou deuxième vie://…</string>
+    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou secondlife://…</string>
     <string name="shell_login_avatar_name">Nom de l\'avatar</string>
     <string name="shell_login_back_cd">Retour</string>
     <string name="shell_login_before_logging_in_read_the">Avant de vous connecter, lisez les Conditions d\'utilisation publiées par %1$s sur son site Web.</string>

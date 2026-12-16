@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
@@ -19,36 +21,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AdaptiveSplitCockpitPane
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.HeaderActionIcons
+import app.linkpoint.viewer.ui.KeywordAlertsSettingsPanel
+import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
 import app.linkpoint.viewer.ui.NotificationCenterDrawer
 import app.linkpoint.viewer.ui.PlacesDrawer
 import app.linkpoint.viewer.ui.QuickPrefsDrawer
+import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.SplitCockpitPane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1037,5 +1052,190 @@ class ControlAudioCuesComposeTest {
             ),
             captured,
         )
+    }
+
+    @Test
+    fun themedButtonEmitsButtonTapByDefaultAndStaysSilentWhenOptedOut() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var defaultClicks = 0
+        var silentClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    Column {
+                        ThemedButton(
+                            onClick = { defaultClicks++ },
+                            modifier = Modifier.testTag("test_button_default_audio"),
+                        ) {
+                            Text("Default")
+                        }
+                        ThemedButton(
+                            onClick = { silentClicks++ },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("test_button_silent_audio"),
+                        ) {
+                            Text("Silent")
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_button_default_audio").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, defaultClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("test_button_silent_audio").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, silentClicks)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    fun notificationTonePreviewButtonsSuppressButtonTapAudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val captured = mutableListOf<UiInteractionSound>()
+
+        app.host.setNotifyPrivateIm(true)
+        app.host.setNotifyGroupChat(true)
+        app.host.setNotifyInventoryOffers(true)
+        app.host.setNotifyWorldAlerts(true)
+        app.host.setNotifyLocalChat(true)
+        app.host.setNotifyRadarAlerts(true)
+        app.host.setKeywordAlertsEnabled(true)
+        val panelChannels = listOf(
+            BackgroundNotificationChannel.PRIVATE_IM,
+            BackgroundNotificationChannel.GROUP_CHAT,
+            BackgroundNotificationChannel.INVENTORY_OFFERS,
+            BackgroundNotificationChannel.WORLD_ALERTS,
+            BackgroundNotificationChannel.LOCAL_CHAT,
+            BackgroundNotificationChannel.RADAR_ALERTS,
+            BackgroundNotificationChannel.KEYWORD_ALERTS,
+        )
+        for (channel in panelChannels) {
+            app.host.setNotificationTone(channel, null)
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            NotificationAlertsAndTonesPanel(host = app.host)
+                            KeywordAlertsSettingsPanel(
+                                host = app.host,
+                                presetGroup = PaletteFamily.CONSOLE_AMBER,
+                            )
+                        }
+                    }
+                }
+            }
+
+            for (channel in panelChannels) {
+                val _ = composeRule
+                    .onNodeWithTag("sound_notif_${channel.channelId}_preview")
+                    .performScrollTo()
+                    .assertIsEnabled()
+                    .performClick()
+            }
+            val _ = composeRule
+                .onNodeWithTag("settings_keyword_alerts_preview_tone")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Tone preview buttons must not emit BUTTON_TAP over previewed ringtones",
+                emptyList<UiInteractionSound>(),
+                captured,
+            )
+        } finally {
+            app.host.stopNotificationTonePreview()
+        }
+    }
+
+    @Test
+    fun soundScreenPreviewChipsGateEnabledAndSemanticsWhenNotificationToneIsSilent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val silentLabel = app.getString(R.string.sound_notif_tone_silent)
+        val gatedChannels = listOf(
+            "sound_test_chat" to BackgroundNotificationChannel.LOCAL_CHAT,
+            "sound_test_im" to BackgroundNotificationChannel.PRIVATE_IM,
+            "sound_test_offer" to BackgroundNotificationChannel.INVENTORY_OFFERS,
+        )
+        val ungatedChipTags = listOf(
+            "sound_test_payment",
+            "sound_test_tp",
+            "sound_test_shutter",
+        )
+
+        app.host.setAudio {
+            AudioSettings(
+                masterMuted = false,
+                uiSoundsOn = true,
+            )
+        }
+        for ((_, channel) in gatedChannels) {
+            app.host.setNotificationTone(channel, null)
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    SoundScreen(host = app.host)
+                }
+            }
+
+            val _ = composeRule
+                .onNodeWithTag("sound_mixer_list")
+                .performScrollToNode(hasTestTag("sound_test_chat"))
+            composeRule.waitForIdle()
+
+            // Audible notification tones keep all preview chips enabled without a Silent state description.
+            for ((tag, _) in gatedChannels) {
+                val node = composeRule.onNodeWithTag(tag).assertIsEnabled()
+                assertNull(
+                    "Audible chip $tag should not expose Silent stateDescription",
+                    node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+                )
+            }
+
+            // Silencing LOCAL_CHAT, PRIVATE_IM, and INVENTORY_OFFERS disables their preview chips
+            // and exposes the localized Silent stateDescription, while non-notification chips stay enabled.
+            for ((_, channel) in gatedChannels) {
+                app.host.setNotificationTone(channel, Prefs.NOTIFICATION_TONE_SILENT)
+            }
+            composeRule.waitForIdle()
+
+            for ((tag, _) in gatedChannels) {
+                val node = composeRule.onNodeWithTag(tag).assertIsNotEnabled()
+                assertEquals(
+                    silentLabel,
+                    node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+                )
+            }
+            for (tag in ungatedChipTags) {
+                val _ = composeRule.onNodeWithTag(tag).assertIsEnabled()
+            }
+
+            // Restoring LOCAL_CHAT to default re-enables sound_test_chat and clears its Silent stateDescription.
+            app.host.setNotificationTone(BackgroundNotificationChannel.LOCAL_CHAT, null)
+            composeRule.waitForIdle()
+            val restoredChat = composeRule.onNodeWithTag("sound_test_chat").assertIsEnabled()
+            assertNull(
+                restoredChat.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            val _ = composeRule.onNodeWithTag("sound_test_im").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("sound_test_offer").assertIsNotEnabled()
+        } finally {
+            for ((_, channel) in gatedChannels) {
+                app.host.setNotificationTone(channel, null)
+            }
+        }
     }
 }

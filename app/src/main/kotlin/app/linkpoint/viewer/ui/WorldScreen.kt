@@ -207,6 +207,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
@@ -295,6 +296,40 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
 }
 
 @Composable
+internal fun WorldZenToggleButton(
+    zenMode: Boolean,
+    onToggleZen: () -> Unit,
+    modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val hostWindowView = LocalView.current
+    val performUiAudio = rememberUiAudioPerformer()
+    ThemedFilledTonalIconButton(
+        onClick = {
+            val nextZen = !zenMode
+            LinkpointHaptics.performToggle(hostWindowView, nextZen, hapticsEnabled)
+            LinkpointUiAudio.performToggle(performUiAudio, nextZen)
+            onToggleZen()
+        },
+        shape = look.buttonShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = cs.surface.copy(alpha = 0.78f),
+            contentColor = cs.onSurface,
+        ),
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+    ) {
+        Icon(
+            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+            contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
+        )
+    }
+}
+
+@Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
     is RenderFallbackReason.GlesVersionTooLow ->
         stringResource(R.string.render_fallback_gles_too_low, major, minor)
@@ -339,131 +374,138 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
-        if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
-            // Synchronous crash-recovery marker: if native engine creation kills
-            // the process, next launch auto-reverts to Lumiya GLES instead of
-            // crash-looping on the persisted Filament preference.
-            host.beginRenderAttempt()
-            NativeGraphicsLoader.ensureInitialized(host.bugReporter)
-        }
-        val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
-            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-            val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
-            Triple(major, minor, capability)
-        }
-        val preFlight = RenderBackendProbe.evaluatePreFlight(
-            requested = renderEngineBackend,
-            glesMajor = glesMajor,
-            glesMinor = glesMinor,
-            filamentApiPreference = filamentGraphicsApi,
-            vulkanCapability = vulkanCapability,
-        )
-        val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
-        val preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
-
-        fun createSelection(
-            requestedBackend: RenderEngineBackend,
-            corePayloads: Map<String, PreparedMaterialPayload>?,
-        ): Pair<WorldRenderEngine, RenderBackendStatus> {
-            val previous = engineHolder[0]
-            return RenderBackendProbe.createEngineWithFallback(
-                requested = requestedBackend,
-                context = ctx,
-                session = host.session,
-                meshes = host.meshes,
-                textureFetcher = host.textures,
-                sculpts = host.sculpts,
-                materialFetcher = host.materials,
-                legacyMaterialFetcher = host.legacyMaterials,
-                animFetcher = host.animations,
-                predictivePreloader = host.predictivePreloader,
-                sharedResourcePool = host.sharedRenderPool,
-                preloadedCorePayloads = corePayloads,
-                deferOptionalMaterials = corePayloads != null,
-                filamentApiPreference = filamentGraphicsApi,
-                memoryBudgetProfile = host.memoryBudgetProfile,
-                deviceTier = host.deviceTier,
-            ).also { (engine, _) ->
-                engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                    host.soundController.updateCameraPose(eye, center, avatarPos)
-                    host.session.updateCameraPose(eye, center)
-                }
-                val initialHudLayout = host.hudOverlayLayoutSettings.value
-                engine.setGlobalHudLayout(
-                    globalScale = initialHudLayout.globalScale,
-                    paddingH = initialHudLayout.horizontalPadding,
-                    paddingTop = initialHudLayout.topPadding,
-                    paddingBottom = initialHudLayout.bottomPadding,
-                )
-                if (previous != null && previous !== engine) {
-                    engine.cameraRig.copyFrom(previous.cameraRig)
-                    val activeRawTransform = previous.displayedHudId
-                        ?.let { previous.hudLayoutSnapshots()[it] }
-                        ?: HudLayoutTransform()
-                    engine.restoreHudLayout(
-                        displayedHudId = previous.displayedHudId,
-                        scaleFactor = activeRawTransform.scaleFactor,
-                        offsetX = activeRawTransform.offsetX,
-                        offsetY = activeRawTransform.offsetY,
-                        visibleHudIds = previous.visibleHudIds,
-                        layouts = previous.hudLayoutSnapshots(),
-                        knownWornHudIds = previous.wornHuds.map { it.localId },
-                    )
-                    engine.hudEditLayoutMode = previous.hudEditLayoutMode
-                    engine.renderDebugFilter = previous.renderDebugFilter
-                }
-                engineHolder[0] = engine
-            }
-        }
-
-        try {
-            StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
-                needsCorePreload = needsCorePreload,
-                preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
-                createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
-                onEngineReady = { selection ->
-                    host.completeRenderAttempt()
-                    engineSelection = selection
-                },
-                shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
-                prepareOptional = { name ->
-                    val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
-                        ?: preFlightTargetApi
-                    MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
-                },
-                attachOptional = { (engine, _), name, payload ->
-                    (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
-                },
-                warmOptionalVariant = { (engine, _), name ->
-                    val _ = (engine as? WorldRenderer)?.warmOptionalMaterialVariant(name)
-                },
-                cancelPendingWarmups = { (engine, _) ->
-                    (engine as? WorldRenderer)?.cancelPendingMaterialWarmups()
-                },
-                onOptionalFailure = { name, error ->
-                    Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
-                },
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            // Core material preload or engine wiring failed outside the guarded
-            // WorldRenderer constructor. Never crash from a settings tap: fall
-            // back to the Lumiya GLES engine with the standard fallback notice.
-            Log.e("WorldScreen", "Staged renderer init failed; falling back to OpenGL ES", t)
+        StagedMaterialPreloader.withRenderAttemptGuard(
+            shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
+            beginAttempt = {
+                // Synchronous crash-recovery marker: if native engine creation kills
+                // the process, next launch auto-reverts to Lumiya GLES instead of
+                // crash-looping on the persisted Filament preference.
+                host.beginRenderAttempt()
+            },
+            completeAttempt = { host.completeRenderAttempt() },
+        ) { markAttemptComplete ->
             if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
-                val (engine, _) = createSelection(RenderEngineBackend.OPENGL_ES, null)
-                host.completeRenderAttempt()
-                engineSelection = engine to RenderBackendProbe.buildInitFailureFallback(
-                    requested = renderEngineBackend,
-                    glesMajor = glesMajor,
-                    glesMinor = glesMinor,
-                    error = t,
+                NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+            }
+            val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
+                val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+                val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+                Triple(major, minor, capability)
+            }
+            val preFlight = RenderBackendProbe.evaluatePreFlight(
+                requested = renderEngineBackend,
+                glesMajor = glesMajor,
+                glesMinor = glesMinor,
+                filamentApiPreference = filamentGraphicsApi,
+                vulkanCapability = vulkanCapability,
+            )
+            val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
+            val preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
+
+            fun createSelection(
+                requestedBackend: RenderEngineBackend,
+                corePayloads: Map<String, PreparedMaterialPayload>?,
+            ): Pair<WorldRenderEngine, RenderBackendStatus> {
+                val previous = engineHolder[0]
+                return RenderBackendProbe.createEngineWithFallback(
+                    requested = requestedBackend,
+                    context = ctx,
+                    session = host.session,
+                    meshes = host.meshes,
+                    textureFetcher = host.textures,
+                    sculpts = host.sculpts,
+                    materialFetcher = host.materials,
+                    legacyMaterialFetcher = host.legacyMaterials,
+                    animFetcher = host.animations,
+                    predictivePreloader = host.predictivePreloader,
+                    sharedResourcePool = host.sharedRenderPool,
+                    preloadedCorePayloads = corePayloads,
+                    deferOptionalMaterials = corePayloads != null,
                     filamentApiPreference = filamentGraphicsApi,
-                    vulkanCapability = vulkanCapability,
+                    memoryBudgetProfile = host.memoryBudgetProfile,
+                    deviceTier = host.deviceTier,
+                ).also { (engine, _) ->
+                    engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                        host.soundController.updateCameraPose(eye, center, avatarPos)
+                        host.session.updateCameraPose(eye, center)
+                    }
+                    val initialHudLayout = host.hudOverlayLayoutSettings.value
+                    engine.setGlobalHudLayout(
+                        globalScale = initialHudLayout.globalScale,
+                        paddingH = initialHudLayout.horizontalPadding,
+                        paddingTop = initialHudLayout.topPadding,
+                        paddingBottom = initialHudLayout.bottomPadding,
+                    )
+                    if (previous != null && previous !== engine) {
+                        engine.cameraRig.copyFrom(previous.cameraRig)
+                        val activeRawTransform = previous.displayedHudId
+                            ?.let { previous.hudLayoutSnapshots()[it] }
+                            ?: HudLayoutTransform()
+                        engine.restoreHudLayout(
+                            displayedHudId = previous.displayedHudId,
+                            scaleFactor = activeRawTransform.scaleFactor,
+                            offsetX = activeRawTransform.offsetX,
+                            offsetY = activeRawTransform.offsetY,
+                            visibleHudIds = previous.visibleHudIds,
+                            layouts = previous.hudLayoutSnapshots(),
+                            knownWornHudIds = previous.wornHuds.map { it.localId },
+                        )
+                        engine.hudEditLayoutMode = previous.hudEditLayoutMode
+                        engine.renderDebugFilter = previous.renderDebugFilter
+                    }
+                    engineHolder[0] = engine
+                }
+            }
+
+            try {
+                StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
+                    needsCorePreload = needsCorePreload,
+                    preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
+                    createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
+                    onEngineReady = { selection ->
+                        markAttemptComplete()
+                        engineSelection = selection
+                    },
+                    shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
+                    prepareOptional = { name ->
+                        val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
+                            ?: preFlightTargetApi
+                        MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+                    },
+                    attachOptional = { (engine, _), name, payload ->
+                        (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
+                    },
+                    warmOptionalVariant = { (engine, _), name ->
+                        val _ = (engine as? WorldRenderer)?.warmOptionalMaterialVariant(name)
+                    },
+                    cancelPendingWarmups = { (engine, _) ->
+                        (engine as? WorldRenderer)?.cancelPendingMaterialWarmups()
+                    },
+                    onOptionalFailure = { name, error ->
+                        Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
+                    },
                 )
-            } else {
-                throw t
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // Core material preload or engine wiring failed outside the guarded
+                // WorldRenderer constructor. Never crash from a settings tap: fall
+                // back to the Lumiya GLES engine with the standard fallback notice.
+                Log.e("WorldScreen", "Staged renderer init failed; falling back to OpenGL ES", t)
+                if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                    val (engine, _) = createSelection(RenderEngineBackend.OPENGL_ES, null)
+                    markAttemptComplete()
+                    engineSelection = engine to RenderBackendProbe.buildInitFailureFallback(
+                        requested = renderEngineBackend,
+                        glesMajor = glesMajor,
+                        glesMinor = glesMinor,
+                        error = t,
+                        filamentApiPreference = filamentGraphicsApi,
+                        vulkanCapability = vulkanCapability,
+                    )
+                } else {
+                    throw t
+                }
             }
         }
     }
@@ -2682,26 +2724,12 @@ fun WorldScreen(
                             testTagName = "world_zen_notifications_button",
                         )
                     }
-                    ThemedFilledTonalIconButton(
-                        onClick = {
-                            LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
-                            onToggleZen()
-                        },
-                        shape = look.buttonShape,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surface.copy(alpha = 0.78f),
-                            contentColor = cs.onSurface,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape)
-                            .testTag("world_zen_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                            contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
-                        )
-                    }
+                    WorldZenToggleButton(
+                        zenMode = zenMode,
+                        hapticsEnabled = hapticsEnabled,
+                        onToggleZen = onToggleZen,
+                        modifier = Modifier.testTag("world_zen_toggle"),
+                    )
                 }
 
                 // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
