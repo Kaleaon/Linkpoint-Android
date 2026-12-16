@@ -223,6 +223,7 @@
     <string name="social_chat_reply_translate_close_cd">Close translation preview</string>
     <string name="social_chat_reply_translate_toggle_cd">Toggle outgoing reply translation</string>
     <string name="social_chat_roster">Roster</string>
+    <string name="social_chat_send_im">Send IM</string>
     <string name="social_chat_show_original">Show original</string>
     <string name="social_chat_show_translation">Show translation</string>
     <string name="social_chat_teleport_offer">Teleport Offer</string>

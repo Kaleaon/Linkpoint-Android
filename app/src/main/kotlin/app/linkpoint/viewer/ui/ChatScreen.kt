@@ -372,6 +372,7 @@ fun ChatScreen(host: ViewerHost) {
                     isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
                     onActiveGroupChanged = { activeGroupThreadName = it },
+                    onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
             }
         }
@@ -515,6 +516,7 @@ internal fun BubbleChatPanel(
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
                     onActiveConversationChanged = onActiveConversationChanged,
+                    onSendIm = null,
                 )
             } else {
                 val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
@@ -648,6 +650,7 @@ private fun LocalChat(
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onSendIm = { id, name -> openDirectImThread(host, id, name) },
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
@@ -2034,6 +2037,7 @@ private fun GroupsChat(
     onOpenFullLog: (() -> Unit)? = null,
     onActiveGroupChanged: ((String?) -> Unit)? = null,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onSendIm: ((id: UUID, name: String) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val groups by host.session.groups.collectAsState()
@@ -2603,6 +2607,7 @@ private fun GroupsChat(
                                 keywordHighlightColor = keywordAlertStyle.spanForeground,
                                 keywordAlertStyle = keywordAlertStyle,
                                 onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+                                onSendIm = onSendIm,
                                 onToggleBlock = { senderId, senderName, _, currentlyMuted ->
                                     val _ = runConnectedSessionAction(
                                         session = host.session,
@@ -2897,6 +2902,29 @@ internal fun ConferenceChatEntry.toTranscriptMessage(): TranscriptMessage {
     )
 }
 
+internal fun canSendImForMessage(
+    readOnly: Boolean,
+    hasSendImHandler: Boolean,
+    msg: TranscriptMessage,
+    selfId: UUID?,
+): Boolean = !readOnly &&
+    hasSendImHandler &&
+    !msg.outgoing &&
+    !msg.isObject &&
+    !msg.isSystem &&
+    msg.senderId != null &&
+    msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
+    msg.senderId != selfId
+
+private fun openDirectImThread(
+    host: ViewerHost,
+    id: UUID,
+    name: String,
+) {
+    host.imTarget.value = id to name.ifBlank { "Resident" }
+    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TranscriptList(
@@ -2914,6 +2942,7 @@ internal fun TranscriptList(
     onDeclineLure: ((PendingOffer.Lure) -> Unit)? = null,
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onSendIm: ((id: UUID, name: String) -> Unit)? = null,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
     onViewLandmarkOnMap: ((SlurlDestination) -> Unit)? = null,
     onSaveLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -2971,6 +3000,7 @@ internal fun TranscriptList(
                 onToggleBlock = { id, name, isObject, currentlyMuted ->
                     onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
                 },
+                onSendIm = onSendIm,
                 onTranslateMessage = onTranslateMessage?.let { translate ->
                     { action -> translate(action.messageId, action.bodyText) }
                 },
@@ -3002,6 +3032,12 @@ internal fun TranscriptList(
                         .format(chatTimeFmt.withLocale(Locale.getDefault()))
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
+                val canSendIm = canSendImForMessage(
+                    readOnly = readOnly,
+                    hasSendImHandler = onSendIm != null,
+                    msg = msg,
+                    selfId = selfId,
+                )
                 val isMuted = senderId != null && senderId in mutedIds
                 val landmarks = remember(msg.bodyText, readOnly) {
                     if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
@@ -3035,6 +3071,7 @@ internal fun TranscriptList(
                             isObject = msg.isObject,
                             canBlock = canBlock,
                             isMuted = isMuted,
+                            canSendIm = canSendIm,
                             canTranslate = canTranslate,
                             isTranslated = translatedEntry != null,
                             showingOriginal = translatedEntry?.showingOriginal == true,

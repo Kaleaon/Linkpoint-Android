@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
@@ -279,6 +280,7 @@ internal data class ChatMessageActionTarget(
     val isObject: Boolean,
     val canBlock: Boolean,
     val isMuted: Boolean,
+    val canSendIm: Boolean = false,
     val canTranslate: Boolean = true,
     val isTranslated: Boolean = false,
     val showingOriginal: Boolean = false,
@@ -513,6 +515,7 @@ internal fun ChatMessageActionSheet(
     onCopyMessage: (String) -> Unit,
     onToggleBlock: (UUID, String, Boolean, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onSendIm: ((UUID, String) -> Unit)? = null,
     onTranslateMessage: ((ChatMessageActionTarget) -> Unit)? = null,
     onToggleOriginal: ((Long) -> Unit)? = null,
 ) {
@@ -547,6 +550,33 @@ internal fun ChatMessageActionSheet(
                     Icon(Icons.Filled.Person, contentDescription = null, tint = cs.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.social_chat_open_profile),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = cs.onSurface,
+                    )
+                }
+            }
+        }
+        if (onSendIm != null && target.canSendIm && target.senderId != null) {
+            ThemedButton(
+                onClick = {
+                    onSendIm(target.senderId, target.senderName.ifBlank { "Resident" })
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_send_im"),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Text(
+                        text = stringResource(R.string.social_chat_send_im),
                         style = MaterialTheme.typography.bodyLarge,
                         color = cs.onSurface,
                     )

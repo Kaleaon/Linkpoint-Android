@@ -391,6 +391,172 @@ class ChatAndPeopleHubTest {
         )
     }
 
+    @Test
+    fun canSendImForMessageAllowsOnlyIncomingResidentMessagesWhenWiredAndEditable() {
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+
+        val incomingResident = ChatEntry(
+            id = 1L,
+            kind = ChatKind.LOCAL,
+            fromId = peerId,
+            fromName = "Alice Resident",
+            text = "Hello nearby",
+            outgoing = false,
+            timestampMs = 1_000L,
+        ).toTranscriptMessage()
+        assertTrue(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = incomingResident,
+                selfId = selfId,
+            ),
+        )
+        assertFalse(
+            canSendImForMessage(
+                readOnly = true,
+                hasSendImHandler = true,
+                msg = incomingResident,
+                selfId = selfId,
+            ),
+        )
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = false,
+                msg = incomingResident,
+                selfId = selfId,
+            ),
+        )
+
+        val outgoingMessage = ChatEntry(
+            id = 2L,
+            kind = ChatKind.LOCAL,
+            fromId = selfId,
+            fromName = "Me",
+            text = "Hi!",
+            outgoing = true,
+            timestampMs = 2_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = outgoingMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val selfAuthoredIncoming = ChatEntry(
+            id = 3L,
+            kind = ChatKind.LOCAL,
+            fromId = selfId,
+            fromName = "Me",
+            text = "Echo",
+            outgoing = false,
+            timestampMs = 3_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = selfAuthoredIncoming,
+                selfId = selfId,
+            ),
+        )
+
+        val objectMessage = ChatEntry(
+            id = 4L,
+            kind = ChatKind.OBJECT_IM,
+            fromId = peerId,
+            fromName = "Tip Jar",
+            text = "Thank you!",
+            outgoing = false,
+            timestampMs = 4_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = objectMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val systemMessage = ChatEntry(
+            id = 5L,
+            kind = ChatKind.SYSTEM,
+            fromId = peerId,
+            fromName = "Second Life",
+            text = "Region restarting",
+            outgoing = false,
+            timestampMs = 5_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = systemMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val nullUuidMessage = ChatEntry(
+            id = 6L,
+            kind = ChatKind.LOCAL,
+            fromId = Messages.NULL_UUID,
+            fromName = "Unknown",
+            text = "Broadcast",
+            outgoing = false,
+            timestampMs = 6_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = nullUuidMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val incomingGroup = GroupChatEntry(
+            id = 7L,
+            groupId = UUID.randomUUID(),
+            fromId = peerId,
+            fromName = "Alice Resident",
+            text = "Group hello",
+            outgoing = false,
+            timestampMs = 7_000L,
+        ).toTranscriptMessage()
+        assertTrue(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = incomingGroup,
+                selfId = selfId,
+            ),
+        )
+
+        val systemGroupNotice = GroupChatEntry(
+            id = 8L,
+            groupId = UUID.randomUUID(),
+            fromId = Messages.NULL_UUID,
+            fromName = "System",
+            text = "Notice",
+            outgoing = false,
+            timestampMs = 8_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = systemGroupNotice,
+                selfId = selfId,
+            ),
+        )
+    }
+
     private fun resolveAppFile(relativePath: String): File {
         val candidates = listOf(
             File(relativePath),
