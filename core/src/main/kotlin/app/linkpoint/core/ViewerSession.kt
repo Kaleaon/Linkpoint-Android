@@ -11945,9 +11945,9 @@ class ViewerSession(
         }
         var wearablesChanged = false
         var limitNotified = false
-        val attachmentPt = if (eff.replaceExisting) 0 else 0x80
         val itemsToLink = ArrayList<InventoryItem>()
         val replacedItemIds = LinkedHashSet<UUID>()
+        val clearedWearableSlots = HashSet<WearableType>()
 
         val wearableCandidates = ArrayList<Triple<WearableType, InventoryItem, InventoryItem>>()
         val attachmentCandidates = ArrayList<Pair<String, InventoryItem>>()
@@ -11995,8 +11995,12 @@ class ViewerSession(
                 ?: continue
 
             val layerName = slot.rlvaName
-            val effectiveReplace = eff.replaceExisting || !slot.allowsMultipleLayers
-            val replacedIds = if (effectiveReplace) {
+            val shouldClearSlot = if (slot.allowsMultipleLayers) {
+                eff.replaceExisting && slot !in clearedWearableSlots
+            } else {
+                true
+            }
+            val replacedIds = if (shouldClearSlot) {
                 existingList.map { it.itemId }.filter { it != targetId }
             } else {
                 emptyList()
@@ -12015,14 +12019,22 @@ class ViewerSession(
                 continue
             }
             replacedItemIds += replacedIds
+            val _ = replacedItemIds.remove(targetId)
+            if (!slot.allowsMultipleLayers && replacedIds.isNotEmpty()) {
+                val replacedIdSet = replacedIds.toHashSet()
+                val _ = itemsToLink.removeAll { inv.linkTargetId(it) in replacedIdSet }
+            }
             val newWorn = WornWearable(
                 wearableType = slot,
                 itemId = targetId,
                 assetId = effectiveAssetId,
                 name = resolved.name.ifBlank { rawItem.name }.ifBlank { slot.label },
             )
-            if (effectiveReplace) {
+            if (shouldClearSlot) {
                 updatedWearables[slot] = mutableListOf(newWorn)
+                if (slot.allowsMultipleLayers) {
+                    clearedWearableSlots += slot
+                }
             } else {
                 val bucket = updatedWearables.getOrPut(slot) { mutableListOf() }
                 val existingIdx = bucket.indexOfFirst { it.itemId == targetId }
@@ -12036,38 +12048,120 @@ class ViewerSession(
             itemsToLink += resolved
         }
 
+        val clearedAttachmentPoints = HashSet<Int>()
+        data class ResolvedAttachmentCandidate(
+            val item: InventoryItem,
+            val targetId: UUID,
+            val itemIds: Set<UUID>,
+            val resolvedKnownPt: Int?,
+        )
+        val resolvedAttachments = ArrayList<ResolvedAttachmentCandidate>()
+        val batchIdsByPoint = HashMap<Int, MutableSet<UUID>>()
         for ((folderPath, rawItem) in attachmentCandidates) {
             if (!attachmentRlvaGate.canAttachSharedItem(folderPath, replaceExisting = eff.replaceExisting).isAllowed) continue
             val item = resolveLinkedItem(rawItem, inv)
             val targetId = inv.linkTargetId(item)
             val itemIds = setOf(targetId, rawItem.id, item.id)
             val resolvedKnownPt = attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
-            val displacedIds = if (eff.replaceExisting && resolvedKnownPt != null) {
-                findDisplacedAttachmentItemIds(resolvedKnownPt, excludeIds = itemIds)
-            } else {
-                emptySet()
+            if (resolvedKnownPt != null) {
+                batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
             }
+            resolvedAttachments += ResolvedAttachmentCandidate(
+                item = item,
+                targetId = targetId,
+                itemIds = itemIds,
+                resolvedKnownPt = resolvedKnownPt,
+            )
+        }
+        val unknownPointAttachments = ArrayList<ResolvedAttachmentCandidate>()
+        for (candidate in resolvedAttachments) {
+            val resolvedKnownPt = candidate.resolvedKnownPt
+            if (resolvedKnownPt != null) {
+                val shouldReplacePoint = eff.replaceExisting && resolvedKnownPt !in clearedAttachmentPoints
+                val displacedIds = if (shouldReplacePoint) {
+                    findDisplacedAttachmentItemIds(
+                        resolvedKnownPt,
+                        excludeIds = batchIdsByPoint[resolvedKnownPt] ?: candidate.itemIds,
+                    )
+                } else {
+                    emptySet()
+                }
+                val wireAttachmentPt = if (shouldReplacePoint) {
+                    clearedAttachmentPoints += resolvedKnownPt
+                    resolvedKnownPt
+                } else {
+                    resolvedKnownPt or Messages.ATTACHMENT_ADD_FLAG
+                }
+                c.send(
+                    Messages.rezSingleAttachmentFromInv(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        itemId = candidate.targetId,
+                        ownerId = agentId,
+                        attachmentPt = wireAttachmentPt,
+                        name = candidate.item.name,
+                        description = candidate.item.description,
+                    ),
+                )
+                attachmentStateReconciler.recordAttach(
+                    itemIds = candidate.itemIds,
+                    attachmentPt = resolvedKnownPt,
+                    replacedIds = displacedIds,
+                    recordReplacedOptimisticCofRemoval = true,
+                )
+                if (displacedIds.isNotEmpty()) {
+                    replacedItemIds += displacedIds
+                }
+                val _ = replacedItemIds.removeAll(candidate.itemIds)
+                itemsToLink += candidate.item
+            } else {
+                unknownPointAttachments += candidate
+            }
+        }
+        if (unknownPointAttachments.size == 1) {
+            val single = unknownPointAttachments.first()
+            val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
             c.send(
                 Messages.rezSingleAttachmentFromInv(
                     agentId = agentId,
                     sessionId = sessionId,
-                    itemId = targetId,
+                    itemId = single.targetId,
                     ownerId = agentId,
-                    attachmentPt = attachmentPt,
-                    name = item.name,
-                    description = item.description,
+                    attachmentPt = wireAttachmentPt,
+                    name = single.item.name,
+                    description = single.item.description,
                 ),
             )
             attachmentStateReconciler.recordAttach(
-                itemIds = itemIds,
-                attachmentPt = resolvedKnownPt ?: attachmentPt,
-                replacedIds = displacedIds,
+                itemIds = single.itemIds,
+                attachmentPt = wireAttachmentPt,
+                replacedIds = emptySet(),
                 recordReplacedOptimisticCofRemoval = true,
             )
-            if (displacedIds.isNotEmpty()) {
-                replacedItemIds += displacedIds
+            val _ = replacedItemIds.removeAll(single.itemIds)
+            itemsToLink += single.item
+        } else if (unknownPointAttachments.size > 1) {
+            val batchPendingIds = LinkedHashSet<UUID>()
+            val rezItems = unknownPointAttachments.map { pending ->
+                batchPendingIds += pending.itemIds
+                val _ = replacedItemIds.removeAll(pending.itemIds)
+                itemsToLink += pending.item
+                Messages.AttachmentRezItem(
+                    itemId = pending.targetId,
+                    ownerId = pending.item.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                    attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                    itemFlags = pending.item.flags.toLong(),
+                    groupMask = pending.item.groupMask,
+                    everyoneMask = pending.item.everyoneMask,
+                    nextOwnerMask = pending.item.nextOwnerMask,
+                    name = pending.item.name,
+                    description = pending.item.description,
+                )
             }
-            itemsToLink += item
+            attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
+            for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+                c.send(pkt)
+            }
         }
 
         val layerPlan = WearableLayerOrderPlanner.plan(updatedWearables)
