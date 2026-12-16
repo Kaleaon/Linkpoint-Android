@@ -516,6 +516,16 @@ class GroupAdminControllerTest {
                             ),
                         )
                     }
+
+                    Msg.LogoutRequest -> {
+                        sendUdp(
+                            Outgoing(
+                                Msg.LogoutReply,
+                                WireWriter().uuid(agentId).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
                 }
             }
         }.apply {
@@ -536,7 +546,7 @@ class GroupAdminControllerTest {
                 maxResponseBytes: Int,
             ) = HttpResponse(404, ByteArray(0))
         }
-        val session = ViewerSession(scope = scope, http = dummyHttp, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(http = dummyHttp, scope = scope)
         try {
             session.connect(
                 LoginResult(
