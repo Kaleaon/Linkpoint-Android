@@ -351,6 +351,14 @@
     <string name="social_info_wear_replace_desc">Bestehende Anlage am Standardpunkt ersetzen</string>
     <string name="social_info_you_will_forfeit_your_group">Sie verlieren ihre gruppenrolle und ihren titel, es sei denn, sie werden erneut eingeladen.</string>
     <string name="social_outfit_attach_item_title">%1$s anbringen</string>
+    <string name="social_people_friends_search_clear">Freundessuche löschen</string>
+    <string name="social_people_friends_search_empty">Keine Freunde entsprechen deiner Suche.</string>
+    <string name="social_people_friends_search_label">Freunde suchen</string>
+    <string name="social_people_friends_search_placeholder">Nach Name oder UUID filtern</string>
+    <string name="social_people_friends_sort_button">Sortierung: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">Nach Name (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">Nach Name (Z–A)</string>
+    <string name="social_people_friends_sort_status">Online-Status</string>
     <string name="social_people_hub_tab_contacts">Kontakte</string>
     <string name="social_people_hub_tab_friends">Freunde</string>
     <string name="social_people_hub_tab_groups">Gruppen</string>

@@ -365,6 +365,14 @@
     <string name="social_info_wear_replace_desc">Sostituisce l\'allegato esistente sul punto predefinito</string>
     <string name="social_info_you_will_forfeit_your_group">Perderai il tuo ruolo e titolo nel gruppo salvo nuovo invito.</string>
     <string name="social_outfit_attach_item_title">Collega %1$s</string>
+    <string name="social_people_friends_search_clear">Cancella ricerca amici</string>
+    <string name="social_people_friends_search_empty">Nessun amico corrisponde alla ricerca.</string>
+    <string name="social_people_friends_search_label">Cerca amici</string>
+    <string name="social_people_friends_search_placeholder">Filtra per nome o UUID</string>
+    <string name="social_people_friends_sort_button">Ordina: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">Nome (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">Nome (Z–A)</string>
+    <string name="social_people_friends_sort_status">Stato online</string>
     <string name="social_people_hub_tab_contacts">Contatti</string>
     <string name="social_people_hub_tab_friends">Amici</string>
     <string name="social_people_hub_tab_groups">Gruppi</string>

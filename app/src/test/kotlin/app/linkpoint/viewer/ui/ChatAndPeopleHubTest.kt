@@ -305,6 +305,75 @@ class ChatAndPeopleHubTest {
     }
 
     @Test
+    fun filterAndSortFriendsFiltersBySubViewAndQueryCaseInsensitively() {
+        val aliceId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val bobId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val caraId = UUID.fromString("33333333-3333-3333-3333-abcdefabcdef")
+        val unknownId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+
+        val friends = listOf(
+            Friend(id = bobId, name = "Bob Resident", online = false, rightsGiven = 0, rightsHas = 0),
+            Friend(id = aliceId, name = "Alice Resident", online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = caraId, name = "cara builder", online = null, rightsGiven = 0, rightsHas = 0),
+            Friend(id = unknownId, name = null, online = true, rightsGiven = 0, rightsHas = 0),
+        )
+
+        assertEquals(
+            listOf(aliceId, unknownId),
+            filterAndSortFriends(friends, "online", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(bobId, caraId),
+            filterAndSortFriends(friends, "offline", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(aliceId, unknownId, bobId, caraId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(aliceId),
+            filterAndSortFriends(friends, "all", "  ALICE  ", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(caraId),
+            filterAndSortFriends(friends, "all", "ABCDEF", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertTrue(
+            filterAndSortFriends(friends, "online", "bob", FriendSortOrder.STATUS).isEmpty(),
+        )
+    }
+
+    @Test
+    fun filterAndSortFriendsSortsByStatusNameAscNameDescAndPlacesBlankOrNullNamesLast() {
+        val zedId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val alphaId = UUID.fromString("00000000-0000-0000-0000-000000000002")
+        val betaId = UUID.fromString("00000000-0000-0000-0000-000000000003")
+        val blankId = UUID.fromString("00000000-0000-0000-0000-000000000004")
+        val nullId = UUID.fromString("00000000-0000-0000-0000-000000000005")
+
+        val friends = listOf(
+            Friend(id = nullId, name = null, online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = alphaId, name = "alpha", online = false, rightsGiven = 0, rightsHas = 0),
+            Friend(id = zedId, name = "Zed", online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = blankId, name = "   ", online = false, rightsGiven = 0, rightsHas = 0),
+            Friend(id = betaId, name = "Beta", online = true, rightsGiven = 0, rightsHas = 0),
+        )
+
+        assertEquals(
+            listOf(betaId, zedId, nullId, alphaId, blankId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(alphaId, betaId, zedId, blankId, nullId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.NAME_ASC).map { it.id },
+        )
+        assertEquals(
+            listOf(zedId, betaId, alphaId, blankId, nullId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.NAME_DESC).map { it.id },
+        )
+    }
+
+    @Test
     fun peopleScreensAdoptDisclosureSheetAndSingleRadarSelectionBar() {
         val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
 
