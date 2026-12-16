@@ -1294,7 +1294,7 @@ data class InventoryState(
     }
 
     /**
-     * Extract all non-Trash landmarks across loaded inventory folders, preferring entries
+     * Extract all non-Trash, non-Library landmarks across loaded inventory folders, preferring entries
      * outside `Favorites` (`typeDefault == 23`) to avoid duplicating pinned copies while
      * still including landmarks that only live inside `Favorites`, without building [itemById].
      */
@@ -1307,8 +1307,10 @@ data class InventoryState(
         val seenAssetIds = HashSet<UUID>()
         val seenNameDesc = HashSet<Pair<String, String>>()
         for ((folderId, candidates) in index.candidatesByFolder) {
-            if (folderId == trashId || folderId == favId) continue
+            if (folderId == trashId || folderId == favId || isFolderInTrash(folderId) || isLibraryFolder(folderId)) continue
+            val checkOrphanLibrary = folderId !in folders
             for (item in candidates) {
+                if (checkOrphanLibrary && isLibraryItem(item)) continue
                 val resolved = index.resolveItem(item)
                 if (effectiveAssetTypeForResolved(resolved) != 3) continue
                 primary += item
@@ -2105,6 +2107,9 @@ object ParcelUpdateFlags {
 
     /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
     const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
+
+    /** Entry pass selling fields only: `USE_PASS_LIST` parcel flag, pass price, and pass duration in hours. */
+    const val PASS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
 
     /** All 17 defined `ParcelPropertiesUpdate` fields. */
     const val ALL: Long =
@@ -3142,6 +3147,13 @@ enum class ExperiencePermissionDecision {
     BLOCK,
 }
 
+/** Management action submitted to the `UpdateAgentExperiences` capability. */
+enum class AgentExperienceAction {
+    ALLOW,
+    BLOCK,
+    FORGET,
+}
+
 /**
  * Metadata summary for a Second Life Experience fetched from the `GetExperienceInfo` capability.
  */
@@ -3156,6 +3168,30 @@ data class ExperienceSummary(
     val maturity: Int = 0,
     val properties: Int = 0,
     val slurl: String = "",
+) {
+    /** Human-readable maturity rating label derived from Second Life sim access codes (13/21/42). */
+    val maturityLabel: String
+        get() = when (maturity) {
+            13 -> "General"
+            21 -> "Moderate"
+            42 -> "Adult"
+            else -> "—"
+        }
+}
+
+/**
+ * Session-scoped state for a resident's allowed and blocked Second Life Experiences,
+ * synced lazily via `AgentExperiences` and enriched via cached `GetExperienceInfo` lookups.
+ */
+data class AgentExperiencesState(
+    val allowedIds: List<UUID> = emptyList(),
+    val blockedIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+    val canManage: Boolean = false,
 )
 
 /**
@@ -4728,6 +4764,8 @@ data class GroupMembersState(
     val members: List<GroupMember> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+    val truncated: Boolean = false,
+    val totalContribution: Int? = null,
 )
 
 /** Banned resident entry returned by the `GroupBanList` capability. */
