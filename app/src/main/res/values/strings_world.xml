@@ -676,6 +676,15 @@
     <string name="world_map_landmarks_resolving">Resolving coordinates…</string>
     <string name="world_map_landmarks_teleport">Teleport</string>
     <string name="world_map_landmarks_unresolved">Coordinates pending — tap Teleport to use landmark</string>
+    <string name="world_map_legend_button_cd">Map legend and layers</string>
+    <string name="world_map_legend_layer_adult_events">Adult Events</string>
+    <string name="world_map_legend_layer_general_events">General Events</string>
+    <string name="world_map_legend_layer_infohubs">Infohubs &amp; Telehubs</string>
+    <string name="world_map_legend_layer_land_for_sale">Land for Sale</string>
+    <string name="world_map_legend_layer_moderate_events">Moderate Events</string>
+    <string name="world_map_legend_layer_people">People</string>
+    <string name="world_map_legend_reset">Reset</string>
+    <string name="world_map_legend_title">Map Legend &amp; Layers</string>
     <string name="world_map_mini_bookmark">Bookmark</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport Home</string>
@@ -711,13 +720,27 @@
     <string name="world_map_teleport_home">Teleport Home</string>
     <string name="world_map_teleport_to">Teleport to %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Teleport to region or SLurl</string>
+    <string name="world_minimap_about_land">About Land</string>
     <string name="world_minimap_altitude_above">Above (+%1$dm)</string>
     <string name="world_minimap_altitude_below">Below (-%1$dm)</string>
     <string name="world_minimap_altitude_level">Level</string>
+    <string name="world_minimap_auto_center">Auto-Center</string>
     <string name="world_minimap_callout_dismiss_cd">Dismiss resident callout</string>
     <string name="world_minimap_callout_im" translatable="false">IM</string>
     <string name="world_minimap_callout_tp" translatable="false">TP</string>
     <string name="world_minimap_callout_walk">Walk</string>
+    <string name="world_minimap_chat_rings">Chat Distance Rings</string>
+    <string name="world_minimap_menu_cd">Mini-Map options</string>
+    <string name="world_minimap_recenter">Re-center</string>
+    <string name="world_minimap_ring_chat">Chat Ring</string>
+    <string name="world_minimap_ring_shout">Shout Ring</string>
+    <string name="world_minimap_ring_whisper">Whisper Ring</string>
+    <string name="world_minimap_show_objects">Show Objects</string>
+    <string name="world_minimap_show_parcels_for_sale">Show Parcels for Sale</string>
+    <string name="world_minimap_show_property_lines">Show Property Lines</string>
+    <string name="world_minimap_stop_tracking">Stop Tracking</string>
+    <string name="world_minimap_track">Track</string>
+    <string name="world_minimap_world_map">World Map</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
     <string name="world_outfit_lookbook_add">Add</string>
