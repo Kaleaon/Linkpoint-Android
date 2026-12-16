@@ -23,6 +23,7 @@ import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.UdpInventoryDataSource
@@ -9710,6 +9711,99 @@ class ViewerSession(
      * (`?notecard_id=<assetId>`) and extracts its UTF-8 body text via [NotecardParser].
      */
     suspend fun fetchNotecardText(item: InventoryItem): String = fetchNotecard(item).bodyText
+
+    /**
+     * Copies an embedded item from a notecard into the resident's inventory via
+     * `CopyInventoryFromNotecard` (Low 265), resolving the default system folder via
+     * [defaultFolderForAssetType] when [targetFolderId] is null, and reconciling the new item
+     * from `BulkUpdateInventory` or a fallback folder refresh.
+     */
+    suspend fun copyInventoryFromNotecardAsync(
+        notecardItemId: UUID,
+        embeddedItem: NotecardEmbeddedItem,
+        targetFolderId: UUID? = null,
+        objectId: UUID = Messages.NULL_UUID,
+        deliveryTimeoutMs: Long = 3_500L,
+    ): UUID {
+        requireConnected()
+        require(notecardItemId != Messages.NULL_UUID) { "Notecard item ID is unavailable." }
+        require(embeddedItem.itemId != Messages.NULL_UUID) { "Embedded item ID is unavailable." }
+        val inv = _inventory.value
+        val resolvedFolderId = targetFolderId?.takeIf { it != Messages.NULL_UUID }
+            ?: defaultFolderForAssetType(embeddedItem.assetType).takeIf { it != Messages.NULL_UUID }
+            ?: inv.rootId
+            ?: throw IllegalStateException("Inventory root is unavailable.")
+        requireValidInventoryDestination(destinationFolderId = resolvedFolderId, allowTrash = false)
+        val beforeIds = _inventory.value.items[resolvedFolderId].orEmpty().mapTo(HashSet()) { it.id }
+
+        val deliveredDeferred = CompletableDeferred<InventoryItem>()
+        val listenerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            inventoryDeliveries.collect { event ->
+                val matching = event.items.filter { candidate ->
+                    candidate.parentId == resolvedFolderId &&
+                        candidate.id != Messages.NULL_UUID &&
+                        candidate.id != resolvedFolderId &&
+                        candidate.id !in beforeIds
+                }
+                val best = matching.firstOrNull {
+                    it.name.equals(embeddedItem.name, ignoreCase = true) &&
+                        (embeddedItem.assetType < 0 || it.assetType == embeddedItem.assetType)
+                }
+                    ?: matching.firstOrNull { embeddedItem.assetType >= 0 && it.assetType == embeddedItem.assetType }
+                    ?: matching.firstOrNull { it.name.equals(embeddedItem.name, ignoreCase = true) }
+                    ?: matching.firstOrNull()
+                if (best != null) {
+                    val _ = deliveredDeferred.complete(best)
+                }
+            }
+        }
+        val delivered = try {
+            circuit!!.send(
+                Messages.copyInventoryFromNotecard(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    notecardItemId = notecardItemId,
+                    itemId = embeddedItem.itemId,
+                    folderId = resolvedFolderId,
+                    objectId = objectId,
+                ),
+            )
+            withTimeoutOrNull(deliveryTimeoutMs) { deliveredDeferred.await() }
+        } finally {
+            listenerJob.cancel()
+        }
+        if (delivered != null) {
+            recordLocalInventoryIds(delivered.id)
+            return delivered.id
+        }
+
+        var refreshError: Throwable? = null
+        try {
+            fetchInventoryFolder(resolvedFolderId, force = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            refreshError = t
+        }
+        val candidates = _inventory.value.items[resolvedFolderId].orEmpty().filter { candidate ->
+            candidate.id != Messages.NULL_UUID &&
+                candidate.id != resolvedFolderId &&
+                candidate.id !in beforeIds
+        }
+        val matched = candidates.firstOrNull {
+            it.name.equals(embeddedItem.name, ignoreCase = true) &&
+                (embeddedItem.assetType < 0 || it.assetType == embeddedItem.assetType)
+        }
+            ?: candidates.firstOrNull { embeddedItem.assetType >= 0 && it.assetType == embeddedItem.assetType }
+            ?: candidates.firstOrNull { it.name.equals(embeddedItem.name, ignoreCase = true) }
+            ?: candidates.firstOrNull()
+            ?: throw java.io.IOException(
+                "Server did not confirm inventory copy of \"${embeddedItem.name}\".",
+                refreshError,
+            )
+        recordLocalInventoryIds(matched.id)
+        return matched.id
+    }
 
     /**
      * Save plain UTF-8 text into an agent inventory notecard (`AT_NOTECARD = 7`) via Second Life's

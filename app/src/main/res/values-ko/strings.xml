@@ -432,6 +432,49 @@
     <string name="my_environments_subtitle">인벤토리에 저장된 EEP 하늘, 물, 일주기 애셋을 적용합니다</string>
     <string name="my_environments_title">내 환경</string>
     <string name="my_environments_use_shared">공유 환경 사용</string>
+    <string name="notecard_asset_type_animation">애니메이션</string>
+    <string name="notecard_asset_type_body_part">신체 부위</string>
+    <string name="notecard_asset_type_calling_card">콜링 카드</string>
+    <string name="notecard_asset_type_clothing">의상</string>
+    <string name="notecard_asset_type_folder">폴더</string>
+    <string name="notecard_asset_type_gesture">제스처</string>
+    <string name="notecard_asset_type_item">항목</string>
+    <string name="notecard_asset_type_landmark">랜드마크</string>
+    <string name="notecard_asset_type_material">재질</string>
+    <string name="notecard_asset_type_mesh">메시</string>
+    <string name="notecard_asset_type_notecard">노트카드</string>
+    <string name="notecard_asset_type_object">오브젝트</string>
+    <string name="notecard_asset_type_script">스크립트</string>
+    <string name="notecard_asset_type_settings">설정</string>
+    <string name="notecard_asset_type_sound">사운드</string>
+    <string name="notecard_asset_type_texture">텍스처</string>
+    <string name="notecard_close_cd">노트카드 닫기</string>
+    <string name="notecard_copied_item">복사됨</string>
+    <string name="notecard_copy_all">모두 복사</string>
+    <string name="notecard_copy_all_copying">복사 중…</string>
+    <string name="notecard_copy_all_failed">포함된 항목을 복사할 수 없습니다.</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="other">%2$d개 중 %1$d개 복사됨(%3$d개 실패).</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="other">%1$d개 항목을 모두 인벤토리에 복사했습니다.</item>
+    </plurals>
+    <string name="notecard_copy_item">복사</string>
+    <string name="notecard_copy_item_failed">\"%1$s\" 복사 실패: %2$s</string>
+    <string name="notecard_copy_item_success">\"%1$s\" 항목을 인벤토리에 복사했습니다.</string>
+    <string name="notecard_copy_retry">다시 시도</string>
+    <string name="notecard_copy_unknown_error">알 수 없는 오류</string>
+    <string name="notecard_copying_item">복사 중…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="other">포함된 항목 %1$d개 — 저장 시 유지됩니다.</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="other">포함된 항목 %1$d개 — 저장 시 유지됩니다: %2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">포함된 항목 (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">포함된 SLurl 목적지</string>
+    <string name="notecard_empty_body">이 노트카드는 비어 있습니다.</string>
+    <string name="notecard_loading">노트카드 불러오는 중…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint가 백그라운드에 있을 때 레이더가 감지한 아바타 출입 알림</string>
     <string name="notif_channel_radar_alerts_name">레이더 감지 알림</string>
     <string name="offline_grid_accounts_empty">생성된 로컬 거주민 계정이 아직 없습니다.</string>

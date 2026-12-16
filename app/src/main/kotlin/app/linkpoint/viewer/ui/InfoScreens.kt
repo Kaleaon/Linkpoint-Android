@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -91,6 +90,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
@@ -158,7 +158,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
-import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 private val groupNoticeTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -228,6 +227,7 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardBody by remember { mutableStateOf<String?>(null) }
     var notecardEmbeddedItemsBlock by remember { mutableStateOf<ByteArray?>(null) }
     var notecardEmbeddedItemCount by remember { mutableIntStateOf(0) }
+    var notecardEmbeddedItems by remember { mutableStateOf<List<NotecardEmbeddedItem>>(emptyList()) }
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
@@ -530,11 +530,13 @@ fun InventoryScreen(host: ViewerHost) {
         notecardBody = null
         notecardEmbeddedItemsBlock = null
         notecardEmbeddedItemCount = 0
+        notecardEmbeddedItems = emptyList()
         try {
             val parsed = host.session.fetchNotecard(card)
             notecardBody = parsed.bodyText
             notecardEmbeddedItemsBlock = parsed.embeddedItemsBlock
             notecardEmbeddedItemCount = parsed.embeddedItemCount
+            notecardEmbeddedItems = parsed.embeddedItems
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -557,6 +559,7 @@ fun InventoryScreen(host: ViewerHost) {
                 initialText = existing.bodyText,
                 embeddedItemsBlock = existing.embeddedItemsBlock,
                 embeddedItemCount = existing.embeddedItemCount,
+                embeddedItems = existing.embeddedItems,
             )
         } catch (e: CancellationException) {
             throw e
@@ -2253,111 +2256,40 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Notecard UTF-8 Reader Modal (with embedded SLurl extraction)
+    // Notecard UTF-8 Reader Bottom Sheet (with embedded items copy & SLurl extraction)
     readingNotecard?.let { notecard ->
-        ThemedDialog(
+        NotecardReaderBottomSheet(
+            notecardKey = notecard.id to notecardReloadNonce,
             title = notecard.name,
-            onDismissRequest = { readingNotecard = null },
-            modifier = Modifier.testTag("inventory_notecard_reader_modal"),
-            scrollableBody = false,
-            confirmButton = {
-                if (notecardError != null && !notecardLoading) {
-                    ThemedButton(onClick = { notecardReloadNonce++ }) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                } else if (!notecardLoading && notecardBody != null && !inv.isLibraryItem(notecard)) {
-                    ThemedButton(
-                        onClick = {
-                            val currentBody = notecardBody ?: return@ThemedButton
-                            readingNotecard = null
-                            notecardEditorMode = NotecardEditMode.Edit(
-                                item = notecard,
-                                initialText = currentBody,
-                                embeddedItemsBlock = notecardEmbeddedItemsBlock,
-                                embeddedItemCount = notecardEmbeddedItemCount,
-                            )
-                        },
-                        modifier = Modifier.testTag("inventory_notecard_edit_button"),
-                    ) {
-                        Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.social_info_edit))
-                    }
-                }
+            loading = notecardLoading,
+            error = notecardError,
+            body = notecardBody,
+            embeddedItems = notecardEmbeddedItems,
+            canEdit = !inv.isLibraryItem(notecard),
+            onDismiss = { readingNotecard = null },
+            onRetryLoad = { notecardReloadNonce++ },
+            onEdit = {
+                val currentBody = notecardBody ?: return@NotecardReaderBottomSheet
+                readingNotecard = null
+                notecardEditorMode = NotecardEditMode.Edit(
+                    item = notecard,
+                    initialText = currentBody,
+                    embeddedItemsBlock = notecardEmbeddedItemsBlock,
+                    embeddedItemCount = notecardEmbeddedItemCount,
+                    embeddedItems = notecardEmbeddedItems,
+                )
             },
-            dismissButton = {
-                ThemedButton(onClick = { readingNotecard = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
+            onTeleportSlurl = { dest ->
+                readingNotecard = null
+                host.pendingTeleportPrompt.value = dest
             },
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 140.dp, max = 420.dp),
-            ) {
-                when {
-                    notecardLoading -> {
-                        LinkpointLoadingState(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                            layout = LinkpointLoadingLayout.Block,
-                            label = "Loading notecard…",
-                        )
-                    }
-
-                    notecardError != null -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = notecardError!!,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-
-                    else -> {
-                        val body = notecardBody.orEmpty()
-                        val embeddedSlurls = remember(body) { ToolsNotecardParser.extractSlurls(body) }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SelectionContainer {
-                                Text(
-                                    text = body.ifEmpty { "This notecard is empty." },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (body.isEmpty()) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            }
-                            if (embeddedSlurls.isNotEmpty()) {
-                                HorizontalDivider()
-                                ThemedSectionTitle("Embedded SLurl Destinations")
-                                for (dest in embeddedSlurls) {
-                                    ThemedHudChip(
-                                        label = "TP: ${dest.toDisplayLabel()}",
-                                        icon = Icons.Filled.TravelExplore,
-                                        active = true,
-                                        onClick = {
-                                            readingNotecard = null
-                                            host.pendingTeleportPrompt.value = dest
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            onCopyItem = { embeddedItem ->
+                val _ = host.session.copyInventoryFromNotecardAsync(
+                    notecardItemId = notecard.id,
+                    embeddedItem = embeddedItem,
+                )
+            },
+        )
     }
 
     // Inline Zoomable Texture Preview Modal

@@ -444,6 +444,53 @@
     <string name="my_environments_subtitle">Apply saved EEP Sky, Water, and Day Cycle assets from Inventory</string>
     <string name="my_environments_title">My Environments</string>
     <string name="my_environments_use_shared">Use Shared Environment</string>
+    <string name="notecard_asset_type_animation">Animation</string>
+    <string name="notecard_asset_type_body_part">Body Part</string>
+    <string name="notecard_asset_type_calling_card">Calling Card</string>
+    <string name="notecard_asset_type_clothing">Clothing</string>
+    <string name="notecard_asset_type_folder">Folder</string>
+    <string name="notecard_asset_type_gesture">Gesture</string>
+    <string name="notecard_asset_type_item">Item</string>
+    <string name="notecard_asset_type_landmark">Landmark</string>
+    <string name="notecard_asset_type_material">Material</string>
+    <string name="notecard_asset_type_mesh">Mesh</string>
+    <string name="notecard_asset_type_notecard">Notecard</string>
+    <string name="notecard_asset_type_object">Object</string>
+    <string name="notecard_asset_type_script">Script</string>
+    <string name="notecard_asset_type_settings">Settings</string>
+    <string name="notecard_asset_type_sound">Sound</string>
+    <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_close_cd">Close notecard</string>
+    <string name="notecard_copied_item">Copied</string>
+    <string name="notecard_copy_all">Copy All</string>
+    <string name="notecard_copy_all_copying">Copying…</string>
+    <string name="notecard_copy_all_failed">Could not copy embedded items.</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="one">Copied %1$d of %2$d item (%3$d failed).</item>
+        <item quantity="other">Copied %1$d of %2$d items (%3$d failed).</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="one">Copied %1$d item to inventory.</item>
+        <item quantity="other">Copied all %1$d items to inventory.</item>
+    </plurals>
+    <string name="notecard_copy_item">Copy</string>
+    <string name="notecard_copy_item_failed">Could not copy \"%1$s\": %2$s</string>
+    <string name="notecard_copy_item_success">Copied \"%1$s\" to inventory.</string>
+    <string name="notecard_copy_retry">Retry</string>
+    <string name="notecard_copy_unknown_error">Unknown error</string>
+    <string name="notecard_copying_item">Copying…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="one">Contains %1$d embedded item — preserved on save.</item>
+        <item quantity="other">Contains %1$d embedded items — preserved on save.</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="one">Contains %1$d embedded item — preserved on save: %2$s</item>
+        <item quantity="other">Contains %1$d embedded items — preserved on save: %2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">Embedded Items (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">Embedded SLurl Destinations</string>
+    <string name="notecard_empty_body">This notecard is empty.</string>
+    <string name="notecard_loading">Loading notecard…</string>
     <string name="notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar while Linkpoint is in the background</string>
     <string name="notif_channel_radar_alerts_name">Radar Presence</string>
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>

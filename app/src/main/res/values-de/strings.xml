@@ -444,6 +444,53 @@
     <string name="my_environments_subtitle">Gespeicherte EEP-Himmel-, Wasser- und Tageszyklus-Assets aus dem Inventar anwenden</string>
     <string name="my_environments_title">Meine Umgebungen</string>
     <string name="my_environments_use_shared">Geteilte Umgebung verwenden</string>
+    <string name="notecard_asset_type_animation">Animation</string>
+    <string name="notecard_asset_type_body_part">Körperteil</string>
+    <string name="notecard_asset_type_calling_card">Visitenkarte</string>
+    <string name="notecard_asset_type_clothing">Kleidung</string>
+    <string name="notecard_asset_type_folder">Ordner</string>
+    <string name="notecard_asset_type_gesture">Geste</string>
+    <string name="notecard_asset_type_item">Objekt</string>
+    <string name="notecard_asset_type_landmark">Landmarke</string>
+    <string name="notecard_asset_type_material">Material</string>
+    <string name="notecard_asset_type_mesh">Mesh-Modell</string>
+    <string name="notecard_asset_type_notecard">Notizkarte</string>
+    <string name="notecard_asset_type_object">Gegenstand</string>
+    <string name="notecard_asset_type_script">Skript</string>
+    <string name="notecard_asset_type_settings">Einstellungen</string>
+    <string name="notecard_asset_type_sound">Ton</string>
+    <string name="notecard_asset_type_texture">Textur</string>
+    <string name="notecard_close_cd">Notizkarte schließen</string>
+    <string name="notecard_copied_item">Kopiert</string>
+    <string name="notecard_copy_all">Alle kopieren</string>
+    <string name="notecard_copy_all_copying">Kopiere…</string>
+    <string name="notecard_copy_all_failed">Eingebettete Elemente konnten nicht kopiert werden.</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="one">%1$d von %2$d Element kopiert (%3$d fehlgeschlagen).</item>
+        <item quantity="other">%1$d von %2$d Elementen kopiert (%3$d fehlgeschlagen).</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="one">%1$d Element ins Inventar kopiert.</item>
+        <item quantity="other">Alle %1$d Elemente ins Inventar kopiert.</item>
+    </plurals>
+    <string name="notecard_copy_item">Kopieren</string>
+    <string name="notecard_copy_item_failed">„%1$s“ konnte nicht kopiert werden: %2$s</string>
+    <string name="notecard_copy_item_success">„%1$s“ ins Inventar kopiert.</string>
+    <string name="notecard_copy_retry">Erneut versuchen</string>
+    <string name="notecard_copy_unknown_error">Unbekannter Fehler</string>
+    <string name="notecard_copying_item">Kopiere…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten.</item>
+        <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten.</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten: %2$s</item>
+        <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten: %2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">Eingebettete Elemente (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">Eingebettete SLurl-Ziele</string>
+    <string name="notecard_empty_body">Diese Notizkarte ist leer.</string>
+    <string name="notecard_loading">Notizkarte wird geladen…</string>
     <string name="notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_radar_alerts_name">Radar-Präsenz</string>
     <string name="offline_grid_accounts_empty">Noch keine lokalen Bewohnerkonten erstellt.</string>

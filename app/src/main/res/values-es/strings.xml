@@ -456,6 +456,57 @@
     <string name="my_environments_subtitle">Aplica recursos EEP de cielo, agua y ciclo diurno guardados en tu inventario</string>
     <string name="my_environments_title">Mis entornos</string>
     <string name="my_environments_use_shared">Usar entorno compartido</string>
+    <string name="notecard_asset_type_animation">Animación</string>
+    <string name="notecard_asset_type_body_part">Parte del cuerpo</string>
+    <string name="notecard_asset_type_calling_card">Tarjeta de presentación</string>
+    <string name="notecard_asset_type_clothing">Ropa</string>
+    <string name="notecard_asset_type_folder">Carpeta</string>
+    <string name="notecard_asset_type_gesture">Gesto</string>
+    <string name="notecard_asset_type_item">Elemento</string>
+    <string name="notecard_asset_type_landmark">Hito</string>
+    <string name="notecard_asset_type_material">Material</string>
+    <string name="notecard_asset_type_mesh">Malla</string>
+    <string name="notecard_asset_type_notecard">Nota</string>
+    <string name="notecard_asset_type_object">Objeto</string>
+    <string name="notecard_asset_type_script">Guion</string>
+    <string name="notecard_asset_type_settings">Ajustes</string>
+    <string name="notecard_asset_type_sound">Sonido</string>
+    <string name="notecard_asset_type_texture">Textura</string>
+    <string name="notecard_close_cd">Cerrar nota</string>
+    <string name="notecard_copied_item">Copiado</string>
+    <string name="notecard_copy_all">Copiar todo</string>
+    <string name="notecard_copy_all_copying">Copiando…</string>
+    <string name="notecard_copy_all_failed">No se pudieron copiar los elementos incrustados.</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="one">Se copió %1$d de %2$d elemento (%3$d falló).</item>
+        <item quantity="many">Se copiaron %1$d de %2$d elementos (%3$d fallaron).</item>
+        <item quantity="other">Se copiaron %1$d de %2$d elementos (%3$d fallaron).</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="one">Se copió %1$d elemento al inventario.</item>
+        <item quantity="many">Se copiaron los %1$d elementos al inventario.</item>
+        <item quantity="other">Se copiaron los %1$d elementos al inventario.</item>
+    </plurals>
+    <string name="notecard_copy_item">Copiar</string>
+    <string name="notecard_copy_item_failed">No se pudo copiar \"%1$s\": %2$s</string>
+    <string name="notecard_copy_item_success">Se copió \"%1$s\" al inventario.</string>
+    <string name="notecard_copy_retry">Reintentar</string>
+    <string name="notecard_copy_unknown_error">Error desconocido</string>
+    <string name="notecard_copying_item">Copiando…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="one">Contiene %1$d elemento incrustado — se conserva al guardar.</item>
+        <item quantity="many">Contiene %1$d elementos incrustados — se conservan al guardar.</item>
+        <item quantity="other">Contiene %1$d elementos incrustados — se conservan al guardar.</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="one">Contiene %1$d elemento incrustado — se conserva al guardar: %2$s</item>
+        <item quantity="many">Contiene %1$d elementos incrustados — se conservan al guardar: %2$s</item>
+        <item quantity="other">Contiene %1$d elementos incrustados — se conservan al guardar: %2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">Elementos incrustados (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">Destinos SLurl incrustados</string>
+    <string name="notecard_empty_body">Esta nota está vacía.</string>
+    <string name="notecard_loading">Cargando nota…</string>
     <string name="notif_channel_radar_alerts_desc">Llegadas y salidas de avatares detectadas por el radar mientras Linkpoint está en segundo plano</string>
     <string name="notif_channel_radar_alerts_name">Presencia del radar</string>
     <string name="offline_grid_accounts_empty">Aún no se han creado cuentas de residentes locales.</string>
