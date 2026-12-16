@@ -203,4 +203,63 @@ class CalendarScreenRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
     }
+
+    @Test
+    fun calendarScreenDisplaysRawLocationFallbackAndUpdatesCountdownEveryMinute() {
+        var fakeNowMs = 1_800_000_000_000L
+        val upcoming = ScheduledEventReminder(
+            id = "raw_556",
+            title = "Courtyard Acoustic Set",
+            regionName = "",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "",
+            startTimeUtcMs = fakeNowMs + 5L * 60_000L,
+            endTimeUtcMs = fakeNowMs + 20L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = fakeNowMs + 60_000L,
+            rawLocation = "Main Stage Courtyard",
+        )
+        val expiringSoon = ScheduledEventReminder(
+            id = "expiring_557",
+            title = "Ending Soon Show",
+            regionName = "Stage Island",
+            localX = 64,
+            localY = 64,
+            localZ = 25,
+            slurl = "secondlife://Stage%20Island/64/64/25",
+            startTimeUtcMs = fakeNowMs - 10L * 60_000L,
+            endTimeUtcMs = fakeNowMs + 30_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = fakeNowMs - 25L * 60_000L,
+        )
+        val _ = EventReminderStore.upsert(app, upcoming)
+        val _ = EventReminderStore.upsert(app, expiringSoon)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CalendarScreen(host = app.host, clock = { fakeNowMs })
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("calendar_reminder_location_raw_556")
+            .assertIsDisplayed()
+            .assertTextEquals("Main Stage Courtyard")
+        val _ = composeRule.onNodeWithTag("calendar_reminder_countdown_raw_556")
+            .assertTextEquals(app.getString(R.string.event_reminder_countdown_minutes, 5))
+        val _ = composeRule.onNodeWithTag("calendar_reminder_card_expiring_557").assertIsDisplayed()
+
+        // Advance the fake clock and Compose ticker by 1 minute.
+        fakeNowMs += 60_000L
+        composeRule.mainClock.advanceTimeBy(60_000L)
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("calendar_reminder_countdown_raw_556")
+            .assertTextEquals(app.getString(R.string.event_reminder_countdown_minutes, 4))
+        assertEquals(listOf("raw_556"), EventReminderStore.loadAll(app).map { it.id })
+        composeRule.onNodeWithTag("calendar_reminder_card_expiring_557").assertDoesNotExist()
+    }
 }

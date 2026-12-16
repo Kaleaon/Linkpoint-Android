@@ -246,6 +246,11 @@
     <string name="parcel_audio_stop">Pare.</string>
     <string name="parcel_audio_volume_label">Volume de música parcel</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
+    <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
+    <string name="privacy_shield_screenshot_banner_body">O Escudo de privacidade está desativado. Ative-o para ocultar saldos, nomes de região e prévias de chat.</string>
+    <string name="privacy_shield_screenshot_banner_enable">Ativar</string>
+    <string name="privacy_shield_screenshot_banner_title">Captura de tela detectada</string>
     <string name="qr_action_close">Fechar painel de QR</string>
     <string name="qr_action_scan">Escanear QR</string>
     <string name="qr_action_show">Mostrar QR</string>

@@ -1411,7 +1411,7 @@ fun GridSearchScreen(host: ViewerHost) {
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
         val eventDraft = remember(info) { EventCalendarIntents.fromEventDirectoryInfo(info) }
-        val existingReminder = savedReminders.firstOrNull { it.id == eventDraft.id }
+        val existingReminder = eventDraft?.let { draft -> savedReminders.firstOrNull { it.id == draft.id } }
         ThemedDialog(
             title = info.name.ifBlank { "Event #${info.eventId}" },
             subtitle = buildList {
@@ -1456,10 +1456,12 @@ fun GridSearchScreen(host: ViewerHost) {
             ) {
                 ThemedButton(
                     onClick = {
+                        val draft = eventDraft ?: return@ThemedButton
                         scope.launch {
-                            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, eventDraft)
+                            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                         }
                     },
+                    enabled = eventDraft != null,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("grid_search_event_save_calendar"),
@@ -1469,8 +1471,10 @@ fun GridSearchScreen(host: ViewerHost) {
                 }
                 ThemedButton(
                     onClick = {
-                        eventReminderDraft = eventDraft
+                        val draft = eventDraft ?: return@ThemedButton
+                        eventReminderDraft = draft
                     },
+                    enabled = eventDraft != null,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("grid_search_event_remind_me"),
