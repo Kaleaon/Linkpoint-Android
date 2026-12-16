@@ -1337,6 +1337,16 @@ class ViewerHost(
         }
     }
 
+    /** Plays the foreground chime for a firing scheduled event reminder via [LocalUiSounds]. */
+    fun playEventReminderForegroundChime() {
+        playUiSound(
+            effect = UiSoundEffect.ALERT,
+            respectDoNotDisturb = true,
+            channel = BackgroundNotificationChannel.EVENT_REMINDERS,
+            cooldownBucket = UiSoundCooldownBucket.EVENT_REMINDER,
+        )
+    }
+
     /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
     val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
@@ -1816,6 +1826,7 @@ class ViewerHost(
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
     val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
+    val notifyEventReminders = MutableStateFlow(prefs.notifyEventReminders)
     val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
     val radarAlertDrawDistance = MutableStateFlow(prefs.radarAlertDrawDistance)
     val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
@@ -6604,6 +6615,10 @@ class ViewerHost(
     fun setNotifyMcpApprovals(on: Boolean) {
         prefs.notifyMcpApprovals = on
         notifyMcpApprovals.value = on
+    }
+    fun setNotifyEventReminders(on: Boolean) {
+        prefs.notifyEventReminders = on
+        notifyEventReminders.value = on
     }
     fun setRadarAlertChatRange(on: Boolean) {
         prefs.radarAlertChatRange = on

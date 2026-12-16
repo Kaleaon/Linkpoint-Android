@@ -3,11 +3,13 @@ package app.linkpoint.viewer.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.data.Prefs
 
 /**
  * Non-exported broadcast receiver that delivers scheduled event teleport reminder alerts
@@ -23,7 +25,18 @@ class EventReminderReceiver : BroadcastReceiver() {
             ACTION_FIRE_REMINDER -> {
                 val persisted = EventReminderStore.findById(context, reminderId)
                 val reminder = persisted ?: buildFallbackReminder(intent, reminderId) ?: return
-                val _ = EventReminderNotification.post(context, reminder)
+                val isEnabled = runCatching { Prefs(context).notifyEventReminders }.getOrDefault(true)
+                val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull()
+                val isBusy = appHost?.session?.doNotDisturb?.value == true
+                val isInForeground = appHost?.appInForeground?.value == true
+                val _ = EventReminderNotification.deliver(
+                    context = context,
+                    reminder = reminder,
+                    isEnabled = isEnabled,
+                    isBusy = isBusy,
+                    isInForeground = isInForeground,
+                    playForegroundChime = { appHost?.playEventReminderForegroundChime() },
+                )
             }
 
             ACTION_SNOOZE_REMINDER -> {

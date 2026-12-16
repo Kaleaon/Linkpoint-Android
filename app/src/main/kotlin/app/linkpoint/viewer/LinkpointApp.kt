@@ -111,6 +111,8 @@ open class LinkpointApp : Application() {
     lateinit var host: ViewerHost
         private set
 
+    internal fun hostOrNull(): ViewerHost? = if (::host.isInitialized) host else null
+
     @Volatile
     private var lastObservedLocaleTag: String? = null
 
