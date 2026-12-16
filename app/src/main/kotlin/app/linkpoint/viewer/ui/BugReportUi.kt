@@ -90,7 +90,6 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
-import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -153,25 +152,6 @@ fun CrashDetectedDialog(
     var notes by remember(report.id) { mutableStateOf(report.userNotes) }
     var showTrace by remember(report.id) { mutableStateOf(false) }
     var saveNotice by remember(report.id) { mutableStateOf<String?>(null) }
-    var pendingSafExport by remember(report.id) { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
-    val createDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(BugReportExporter.MARKDOWN_MIME_TYPE),
-    ) { uri ->
-        val pending = pendingSafExport
-        pendingSafExport = null
-        if (uri != null && pending != null) {
-            when (val res = BugReportExporter.writeToDocumentUri(ctx, uri, pending.content, pending.suggestedFileName)) {
-                is BugReportSaveResult.Saved -> {
-                    saveNotice = "Saved to ${res.locationLabel}"
-                    host.bugReporter.markReviewed(report.id)
-                }
-
-                is BugReportSaveResult.Failed -> saveNotice = "Could not save report: ${res.reason}"
-
-                is BugReportSaveResult.NeedsDocumentPicker -> Unit
-            }
-        }
-    }
     val githubPreview = remember(report, notes) {
         GitHubBugReportBuilder.build(report = report, additionalNotes = notes)
     }
@@ -322,11 +302,6 @@ fun CrashDetectedDialog(
                         saveNotice = "Saved to ${res.locationLabel}"
                     }
 
-                    is BugReportSaveResult.NeedsDocumentPicker -> {
-                        pendingSafExport = res
-                        createDocLauncher.launch(res.suggestedFileName)
-                    }
-
                     is BugReportSaveResult.Failed -> {
                         saveNotice = "Save failed: ${res.reason}"
                     }
@@ -431,20 +406,6 @@ fun PostCrashLoginBanner(
     val extra = LocalLinkpoint.current
     val scope = rememberCoroutineScope()
     var saveNotice by remember(crashReport.id) { mutableStateOf<String?>(null) }
-    var pendingSafExport by remember(crashReport.id) { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
-    val createDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(BugReportExporter.MARKDOWN_MIME_TYPE),
-    ) { uri ->
-        val pending = pendingSafExport
-        pendingSafExport = null
-        if (uri != null && pending != null) {
-            when (val res = BugReportExporter.writeToDocumentUri(ctx, uri, pending.content, pending.suggestedFileName)) {
-                is BugReportSaveResult.Saved -> saveNotice = "Saved to ${res.locationLabel}"
-                is BugReportSaveResult.Failed -> saveNotice = "Could not save report: ${res.reason}"
-                is BugReportSaveResult.NeedsDocumentPicker -> Unit
-            }
-        }
-    }
 
     ThemedToolPanel(
         title = "Crash Detected — Send Bug Report",
@@ -495,12 +456,6 @@ fun PostCrashLoginBanner(
                 onClick = {
                     when (val res = host.bugReporter.saveReportToDownloads(ctx, crashReport, markAsReviewed = false)) {
                         is BugReportSaveResult.Saved -> saveNotice = "Saved to ${res.locationLabel}"
-
-                        is BugReportSaveResult.NeedsDocumentPicker -> {
-                            pendingSafExport = res
-                            createDocLauncher.launch(res.suggestedFileName)
-                        }
-
                         is BugReportSaveResult.Failed -> saveNotice = "Save failed: ${res.reason}"
                     }
                 },
@@ -638,20 +593,6 @@ fun DiagnosticsAndBugReportsContent(
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
-    var pendingSafExport by remember { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
-    val createDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(BugReportExporter.MARKDOWN_MIME_TYPE),
-    ) { uri ->
-        val pending = pendingSafExport
-        pendingSafExport = null
-        if (uri != null && pending != null) {
-            statusNotice = when (val res = BugReportExporter.writeToDocumentUri(ctx, uri, pending.content, pending.suggestedFileName)) {
-                is BugReportSaveResult.Saved -> "Saved bug report to ${res.locationLabel}"
-                is BugReportSaveResult.Failed -> "Failed saving bug report: ${res.reason}"
-                is BugReportSaveResult.NeedsDocumentPicker -> null
-            }
-        }
-    }
     val pickSnapshotLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -672,12 +613,6 @@ fun DiagnosticsAndBugReportsContent(
     fun handleDownloadsResult(result: BugReportSaveResult) {
         when (result) {
             is BugReportSaveResult.Saved -> statusNotice = "Saved to ${result.locationLabel}"
-
-            is BugReportSaveResult.NeedsDocumentPicker -> {
-                pendingSafExport = result
-                createDocLauncher.launch(result.suggestedFileName)
-            }
-
             is BugReportSaveResult.Failed -> statusNotice = "Downloads export failed: ${result.reason}"
         }
     }

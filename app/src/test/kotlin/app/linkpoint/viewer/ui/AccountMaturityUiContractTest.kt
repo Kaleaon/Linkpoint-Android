@@ -116,14 +116,21 @@ class AccountMaturityUiContractTest {
         assertEquals("", prefs.lastSyncedMaturityRating)
 
         prefs.lastSyncedMaturityRating = "M"
+        val scopedKey = "${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}${prefs.activeGridCacheKey}"
         assertEquals("M", Prefs(sp).lastSyncedMaturityRating)
-        assertEquals("M", sp.data[Prefs.KEY_ACCOUNT_MATURITY_RATING])
+        assertEquals("M", sp.data[scopedKey])
+
+        assertFalse(PrefsKeyRegistry.isExcludedKey(scopedKey))
+        val resolvedScoped = PrefsKeyRegistry.resolve(scopedKey)
+        assertNotNull("Expected scoped maturity key in PrefsKeyRegistry", resolvedScoped)
+        assertEquals(SettingsCategory.GRIDS_NAVIGATION, resolvedScoped!!.category)
+        assertEquals(PrefValueType.STRING, resolvedScoped.valueType)
 
         assertFalse(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_ACCOUNT_MATURITY_RATING))
-        val resolved = PrefsKeyRegistry.resolve(Prefs.KEY_ACCOUNT_MATURITY_RATING)
-        assertNotNull("Expected KEY_ACCOUNT_MATURITY_RATING in PrefsKeyRegistry", resolved)
-        assertEquals(SettingsCategory.GRIDS_NAVIGATION, resolved!!.category)
-        assertEquals(PrefValueType.STRING, resolved.valueType)
+        val resolvedLegacy = PrefsKeyRegistry.resolve(Prefs.KEY_ACCOUNT_MATURITY_RATING)
+        assertNotNull("Expected KEY_ACCOUNT_MATURITY_RATING in PrefsKeyRegistry", resolvedLegacy)
+        assertEquals(SettingsCategory.GRIDS_NAVIGATION, resolvedLegacy!!.category)
+        assertEquals(PrefValueType.STRING, resolvedLegacy.valueType)
     }
 
     @Test

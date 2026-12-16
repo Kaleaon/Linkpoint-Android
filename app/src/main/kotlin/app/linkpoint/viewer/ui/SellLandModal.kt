@@ -3,10 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -40,7 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
@@ -54,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -94,6 +94,7 @@ object SellLandModalDefaults {
  * Dedicated Sell Land modal built on [ThemedToolPanel], matching [BuyLandModal] ergonomics
  * and the approved Stitch mockup (`8c8647ee118b4b55b4fe4cb9777ab9f3`).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SellLandModal(
     host: ViewerHost,
@@ -278,27 +279,24 @@ fun SellLandModal(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 8.dp,
                 ) {
                     BuyerScopeChip(
                         label = stringResource(R.string.settings_sell_land_sell_to_anyone),
                         selected = !sellToSpecificResident,
                         onClick = { sellToSpecificResident = false },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("sell_land_scope_anyone"),
+                        modifier = Modifier.testTag("sell_land_scope_anyone"),
                     )
                     BuyerScopeChip(
                         label = stringResource(R.string.settings_sell_land_specific_resident),
                         selected = sellToSpecificResident,
                         onClick = { sellToSpecificResident = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("sell_land_scope_specific"),
+                        modifier = Modifier.testTag("sell_land_scope_specific"),
                     )
                 }
             }
@@ -364,7 +362,11 @@ fun SellLandModal(
                             border = BorderStroke(1.dp, cs.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectableGroup(),
+                            ) {
                                 suggestions.forEachIndexed { index, suggestion ->
                                     val isSelected = resolvedBuyerId == suggestion.agentId
                                     Row(
@@ -378,10 +380,14 @@ fun SellLandModal(
                                                     cs.surfaceContainerLow
                                                 },
                                             )
-                                            .clickable(role = Role.RadioButton) {
-                                                selectedResident = suggestion
-                                                uuidText = ""
-                                            }
+                                            .selectable(
+                                                selected = isSelected,
+                                                role = Role.RadioButton,
+                                                onClick = {
+                                                    selectedResident = suggestion
+                                                    uuidText = ""
+                                                },
+                                            )
                                             .padding(horizontal = 14.dp, vertical = 10.dp)
                                             .testTag("sell_land_resident_suggestion_${suggestion.agentId}"),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -391,8 +397,6 @@ fun SellLandModal(
                                             text = "${suggestion.name} · ${suggestion.source}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
                                         if (isSelected) {
@@ -415,6 +419,7 @@ fun SellLandModal(
                             text = stringResource(R.string.settings_sell_land_no_residents_found),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
                         )
                     }
 
@@ -436,6 +441,7 @@ fun SellLandModal(
                             text = stringResource(R.string.settings_sell_land_buyer_required),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
                         )
                     }
 
@@ -492,16 +498,15 @@ fun SellLandModal(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
 
             // 5. Bottom Action Row: Cancel + Set for Sale / Update Sale
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = 12.dp,
+                verticalSpacing = 8.dp,
             ) {
                 ThemedButton(
                     onClick = onDismiss,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("sell_land_cancel_btn"),
                 ) {
@@ -515,7 +520,6 @@ fun SellLandModal(
                     },
                     enabled = isConnected && canSetSale && validation is ParcelSaleValidationResult.Valid,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("sell_land_confirm_btn"),
                 ) {
@@ -527,8 +531,6 @@ fun SellLandModal(
                                 R.string.settings_sell_land_set_for_sale
                             },
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -547,12 +549,13 @@ private fun BuyerScopeChip(
     val containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerLow
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val textColor = if (selected) cs.primary else cs.onSurfaceVariant
+    val chipShape = MaterialTheme.shapes.medium
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(containerColor)
-            .border(width = 1.dp, color = borderColor, shape = CircleShape)
+            .border(width = 1.dp, color = borderColor, shape = chipShape)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
@@ -565,8 +568,7 @@ private fun BuyerScopeChip(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

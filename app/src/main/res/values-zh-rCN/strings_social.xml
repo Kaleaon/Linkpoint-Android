@@ -27,6 +27,13 @@
     <string name="chat_group_session_active_preview">会话活动——调试发送消息</string>
     <string name="chat_group_session_starting">开始分组会话…</string>
     <string name="chat_group_tap_to_join_preview">点播可加入分组聊天</string>
+    <string name="chat_jump_to_bottom_cd">跳转到最新消息</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="other">%1$d 条新消息</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="other">下方有 %1$d 条新消息。跳转到最新。</item>
+    </plurals>
     <string name="chat_message_hint">信件 %1$s</string>
     <string name="chat_open_profile_cd">打开配置文件</string>
     <string name="chat_previous_session_divider">上次会话</string>
@@ -92,10 +99,23 @@
         <item quantity="other">%1$d 条未读通知</item>
     </plurals>
     <string name="notif_world_alert_fallback">世界提醒</string>
+    <string name="radar_action_derender">临时隐藏</string>
+    <string name="radar_action_freeze">冻结</string>
+    <string name="radar_action_moderation">管理</string>
+    <string name="radar_action_mute_owner">屏蔽所有者</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d 变相器 ^ %2$d 在聊天范围内</item>
     </plurals>
+    <string name="radar_band_chat">聊天</string>
+    <string name="radar_band_far">超出范围</string>
+    <string name="radar_band_shout">喊话</string>
+    <string name="radar_band_whisper">耳语</string>
     <string name="radar_elevation_level">级别</string>
+    <string name="radar_moderation_avatar_header">管理 — 长按</string>
+    <string name="radar_moderation_no_land_permission">需要地块或庄园管理权限</string>
+    <string name="radar_moderation_object_header">物体 — 长按</string>
+    <string name="radar_nearest_none">无目标</string>
+    <string name="radar_nearest_readout">最近 %1$dm · %2$s</string>
     <string name="radar_object_attachment">附录</string>
     <string name="radar_object_beacon">音轨</string>
     <plurals name="radar_object_census">
@@ -107,6 +127,10 @@
     <string name="radar_object_static">对象</string>
     <string name="radar_object_unnamed">未命名对象</string>
     <string name="radar_objects_empty">没有探测到附近的场景物体 。</string>
+    <string name="radar_ring_chat_label">聊天 20m</string>
+    <string name="radar_ring_shout_label">喊话 100m</string>
+    <string name="radar_ring_whisper_label">耳语 10m</string>
+    <string name="radar_toggle_moderation_action">切换管理操作</string>
     <string name="region_restart_dismiss">分 队</string>
     <string name="region_restart_stay">留下来</string>
     <string name="region_restart_teleport_home">托运回家</string>
@@ -138,6 +162,8 @@
     <string name="social_chat_model_download_body">在 %1$s 和 %2$s 之间翻译需要下载离线语言包（约 %3$d MB）。翻译将在你的设备上私密运行。</string>
     <string name="social_chat_model_download_cancel">取消</string>
     <string name="social_chat_model_download_confirm">下载</string>
+    <string name="social_chat_model_download_low_storage_body">在%1$s和%2$s之间翻译需要下载离线语言包（约 %3$d MB），但设备可用存储空间低于安全下限。请先释放空间或清理缓存后再下载。</string>
+    <string name="social_chat_model_download_low_storage_title">存储空间不足，无法下载语言包</string>
     <string name="social_chat_model_download_metered_body">在 %1$s 和 %2$s 之间翻译需要离线语言包（约 %3$d MB）。当前已开启仅限 Wi-Fi 下载且正在使用按流量计费的网络。</string>
     <string name="social_chat_model_download_title">下载离线语言包？</string>
     <string name="social_chat_no_notices_received_in_during">本届会议期间没有收到%1$s号通知。</string>
@@ -269,12 +295,10 @@
     <string name="social_outfit_attach_item_title">随附 %1$s</string>
     <string name="social_people_locate_on_map">位于地图上</string>
     <string name="social_people_look_at">看着</string>
-    <string name="social_people_map_backdrop">映射后投影</string>
     <string name="social_people_map_location">地图位置</string>
     <string name="social_people_message">消息</string>
     <string name="social_people_modify_objects">修改对象</string>
     <string name="social_people_my_profile">我的简介</string>
-    <string name="social_people_offer">提议</string>
     <string name="social_people_offer_teleport">提供远程传送</string>
     <string name="social_people_pay_l">给 L$ 付款</string>
     <string name="social_people_pay_linden">给 L$ 付款</string>
@@ -400,11 +424,33 @@
     <string name="social_voice_active_speakers_header">主动发言者(%1$d)</string>
     <string name="social_voice_aec_title">回声取消( AEC)</string>
     <string name="social_voice_agc_title">自动增益控制( AGC)</string>
+    <string name="social_voice_audio_output_title">音频输出</string>
     <string name="social_voice_audio_processing_title">音频处理</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>
     <string name="social_voice_call_silence">静音</string>
+    <string name="social_voice_captions_clear_action">清除</string>
+    <string name="social_voice_captions_copied">已复制文字记录</string>
+    <string name="social_voice_captions_copy_action">复制文字记录</string>
+    <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
+    <string name="social_voice_captions_drag_cd">拖动实时字幕浮层</string>
+    <string name="social_voice_captions_hide_cd">隐藏实时字幕</string>
+    <string name="social_voice_captions_listening">正在监听远端语音…</string>
+    <string name="social_voice_captions_reset_position">重置字幕位置</string>
+    <string name="social_voice_captions_save_action">保存文字记录</string>
+    <string name="social_voice_captions_save_cd">保存语音文字记录</string>
+    <string name="social_voice_captions_save_failed">无法保存文字记录</string>
+    <string name="social_voice_captions_saved">已保存文字记录</string>
+    <string name="social_voice_captions_subtitle">用于远端语音的设备端实时字幕</string>
+    <string name="social_voice_captions_title">实时字幕</string>
     <string name="social_voice_channel_nearby_spatial">近空间</string>
+    <string name="social_voice_head_tracking_active">空间音频耳机已启用</string>
+    <string name="social_voice_head_tracking_disabled">已在声音设置中禁用</string>
+    <string name="social_voice_head_tracking_no_sensor">请连接支持头部追踪的耳机</string>
+    <string name="social_voice_head_tracking_paused_handheld">手机扬声器输出时已暂停</string>
+    <string name="social_voice_head_tracking_recenter">重新居中</string>
+    <string name="social_voice_head_tracking_requires_android_13">需要 Android 13 或更高版本</string>
+    <string name="social_voice_head_tracking_title">头部追踪</string>
     <string name="social_voice_incoming_call_from">从 %1$s</string>
     <string name="social_voice_incoming_call_title">来电了</string>
     <string name="social_voice_incoming_group_call_title">即将到来的群体语音呼叫</string>
@@ -444,6 +490,11 @@
     <string name="social_voice_ptt_tap_to_mute">将 ^ 磁带切入静音</string>
     <string name="social_voice_ptt_tap_to_talk">敲打到说话</string>
     <string name="social_voice_ptt_transmitting">传送…</string>
+    <string name="social_voice_route_bluetooth">蓝牙耳机</string>
+    <string name="social_voice_route_earpiece">听筒</string>
+    <string name="social_voice_route_speaker">扬声器</string>
+    <string name="social_voice_route_usb_headset">USB耳机</string>
+    <string name="social_voice_route_wired_headset">有线耳机</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s 音频级别</string>
     <string name="social_voice_speaker_mute_cd">静音 %1$s</string>
     <string name="social_voice_speaker_unmute_cd">解密 %1$s</string>

@@ -170,6 +170,8 @@ class StreamingCacheController(
         buildCoilImageLoaderLocked(appCtx)
     }
 
+    internal fun currentRootDir(): File = synchronized(lock) { rootDir }
+
     private fun buildCoilImageLoaderLocked(appCtx: Context): ImageLoader {
         val disk = coilDiskCache
         val memBytes = memoryCacheLimitBytes

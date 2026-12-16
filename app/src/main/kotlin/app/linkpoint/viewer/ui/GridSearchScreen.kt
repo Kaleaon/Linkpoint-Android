@@ -116,11 +116,13 @@ fun GridSearchScreen(host: ViewerHost) {
     var joiningGroup by remember { mutableStateOf(false) }
     var selectedClassified by remember { mutableStateOf<AvatarClassifiedDetail?>(null) }
     var inspectingItemId by remember { mutableStateOf<String?>(null) }
+    var teleportingItemId by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val timedOutMsg = stringResource(R.string.grid_search_timed_out)
     val searchFailedMsg = stringResource(R.string.grid_search_failed)
+    val teleportLabel = stringResource(R.string.commerce_grid_search_teleport)
 
     val currentFilter = remember(
         includeGeneral,
@@ -177,6 +179,26 @@ fun GridSearchScreen(host: ViewerHost) {
             includeGeneral = normalized.includeGeneral
             includeModerate = normalized.includeModerate
             includeAdult = normalized.includeAdult
+        }
+    }
+
+    fun teleportToParcelFromRow(itemKey: String, parcelId: UUID) {
+        if (teleportingItemId != null) return
+        scope.launch {
+            teleportingItemId = itemKey
+            statusMessage = null
+            statusIsError = true
+            try {
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { statusMessage = it },
+                ) {
+                    val _ = host.session.teleportToParcel(parcelId)
+                }
+            } finally {
+                if (teleportingItemId == itemKey) teleportingItemId = null
+            }
         }
     }
 
@@ -750,6 +772,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             items(results, key = { it.parcelId }) { p ->
                                 val itemKey = "place:${p.parcelId}"
                                 val isInspecting = inspectingItemId == itemKey
+                                val isTeleporting = teleportingItemId == itemKey
                                 val openPlaceInspector: () -> Unit = {
                                     if (!isInspecting) {
                                         scope.launch {
@@ -788,6 +811,11 @@ fun GridSearchScreen(host: ViewerHost) {
                                     actionLabel = "Inspect",
                                     onAction = openPlaceInspector,
                                     isLoading = isInspecting,
+                                    secondaryActionLabel = teleportLabel,
+                                    onSecondaryAction = { teleportToParcelFromRow(itemKey, p.parcelId) },
+                                    secondaryIsLoading = isTeleporting,
+                                    secondaryEnabled = isConnected && teleportingItemId == null && !isInspecting,
+                                    secondaryActionTestTag = "grid_search_place_row_teleport",
                                 )
                             }
                         }
@@ -828,6 +856,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             items(results, key = { it.parcelId }) { parcel ->
                                 val itemKey = "land:${parcel.parcelId}"
                                 val isInspecting = inspectingItemId == itemKey
+                                val isTeleporting = teleportingItemId == itemKey
                                 val openLandInspector: () -> Unit = {
                                     if (!isInspecting) {
                                         scope.launch {
@@ -870,6 +899,11 @@ fun GridSearchScreen(host: ViewerHost) {
                                     actionLabel = "Inspect",
                                     onAction = openLandInspector,
                                     isLoading = isInspecting,
+                                    secondaryActionLabel = teleportLabel,
+                                    onSecondaryAction = { teleportToParcelFromRow(itemKey, parcel.parcelId) },
+                                    secondaryIsLoading = isTeleporting,
+                                    secondaryEnabled = isConnected && teleportingItemId == null && !isInspecting,
+                                    secondaryActionTestTag = "grid_search_land_row_teleport",
                                 )
                             }
                         }
@@ -1802,12 +1836,17 @@ fun GridSearchScreen(host: ViewerHost) {
 }
 
 @Composable
-private fun SearchResultCard(
+internal fun SearchResultCard(
     title: String,
     subtitle: String,
     actionLabel: String?,
     onAction: () -> Unit,
     isLoading: Boolean = false,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+    secondaryIsLoading: Boolean = false,
+    secondaryEnabled: Boolean = true,
+    secondaryActionTestTag: String? = null,
 ) {
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -1816,7 +1855,11 @@ private fun SearchResultCard(
             .fillMaxWidth()
             .then(
                 if (actionLabel != null) {
-                    Modifier.clickable(enabled = !isLoading, role = Role.Button, onClick = onAction)
+                    Modifier.clickable(
+                        enabled = !isLoading && !secondaryIsLoading,
+                        role = Role.Button,
+                        onClick = onAction,
+                    )
                 } else {
                     Modifier
                 },
@@ -1862,6 +1905,40 @@ private fun SearchResultCard(
                         entityName = title,
                         onClick = onAction,
                         style = EntityActionButtonStyle.OUTLINED,
+                    )
+                }
+            }
+            if (secondaryActionLabel != null && onSecondaryAction != null) {
+                if (secondaryIsLoading) {
+                    ThemedButton(
+                        onClick = {},
+                        enabled = false,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointPoliteStatus()
+                            .testTag("grid_search_result_loading"),
+                    ) {
+                        CrystalLoader(
+                            size = 16.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.commerce_grid_search_loading))
+                    }
+                } else {
+                    ThemedEntityActionButton(
+                        actionLabel = secondaryActionLabel,
+                        entityName = title,
+                        onClick = onSecondaryAction,
+                        modifier = if (secondaryActionTestTag != null) {
+                            Modifier.testTag(secondaryActionTestTag)
+                        } else {
+                            Modifier
+                        },
+                        style = EntityActionButtonStyle.TONAL,
+                        enabled = secondaryEnabled,
                     )
                 }
             }

@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.LitMaterial
 
 /** One dynamic point/spot light packed for OpenGL ES shader uniforms. */
 data class GlesLightUniform(
@@ -103,6 +107,13 @@ object GlesDrawListPlanner {
         else -> GlesShaderProgramId.PRIM_LIT
     }
 
+    /** Resolve the diagnostic shader path label aligned with [resolveProgramId] and [requiresLitFullbright]. */
+    fun <T> resolveShaderPathLabel(item: GlesDrawItem<T>): String = when (resolveProgramId(item)) {
+        GlesShaderProgramId.RIGGED_MESH -> GlesShaderProgramId.RIGGED_MESH.programName
+        GlesShaderProgramId.PRIM_UNLIT -> GlesShaderProgramId.PRIM_UNLIT.programName
+        else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName
+    }
+
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
         if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList())
         val opaque = ArrayList<GlesDrawItem<T>>(items.size)
@@ -148,7 +159,84 @@ object GlesDrawListPlanner {
 }
 
 /**
- * Rebinds or clears [oldGlId] across all diffuse and PBR texture slots in [items] in place.
+ * Pure-Kotlin color-space bridge between CPU draw items and OpenGL ES 3.0 / ES 2.0 shaders.
+ *
+ * Keeps [GlesDrawItem] backend-agnostic so [RetainedGlesDrawCache] stays valid across frames:
+ * PBR faces store linear RGB (matching [LitMaterial.resolveLitColor]), non-PBR/jelly faces stay in
+ * display-sRGB, and alpha stays linear on all paths. Display-space ES 2.0 shaders receive
+ * CPU-encoded sRGB uniforms at upload time without adding fragment shader ALU transfer functions.
+ */
+object GlesPbrColorSpace {
+    private val JELLY_TINT_SRGB = floatArrayOf(0.55f, 0.62f, 0.72f, 1f)
+    private val DEFAULT_WHITE_RGBA = floatArrayOf(1f, 1f, 1f, 1f)
+
+    fun resolveDrawColor(
+        app: FaceAppearance?,
+        pbr: ResolvedPbr?,
+        isJelly: Boolean,
+    ): FloatArray {
+        if (isJelly) return JELLY_TINT_SRGB.copyOf()
+        if (pbr != null) {
+            if (app != null) {
+                return LitMaterial.resolveLitColor(app, pbr)
+            }
+            val linearWhite = DynamicSH.srgbToLinear(1.0).toFloat()
+            return floatArrayOf(
+                linearWhite * pbr.baseColor.getOrElse(0) { 1f },
+                linearWhite * pbr.baseColor.getOrElse(1) { 1f },
+                linearWhite * pbr.baseColor.getOrElse(2) { 1f },
+                pbr.baseColor.getOrElse(3) { 1f },
+            )
+        }
+        val rgba = app?.color ?: DEFAULT_WHITE_RGBA
+        return floatArrayOf(
+            rgba.getOrElse(0) { 1f },
+            rgba.getOrElse(1) { 1f },
+            rgba.getOrElse(2) { 1f },
+            rgba.getOrElse(3) { 1f },
+        )
+    }
+
+    fun <T> resolveColorUniform(
+        item: GlesDrawItem<T>,
+        isEs3Shader: Boolean,
+        outRgba: FloatArray,
+    ) {
+        if (!isEs3Shader && item.isPbr) {
+            outRgba[0] = linearChannelToSrgb(item.colorR)
+            outRgba[1] = linearChannelToSrgb(item.colorG)
+            outRgba[2] = linearChannelToSrgb(item.colorB)
+        } else {
+            outRgba[0] = item.colorR
+            outRgba[1] = item.colorG
+            outRgba[2] = item.colorB
+        }
+        outRgba[3] = item.colorA
+    }
+
+    fun <T> resolveEmissiveUniform(
+        item: GlesDrawItem<T>,
+        isEs3Shader: Boolean,
+        outRgb: FloatArray,
+    ) {
+        if (!isEs3Shader && (item.emissiveR > 0f || item.emissiveG > 0f || item.emissiveB > 0f)) {
+            outRgb[0] = linearChannelToSrgb(item.emissiveR)
+            outRgb[1] = linearChannelToSrgb(item.emissiveG)
+            outRgb[2] = linearChannelToSrgb(item.emissiveB)
+        } else {
+            outRgb[0] = item.emissiveR
+            outRgb[1] = item.emissiveG
+            outRgb[2] = item.emissiveB
+        }
+    }
+
+    private fun linearChannelToSrgb(channel: Float): Float = if (!(channel > 0f)) 0f else DynamicSH.linearToSrgb(channel.toDouble()).toFloat()
+}
+
+/**
+ * Rebinds or clears [oldGlId] across all diffuse and PBR texture slots in [items] in place,
+ * keeping `textureFlipY`, `normalTexFlipY`, `mrTexFlipY`, and `emissiveTexFlipY` synchronized
+ * with [replacementFlipY] on replacement and resetting matched flip flags to `false` on clear.
  *
  * Returns `true` if at least one item in [items] referenced [oldGlId].
  */
@@ -157,6 +245,7 @@ fun <T> rebindOrClearDrawItemsTexture(
     oldGlId: Int,
     replacementGlId: Int?,
     whiteTextureId: Int,
+    replacementFlipY: Boolean = false,
 ): Boolean {
     if (oldGlId == 0) return false
     val replacement = replacementGlId?.takeIf { it != 0 }
@@ -177,6 +266,10 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexGlId = if (matchNormal) replacement else item.normalTexGlId,
                     mrTexGlId = if (matchMr) replacement else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) replacement else item.emissiveTexGlId,
+                    textureFlipY = if (matchDiffuse) replacementFlipY else item.textureFlipY,
+                    normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
+                    mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
+                    emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
                 )
             } else {
                 item.copy(
@@ -187,6 +280,10 @@ fun <T> rebindOrClearDrawItemsTexture(
                     hasNormalMap = if (matchNormal) false else item.hasNormalMap,
                     hasMrMap = if (matchMr) false else item.hasMrMap,
                     hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
+                    textureFlipY = if (matchDiffuse) false else item.textureFlipY,
+                    normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
+                    mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
+                    emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
                 )
             }
     }
@@ -237,15 +334,18 @@ class RetainedGlesDrawCache<T>(
      * - If [oldGlId] is not referenced by any cached draw item, this is an O(1) no-op and [dirty]
      *   remains unchanged.
      * - If [replacementGlId] is non-zero (preview-mip promotion or media replacement), matching
-     *   diffuse and PBR texture handles are rebound in place without invalidating the cache.
+     *   diffuse and PBR texture handles and their flip-Y flags are rebound in place to
+     *   [replacementFlipY] without invalidating the cache.
      * - If [replacementGlId] is `null` or `0` (LRU eviction or media pruning), matching diffuse
      *   handles fall back to [whiteTextureId], matching PBR map handles reset to `0` with their
-     *   corresponding map flags cleared, and the cache is marked dirty so the next frame rebuilds.
+     *   corresponding map flags and flip-Y flags cleared to `false`, and the cache is marked dirty
+     *   so the next frame rebuilds.
      */
     fun onBeforeDestroyTexture(
         oldGlId: Int,
         replacementGlId: Int?,
         whiteTextureId: Int,
+        replacementFlipY: Boolean = false,
     ) {
         if (oldGlId == 0 || !referencedTextureIds.contains(oldGlId)) return
         val replacement = replacementGlId?.takeIf { it != 0 }
@@ -253,12 +353,12 @@ class RetainedGlesDrawCache<T>(
 
         var matched = false
         cachedOpaque?.let { opaque ->
-            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId)) {
+            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
                 matched = true
             }
         }
         cachedTransparent?.let { transparent ->
-            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId)) {
+            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
                 matched = true
             }
         }
