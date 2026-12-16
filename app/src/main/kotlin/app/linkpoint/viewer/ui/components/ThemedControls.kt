@@ -100,6 +100,7 @@ fun ThemedButton(
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -221,7 +222,9 @@ fun ThemedButton(
             },
         )
     val wrappedOnClick = {
-        performUiAudio(UiInteractionSound.BUTTON_TAP)
+        if (playInteractionSound) {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        }
         onClick()
     }
 
