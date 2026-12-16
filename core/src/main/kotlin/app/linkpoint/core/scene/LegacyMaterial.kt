@@ -56,6 +56,37 @@ enum class LegacyAlphaMode(val wireValue: Int) {
 }
 
 /**
+ * Legacy Blinn-Phong specular parameters carried through [ResolvedPbr] for Filament's lit shaders
+ * when reusing the `uMetallicRoughnessMap` sampler slot for legacy `SpecMap` sampling.
+ */
+data class LegacySpecularParams(
+    /** Specular map texture UUID from `SpecMap`, or null when absent / null UUID. */
+    val specMap: UUID? = null,
+    /** Specular map UV transform decoded from `SpecOffsetX/Y`, `SpecRepeatX/Y`, `SpecRotation`. */
+    val specTransform: TextureTransform = TextureTransform(),
+    /** Specular light tint RGB in `[0f, 1f]` decoded from `SpecColor`. */
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    /** Raw 0..255 Blinn-Phong specular exponent (`SpecExp`, Second Life default 51). */
+    val specExp: Int = LegacyMaterial.DEFAULT_SPEC_EXP,
+    /** Raw 0..255 environment reflection intensity (`EnvIntensity`, Second Life default 0). */
+    val envIntensity: Int = LegacyMaterial.DEFAULT_ENV_INTENSITY,
+) {
+    /** Normalized specular exponent in `[0f, 1f]` (`specExp / 255f`). */
+    val normalizedSpecExp: Float
+        get() = specExp.coerceIn(0, 255) / 255f
+
+    /** Normalized environment reflection intensity in `[0f, 1f]` (`envIntensity / 255f`). */
+    val normalizedEnvIntensity: Float
+        get() = envIntensity.coerceIn(0, 255) / 255f
+
+    /** Specular tint RGB as a 3-element float array in `[0f, 1f]`. */
+    val specColor: FloatArray
+        get() = floatArrayOf(specColorR, specColorG, specColorB)
+}
+
+/**
  * Legacy Blinn-Phong material decoded from the simulator's `RenderMaterials` capability
  * (`LLMaterial`). Includes alpha routing (`DiffuseAlphaMode`, `AlphaMaskCutoff`), normal/specular
  * texture UUIDs and UV transforms, specular tint/exponent (`SpecColor`, `SpecExp`), and
@@ -100,8 +131,10 @@ data class LegacyMaterial(
      * (`metallic = 0.0f`) for Filament's metallic-roughness PBR shaders when no glTF PBR material
      * or `0x4175` override is present.
      *
-     * Routes [normMap] and [normTransform] into [TextureSlot.NORMAL] and derives bounded dielectric
-     * roughness from [specExp], [envIntensity], and specular color peak.
+     * Routes [normMap] and [normTransform] into [TextureSlot.NORMAL], preserves [specMap],
+     * [specTransform], [specColorR]/[specColorG]/[specColorB], [specExp], and [envIntensity]
+     * via [ResolvedPbr.legacySpecular] for per-texel shader evaluation, and derives bounded
+     * dielectric fallback roughness from [specExp], [envIntensity], and specular color peak.
      */
     fun toDielectricPbr(): ResolvedPbr {
         val roughness = deriveDielectricRoughness(
@@ -118,6 +151,15 @@ data class LegacyMaterial(
         }
         val textures = if (normMap != null) mapOf(TextureSlot.NORMAL to normMap) else emptyMap()
         val transforms = if (normMap != null) mapOf(TextureSlot.NORMAL to normTransform) else emptyMap()
+        val legacySpecular = LegacySpecularParams(
+            specMap = specMap,
+            specTransform = specTransform,
+            specColorR = specColorR.coerceIn(0f, 1f),
+            specColorG = specColorG.coerceIn(0f, 1f),
+            specColorB = specColorB.coerceIn(0f, 1f),
+            specExp = specExp.coerceIn(0, 255),
+            envIntensity = envIntensity.coerceIn(0, 255),
+        )
         return ResolvedPbr(
             baseColor = floatArrayOf(1f, 1f, 1f, 1f),
             metallic = 0.0f,
@@ -128,6 +170,7 @@ data class LegacyMaterial(
             doubleSided = false,
             textures = textures,
             transforms = transforms,
+            legacySpecular = legacySpecular,
         )
     }
 

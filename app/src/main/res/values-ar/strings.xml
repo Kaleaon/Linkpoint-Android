@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">تلقائي</string>
     <string name="frame_rate_cap_summary">يحد من معدل إطارات العرض بشكل مستقل عن موفر البطارية دون تقليل دقة العرض أو التأثيرات البصرية. تظل حدود الطاقة الأقل ذات أولوية.</string>
     <string name="frame_rate_cap_title">الحد الأقصى لمعدل الإطارات</string>
+    <string name="friend_presence_offline">أصبح غير متصل</string>
+    <string name="friend_presence_online">أصبح متصلاً الآن</string>
+    <string name="friend_presence_open_profile">فتح الملف الشخصي</string>
     <string name="grid_search_failed">تعذر بدء البحث. يرجى المحاولة مرة أخرى.</string>
     <string name="grid_search_timed_out">انتهت مهلة البحث في انتظار الشبكة. حاول مرة أخرى.</string>
     <string name="group_ability_assign_role">تعيين الأعضاء للأدوار</string>

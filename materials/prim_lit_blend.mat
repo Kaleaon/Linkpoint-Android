@@ -47,7 +47,7 @@ fragment {
 //!include pbr_water_fog.glsl
             material.baseColor.rgb *= D;
             material.emissive.rgb *= D;
-            material.reflectance = 0.5 * sqrt(D);
+            material.reflectance *= sqrt(D);
             waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;
         }
 //!include pbr_lit_normal_and_post.glsl
