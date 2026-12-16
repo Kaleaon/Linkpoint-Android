@@ -455,6 +455,13 @@
     <string name="settings_maturity_synced">Classificação da conta sincronizada para %1$s.</string>
     <string name="settings_maturity_syncing">Sincronizando a classificação da conta com o grid…</string>
     <string name="settings_maturity_title">Classificação da conta</string>
+    <string name="settings_mcp_category_app_control">Controle do app e navegação</string>
+    <string name="settings_mcp_category_creative">Clima e fotografia</string>
+    <string name="settings_mcp_category_navigation">Navegação e câmera</string>
+    <string name="settings_mcp_category_read_only">Inspeção somente leitura</string>
+    <string name="settings_mcp_category_social">Social e avatar</string>
+    <string name="settings_mcp_category_testing">Testes do app e QA</string>
+    <string name="settings_mcp_category_world_build">Construção do mundo</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Remove permanentemente o %1$d gravado na entrada de auditoria de chamadas de ferramentas MCP.</item>
         <item quantity="many">Remove permanentemente todas as entradas de auditoria da %1$d gravadas da MCP.</item>
