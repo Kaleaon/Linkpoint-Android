@@ -47,6 +47,7 @@ internal class GlesDrawnObject(
     var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
     var worldHalfExtents: Vec3 = localHalfExtents
     var appliedPoseRevision: Long = -1L
+    var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
     var appliedJellyDoll: Boolean = false
     var boneScratch: FloatArray? = null
     var faceBoneScratch: Array<FloatArray?>? = null

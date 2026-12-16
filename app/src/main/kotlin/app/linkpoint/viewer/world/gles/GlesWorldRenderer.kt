@@ -276,6 +276,9 @@ class GlesWorldRenderer(
     private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
     private val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
     private val flexiScratch = FlexiScratchBuffers()
+    private val ownerTransformCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
+    private val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
+    private val scratchTx = FloatArray(16)
     private var flexiFrameCounter = 0L
     private val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
         val _ = GlesGeometryBuilder.updateStaticVertices(
@@ -2597,6 +2600,8 @@ class GlesWorldRenderer(
             attachRoot = attachRoot,
             avatarTracker = avatarTracker,
             scene = session.scene,
+            attachmentScratch = attachmentTransformScratch,
+            txScratch = scratchTx,
         )
     }
 
@@ -2628,6 +2633,7 @@ class GlesWorldRenderer(
                 maxFlexiDistance = effectsBudget.maxFlexiDistanceMeters,
                 flexiScratch = flexiScratch,
                 updateStaticVerticesRaw = glesFlexiVertexUploader,
+                ownerTransformCache = ownerTransformCache,
             )
         if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
@@ -2675,10 +2681,13 @@ class GlesWorldRenderer(
             maxFlexiDistance: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
             flexiScratch: FlexiScratchBuffers? = null,
             updateStaticVerticesRaw: FlexiVertexUploader? = null,
+            ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
         ): Boolean {
             var drawCacheInvalidated = false
             val maxSkinD2 = maxSkinDistance * maxSkinDistance
             val maxGpuSkinD2 = maxGpuSkinDistance * maxGpuSkinDistance
+            val ownerCache = ownerTransformCache ?: SharedAvatarPoseCoordinator.OwnerTransformCache()
+            ownerCache.beginFrame()
 
             fun isWithinReskinDistance(
                 worldPos: Vec3,
@@ -2725,8 +2734,9 @@ class GlesWorldRenderer(
                 val d = drawn[localId] ?: continue
                 val o = scene.get(localId) ?: continue
                 if (o.isAvatar) {
-                    scene.interpolatedWorldTransform(o, nowNanos)?.let { wt ->
-                        updateObjectTransform(d, o, wt.first, wt.second, null, null)
+                    val ownerEntry = ownerCache.resolve(localId, scene, avatarTracker, nowNanos)
+                    if (ownerEntry != null) {
+                        updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, null, null)
                     }
                     val st = avatarTracker.stateFor(localId) ?: continue
                     if (d.appliedJellyDoll != st.jellyDolled) {
@@ -2751,11 +2761,29 @@ class GlesWorldRenderer(
                 } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
                     val animeshRootId = d.animeshRootLocalId ?: localId
                     if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
-                        val ownerAv = scene.get(d.ownerAvatarLocalId)
+                        val ownerEntry = ownerCache.resolve(d.ownerAvatarLocalId, scene, avatarTracker, nowNanos)
                         val attachRoot = scene.attachmentRoot(o)
-                        val avWt = ownerAv?.let { scene.interpolatedWorldTransform(it, nowNanos) }
-                        if (ownerAv != null && attachRoot != null && avWt != null) {
-                            updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
+                        val ownerAv = ownerEntry?.avatar
+                        if (ownerEntry != null && ownerAv != null && attachRoot != null) {
+                            val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+                                avatar = ownerAv,
+                                avatarWorldPos = ownerEntry.worldPos,
+                                avatarWorldRot = ownerEntry.worldRot,
+                                ownerPoseRevision = ownerEntry.poseRevision,
+                                attachRoot = attachRoot,
+                                member = o,
+                                scene = scene,
+                                isRigged = false,
+                                isAnimesh = true,
+                            )
+                            if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
+                                d.appliedAttachmentTransformSignature != attachSig
+                            ) {
+                                updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, ownerAv, attachRoot)
+                                if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                                    d.appliedAttachmentTransformSignature = attachSig
+                                }
+                            }
                             reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, d.worldCenterPos)
                         }
                     } else {
@@ -2769,14 +2797,31 @@ class GlesWorldRenderer(
                         }
                     }
                 } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
-                    val ownerAv = scene.get(d.ownerAvatarLocalId)
+                    val ownerEntry = ownerCache.resolve(d.ownerAvatarLocalId, scene, avatarTracker, nowNanos)
                     val attachRoot = scene.attachmentRoot(o)
-                    val avWt = ownerAv?.let { scene.interpolatedWorldTransform(it, nowNanos) }
-                    if (ownerAv != null && attachRoot != null && avWt != null) {
-                        updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
+                    val ownerAv = ownerEntry?.avatar
+                    if (ownerEntry != null && ownerAv != null && attachRoot != null) {
+                        val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+                            avatar = ownerAv,
+                            avatarWorldPos = ownerEntry.worldPos,
+                            avatarWorldRot = ownerEntry.worldRot,
+                            ownerPoseRevision = ownerEntry.poseRevision,
+                            attachRoot = attachRoot,
+                            member = o,
+                            scene = scene,
+                            isRigged = d.isRiggedAttachment,
+                        )
+                        if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
+                            d.appliedAttachmentTransformSignature != attachSig
+                        ) {
+                            updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, ownerAv, attachRoot)
+                            if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                                d.appliedAttachmentTransformSignature = attachSig
+                            }
+                        }
                     }
-                    if (d.isRiggedAttachment && d.riggedDecoded?.skin != null && avWt != null) {
-                        reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, avWt.first)
+                    if (d.isRiggedAttachment && d.riggedDecoded?.skin != null && ownerEntry != null) {
+                        reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, ownerEntry.worldPos)
                     }
                 }
             }
@@ -4819,6 +4864,7 @@ class GlesWorldRenderer(
         }
         particleStepCoordinator.clear()
         avatarTracker.clear()
+        ownerTransformCache.clear()
         GlesGeometryBuilder.releaseScratchBuffers()
         glContext.destroy()
     }
@@ -5122,11 +5168,16 @@ internal fun updateGlesObjectTransform(
     attachRoot: SimObject?,
     avatarTracker: SharedAvatarPoseCoordinator,
     scene: SceneStore,
+    attachmentScratch: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch? = null,
+    txScratch: FloatArray? = null,
 ) {
     val px: Float
     val py: Float
     val pz: Float
-    val q: Quat
+    val qx: Float
+    val qy: Float
+    val qz: Float
+    val qw: Float
     val sx: Float
     val sy: Float
     val sz: Float
@@ -5135,31 +5186,40 @@ internal fun updateGlesObjectTransform(
             px = pos.x
             py = pos.y
             pz = pos.z
-            q = rot
+            qx = rot.x
+            qy = rot.y
+            qz = rot.z
+            qw = rot.w
             sx = 1f
             sy = 1f
             sz = 1f
         }
 
         ownerAv != null && attachRoot != null -> {
-            val res =
-                avatarTracker.attachmentWorldTransform(
-                    ownerAv,
-                    pos,
-                    rot,
-                    attachRoot,
-                    o,
-                    scene,
+            val scratch = attachmentScratch ?: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
+            val ok =
+                avatarTracker.attachmentWorldTransformInto(
+                    avatar = ownerAv,
+                    avatarWorldPos = pos,
+                    avatarWorldRot = rot,
+                    attachRoot = attachRoot,
+                    member = o,
+                    scene = scene,
                     isRigged = d.isRiggedAttachment,
+                    out = scratch,
                     isAnimesh = d.isAnimesh && d.riggedDecoded?.skin != null,
-                ) ?: return
-            px = res.first.x
-            py = res.first.y
-            pz = res.first.z
-            q = res.second
-            sx = res.third.x
-            sy = res.third.y
-            sz = res.third.z
+                )
+            if (!ok) return
+            px = scratch.px
+            py = scratch.py
+            pz = scratch.pz
+            qx = scratch.qx
+            qy = scratch.qy
+            qz = scratch.qz
+            qw = scratch.qw
+            sx = scratch.sx
+            sy = scratch.sy
+            sz = scratch.sz
         }
 
         d.isAnimesh -> {
@@ -5173,7 +5233,10 @@ internal fun updateGlesObjectTransform(
             px = effectivePos.x
             py = effectivePos.y
             pz = effectivePos.z
-            q = effectiveRot
+            qx = effectiveRot.x
+            qy = effectiveRot.y
+            qz = effectiveRot.z
+            qw = effectiveRot.w
             sx = 1f
             sy = 1f
             sz = 1f
@@ -5183,14 +5246,23 @@ internal fun updateGlesObjectTransform(
             px = pos.x
             py = pos.y
             pz = pos.z
-            q = rot
+            qx = rot.x
+            qy = rot.y
+            qz = rot.z
+            qw = rot.w
             sx = abs(o.scale.x)
             sy = abs(o.scale.y)
             sz = abs(o.scale.z)
         }
     }
+    val matrixOut = txScratch ?: FloatArray(16)
+    Geometry.transform(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out = matrixOut)
+    if (matrixOut.contentEquals(d.tx)) {
+        return
+    }
+    System.arraycopy(matrixOut, 0, d.tx, 0, 16)
     d.worldCenterPos = Vec3(px, py, pz)
-    d.worldCenterRot = q
+    d.worldCenterRot = Quat(qx, qy, qz, qw)
     d.appliedScale = Vec3(sx, sy, sz)
     d.worldHalfExtents =
         Vec3(
@@ -5198,7 +5270,6 @@ internal fun updateGlesObjectTransform(
             maxOf(0.04f, abs(sy) * d.localHalfExtents.y),
             maxOf(0.04f, abs(sz) * d.localHalfExtents.z),
         )
-    Geometry.transform(px, py, pz, q.x, q.y, q.z, q.w, sx, sy, sz, out = d.tx)
 }
 
 /**
