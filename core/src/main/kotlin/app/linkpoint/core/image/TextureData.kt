@@ -266,8 +266,12 @@ class TextureFetcher(
     maxHttpConcurrent: Int = DEFAULT_HTTP_CONCURRENCY,
     val maxResponseBytes: Int = MAX_TEXTURE_RESPONSE_BYTES,
     val maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+    tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
 ) {
     private val capLock = Any()
+
+    /** Startup-resolved memory-tier texture dimension ceiling (clamped to 1..1024px). */
+    val tierMaxDimension: Int = tierMaxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
 
     @Volatile
     private var requestedMaxDimension: Int = maxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
@@ -276,9 +280,9 @@ class TextureFetcher(
     private var _hardwareMaxDimension: Int = MAX_SUPPORTED_DIMENSION
 
     @Volatile
-    private var _maxDimension: Int = requestedMaxDimension.coerceAtMost(_hardwareMaxDimension)
+    private var _maxDimension: Int = computeEffectiveMaxDimensionLocked()
 
-    /** Currently active effective texture decode dimension ceiling (clamped to hardware limit and 1024px). */
+    /** Currently active effective texture decode dimension ceiling (clamped to tier, hardware, and 1024px limits). */
     val maxDimension: Int get() = _maxDimension
 
     /** Active GPU hardware texture dimension ceiling (e.g. `GL_MAX_TEXTURE_SIZE`). */
@@ -323,7 +327,7 @@ class TextureFetcher(
     }
 
     private fun computeEffectiveMaxDimensionLocked(): Int {
-        val ceiling = minOf(MAX_SUPPORTED_DIMENSION, _hardwareMaxDimension)
+        val ceiling = minOf(MAX_SUPPORTED_DIMENSION, tierMaxDimension, _hardwareMaxDimension)
         return requestedMaxDimension.coerceAtMost(ceiling).coerceAtLeast(1)
     }
 
@@ -581,6 +585,7 @@ class TextureFetcher(
         }
 
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val hadPreview = mipCache.containsKey(id)
         val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
@@ -642,7 +647,7 @@ class TextureFetcher(
                         }
                     }.also { built ->
                         if (compCacheKey != null && built.pixelFormat.isCompressed) {
-                            writeCompressedDiskCache(compCacheKey, built)
+                            writeCompressedDiskCache(compCacheKey, built, expectedDirGeneration = expectedDirGen)
                         }
                     }
                 }
@@ -816,6 +821,7 @@ class TextureFetcher(
         }
 
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
@@ -875,7 +881,7 @@ class TextureFetcher(
                         }
                     }.also { built ->
                         if (compCacheKey != null && built.pixelFormat.isCompressed) {
-                            writeCompressedDiskCache(compCacheKey, built)
+                            writeCompressedDiskCache(compCacheKey, built, expectedDirGeneration = expectedDirGen)
                         }
                     }
                 }
@@ -1050,9 +1056,13 @@ class TextureFetcher(
         return decoded
     }
 
-    private suspend fun writeCompressedDiskCache(compCacheKey: String, data: TextureData) {
+    private suspend fun writeCompressedDiskCache(
+        compCacheKey: String,
+        data: TextureData,
+        expectedDirGeneration: Long? = null,
+    ) {
         val blob = CompressedTextureCacheCodec.encode(data) ?: return
-        writeDiskCachedRaw(compCacheKey, blob)
+        writeDiskCachedRaw(compCacheKey, blob, expectedDirGeneration = expectedDirGeneration)
     }
 
     private fun hasLocalRaw(id: UUID, cacheKey: String): Boolean {
@@ -1080,12 +1090,16 @@ class TextureFetcher(
         }
     }
 
-    private suspend fun writeDiskCachedRaw(cacheKey: String, data: ByteArray) {
+    private suspend fun writeDiskCachedRaw(
+        cacheKey: String,
+        data: ByteArray,
+        expectedDirGeneration: Long? = null,
+    ) {
         val cache = diskCache ?: return
         if (!cache.enabled || data.isEmpty()) return
         withContext(Dispatchers.IO) {
             diskGate.withPermit {
-                cache.put(cacheKey, data)
+                cache.put(cacheKey, data, expectedDirGeneration = expectedDirGeneration)
             }
         }
     }
@@ -1150,10 +1164,11 @@ class TextureFetcher(
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val activeCap = capturedCap ?: capability()
                     ?: throw IOException("No capability for Texture $id")
+                val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                writeDiskCachedRaw(cacheKey, body)
+                writeDiskCachedRaw(cacheKey, body, expectedDirGeneration = expectedDirGen)
                 body
             }
         }
@@ -1221,6 +1236,7 @@ class TextureFetcher(
             maxHttpConcurrent = tier.maxHttpConcurrent,
             maxResponseBytes = tier.maxResponseBytes,
             maxSourcePixels = tier.maxSourcePixels,
+            tierMaxDimension = tier.maxAllowedDimension,
         )
     }
 }

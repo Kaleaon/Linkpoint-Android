@@ -285,6 +285,20 @@ class AlertEventClassifierTest {
             status = NotificationStatus.UNREAD,
         )
         assertNull(AlertEventClassifier.classifyPresentedNotification(groupNotice))
+
+        val friendPresence = NotificationRecord(
+            id = "fp1",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.FRIEND_PRESENCE,
+            title = "Maya Lin",
+            body = "is now online",
+            timestampMs = 1_000L,
+            status = NotificationStatus.UNREAD,
+            senderId = senderId.toString(),
+            senderName = "Maya Lin",
+            referenceId = NotificationRecord.FRIEND_PRESENCE_ONLINE,
+        )
+        assertNull(AlertEventClassifier.classifyPresentedNotification(friendPresence))
     }
 
     @Test
