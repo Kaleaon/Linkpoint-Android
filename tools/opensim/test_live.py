@@ -72,7 +72,7 @@ class DownloadVerificationTests(unittest.TestCase):
                     "--connect-timeout", "30",
                     "--speed-limit", "32768",
                     "--speed-time", "60",
-                    "-m", "1200",
+                    "-m", "1800",
                     "--retry", "0",
                     "-o", dest + ".part",
                     "https://example.invalid/archive.zip",
@@ -194,20 +194,69 @@ class DownloadVerificationTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     mod.download(mod.DIST, os.path.join(tmp, "opensim.zip"), mod.DIST_SHA256)
 
-    def test_single_url_retries_once_on_curl_error_and_cleans_part(self):
-        payload = b"recovered archive bytes"
+    def test_single_url_retries_once_on_curl_error_and_resumes_part(self):
+        prefix = b"partial-first-chunk-"
+        suffix = b"resumed-second-chunk"
+        payload = prefix + suffix
         digest = sha256_bytes(payload)
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "archive.zip")
-            attempts = []
+            cmds = []
 
             def fake_curl(cmd):
-                attempts.append(cmd[-1])
+                cmds.append(list(cmd))
                 out_path = cmd[cmd.index("-o") + 1]
-                if len(attempts) == 1:
+                if len(cmds) == 1:
+                    self.assertNotIn("-C", cmd)
                     with open(out_path, "wb") as f:
-                        f.write(b"partial-truncated-bytes")
+                        f.write(prefix)
                     return 28
+                self.assertIn("-C", cmd)
+                self.assertEqual(cmd[cmd.index("-C") + 1], "-")
+                self.assertTrue(os.path.exists(out_path))
+                with open(out_path, "rb") as f:
+                    self.assertEqual(f.read(), prefix)
+                with open(out_path, "ab") as f:
+                    f.write(suffix)
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep, \
+                 mock.patch.object(live, "log") as mock_log:
+                result = live.download("https://example.invalid/archive.zip", dest, digest)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(len(cmds), 2)
+            mock_sleep.assert_called_once_with(live.DOWNLOAD_RETRY_BACKOFF_SECONDS)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), payload)
+            self.assertFalse(os.path.exists(dest + ".part"))
+            logged = " ".join(" ".join(map(str, call.args)) for call in mock_log.call_args_list)
+            self.assertIn("curl exit 28", logged)
+            self.assertIn("https://example.invalid/archive.zip", logged)
+
+    def test_resume_exit_33_deletes_part_and_retries_cleanly_from_byte_zero(self):
+        payload = b"clean-full-archive-after-exit-33"
+        digest = sha256_bytes(payload)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "archive.zip")
+            cmds = []
+
+            def fake_curl(cmd):
+                cmds.append(list(cmd))
+                out_path = cmd[cmd.index("-o") + 1]
+                if len(cmds) == 1:
+                    self.assertNotIn("-C", cmd)
+                    with open(out_path, "wb") as f:
+                        f.write(b"partial-bytes")
+                    return 28
+                if len(cmds) == 2:
+                    self.assertIn("-C", cmd)
+                    self.assertEqual(cmd[cmd.index("-C") + 1], "-")
+                    self.assertTrue(os.path.exists(out_path))
+                    return 33
+                self.assertNotIn("-C", cmd)
                 self.assertFalse(os.path.exists(out_path))
                 with open(out_path, "wb") as f:
                     f.write(payload)
@@ -220,14 +269,94 @@ class DownloadVerificationTests(unittest.TestCase):
                 result = live.download("https://example.invalid/archive.zip", dest, digest)
 
             self.assertEqual(result, dest)
-            self.assertEqual(len(attempts), 2)
+            self.assertEqual(len(cmds), 3)
             mock_sleep.assert_called_once_with(live.DOWNLOAD_RETRY_BACKOFF_SECONDS)
             with open(dest, "rb") as f:
                 self.assertEqual(f.read(), payload)
             self.assertFalse(os.path.exists(dest + ".part"))
             logged = " ".join(" ".join(map(str, call.args)) for call in mock_log.call_args_list)
-            self.assertIn("curl exit 28", logged)
-            self.assertIn("https://example.invalid/archive.zip", logged)
+            self.assertIn("curl exit 33", logged)
+
+    def test_resumed_sha256_mismatch_deletes_part_and_fails_closed(self):
+        expected_digest = sha256_bytes(b"expected-resumed-archive")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "archive.zip")
+            cmds = []
+
+            def fake_curl(cmd):
+                cmds.append(list(cmd))
+                out_path = cmd[cmd.index("-o") + 1]
+                if len(cmds) == 1:
+                    with open(out_path, "wb") as f:
+                        f.write(b"partial-")
+                    return 28
+                self.assertIn("-C", cmd)
+                with open(out_path, "ab") as f:
+                    f.write(b"corrupted-tail")
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep:
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download("https://example.invalid/archive.zip", dest, expected_digest)
+
+            self.assertIn("SHA-256 mismatch", str(ctx.exception))
+            self.assertEqual(len(cmds), 2)
+            mock_sleep.assert_called_once_with(live.DOWNLOAD_RETRY_BACKOFF_SECONDS)
+            self.assertFalse(os.path.exists(dest))
+            self.assertFalse(os.path.exists(dest + ".part"))
+
+    def test_single_url_total_failure_cleans_part(self):
+        expected_digest = sha256_bytes(b"expected-archive")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "archive.zip")
+            calls = []
+
+            def fake_curl(cmd):
+                calls.append(list(cmd))
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "ab") as f:
+                    f.write(b"chunk")
+                return 28 if len(calls) == 1 else 56
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep") as mock_sleep:
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download("https://example.invalid/archive.zip", dest, expected_digest)
+
+            msg = str(ctx.exception)
+            self.assertIn("curl exit 28", msg)
+            self.assertIn("curl exit 56", msg)
+            self.assertEqual(len(calls), 2)
+            mock_sleep.assert_called_once_with(live.DOWNLOAD_RETRY_BACKOFF_SECONDS)
+            self.assertIn("-C", calls[1])
+            self.assertFalse(os.path.exists(dest))
+            self.assertFalse(os.path.exists(dest + ".part"))
+
+    def test_download_max_time_env(self):
+        self.assertEqual(live.DOWNLOAD_MAX_TIME, 1800)
+
+        base_env = {
+            k: v for k, v in os.environ.items()
+            if k not in ("OPENSIM_DOWNLOAD_MAX_TIME", "OPENSIM_CURL_MAX_TIME")
+        }
+        with mock.patch.dict(os.environ, dict(base_env, OPENSIM_DOWNLOAD_MAX_TIME="900"), clear=True):
+            mod = load_live_module("opensim_live_custom_timeout")
+            self.assertEqual(mod.DOWNLOAD_MAX_TIME, 900)
+            self.assertEqual(mod.CURL_DOWNLOAD_FLAGS[mod.CURL_DOWNLOAD_FLAGS.index("-m") + 1], "900")
+
+        with mock.patch.dict(os.environ, dict(base_env, OPENSIM_DOWNLOAD_MAX_TIME="   "), clear=True):
+            mod = load_live_module("opensim_live_blank_timeout")
+            self.assertEqual(mod.DOWNLOAD_MAX_TIME, 1800)
+            self.assertEqual(mod.CURL_DOWNLOAD_FLAGS[mod.CURL_DOWNLOAD_FLAGS.index("-m") + 1], "1800")
+
+        for bad_val in ("0", "-5", "abc"):
+            with self.subTest(bad_val=bad_val):
+                with mock.patch.dict(os.environ, dict(base_env, OPENSIM_DOWNLOAD_MAX_TIME=bad_val), clear=True):
+                    with self.assertRaises(SystemExit):
+                        load_live_module("opensim_live_bad_timeout")
 
     def test_mirror_fallback_retries_each_url_before_advancing_on_curl_failure(self):
         payload = b"good fallback archive bytes"
@@ -248,6 +377,7 @@ class DownloadVerificationTests(unittest.TestCase):
                     with open(out_path, "wb") as f:
                         f.write(b"partial-mirror1")
                     return 28
+                self.assertNotIn("-C", cmd)
                 self.assertFalse(os.path.exists(out_path))
                 with open(out_path, "wb") as f:
                     f.write(payload)
@@ -270,7 +400,9 @@ class DownloadVerificationTests(unittest.TestCase):
             self.assertIn(urls[0], logged)
 
     def test_mirror_recovers_on_second_attempt_without_falling_back(self):
-        payload = b"recovered mirror1 bytes"
+        prefix = b"recovered "
+        suffix = b"mirror1 bytes"
+        payload = prefix + suffix
         digest = sha256_bytes(payload)
         urls = [
             "https://mirror1.invalid/oar.tgz",
@@ -285,12 +417,14 @@ class DownloadVerificationTests(unittest.TestCase):
                 seen_urls.append(url)
                 out_path = cmd[cmd.index("-o") + 1]
                 if len(seen_urls) == 1:
+                    self.assertNotIn("-C", cmd)
                     with open(out_path, "wb") as f:
-                        f.write(b"partial")
+                        f.write(prefix)
                     return 56
-                self.assertFalse(os.path.exists(out_path))
-                with open(out_path, "wb") as f:
-                    f.write(payload)
+                self.assertIn("-C", cmd)
+                self.assertTrue(os.path.exists(out_path))
+                with open(out_path, "ab") as f:
+                    f.write(suffix)
                 return 0
 
             with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
@@ -471,7 +605,7 @@ class DownloadVerificationTests(unittest.TestCase):
                 "--connect-timeout", "30",
                 "--speed-limit", "32768",
                 "--speed-time", "60",
-                "-m", "1200",
+                "-m", "1800",
                 "--retry", "0",
             ),
         )
@@ -479,7 +613,7 @@ class DownloadVerificationTests(unittest.TestCase):
             "OPENSIM_CURL_CONNECT_TIMEOUT": "45",
             "OPENSIM_CURL_SPEED_LIMIT": "16384",
             "OPENSIM_CURL_SPEED_TIME": "90",
-            "OPENSIM_CURL_MAX_TIME": "1800",
+            "OPENSIM_CURL_MAX_TIME": "2400",
         }
         with mock.patch.dict(os.environ, override_env, clear=False):
             mod = load_live_module("opensim_live_curl_overrides")
@@ -490,7 +624,7 @@ class DownloadVerificationTests(unittest.TestCase):
                     "--connect-timeout", "45",
                     "--speed-limit", "16384",
                     "--speed-time", "90",
-                    "-m", "1800",
+                    "-m", "2400",
                     "--retry", "0",
                 ),
             )

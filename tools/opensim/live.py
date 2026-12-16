@@ -72,7 +72,8 @@ BIG_OAR_URLS = resolve_big_oar_urls()
 DEFAULT_CURL_CONNECT_TIMEOUT = 30
 DEFAULT_CURL_SPEED_LIMIT = 32768
 DEFAULT_CURL_SPEED_TIME = 60
-DEFAULT_CURL_MAX_TIME = 1200
+DEFAULT_DOWNLOAD_MAX_TIME = 1800
+DEFAULT_CURL_MAX_TIME = DEFAULT_DOWNLOAD_MAX_TIME
 DOWNLOAD_ATTEMPTS_PER_URL = 2
 DOWNLOAD_RETRY_BACKOFF_SECONDS = 2.0
 NON_RETRYABLE_TLS_CURL_EXIT_CODES = frozenset({35, 51, 58, 59, 60, 77, 83, 90, 91})
@@ -89,12 +90,18 @@ def _env_positive_int(env, key, default):
         sys.exit(f"invalid {key}={raw!r}: must be a positive integer")
     return value
 
+def _resolve_download_max_time(env=None):
+    source = os.environ if env is None else env
+    if (source.get("OPENSIM_CURL_MAX_TIME") or "").strip():
+        return _env_positive_int(source, "OPENSIM_CURL_MAX_TIME", DEFAULT_CURL_MAX_TIME)
+    return _env_positive_int(source, "OPENSIM_DOWNLOAD_MAX_TIME", DEFAULT_DOWNLOAD_MAX_TIME)
+
 def build_curl_download_flags(env=None):
     source = os.environ if env is None else env
     connect_timeout = _env_positive_int(source, "OPENSIM_CURL_CONNECT_TIMEOUT", DEFAULT_CURL_CONNECT_TIMEOUT)
     speed_limit = _env_positive_int(source, "OPENSIM_CURL_SPEED_LIMIT", DEFAULT_CURL_SPEED_LIMIT)
     speed_time = _env_positive_int(source, "OPENSIM_CURL_SPEED_TIME", DEFAULT_CURL_SPEED_TIME)
-    max_time = _env_positive_int(source, "OPENSIM_CURL_MAX_TIME", DEFAULT_CURL_MAX_TIME)
+    max_time = _resolve_download_max_time(source)
     return (
         "-fsSL",
         "--connect-timeout", str(connect_timeout),
@@ -104,6 +111,7 @@ def build_curl_download_flags(env=None):
         "--retry", "0",
     )
 
+DOWNLOAD_MAX_TIME = _resolve_download_max_time()
 CURL_DOWNLOAD_FLAGS = build_curl_download_flags()
 LOGIN_PORT = int(os.environ.get("OPENSIM_LOGIN_PORT", "9002"))
 UDP_PORT = int(os.environ.get("OPENSIM_UDP_PORT", "9100"))
@@ -170,14 +178,31 @@ def download(url, dest, expected_sha256):
     use_curl = bool(shutil.which("curl"))
     try:
         for candidate_url in url_list:
+            _remove_if_exists(tmp)
+            allow_resume = True
             for attempt in range(1, attempts_per_url + 1):
-                _remove_if_exists(tmp)
-                log("downloading", candidate_url)
+                resuming = use_curl and allow_resume and os.path.exists(tmp) and os.path.getsize(tmp) > 0
+                if not resuming:
+                    _remove_if_exists(tmp)
+                log("resuming" if resuming else "downloading", candidate_url)
                 if use_curl:
-                    rc = subprocess.call(["curl", *CURL_DOWNLOAD_FLAGS, "-o", tmp, candidate_url])
-                    if rc != 0:
+                    cmd = ["curl", *CURL_DOWNLOAD_FLAGS]
+                    if resuming:
+                        cmd.extend(["-C", "-"])
+                    cmd.extend(["-o", tmp, candidate_url])
+                    rc = subprocess.call(cmd)
+                    if rc == 33 and resuming:
+                        log(f"server rejected byte-range resume (curl exit 33), retrying from byte 0: {candidate_url}")
                         _remove_if_exists(tmp)
+                        allow_resume = False
+                        cmd = ["curl", *CURL_DOWNLOAD_FLAGS, "-o", tmp, candidate_url]
+                        rc = subprocess.call(cmd)
+                    if rc != 0:
+                        if rc == 33:
+                            _remove_if_exists(tmp)
+                            allow_resume = False
                         if rc in NON_RETRYABLE_TLS_CURL_EXIT_CODES:
+                            _remove_if_exists(tmp)
                             err = f"download failed (non-retryable TLS curl exit {rc}): {candidate_url}"
                             log(err)
                             errors.append(err)
@@ -219,6 +244,7 @@ def download(url, dest, expected_sha256):
                 os.replace(tmp, dest)
                 _remove_if_exists(dest + ".ids")
                 return dest
+        _remove_if_exists(tmp)
     except BaseException:
         _remove_if_exists(tmp)
         raise
