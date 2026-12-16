@@ -202,16 +202,25 @@
     <string name="world_area_search_action_resident_profile">Profil du résident</string>
     <string name="world_area_search_action_sit">S\'asseoir</string>
     <string name="world_area_search_action_stand">Se lever</string>
+    <string name="world_area_search_action_teleport">Téléporter</string>
     <string name="world_area_search_action_touch">Toucher</string>
     <string name="world_area_search_avatars">Avatars</string>
     <string name="world_area_search_freeze_order">Ordre de blocage</string>
     <string name="world_area_search_hover_text">Texte de survol</string>
     <string name="world_area_search_lights">Lumières</string>
+    <string name="world_area_search_matches_in_region">%1$d résultats dans la région</string>
+    <string name="world_area_search_matches_within">%1$d résultats dans un rayon de %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">Pas d\'objets assortis ou de résidents à proximité.</string>
     <string name="world_area_search_objects">Objets</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">Région</string>
     <string name="world_area_search_scripted">Scénario</string>
     <string name="world_area_search_search_name_hover_text_owner">Nom de la recherche, texte de survol, propriétaire, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Rechercher les objets et avatars à proximité</string>
+    <string name="world_area_search_teleport_blocked_rlva">Téléportation bloquée par RLVa</string>
+    <string name="world_area_search_teleport_disconnected">Connectez-vous à une région avant de vous téléporter</string>
+    <string name="world_area_search_teleport_failed">Impossible de se téléporter vers cet emplacement</string>
     <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
         <item quantity="one">Animation active</item>
         <item quantity="many">Animations actives</item>
@@ -242,6 +251,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Arrête les animations, révoque les permissions des scripts et libère les contrôles</string>
     <string name="world_avatar_health_stop_revoke_title">Arrêter les animations et révoquer les permissions</string>
     <string name="world_avatar_health_title">Santé de l\'avatar</string>
+    <string name="world_build_axis_decrease_cd">Diminuer %1$s de %2$s</string>
+    <string name="world_build_axis_increase_cd">Augmenter %1$s de %2$s</string>
+    <string name="world_build_axis_step_group_cd">Taille du pas</string>
+    <string name="world_build_redo_applied">Modification d\'objet rétablie</string>
     <string name="world_build_studio_add_item">Ajouter un élément</string>
     <string name="world_build_studio_add_item_empty">Aucun élément d\'inventaire chargé ne correspond. Ouvrez les dossiers dans l\'inventaire pour charger des éléments.</string>
     <string name="world_build_studio_add_item_search">Filter les articles d\'inventaire chargés</string>
@@ -420,6 +433,7 @@
     <string name="world_build_studio_tab_texture">Texte</string>
     <string name="world_build_studio_texture_uuid">UUID de texture</string>
     <string name="world_build_studio_update_name_description">Mettre à jour le nom et la description</string>
+    <string name="world_build_undo_applied">Dernière modification d\'objet annulée</string>
     <string name="world_cam_pitch_down_cd">Caméscope en bas</string>
     <string name="world_cam_pitch_up_cd">En haut de la caméra</string>
     <string name="world_cam_reset_pill_cd">%1$s, replacer la caméra derrière l\'avatar</string>
@@ -688,8 +702,9 @@
     <string name="world_places_delete_landmark_message">Déplacer « %1$s » vers la corbeille ?</string>
     <string name="world_places_delete_landmark_permanent_message">Supprimer définitivement \"%1$s\" ?</string>
     <string name="world_places_delete_landmark_title">Supprimer le repère ?</string>
+    <string name="world_places_destinations_collapse">Réduire</string>
+    <string name="world_places_destinations_expand">Agrandir</string>
     <string name="world_places_destinations_hint">Touchez un lien SLurl pour vous téléporter</string>
-    <string name="world_places_destinations_open_fullscreen">Ouvrir en plein écran</string>
     <string name="world_places_destinations_reload">Recharger</string>
     <string name="world_places_destinations_reload_cd">Recharger le guide des destinations</string>
     <string name="world_places_edit_landmark_title">Modifier le repère</string>

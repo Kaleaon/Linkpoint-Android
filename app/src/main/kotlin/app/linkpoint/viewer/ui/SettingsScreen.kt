@@ -202,10 +202,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -387,7 +389,8 @@ internal enum class SettingsPanelCategory {
 internal data class SettingsPanelDescriptor(
     val key: String,
     @StringRes val titleRes: Int,
-    val keywords: List<String>,
+    @StringRes val keywordsRes: Int = 0,
+    val keywords: List<String> = emptyList(),
     val category: SettingsPanelCategory,
     val defaultExpanded: Boolean = true,
     val collapsible: Boolean = true,
@@ -397,7 +400,8 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     SettingsPanelDescriptor(
         key = SETTINGS_BRAND_HEADER_KEY,
         titleRes = R.string.settings_brand_header_title,
-        keywords = listOf("linkpoint", "overview", "version", "channel", "palette", "layout"),
+        keywordsRes = R.string.settings_search_keywords_brand_header,
+        keywords = listOf("linkpoint", "overview", "version"),
         category = SettingsPanelCategory.OVERVIEW,
         defaultExpanded = true,
         collapsible = false,
@@ -405,151 +409,152 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     SettingsPanelDescriptor(
         key = SETTINGS_APPEARANCE_PANEL_KEY,
         titleRes = R.string.settings_appearance_panel_title,
-        keywords = listOf("appearance", "theme", "layout", "palette", "color", "colour", "crt", "dark", "light"),
+        keywordsRes = R.string.settings_search_keywords_appearance,
+        keywords = listOf("appearance", "theme", "palette", "crt"),
         category = SettingsPanelCategory.APPEARANCE,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_LANGUAGE_PANEL_KEY,
         titleRes = R.string.settings_language_title,
-        keywords = listOf("language", "locale", "translation", "region", "rtl", "english"),
+        keywordsRes = R.string.settings_search_keywords_language,
+        keywords = listOf("language", "locale", "rtl", "english"),
         category = SettingsPanelCategory.APPEARANCE,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_DISPLAY_NAME_PANEL_KEY,
         titleRes = R.string.social_display_name_format_title,
-        keywords = listOf("display", "name", "username", "legacy", "avatar", "format"),
+        keywordsRes = R.string.settings_search_keywords_display_name,
+        keywords = listOf("display", "name", "username", "legacy", "avatar"),
         category = SettingsPanelCategory.APPEARANCE,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
         titleRes = R.string.settings_keyword_alerts_title,
-        keywords = listOf("keyword", "alerts", "chat", "highlight", "mention", "tone", "watch"),
+        keywordsRes = R.string.settings_search_keywords_keyword_alerts,
+        keywords = listOf("keyword", "alerts", "chat", "mention"),
         category = SettingsPanelCategory.NOTIFICATIONS,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_NOTIFICATIONS_PANEL_KEY,
         titleRes = R.string.settings_notifications_panel_title,
-        keywords = listOf("notifications", "alerts", "im", "group", "voice", "bubbles", "sound", "radar", "channels"),
+        keywordsRes = R.string.settings_search_keywords_notifications,
+        keywords = listOf("notifications", "alerts", "im", "radar"),
         category = SettingsPanelCategory.NOTIFICATIONS,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CONNECTION_PANEL_KEY,
         titleRes = R.string.settings_connection_panel_title,
-        keywords = listOf("connection", "reconnect", "wifi", "battery", "background", "network"),
+        keywordsRes = R.string.settings_search_keywords_connection,
+        keywords = listOf("connection", "reconnect", "wifi", "network"),
         category = SettingsPanelCategory.CONNECTIVITY,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_MATURITY_PANEL_KEY,
         titleRes = R.string.settings_maturity_title,
-        keywords = listOf("maturity", "rating", "general", "moderate", "adult", "account", "teleport", "age"),
+        keywordsRes = R.string.settings_search_keywords_maturity,
+        keywords = listOf("maturity", "rating", "general", "moderate", "adult"),
         category = SettingsPanelCategory.APPEARANCE,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_GRAPHICS_PANEL_KEY,
         titleRes = R.string.settings_graphics_panel_title,
-        keywords = listOf(
-            "graphics",
-            "quality",
-            "fps",
-            "draw",
-            "distance",
-            "shadows",
-            "lod",
-            "filament",
-            "battery",
-            "saver",
-            "vram",
-            "arc",
-            "xr",
-            "aa",
-        ),
+        keywordsRes = R.string.settings_search_keywords_graphics,
+        keywords = listOf("graphics", "fps", "shadows", "lod", "filament", "vram", "arc", "xr", "aa"),
         category = SettingsPanelCategory.GRAPHICS,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CONTROLS_PANEL_KEY,
         titleRes = R.string.settings_controls_panel_title,
-        keywords = listOf(
-            "controls",
-            "input",
-            "gamepad",
-            "controller",
-            "keyboard",
-            "haptics",
-            "vibration",
-            "reduce",
-            "motion",
-            "large",
-            "type",
-            "dictation",
-        ),
+        keywordsRes = R.string.settings_search_keywords_controls,
+        keywords = listOf("controls", "gamepad", "controller", "haptics"),
         category = SettingsPanelCategory.CONTROLS,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
         titleRes = R.string.hud_layout_section_title,
-        keywords = listOf("hud", "overlay", "layout", "scale", "padding", "safe", "area"),
+        keywordsRes = R.string.settings_search_keywords_hud_overlay_layout,
+        keywords = listOf("hud", "overlay", "layout", "scale"),
         category = SettingsPanelCategory.CONTROLS,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
         titleRes = R.string.settings_chat_translation_title,
-        keywords = listOf("chat", "translation", "translate", "ml", "offline", "language", "pack"),
+        keywordsRes = R.string.settings_search_keywords_chat_translation,
+        keywords = listOf("chat", "translation", "translate", "ml", "offline"),
         category = SettingsPanelCategory.NOTIFICATIONS,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_LOVENSE_PANEL_KEY,
         titleRes = R.string.settings_lovense_panel_title,
-        keywords = listOf("lovense", "haptic", "toy", "bluetooth", "intensity", "pulse", "lan"),
+        keywordsRes = R.string.settings_search_keywords_lovense,
+        keywords = listOf("lovense", "haptic", "bluetooth", "lan"),
         category = SettingsPanelCategory.INTEGRATIONS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_ADVANCED_PANEL_KEY,
         titleRes = R.string.settings_advanced_rlva_panel_title,
-        keywords = listOf("advanced", "rlva", "rlv", "restrained", "love", "restrictions", "owners", "commands"),
+        keywordsRes = R.string.settings_search_keywords_advanced,
+        keywords = listOf("advanced", "rlva", "rlv", "restrained"),
         category = SettingsPanelCategory.INTEGRATIONS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_LOCAL_REGION_PANEL_KEY,
         titleRes = R.string.settings_local_region_panel_title,
-        keywords = listOf("local", "region", "sandbox", "opensim", "simulator", "host", "lan", "grid"),
+        keywordsRes = R.string.settings_search_keywords_local_region,
+        keywords = listOf("local", "region", "sandbox", "opensim", "lan", "grid"),
         category = SettingsPanelCategory.INTEGRATIONS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_SECURITY_PANEL_KEY,
         titleRes = R.string.settings_security_panel_title,
-        keywords = listOf("security", "biometric", "fingerprint", "payment", "linden", "unlock", "account"),
+        keywordsRes = R.string.settings_search_keywords_security,
+        keywords = listOf("security", "biometric", "linden", "payment"),
         category = SettingsPanelCategory.SECURITY,
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
         titleRes = R.string.settings_backup_panel_title,
-        keywords = listOf("backup", "restore", "reset", "export", "import", "json", "defaults"),
+        keywordsRes = R.string.settings_search_keywords_backup_restore_reset,
+        keywords = listOf("backup", "restore", "reset", "json"),
         category = SettingsPanelCategory.STORAGE,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_DIAGNOSTICS_PANEL_KEY,
         titleRes = R.string.settings_diagnostics_panel_title,
-        keywords = listOf("developer", "diagnostics", "bug", "report", "logs", "crash", "performance", "monitor"),
+        keywordsRes = R.string.settings_search_keywords_diagnostics,
+        keywords = listOf("developer", "diagnostics", "bug", "logs", "crash"),
         category = SettingsPanelCategory.DIAGNOSTICS,
         defaultExpanded = false,
     ),
 )
+
+private val COMBINING_DIACRITICAL_MARKS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
+private val SEARCH_TOKEN_SPLIT_REGEX = Regex("\\s+")
+
+internal fun normalizeSettingsSearchText(
+    text: String,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val lowered = text.lowercase(locale)
+    val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
+    return COMBINING_DIACRITICAL_MARKS_REGEX.replace(decomposed, "")
+}
 
 internal fun resolveSettingsPanelIndex(
     descriptors: List<SettingsPanelDescriptor>,
@@ -565,21 +570,44 @@ internal fun filterSettingsPanels(
     query: String,
     titleProvider: (SettingsPanelDescriptor) -> String,
     subtitleProvider: (SettingsPanelDescriptor) -> String = { "" },
+    keywordsProvider: (SettingsPanelDescriptor) -> String = { "" },
+    locale: Locale = Locale.getDefault(),
 ): List<SettingsPanelDescriptor> {
-    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val tokens = normalizeSettingsSearchText(query.trim(), locale)
+        .split(SEARCH_TOKEN_SPLIT_REGEX)
+        .filter { it.isNotEmpty() }
     if (tokens.isEmpty()) return descriptors
     return descriptors.filter { descriptor ->
-        val searchable = buildString {
-            append(titleProvider(descriptor))
-            append(' ')
-            append(subtitleProvider(descriptor))
-            for (keyword in descriptor.keywords) {
+        val searchable = normalizeSettingsSearchText(
+            buildString {
+                append(titleProvider(descriptor))
                 append(' ')
-                append(keyword)
-            }
-        }.lowercase()
+                append(subtitleProvider(descriptor))
+                val localizedKeywords = keywordsProvider(descriptor)
+                if (localizedKeywords.isNotEmpty()) {
+                    append(' ')
+                    append(localizedKeywords)
+                }
+                for (keyword in descriptor.keywords) {
+                    append(' ')
+                    append(keyword)
+                }
+            },
+            locale,
+        )
         tokens.all { token -> searchable.contains(token) }
     }
+}
+
+@StringRes
+internal fun graphicsPresetLabelResId(preset: GraphicsPreset): Int = when (preset) {
+    GraphicsPreset.LOW -> R.string.settings_graphics_preset_low
+    GraphicsPreset.LOW_MID -> R.string.settings_graphics_preset_low_mid
+    GraphicsPreset.MID -> R.string.settings_graphics_preset_mid
+    GraphicsPreset.MID_HIGH -> R.string.settings_graphics_preset_mid_high
+    GraphicsPreset.HIGH -> R.string.settings_graphics_preset_high
+    GraphicsPreset.HIGH_ULTRA -> R.string.settings_graphics_preset_high_ultra
+    GraphicsPreset.ULTRA -> R.string.settings_graphics_preset_ultra
 }
 
 @StringRes
@@ -654,7 +682,7 @@ internal fun SettingsScreen(
     var rlvaTrustedOwnerInvalid by remember { mutableStateOf(false) }
 
     val maxTextureDimension by host.maxTextureDimension.collectAsState()
-    val graphicsLabel =
+    val graphicsSnapshot =
         remember(
             drawDistanceMeters,
             maxDrawnObjects,
@@ -673,33 +701,46 @@ internal fun SettingsScreen(
             antiAliasingMode,
             ssaoQuality,
             ssrEnabled,
-            batterySaver,
         ) {
-            val snap =
-                GraphicsQualitySnapshot(
-                    drawDistanceMeters = drawDistanceMeters,
-                    maxDrawnObjects = maxDrawnObjects,
-                    lodFactor = lodFactor,
-                    dynamicResolutionEnabled = dynamicResolution,
-                    shadowDetail = shadowDetail,
-                    shadowResolutionScale = shadowScale,
-                    glowOn = glowOn,
-                    bounceLightLevel = bounceLightLevel,
-                    adaptiveExposure = adaptiveExposure,
-                    dynamicSkyIbl = skyIbl,
-                    gpuSkinningEnabled = gpuSkinning,
-                    vramBudgetMb = vramBudgetMb,
-                    maxAvatarComplexity = maxArc,
-                    antiAliasingMode = antiAliasingMode,
-                    ssaoQuality = ssaoQuality,
-                    ssrEnabled = ssrEnabled,
-                    maxTextureDimension = maxTextureDimension,
-                )
-            val base =
-                WorldRenderOptimization.matchingPreset(snap)?.label
-                    ?: "Custom (~${GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(snap)).label})"
-            if (batterySaver) "$base · 30 FPS Eco" else base
+            GraphicsQualitySnapshot(
+                drawDistanceMeters = drawDistanceMeters,
+                maxDrawnObjects = maxDrawnObjects,
+                lodFactor = lodFactor,
+                dynamicResolutionEnabled = dynamicResolution,
+                shadowDetail = shadowDetail,
+                shadowResolutionScale = shadowScale,
+                glowOn = glowOn,
+                bounceLightLevel = bounceLightLevel,
+                adaptiveExposure = adaptiveExposure,
+                dynamicSkyIbl = skyIbl,
+                gpuSkinningEnabled = gpuSkinning,
+                vramBudgetMb = vramBudgetMb,
+                maxAvatarComplexity = maxArc,
+                antiAliasingMode = antiAliasingMode,
+                ssaoQuality = ssaoQuality,
+                ssrEnabled = ssrEnabled,
+                maxTextureDimension = maxTextureDimension,
+            )
         }
+    val matchingGraphicsPreset = remember(graphicsSnapshot) {
+        WorldRenderOptimization.matchingPreset(graphicsSnapshot)
+    }
+    val nearestGraphicsPreset = remember(graphicsSnapshot) {
+        GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(graphicsSnapshot))
+    }
+    val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
+        stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))
+    } else {
+        stringResource(
+            R.string.settings_graphics_subtitle_custom,
+            stringResource(graphicsPresetLabelResId(nearestGraphicsPreset)),
+        )
+    }
+    val graphicsLabel = if (batterySaver) {
+        stringResource(R.string.settings_graphics_subtitle_eco, graphicsBaseLabel)
+    } else {
+        graphicsBaseLabel
+    }
 
     val listGap = SettingsThemeStyle.listSpacing(activeLayout)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
@@ -732,8 +773,15 @@ internal fun SettingsScreen(
         expandedPanels = expandedPanels + (descriptor.key to !currentlyExpanded)
     }
 
+    val activeConfiguration = LocalConfiguration.current
+    val activeLocale = remember(activeConfiguration) {
+        activeConfiguration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
+    }
     val panelTitles = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
         descriptor.key to stringResource(descriptor.titleRes)
+    }
+    val panelKeywords = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+        descriptor.key to if (descriptor.keywordsRes != 0) stringResource(descriptor.keywordsRes) else ""
     }
     val lovenseSubtitle = when {
         !lovenseConfig.enabled -> stringResource(R.string.settings_lovense_subtitle_disabled)
@@ -754,12 +802,27 @@ internal fun SettingsScreen(
         )
     }
     val advancedSubtitle = if (rlvaEnabled) {
-        "RLVa active (${rlvaRestrictions.size} restrictions)"
+        pluralStringResource(
+            R.plurals.settings_advanced_subtitle_rlva_active,
+            rlvaRestrictions.size,
+            rlvaRestrictions.size,
+        )
     } else {
-        "RLVa disabled"
+        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
     }
-    val diagnosticsSubtitle = "${reportCount.size} recorded · " +
-        if (autoCapture) "auto-capture on" else "auto-capture off"
+    val diagnosticsSubtitle = if (autoCapture) {
+        pluralStringResource(
+            R.plurals.settings_diagnostics_subtitle_auto_capture_on,
+            reportCount.size,
+            reportCount.size,
+        )
+    } else {
+        pluralStringResource(
+            R.plurals.settings_diagnostics_subtitle_auto_capture_off,
+            reportCount.size,
+            reportCount.size,
+        )
+    }
     val panelSubtitles = mapOf(
         SETTINGS_BRAND_HEADER_KEY to "${activeLayout.name} · ${activePalette.name} · ${activeGroup.label}",
         SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
@@ -767,12 +830,14 @@ internal fun SettingsScreen(
         SETTINGS_ADVANCED_PANEL_KEY to advancedSubtitle,
         SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
     )
-    val visibleDescriptors = remember(searchQuery, panelTitles, panelSubtitles) {
+    val visibleDescriptors = remember(searchQuery, panelTitles, panelSubtitles, panelKeywords, activeLocale) {
         filterSettingsPanels(
             descriptors = SETTINGS_PANEL_DESCRIPTORS,
             query = searchQuery,
             titleProvider = { descriptor -> panelTitles[descriptor.key].orEmpty() },
             subtitleProvider = { descriptor -> panelSubtitles[descriptor.key].orEmpty() },
+            keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() },
+            locale = activeLocale,
         )
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.DropdownMenu
@@ -51,9 +52,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -89,10 +93,45 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 internal const val AREA_SEARCH_DEBOUNCE_MS = 150L
 internal const val AREA_SEARCH_FALLBACK_POLL_MS = 3_000L
 internal val DEFAULT_AREA_SEARCH_REFERENCE_POS = Vec3(128f, 128f, 30f)
+
+internal enum class AreaSearchRange(
+    val maxDistanceMeters: Float,
+    val capMeters: Int?,
+    val testTag: String,
+) {
+    REGION(Float.POSITIVE_INFINITY, null, "area_filter_range_region"),
+    RANGE_256M(256f, 256, "area_filter_range_256m"),
+    RANGE_512M(512f, 512, "area_filter_range_512m"),
+}
+
+internal enum class AreaSearchTeleportFailure {
+    DISCONNECTED,
+    RLVA_RESTRICTED,
+    UNAVAILABLE,
+}
+
+/** Formats world coordinates as rounded integer `(x, y, z)` for Area Search result metadata. */
+internal fun formatAreaSearchCoordinates(pos: Vec3): String {
+    val x = if (pos.x.isFinite()) pos.x.roundToInt() else 0
+    val y = if (pos.y.isFinite()) pos.y.roundToInt() else 0
+    val z = if (pos.z.isFinite()) pos.z.roundToInt() else 0
+    return "($x, $y, $z)"
+}
+
+/** Classifies why [app.linkpoint.core.ViewerSession.teleportLocal] returned `false` for status feedback. */
+internal fun resolveAreaSearchTeleportFailureReason(
+    isConnected: Boolean,
+    canTeleportLocation: Boolean,
+): AreaSearchTeleportFailure = when {
+    !isConnected -> AreaSearchTeleportFailure.DISCONNECTED
+    !canTeleportLocation -> AreaSearchTeleportFailure.RLVA_RESTRICTED
+    else -> AreaSearchTeleportFailure.UNAVAILABLE
+}
 
 private fun normalizeZero(value: Float): Float = if (value == 0f) 0f else value
 
@@ -164,7 +203,29 @@ fun AreaSearchPanel(
     val showInlineInspect = onClose == null && activeSubView == "inspect"
     var resolvingCount by remember { mutableIntStateOf(0) }
     var sitStandStatus by remember { mutableStateOf<String?>(null) }
+    var teleportStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
+    val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
+    val teleportBlockedRlvaMessage = stringResource(R.string.world_area_search_teleport_blocked_rlva)
+    val teleportDisconnectedMessage = stringResource(R.string.world_area_search_teleport_disconnected)
+    val teleportFailedMessage = stringResource(R.string.world_area_search_teleport_failed)
+    val performLocalTeleport: (Vec3) -> Unit = { targetPos ->
+        val ok = session.teleportLocal(targetPos.x, targetPos.y, targetPos.z)
+        teleportStatus = if (ok) {
+            null
+        } else {
+            when (
+                resolveAreaSearchTeleportFailureReason(
+                    isConnected = session.state.value == ConnectionState.CONNECTED,
+                    canTeleportLocation = session.rlva.canTeleportLocation(),
+                )
+            ) {
+                AreaSearchTeleportFailure.DISCONNECTED -> teleportDisconnectedMessage
+                AreaSearchTeleportFailure.RLVA_RESTRICTED -> teleportBlockedRlvaMessage
+                AreaSearchTeleportFailure.UNAVAILABLE -> teleportFailedMessage
+            }
+        }
+    }
 
     // Prefetch missing object names so rows resolve from placeholders to real names.
     LaunchedEffect(Unit) {
@@ -185,6 +246,7 @@ fun AreaSearchPanel(
     var onlyScripted by remember { mutableStateOf(false) }
     var onlyHoverText by remember { mutableStateOf(false) }
     var onlyLights by remember { mutableStateOf(false) }
+    var selectedRange by rememberSaveable { mutableStateOf(AreaSearchRange.REGION) }
     var freezeOrder by rememberSaveable { mutableStateOf(false) }
     var listHasFocus by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -220,6 +282,7 @@ fun AreaSearchPanel(
             onlyScripted,
             onlyHoverText,
             onlyLights,
+            selectedRange,
             refPos,
             structuralRevision,
             sceneVersionTick,
@@ -238,6 +301,7 @@ fun AreaSearchPanel(
                     onlyScripted = onlyScripted,
                     onlyWithHoverText = onlyHoverText,
                     onlyLights = onlyLights,
+                    maxDistanceMeters = selectedRange.maxDistanceMeters,
                 ),
                 nameLookup = { session.knownName(it) },
             )
@@ -254,6 +318,10 @@ fun AreaSearchPanel(
         resolveSeatedObjectLocalId(session.scene, session.selfId, isSeated)
     }
 
+    val matchSummary = selectedRange.capMeters?.let { cap ->
+        stringResource(R.string.world_area_search_matches_within, displayedResults.size, cap)
+    } ?: stringResource(R.string.world_area_search_matches_in_region, displayedResults.size)
+
     ThemedToolPanel(
         title = if (showInlineInspect) "Object Inspector" else "Area Search",
         subtitle = if (showInlineInspect) {
@@ -261,7 +329,7 @@ fun AreaSearchPanel(
                 resolveObjectDisplayName(hit.obj, session.objectPropertiesFor(hit.obj.localId, hit.fullId ?: hit.obj.fullId), knownNames)
             } ?: "Select an object from Nearby to inspect"
         } else {
-            "${displayedResults.size} matches in region" +
+            matchSummary +
                 (if (isOrderFrozen) " · Order frozen" else "") +
                 (activeBeacon?.let { " · Beacon: ${it.label}" } ?: "")
         },
@@ -356,6 +424,18 @@ fun AreaSearchPanel(
                         mediaFace = mediaFace,
                         mediaImpl = mediaImpl,
                     )
+                    val inspectDisplayName = resolveObjectDisplayName(obj, props, knownNames)
+                    val isInspectSelfAvatar = inspectHit.isAvatar && (inspectHit.fullId ?: obj.fullId) == session.selfId
+                    teleportStatus?.let { status ->
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("area_search_teleport_status"),
+                        )
+                    }
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -377,6 +457,23 @@ fun AreaSearchPanel(
                         ) {
                             Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch")
                         }
+                        if (!isInspectSelfAvatar) {
+                            ThemedButton(
+                                onClick = { performLocalTeleport(inspectHit.worldPoint) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics {
+                                        contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            teleportLabel,
+                                            inspectDisplayName,
+                                        )
+                                    }
+                                    .testTag("area_search_inspect_teleport"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(teleportLabel)
+                            }
+                        }
                         ThemedButton(
                             onClick = {
                                 onFocusTarget(
@@ -384,7 +481,7 @@ fun AreaSearchPanel(
                                         fallbackPosition = inspectHit.worldPoint,
                                         localId = obj.localId,
                                         fullId = inspectHit.fullId ?: obj.fullId,
-                                        displayName = resolveObjectDisplayName(obj, props, knownNames),
+                                        displayName = inspectDisplayName,
                                     ),
                                 )
                             },
@@ -466,6 +563,30 @@ fun AreaSearchPanel(
                     label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
                     modifier = Modifier.testTag("area_filter_freeze_order"),
                 )
+                ThemedChip(
+                    selected = selectedRange == AreaSearchRange.REGION,
+                    onClick = { selectedRange = AreaSearchRange.REGION },
+                    label = { Text(stringResource(R.string.world_area_search_range_region)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(AreaSearchRange.REGION.testTag),
+                )
+                ThemedChip(
+                    selected = selectedRange == AreaSearchRange.RANGE_256M,
+                    onClick = { selectedRange = AreaSearchRange.RANGE_256M },
+                    label = { Text(stringResource(R.string.world_area_search_range_256m)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(AreaSearchRange.RANGE_256M.testTag),
+                )
+                ThemedChip(
+                    selected = selectedRange == AreaSearchRange.RANGE_512M,
+                    onClick = { selectedRange = AreaSearchRange.RANGE_512M },
+                    label = { Text(stringResource(R.string.world_area_search_range_512m)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(AreaSearchRange.RANGE_512M.testTag),
+                )
             }
 
             if (activeBeacon != null) {
@@ -498,6 +619,17 @@ fun AreaSearchPanel(
                 )
             }
 
+            teleportStatus?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("area_search_teleport_status"),
+                )
+            }
+
             if (displayedResults.isEmpty()) {
                 Text(
                     text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
@@ -513,11 +645,13 @@ fun AreaSearchPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
-                        .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
+                        .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
+                        .testTag("area_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(displayedResults.take(150), key = { it.localId }) { item ->
-                        val canPay = item.fullId != null && (!item.isAvatar || item.fullId != session.selfId)
+                        val isSelfAvatar = item.isAvatar && item.fullId == session.selfId
+                        val canPay = item.fullId != null && !isSelfAvatar
                         val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
                         val profileTarget = when {
                             item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
@@ -547,6 +681,11 @@ fun AreaSearchPanel(
                                         displayName = item.name,
                                     ),
                                 )
+                            },
+                            onTeleport = if (!isSelfAvatar) {
+                                { performLocalTeleport(item.worldPos) }
+                            } else {
+                                null
                             },
                             onTouch = {
                                 session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
@@ -620,6 +759,7 @@ private fun AreaSearchResultRow(
     onToggleBeacon: () -> Unit,
     onFocus: () -> Unit,
     onTouch: () -> Unit,
+    onTeleport: (() -> Unit)? = null,
     onOpenProfile: (() -> Unit)? = null,
     onPay: (() -> Unit)? = null,
     isSeatedOnItem: Boolean = false,
@@ -635,6 +775,7 @@ private fun AreaSearchResultRow(
     val beaconLabel = stringResource(
         if (isBeaconActive) R.string.world_area_search_action_clear_beacon else R.string.world_area_search_action_beacon,
     )
+    val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
     val touchLabel = stringResource(R.string.world_area_search_action_touch)
     val sitLabel = stringResource(R.string.world_area_search_action_sit)
     val standLabel = stringResource(R.string.world_area_search_action_stand)
@@ -674,6 +815,7 @@ private fun AreaSearchResultRow(
                     )
                     val tags = buildList {
                         add("%.1f m".format(item.distanceMeters))
+                        add(formatAreaSearchCoordinates(item.worldPos))
                         if (item.isAvatar) add("Avatar")
                         if (item.isScripted) add("Scripted")
                         if (item.isLight) add("Light")
@@ -791,6 +933,17 @@ private fun AreaSearchResultRow(
                     onClick = onToggleBeacon,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 )
+                if (onTeleport != null) {
+                    ThemedHudChip(
+                        label = teleportLabel,
+                        icon = Icons.Filled.Place,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(teleportLabel, item.name),
+                        onClick = onTeleport,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_search_teleport_${item.localId}"),
+                    )
+                }
                 if (!item.isAvatar) {
                     ThemedHudChip(
                         label = touchLabel,

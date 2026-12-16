@@ -118,6 +118,7 @@ object PrefsKeyRegistry {
         "update_last_check_ms",
         "update_skipped_tag",
         "notification_permission_requested",
+        "microphone_permission_requested",
         // Ephemeral server-side cache / legacy migration flags
         "last_mute_crc",
         Prefs.KEY_NOTIFY_IM_GROUP_LEGACY,

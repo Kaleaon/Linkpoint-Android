@@ -106,13 +106,14 @@ class MemoryBudgetProfileTest {
     }
 
     @Test
-    fun `high-end 512 MiB and 1024 MiB heaps preserve exact legacy default ceilings`() {
+    fun `high-end 512 MiB and 1024 MiB heaps preserve exact legacy default ceilings on non-constrained RAM`() {
         for (heapMb in listOf(512L, 1024L)) {
             val heapBytes = heapMb * MIB
             for (ramGb in listOf(0L, 6L, 8L)) {
+                val ramBytes = ramGb * GIB
                 val profile = MemoryBudgetProfile.forDevice(
                     maxHeapBytes = heapBytes,
-                    totalDeviceRamBytes = ramGb * GIB,
+                    totalDeviceRamBytes = ramBytes,
                     vramBudgetMb = 256,
                 )
                 assertEquals(TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES, profile.textureDecodedCacheBytes)
@@ -146,7 +147,7 @@ class MemoryBudgetProfileTest {
                 assertEquals(Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES, profile.maxLitMaskedMaterials)
                 assertEquals(Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES, profile.maxLitBlendMaterials)
 
-                val expectedEffVramMb = effectiveVramBudgetMb(256, heapBytes, totalMemBytes = ramGb * GIB).toLong()
+                val expectedEffVramMb = effectiveVramBudgetMb(256, heapBytes, totalMemBytes = ramBytes).toLong()
                 val expectedSharedGeom = (expectedEffVramMb / 3L).coerceIn(32L, 192L) * MIB
                 val expectedSharedRigged = minOf(
                     expectedSharedGeom,
@@ -171,6 +172,7 @@ class MemoryBudgetProfileTest {
             Triple(2L * GIB, false, "2 GiB"),
             Triple(3L * GIB, false, "3 GiB"),
             Triple(4L * GIB, false, "4 GiB"),
+            Triple(8L * GIB, true, "8 GiB low-RAM"),
         )
         for ((ramBytes, isLowRam, label) in deviceCases) {
             val expectedEffectiveHeap = MemoryBudgetProfile.physicalRamHeapCeilingBytes(ramBytes, isLowRam)
