@@ -54,6 +54,8 @@ object NotecardParser {
     private val EMBEDDED_ITEMS_PREFIX = "LLEmbeddedItems ".toByteArray(Charsets.US_ASCII)
     private val COUNT_PREFIX = "count ".toByteArray(Charsets.US_ASCII)
     private val TEXT_LENGTH_MARKER = "Text length ".toByteArray(Charsets.US_ASCII)
+    private val NAME_FIELD = "name".toByteArray(Charsets.US_ASCII)
+    private val DESC_FIELD = "desc".toByteArray(Charsets.US_ASCII)
 
     fun parse(assetBytes: ByteArray): ParsedNotecard {
         if (assetBytes.isEmpty()) return ParsedNotecard(bodyText = "")
@@ -83,70 +85,79 @@ object NotecardParser {
                 else -> lineEnd
             }
             val trimmedStart = skipHorizontalWhitespace(assetBytes, cursor, contentEnd)
-            // Outer notecard block is braceDepth == 1 (`Linden text version N` followed by `{`).
-            // Embedded items live at braceDepth >= 2, so checking braceDepth == 1 avoids mistaking
-            // an embedded item's description for the outer `Text length` header.
-            if (braceDepth <= 1 && startsWithAt(assetBytes, trimmedStart, TEXT_LENGTH_MARKER, contentEnd)) {
-                val lengthStr = String(
-                    assetBytes,
-                    trimmedStart + TEXT_LENGTH_MARKER.size,
-                    contentEnd - (trimmedStart + TEXT_LENGTH_MARKER.size),
-                    Charsets.US_ASCII,
-                ).trim()
-                val byteLength = lengthStr.toIntOrNull()
-                if (byteLength != null && lineEnd != -1) {
-                    val bodyStart = lineEnd + 1
-                    val safeLen = byteLength.coerceAtLeast(0).coerceAtMost(assetBytes.size - bodyStart)
-                    val embeddedBlock = if (embeddedStart >= 0 && embeddedEnd > embeddedStart) {
-                        assetBytes.copyOfRange(embeddedStart, embeddedEnd)
-                    } else {
-                        null
-                    }
-                    return ParsedNotecard(
-                        bodyText = decodeCleanUtf8(assetBytes, bodyStart, safeLen),
-                        embeddedItemsBlock = embeddedBlock,
-                        embeddedItemCount = if (embeddedBlock != null) embeddedCount else 0,
-                    )
-                }
-            } else if (
-                braceDepth == 1 &&
-                !inEmbeddedBlock &&
-                embeddedStart == -1 &&
-                startsWithAt(assetBytes, trimmedStart, EMBEDDED_ITEMS_PREFIX, contentEnd)
-            ) {
-                embeddedStart = trimmedStart
-                inEmbeddedBlock = true
-                embeddedBlockOpened = false
-            } else if (
-                inEmbeddedBlock &&
-                embeddedBlockOpened &&
-                braceDepth == 2 &&
-                startsWithAt(assetBytes, trimmedStart, COUNT_PREFIX, contentEnd)
-            ) {
-                val countStr = String(
-                    assetBytes,
-                    trimmedStart + COUNT_PREFIX.size,
-                    contentEnd - (trimmedStart + COUNT_PREFIX.size),
-                    Charsets.US_ASCII,
-                ).trim()
-                embeddedCount = countStr.toIntOrNull()?.coerceAtLeast(0) ?: 0
-            }
-
-            // Track `{` and `}` depth on header lines prior to `Text length`.
-            for (i in trimmedStart until contentEnd) {
-                when (assetBytes[i]) {
-                    '{'.code.toByte() -> {
-                        braceDepth++
-                        if (inEmbeddedBlock && !embeddedBlockOpened && braceDepth == 2) {
-                            embeddedBlockOpened = true
+            val trimmedEnd = trimTrailingHorizontalWhitespace(assetBytes, trimmedStart, contentEnd)
+            // Ignore pipe-terminated free-text `name` and `desc` lines inside `LLEmbeddedItems`
+            // so arbitrary user text (braces, `count`, `Text length`, etc.) never affects block
+            // boundary tracking.
+            val isFreeTextField = inEmbeddedBlock &&
+                isPipeTerminatedFreeTextLine(assetBytes, trimmedStart, trimmedEnd)
+            if (!isFreeTextField) {
+                // Outer notecard block is braceDepth == 1 (`Linden text version N` followed by `{`).
+                // Embedded items live at braceDepth >= 2, so checking braceDepth <= 1 avoids mistaking
+                // an embedded item's fields for the outer `Text length` header.
+                if (braceDepth <= 1 && startsWithAt(assetBytes, trimmedStart, TEXT_LENGTH_MARKER, trimmedEnd)) {
+                    val lengthStr = String(
+                        assetBytes,
+                        trimmedStart + TEXT_LENGTH_MARKER.size,
+                        trimmedEnd - (trimmedStart + TEXT_LENGTH_MARKER.size),
+                        Charsets.US_ASCII,
+                    ).trim()
+                    val byteLength = lengthStr.toIntOrNull()
+                    if (byteLength != null && lineEnd != -1) {
+                        val bodyStart = lineEnd + 1
+                        val safeLen = byteLength.coerceAtLeast(0).coerceAtMost(assetBytes.size - bodyStart)
+                        val embeddedBlock = if (embeddedStart >= 0 && embeddedEnd > embeddedStart) {
+                            assetBytes.copyOfRange(embeddedStart, embeddedEnd)
+                        } else {
+                            null
                         }
+                        return ParsedNotecard(
+                            bodyText = decodeCleanUtf8(assetBytes, bodyStart, safeLen),
+                            embeddedItemsBlock = embeddedBlock,
+                            embeddedItemCount = if (embeddedBlock != null) embeddedCount else 0,
+                        )
                     }
+                } else if (
+                    braceDepth == 1 &&
+                    !inEmbeddedBlock &&
+                    embeddedStart == -1 &&
+                    startsWithAt(assetBytes, trimmedStart, EMBEDDED_ITEMS_PREFIX, trimmedEnd)
+                ) {
+                    embeddedStart = trimmedStart
+                    inEmbeddedBlock = true
+                    embeddedBlockOpened = false
+                } else if (
+                    inEmbeddedBlock &&
+                    embeddedBlockOpened &&
+                    braceDepth == 2 &&
+                    startsWithAt(assetBytes, trimmedStart, COUNT_PREFIX, trimmedEnd)
+                ) {
+                    val countStr = String(
+                        assetBytes,
+                        trimmedStart + COUNT_PREFIX.size,
+                        trimmedEnd - (trimmedStart + COUNT_PREFIX.size),
+                        Charsets.US_ASCII,
+                    ).trim()
+                    embeddedCount = countStr.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                }
 
-                    '}'.code.toByte() -> {
-                        if (braceDepth > 0) braceDepth--
-                        if (inEmbeddedBlock && embeddedBlockOpened && braceDepth == 1) {
-                            embeddedEnd = i + 1
-                            inEmbeddedBlock = false
+                // Track `{` and `}` depth only on structural brace lines (lines whose trimmed
+                // content is a single `{` or `}`), never on arbitrary bytes inside header fields.
+                if (trimmedEnd - trimmedStart == 1) {
+                    when (assetBytes[trimmedStart]) {
+                        '{'.code.toByte() -> {
+                            braceDepth++
+                            if (inEmbeddedBlock && !embeddedBlockOpened && braceDepth == 2) {
+                                embeddedBlockOpened = true
+                            }
+                        }
+
+                        '}'.code.toByte() -> {
+                            if (braceDepth > 0) braceDepth--
+                            if (inEmbeddedBlock && embeddedBlockOpened && braceDepth == 1) {
+                                embeddedEnd = trimmedStart + 1
+                                inEmbeddedBlock = false
+                            }
                         }
                     }
                 }
@@ -231,6 +242,26 @@ object NotecardParser {
         var i = from
         while (i < to && (bytes[i] == ' '.code.toByte() || bytes[i] == '\t'.code.toByte())) i++
         return i
+    }
+
+    private fun trimTrailingHorizontalWhitespace(bytes: ByteArray, from: Int, to: Int): Int {
+        var i = to
+        while (i > from && (bytes[i - 1] == ' '.code.toByte() || bytes[i - 1] == '\t'.code.toByte())) i--
+        return i
+    }
+
+    private fun isPipeTerminatedFreeTextLine(bytes: ByteArray, start: Int, end: Int): Boolean {
+        if (end <= start || bytes[end - 1] != '|'.code.toByte()) return false
+        return startsWithFreeTextField(bytes, start, end, NAME_FIELD) ||
+            startsWithFreeTextField(bytes, start, end, DESC_FIELD)
+    }
+
+    private fun startsWithFreeTextField(bytes: ByteArray, start: Int, end: Int, field: ByteArray): Boolean {
+        if (!startsWithAt(bytes, start, field, end)) return false
+        val afterField = start + field.size
+        if (afterField >= end) return false
+        val sep = bytes[afterField]
+        return sep == ' '.code.toByte() || sep == '\t'.code.toByte() || sep == '|'.code.toByte()
     }
 
     private fun indexOfByte(bytes: ByteArray, target: Byte, from: Int): Int {
