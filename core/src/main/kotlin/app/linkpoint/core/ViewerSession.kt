@@ -13465,6 +13465,7 @@ class ViewerSession(
                     itemId = detachTargetId,
                     attachmentPointName = pointName,
                     syncCof = false,
+                    recordOptimisticCofRemoval = cofId != null,
                 )
                 if (detachResult.isSuccess) {
                     detachedAttachmentTargetIds += detachTargetId
@@ -15433,6 +15434,7 @@ class ViewerSession(
         itemId: UUID,
         attachmentPointName: String,
         syncCof: Boolean,
+        recordOptimisticCofRemoval: Boolean = syncCof,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
@@ -15467,7 +15469,7 @@ class ViewerSession(
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         val idsToClear = expandAttachmentItemIds(setOf(itemId, targetId))
-        attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = syncCof)
+        attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = recordOptimisticCofRemoval)
         attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
         if (rlva.enabled) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
