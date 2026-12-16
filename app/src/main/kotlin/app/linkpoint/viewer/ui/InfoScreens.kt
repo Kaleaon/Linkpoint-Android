@@ -2312,7 +2312,7 @@ fun InventoryScreen(host: ViewerHost) {
             onCopiedUuid = { label ->
                 outfitNotice = copiedUuidTemplate.replace("%s", label)
             },
-            readOnly = inv.isLibraryItem(latestItem),
+            readOnly = InventoryPropertiesEditorLogic.readOnlyReason(latestItem, inv) != null,
         )
     }
 
