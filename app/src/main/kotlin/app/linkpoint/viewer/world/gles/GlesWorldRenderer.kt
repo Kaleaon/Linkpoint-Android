@@ -654,6 +654,8 @@ class GlesWorldRenderer(
     private val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var lastHighlightTransparent = false
+    private var sunShadowSceneMotionDirty = false
+    private val markSunShadowSceneMotionDirty: () -> Unit = { sunShadowSceneMotionDirty = true }
     private var isBuildingDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
@@ -1161,6 +1163,7 @@ class GlesWorldRenderer(
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++
         retainedDrawCache.clear()
+        sunShadowSceneMotionDirty = false
         particleBatches.clear()
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
@@ -1500,6 +1503,7 @@ class GlesWorldRenderer(
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.GLES)
         if (motionBatch.overflowed) {
             forceSync = true
+            sunShadowSceneMotionDirty = true
         }
         if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
             forceSync = true
@@ -1509,15 +1513,21 @@ class GlesWorldRenderer(
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
-            patchActiveMovingTransforms(nowNanos)
+            if (patchActiveMovingTransforms(nowNanos)) {
+                sunShadowSceneMotionDirty = true
+            }
             updateWornHuds()
             syncLights(pose.eye)
             syncWaterPrims()
         } else {
             if (motionBatch.localIds.isNotEmpty()) {
-                patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)
+                if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
+                    sunShadowSceneMotionDirty = true
+                }
             }
-            patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)
+            if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
+                sunShadowSceneMotionDirty = true
+            }
             if (currentBudget.predictivePreloadsAllowed &&
                 nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
             ) {
@@ -1554,8 +1564,9 @@ class GlesWorldRenderer(
      * cached [GlesDrawItem.modelMatrix]) and invalidates [retainedDrawCache] only when a moved
      * object has transparent faces (depth-sort order) or changes mesh LOD.
      */
-    private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
+    private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null): Boolean {
         var invalidateDrawCache = false
+        var anyDrawnMoved = false
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
         for (i in movedIds.indices) {
             val localId = movedIds[i]
@@ -1570,6 +1581,7 @@ class GlesWorldRenderer(
                 session.scene.interpolatedWorldTransform(o, nowNanos)
             } ?: continue
             updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot)
+            anyDrawnMoved = true
             if (d.hasTransparentFace) {
                 invalidateDrawCache = true
             }
@@ -1588,13 +1600,15 @@ class GlesWorldRenderer(
             }
         }
         if (invalidateDrawCache) retainedDrawCache.invalidate()
+        return anyDrawnMoved
     }
 
-    private fun patchActiveMovingTransforms(nowNanos: Long, skipIds: LongArray? = null) {
+    private fun patchActiveMovingTransforms(nowNanos: Long, skipIds: LongArray? = null): Boolean {
         val activeIds = session.scene.activeMovingLocalIds(nowNanos)
         if (activeIds.isNotEmpty()) {
-            patchMovedDrawnTransforms(activeIds, nowNanos, skipIds = skipIds)
+            return patchMovedDrawnTransforms(activeIds, nowNanos, skipIds = skipIds)
         }
+        return false
     }
 
     private fun currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
@@ -1865,7 +1879,10 @@ class GlesWorldRenderer(
             readyAttachmentsVersion++
             drawSetMutated = true
         }
-        if (drawSetMutated) retainedDrawCache.invalidate()
+        if (drawSetMutated) {
+            retainedDrawCache.invalidate()
+            sunShadowSceneMotionDirty = true
+        }
 
         // Keep alt_inverse_bind_matrix joint overrides and progressive BoM classic-slot hiding in sync.
         val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
@@ -2566,6 +2583,7 @@ class GlesWorldRenderer(
                 maxFlexiDistance = effectsBudget.maxFlexiDistanceMeters,
                 flexiScratch = flexiScratch,
                 updateStaticVerticesRaw = glesFlexiVertexUploader,
+                onDynamicShadowMotion = markSunShadowSceneMotionDirty,
             )
         if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
@@ -2613,6 +2631,7 @@ class GlesWorldRenderer(
             maxFlexiDistance: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
             flexiScratch: FlexiScratchBuffers? = null,
             updateStaticVerticesRaw: FlexiVertexUploader? = null,
+            onDynamicShadowMotion: (() -> Unit)? = null,
         ): Boolean {
             var drawCacheInvalidated = false
             val maxSkinD2 = maxSkinDistance * maxSkinDistance
@@ -2656,6 +2675,7 @@ class GlesWorldRenderer(
                         drawCacheInvalidated = true
                     }
                     d.appliedPoseRevision = poseRevision
+                    onDynamicShadowMotion?.invoke()
                 }
             }
 
@@ -2670,6 +2690,7 @@ class GlesWorldRenderer(
                     if (d.appliedJellyDoll != st.jellyDolled) {
                         d.appliedJellyDoll = st.jellyDolled
                         drawCacheInvalidated = true
+                        onDynamicShadowMotion?.invoke()
                     }
                     if (d.appliedPoseRevision != st.poseRevision) {
                         if (d.isGpuSkinned) {
@@ -2685,6 +2706,7 @@ class GlesWorldRenderer(
                             }
                         }
                         d.appliedPoseRevision = st.poseRevision
+                        onDynamicShadowMotion?.invoke()
                     }
                 } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
                     val animeshRootId = d.animeshRootLocalId ?: localId
@@ -2748,6 +2770,7 @@ class GlesWorldRenderer(
                         SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, flexiStepDivisor)
                     }
                     if (!shouldUpdate) continue
+                    onDynamicShadowMotion?.invoke()
                     for (i in d.faces.indices) {
                         if (i < baseFlex.size) {
                             val baseFace = baseFlex[i]
@@ -3019,7 +3042,12 @@ class GlesWorldRenderer(
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
+            structuralVersion = session.scene.structuralVersion,
+            hasDynamicSceneMotion = sunShadowSceneMotionDirty,
         )
+        if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
+            sunShadowSceneMotionDirty = false
+        }
 
         val cubemap = cubemapPoseOverride
         if (cubemap != null) {
@@ -3559,6 +3587,8 @@ class GlesWorldRenderer(
                     val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                     val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                     val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
+                    val shadowRadius =
+                        if (canDrawRigged) radMeters else radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
                     d.appliedShaderPath[i] = if (canDrawRigged) "gles_rigged_mesh" else "gles_prim_lit"
                     scratchDrawItems +=
                         GlesDrawItem(
@@ -3586,6 +3616,10 @@ class GlesWorldRenderer(
                             distSq = distSq,
                             skeletonGroupKey = if (canDrawRigged) localId else 0L,
                             textureFlipY = glesTex?.isTopDown == true,
+                            worldCenterX = d.worldCenterPos.x,
+                            worldCenterY = d.worldCenterPos.y,
+                            worldCenterZ = d.worldCenterPos.z,
+                            worldBoundingRadius = shadowRadius,
                         )
                     continue
                 }
@@ -3766,6 +3800,15 @@ class GlesWorldRenderer(
                             skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                             doubleSided = true,
                             faceIndex = buf.faceIndex,
+                            worldCenterX = d.worldCenterPos.x,
+                            worldCenterY = d.worldCenterPos.y,
+                            worldCenterZ = d.worldCenterPos.z,
+                            worldBoundingRadius =
+                            if ((d.isAnimesh || d.isRiggedAttachment) && !canDrawRigged) {
+                                radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+                            } else {
+                                radMeters
+                            },
                         )
                     d.appliedShaderPath[i] = "gles_highlight_transparent"
                     scratchDrawItems += highlightItem
@@ -3886,6 +3929,12 @@ class GlesWorldRenderer(
 
                 val highlightFace = highlightTransparent && (isTransparent || alpha < 0.99f)
                 if (highlightFace) d.hasTransparentFace = true
+                val shadowRadius =
+                    if ((d.isAnimesh || d.isRiggedAttachment) && !canDrawRigged) {
+                        radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+                    } else {
+                        radMeters
+                    }
                 val drawItem =
                     if (highlightFace) {
                         GlesDrawItem(
@@ -3914,6 +3963,10 @@ class GlesWorldRenderer(
                             skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                             doubleSided = true,
                             faceIndex = buf.faceIndex,
+                            worldCenterX = d.worldCenterPos.x,
+                            worldCenterY = d.worldCenterPos.y,
+                            worldCenterZ = d.worldCenterPos.z,
+                            worldBoundingRadius = shadowRadius,
                         )
                     } else {
                         GlesDrawItem(
@@ -3972,6 +4025,10 @@ class GlesWorldRenderer(
                             textureAnim = resolveFaceTextureAnim(o.textureAnim, buf.faceIndex),
                             faceIndex = buf.faceIndex,
                             baseRotation = rot,
+                            worldCenterX = d.worldCenterPos.x,
+                            worldCenterY = d.worldCenterPos.y,
+                            worldCenterZ = d.worldCenterPos.z,
+                            worldBoundingRadius = shadowRadius,
                         )
                     }
                 d.appliedShaderPath[i] = if (highlightFace) "gles_highlight_transparent" else GlesDrawListPlanner.resolveShaderPathLabel(drawItem)

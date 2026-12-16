@@ -8,6 +8,8 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
@@ -232,6 +234,142 @@ class PassTargetTeardownAndShadowCapTest {
                 deviceTier = DeviceTier.HIGH_END,
             ),
         )
+    }
+
+    @Test
+    fun glesSunShadowReusesCachedDepthOnStationaryFramesAndInvalidatesOnStateOrLifecycleChanges() {
+        withGlesEnvironmentPasses { env ->
+            val ubo = GlesUniformBuffers()
+            val depthProgram = GlesProgram(
+                id = GlesShaderProgramId.SHADOW_DEPTH,
+                handle = 5,
+                glslVersionLabel = "gles30",
+                maxBones = 0,
+            )
+            val lighting = Lighting().apply {
+                lightDir = floatArrayOf(0.25f, 0.35f, 0.90f)
+            }
+            seedAllocatedShadowTarget(env)
+            val focus = Vec3(128f, 128f, 25f)
+
+            fun runShadowPass(
+                focusPos: Vec3 = focus,
+                structuralVersion: Long = 10L,
+                renderTerrain: Boolean = true,
+                hasDynamicSceneMotion: Boolean = false,
+                sunCascadeReduction: Int = 0,
+                deviceTier: DeviceTier = DeviceTier.STANDARD,
+            ) {
+                env.renderSunShadowMap(
+                    depthProgram = depthProgram,
+                    riggedDepthProgram = null,
+                    uniformBuffers = ubo,
+                    uboReady = false,
+                    opaqueItems = emptyList(),
+                    lighting = lighting,
+                    focusPos = focusPos,
+                    viewportWidth = 1008,
+                    viewportHeight = 1008,
+                    shadowDetail = 2,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = renderTerrain,
+                    sunCascadeReduction = sunCascadeReduction,
+                    gpuOverloaded = false,
+                    deviceTier = deviceTier,
+                    structuralVersion = structuralVersion,
+                    hasDynamicSceneMotion = hasDynamicSceneMotion,
+                )
+            }
+
+            // First active frame always redraws.
+            runShadowPass()
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
+            // Stationary frame reuses cached shadow map without redrawing.
+            runShadowPass()
+            assertTrue(env.shadowActiveThisFrame)
+            assertFalse(env.shadowRedrawnThisFrame)
+
+            // Structural version change forces immediate redraw.
+            runShadowPass(structuralVersion = 11L)
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
+            // Stationary again -> reused.
+            runShadowPass(structuralVersion = 11L)
+            assertTrue(env.shadowActiveThisFrame)
+            assertFalse(env.shadowRedrawnThisFrame)
+
+            // Terrain visibility toggle forces immediate redraw.
+            runShadowPass(structuralVersion = 11L, renderTerrain = false)
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
+            // Light direction shift beyond epsilon forces immediate redraw.
+            lighting.lightDir = floatArrayOf(0.40f, 0.35f, 0.85f)
+            runShadowPass(structuralVersion = 11L, renderTerrain = false)
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
+            // Snapped focus movement forces immediate redraw.
+            runShadowPass(focusPos = Vec3(132f, 128f, 25f), structuralVersion = 11L, renderTerrain = false)
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
+            // Constrained + BALANCED throttles dynamic motion (cadence = 3: skip 2 frames, redraw on 3rd).
+            runShadowPass(
+                focusPos = Vec3(132f, 128f, 25f),
+                structuralVersion = 11L,
+                renderTerrain = false,
+                hasDynamicSceneMotion = true,
+                sunCascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(env.shadowActiveThisFrame)
+            assertFalse(env.shadowRedrawnThisFrame)
+
+            runShadowPass(
+                focusPos = Vec3(132f, 128f, 25f),
+                structuralVersion = 11L,
+                renderTerrain = false,
+                hasDynamicSceneMotion = true,
+                sunCascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(env.shadowActiveThisFrame)
+            assertFalse(env.shadowRedrawnThisFrame)
+
+            runShadowPass(
+                focusPos = Vec3(132f, 128f, 25f),
+                structuralVersion = 11L,
+                renderTerrain = false,
+                hasDynamicSceneMotion = true,
+                sunCascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
+            // releaseShadowTargets invalidates cache so next active frame redraws immediately.
+            env.releaseShadowTargets()
+            assertShadowTargetReleased(env)
+            assertFalse(getBooleanField(env, "shadowCacheValid"))
+            seedAllocatedShadowTarget(env)
+            runShadowPass(focusPos = Vec3(132f, 128f, 25f), structuralVersion = 11L, renderTerrain = false)
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
+            // handleContextLost drops GL handles and invalidates cache.
+            env.handleContextLost()
+            assertShadowTargetReleased(env)
+            assertFalse(getBooleanField(env, "shadowCacheValid"))
+            seedAllocatedShadowTarget(env)
+            runShadowPass(focusPos = Vec3(132f, 128f, 25f), structuralVersion = 11L, renderTerrain = false)
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+        }
     }
 
     @Test
