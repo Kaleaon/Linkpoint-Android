@@ -1,6 +1,5 @@
 package app.linkpoint.core.cache
 
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
@@ -261,23 +260,8 @@ class BackgroundAssetCacheEngine(
         hooks: AvatarPrefetchHooks,
         maxAvatars: Int = DEFAULT_PREFETCH_MAX_AVATARS,
     ): Int {
-        if (cacheManager.isDiskPressureActive()) return 0
-        val all = scene.snapshot()
-        if (all.isEmpty()) return 0
-
-        val avatars = ArrayList<SimObject>()
-        val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
-        for (o in all) {
-            if (o.isAvatar) {
-                avatars += o
-            } else {
-                val root = scene.attachmentRoot(o) ?: continue
-                if (AttachmentPoint.isHud(root.attachmentPoint)) continue
-                val owner = scene.get(root.parentId) ?: continue
-                if (!owner.isAvatar) continue
-                bodyAttachments.getOrPut(owner.localId) { ArrayList() }.add(o)
-            }
-        }
+        if (cacheManager.isDiskPressureActive() || maxAvatars <= 0) return 0
+        val avatars = scene.avatars()
         if (avatars.isEmpty()) return 0
 
         val selfObj = if (selfId != null) avatars.firstOrNull { it.fullId == selfId } else null
@@ -326,7 +310,7 @@ class BackgroundAssetCacheEngine(
             }
 
             // 3. Body attachments: rigged meshes, sculpts, glTF PBR materials, and face/PBR textures.
-            val attachments = bodyAttachments[avatar.localId].orEmpty()
+            val attachments = scene.bodyAttachmentsOf(avatar.localId)
             for (att in attachments) {
                 val sculpt = att.sculpt
                 if (sculpt != null && sculpt.assetId != FaceAppearance.NULL_ID) {

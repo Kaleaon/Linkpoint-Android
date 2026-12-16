@@ -65,7 +65,7 @@ enum class PreviewCardChrome {
 }
 
 /**
- * Semantic surface treatment descriptor resolved from [CardStyle], matching `linkpoint-design/docs/shared/look.js`.
+ * Semantic surface treatment descriptor resolved from [NavChrome] per `skin-contracts.v1.json`.
  */
 enum class SurfaceTreatment {
     STANDARD,
@@ -142,6 +142,7 @@ data class ResolvedLook(
     val cardTopRuleWidth: Dp,
     val cardBottomRuleWidth: Dp,
     val cardElevation: Dp,
+    val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val surfaceTreatment: SurfaceTreatment,
     // Header tokens
@@ -221,12 +222,36 @@ data class ResolvedLook(
  */
 object LookResolver {
 
-    /** Resolves semantic surface treatment descriptor from [LayoutLook.card]. */
-    fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.look.card) {
-        CardStyle.BEVEL -> SurfaceTreatment.BEVEL
-        CardStyle.GLOSS -> SurfaceTreatment.GLOSS
-        CardStyle.FROSTED -> SurfaceTreatment.FROSTED
-        else -> SurfaceTreatment.STANDARD
+    /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
+    fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
+        NavChrome.LIQUID_GLASS,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.PSP_XMB,
+        -> SurfaceTreatment.FROSTED
+
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        -> SurfaceTreatment.GLOSS
+
+        NavChrome.SKEUOMORPH,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.WINAMP_CLASSIC,
+        -> SurfaceTreatment.BEVEL
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.BRUTALIST,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.CYBERPUNK,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LEFT_RAIL,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.SWISS_GRID,
+        NavChrome.TOP_PIVOT,
+        -> SurfaceTreatment.STANDARD
     }
 
     /** Resolves semantic button shape purely from a [LayoutPack] and its [LayoutLook]. */
@@ -875,13 +900,8 @@ object LookResolver {
         }
         val cardTopRuleWidth = if (look.card == CardStyle.RULE) 1.dp else 0.dp
         val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
-        val elevatedChrome = look.card in setOf(
-            CardStyle.SOFT,
-            CardStyle.BEVEL,
-            CardStyle.GLOSS,
-            CardStyle.FROSTED,
-            CardStyle.TONAL,
-        )
+        val shadowPolicy = layout.shadowPolicy
+        val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
         val cardElevation = when (look.card) {
             CardStyle.FROSTED -> 6.dp
             CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
@@ -1035,6 +1055,7 @@ object LookResolver {
             cardTopRuleWidth = cardTopRuleWidth,
             cardBottomRuleWidth = cardBottomRuleWidth,
             cardElevation = cardElevation,
+            shadowPolicy = shadowPolicy,
             elevatedChrome = elevatedChrome,
             surfaceTreatment = surfaceTreatment,
             headerBackground = headerBg,
