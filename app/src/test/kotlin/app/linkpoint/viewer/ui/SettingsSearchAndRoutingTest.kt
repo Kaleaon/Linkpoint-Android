@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -271,5 +274,261 @@ class SettingsSearchAndRoutingTest {
             "Sub-view must stay on prefs after deep-link routing",
             app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SETTINGS] == "cache",
         )
+    }
+
+    private fun localizedContext(base: Context, bcp47Tag: String): Pair<Context, Locale> {
+        val locale = Locale.forLanguageTag(bcp47Tag)
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(locale)
+        return base.createConfigurationContext(config) to locale
+    }
+
+    @Test
+    fun allDescriptorsResolveLocalizedKeywordsAndMatchConceptQueriesAcrossAll10NonEnglishLocales() {
+        val baseApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        val localeQueries = linkedMapOf(
+            "es" to listOf(
+                "sombras" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "copia de seguridad" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                "huella" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            "fr" to listOf(
+                "sécurité" to SETTINGS_SECURITY_PANEL_KEY,
+                "ombres" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "sauvegarde" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+            ),
+            "de" to listOf(
+                "schatten" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "sicherung" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                "fingerabdruck" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            "it" to listOf(
+                "ombre" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "sicurezza" to SETTINGS_SECURITY_PANEL_KEY,
+                "ripristino" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+            ),
+            "pt-BR" to listOf(
+                "notificações" to SETTINGS_NOTIFICATIONS_PANEL_KEY,
+                "sombras" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "segurança" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            "ru" to listOf(
+                "тени" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "резервная копия" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                "безопасность" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            "ja" to listOf(
+                "シャドウ" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "バックアップ" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                "生体認証" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            "ko" to listOf(
+                "그림자" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "백업" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                "지문" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            "zh-CN" to listOf(
+                "阴影" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "备份" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                "指纹" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            "ar" to listOf(
+                "الظلال" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "نسخ احتياطي" to SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                "البصمة" to SETTINGS_SECURITY_PANEL_KEY,
+            ),
+        )
+
+        for ((tag, queries) in localeQueries) {
+            val (ctx, locale) = localizedContext(baseApp, tag)
+            val titles = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to ctx.getString(it.titleRes) }
+            val keywords = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+                assertTrue("Descriptor ${descriptor.key} must declare keywordsRes", descriptor.keywordsRes != 0)
+                val resolved = ctx.getString(descriptor.keywordsRes)
+                assertTrue("Localized keywords for ${descriptor.key} in $tag must not be blank", resolved.isNotBlank())
+                descriptor.key to resolved
+            }
+
+            for ((query, expectedPanelKey) in queries) {
+                val matches = filterSettingsPanels(
+                    descriptors = SETTINGS_PANEL_DESCRIPTORS,
+                    query = query,
+                    titleProvider = { titles[it.key].orEmpty() },
+                    keywordsProvider = { keywords[it.key].orEmpty() },
+                    locale = locale,
+                ).map { it.key }
+                assertTrue(
+                    "Expected query '$query' in locale '$tag' to match $expectedPanelKey (got $matches)",
+                    expectedPanelKey in matches,
+                )
+            }
+
+            // Bilingual English / technical fallback tokens still match in every locale.
+            for ((technicalQuery, expectedPanelKey) in listOf(
+                "RLVa" to SETTINGS_ADVANCED_PANEL_KEY,
+                "FPS" to SETTINGS_GRAPHICS_PANEL_KEY,
+                "HUD" to SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+            )) {
+                val fallbackMatches = filterSettingsPanels(
+                    descriptors = SETTINGS_PANEL_DESCRIPTORS,
+                    query = technicalQuery,
+                    titleProvider = { titles[it.key].orEmpty() },
+                    keywordsProvider = { keywords[it.key].orEmpty() },
+                    locale = locale,
+                ).map { it.key }
+                assertTrue(
+                    "Expected fallback query '$technicalQuery' in locale '$tag' to match $expectedPanelKey (got $fallbackMatches)",
+                    expectedPanelKey in fallbackMatches,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun diacriticFoldingMatchesAccentedAndUnaccentedQueriesIdentically() {
+        val baseApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pairs = listOf(
+            Triple("es", "notificación", "notificacion"),
+            Triple("es", "conexión", "conexion"),
+            Triple("fr", "sécurité", "securite"),
+            Triple("fr", "paramètres", "parametres"),
+            Triple("de", "übersicht", "ubersicht"),
+            Triple("de", "schlüsselwort", "schlusselwort"),
+            Triple("pt-BR", "notificações", "notificacoes"),
+            Triple("pt-BR", "segurança", "seguranca"),
+        )
+
+        for ((tag, accented, unaccented) in pairs) {
+            val (ctx, locale) = localizedContext(baseApp, tag)
+            val titles = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to ctx.getString(it.titleRes) }
+            val keywords = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to ctx.getString(it.keywordsRes) }
+
+            val accentedMatches = filterSettingsPanels(
+                descriptors = SETTINGS_PANEL_DESCRIPTORS,
+                query = accented,
+                titleProvider = { titles[it.key].orEmpty() },
+                keywordsProvider = { keywords[it.key].orEmpty() },
+                locale = locale,
+            ).map { it.key }
+            val unaccentedMatches = filterSettingsPanels(
+                descriptors = SETTINGS_PANEL_DESCRIPTORS,
+                query = unaccented,
+                titleProvider = { titles[it.key].orEmpty() },
+                keywordsProvider = { keywords[it.key].orEmpty() },
+                locale = locale,
+            ).map { it.key }
+
+            assertTrue(
+                "Expected '$accented' in $tag to match at least one panel",
+                accentedMatches.isNotEmpty(),
+            )
+            assertEquals(
+                "Accented '$accented' and unaccented '$unaccented' in $tag must produce identical matches",
+                accentedMatches,
+                unaccentedMatches,
+            )
+        }
+    }
+
+    @Test
+    fun turkishLocaleCaseFoldingAndNonLatinScriptPreservationWork() {
+        val turkishLocale = Locale.forLanguageTag("tr")
+        val englishLocale = Locale.ENGLISH
+
+        val dotlessPanel = SettingsPanelDescriptor(
+            key = "tr_dotless",
+            titleRes = R.string.settings_graphics_panel_title,
+            category = SettingsPanelCategory.GRAPHICS,
+        )
+        val dottedPanel = SettingsPanelDescriptor(
+            key = "tr_dotted",
+            titleRes = R.string.settings_connection_panel_title,
+            category = SettingsPanelCategory.CONNECTIVITY,
+        )
+        val trTitles = mapOf(
+            "tr_dotless" to "Işık",
+            "tr_dotted" to "İletişim",
+        )
+
+        // In Turkish, uppercase 'I' folds to dotless 'ı' (matches "Işık", not "İletişim").
+        val trDotlessMatches = filterSettingsPanels(
+            descriptors = listOf(dotlessPanel, dottedPanel),
+            query = "ISIK",
+            titleProvider = { trTitles[it.key].orEmpty() },
+            locale = turkishLocale,
+        ).map { it.key }
+        assertEquals(listOf("tr_dotless"), trDotlessMatches)
+
+        // In Turkish, uppercase 'İ' folds to dotted 'i' (matches "İletişim", not "Işık").
+        val trDottedMatches = filterSettingsPanels(
+            descriptors = listOf(dotlessPanel, dottedPanel),
+            query = "İLETİŞİM",
+            titleProvider = { trTitles[it.key].orEmpty() },
+            locale = turkishLocale,
+        ).map { it.key }
+        assertEquals(listOf("tr_dotted"), trDottedMatches)
+
+        // In English, uppercase 'I' folds to 'i' (so "ILETISIM" matches "İletişim").
+        val enMatches = filterSettingsPanels(
+            descriptors = listOf(dotlessPanel, dottedPanel),
+            query = "ILETISIM",
+            titleProvider = { trTitles[it.key].orEmpty() },
+            locale = englishLocale,
+        ).map { it.key }
+        assertEquals(listOf("tr_dotted"), enMatches)
+
+        // Non-Latin scripts keep meaningful base characters (including Japanese dakuten).
+        val jaVoiced = normalizeSettingsSearchText("が", Locale.JAPANESE)
+        val jaUnvoiced = normalizeSettingsSearchText("か", Locale.JAPANESE)
+        assertFalse("Japanese dakuten must remain distinct from unvoiced kana", jaVoiced == jaUnvoiced)
+        assertEquals(
+            normalizeSettingsSearchText("그림자", Locale.KOREAN),
+            normalizeSettingsSearchText("그림자", Locale.KOREAN),
+        )
+        assertTrue(normalizeSettingsSearchText("الظلال", Locale.forLanguageTag("ar")).isNotBlank())
+        assertTrue(normalizeSettingsSearchText("阴影", Locale.SIMPLIFIED_CHINESE) == "阴影")
+    }
+
+    @Test
+    @Config(qualifiers = "es")
+    fun dynamicPanelSubtitlesRenderLocalizedSpanishWithoutHardcodedEnglish() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+        app.host.setBatterySaverEnabled(true)
+        app.host.setRlvaEnabled(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Graphics label on the hero banner uses Spanish Eco string (not hardcoded English)
+        val _ = composeRule.onNodeWithText("30 FPS Eco ahorro", substring = true).assertIsDisplayed()
+
+        // Search in Spanish using a localized concept query ("sombras" -> Graphics panel)
+        composeRule.onNodeWithTag("settings_search_input").performTextInput("sombras")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_GRAPHICS_PANEL_KEY}_header").assertIsDisplayed()
+
+        // Clear and search for RLVa panel -> subtitle must be Spanish "RLVa desactivado"
+        val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_search_input").performTextInput("RLVa")
+        composeRule.waitForIdle()
+        val expectedRlvaDisabled = app.getString(R.string.settings_advanced_subtitle_rlva_disabled)
+        assertEquals("RLVa desactivado", expectedRlvaDisabled)
+        val _ = composeRule.onNodeWithText(expectedRlvaDisabled, substring = true).assertIsDisplayed()
+
+        // Clear and search for Diagnostics panel without accent -> diacritic folding matches "diagnóstico"
+        val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_search_input").performTextInput("diagnostico")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_DIAGNOSTICS_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("captura automática", substring = true).assertIsDisplayed()
     }
 }

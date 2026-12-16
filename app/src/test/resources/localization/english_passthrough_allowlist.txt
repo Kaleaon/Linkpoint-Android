@@ -53,6 +53,8 @@ string:social_profile_portrait_second_life
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
+string:world_area_search_range_256m
+string:world_area_search_range_512m
 string:world_build_studio_f
 string:world_lsl_script_editor_lsl2
 string:world_lsl_script_editor_mono
@@ -220,6 +222,7 @@ string:sound_notif_channel_private_im_title
 string:sound_ui_preview_teleport
 string:tab_chat
 string:tab_outfits
+string:world_area_search_range_region
 string:world_build_studio_name
 string:world_build_studio_pbr_alpha_rendering
 string:world_build_studio_pbr_tex_normal_short

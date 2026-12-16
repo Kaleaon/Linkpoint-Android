@@ -501,6 +501,8 @@ internal fun NotificationsSettingsPanel(
     val ctx = LocalContext.current
 
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
+    val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsState()
+    val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsState()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
@@ -556,11 +558,21 @@ internal fun NotificationsSettingsPanel(
 
     fun openIncomingVoiceCallChannelSettings() {
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        val activeRevision = incomingVoiceCallChannelRevision
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
         if (nm != null) {
-            VoiceCallNotifications.ensureChannels(ctx, nm)
+            VoiceCallNotifications.ensureChannels(
+                context = ctx,
+                nm = nm,
+                incomingRevision = activeRevision,
+                incomingToneUri = incomingVoiceCallRingtoneUri,
+            )
         }
         val _ = runCatching {
-            val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(ctx.packageName)
+            val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+                packageName = ctx.packageName,
+                revision = activeRevision,
+            )
             if (ctx !is Activity) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
