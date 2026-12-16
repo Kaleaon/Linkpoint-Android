@@ -6638,8 +6638,9 @@ class WorldRenderer(
             dynamicSkyIbl = dynamicSkyIbl,
             postProcessingActive = true,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
-            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
+            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             deviceTier = deviceTier,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
         ).requiresPostProcessing
         if (
             appliedPostProcessPlan == plan &&
@@ -6823,10 +6824,12 @@ class WorldRenderer(
             dynamicSkyIbl = dynamicSkyIbl,
             postProcessingActive = true,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
-            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
+            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
             bloomEnabled = appliedBloomEnabled,
             deviceTier = deviceTier,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            presetLevel = effectiveTier,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,
@@ -6845,6 +6848,15 @@ class WorldRenderer(
         appliedViewQualityPlan = viewQuality
         appliedQualityPostOptions = profile
         appliedViewDithering = resolvedDithering
+
+        val renderQuality = View.RenderQuality()
+        renderQuality.hdrColorBuffer = resolveWorldViewHdrColorBufferQuality(
+            viewQuality = viewQuality,
+            profile = profile,
+            powerPolicy = powerPolicy,
+            deviceTier = deviceTier,
+        ).toFilamentViewQualityLevel()
+        view.renderQuality = renderQuality
 
         view.dithering = when (resolvedDithering) {
             FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
@@ -6883,19 +6895,38 @@ class WorldRenderer(
         msaa.sampleCount = resolvedAa.msaaSampleCount
         view.multiSampleAntiAliasingOptions = msaa
 
+        val resolvedSsao = resolveWorldViewSsaoOptions(
+            viewQuality = viewQuality,
+            profile = profile,
+            powerPolicy = powerPolicy,
+            deviceTier = deviceTier,
+        )
         val ao = View.AmbientOcclusionOptions()
-        ao.enabled = profile.ssaoEnabled
-        if (profile.ssaoEnabled) {
-            ao.resolution = profile.ssaoResolution
-            ao.radius = profile.ssaoRadius
-            ao.intensity = profile.ssaoIntensity
-            ao.bilateralThreshold = profile.ssaoBilateralThreshold
-            ao.quality = when {
-                profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
-                profile.ssaoQuality == SsaoQuality.HIGH -> View.QualityLevel.HIGH
-                profile.ssaoQuality == SsaoQuality.MEDIUM -> View.QualityLevel.MEDIUM
-                else -> View.QualityLevel.LOW
+        ao.enabled = resolvedSsao.enabled
+        if (resolvedSsao.enabled) {
+            ao.resolution = resolvedSsao.resolution
+            ao.radius = resolvedSsao.radius
+            ao.intensity = resolvedSsao.intensity
+            ao.bilateralThreshold = resolvedSsao.bilateralThreshold
+            ao.quality = resolvedSsao.quality.toFilamentViewQualityLevel()
+            ao.upsampling = resolvedSsao.upsampling.toFilamentViewQualityLevel()
+            ao.bentNormals = resolvedSsao.bentNormals
+            ao.ssctEnabled = resolvedSsao.ssctEnabled
+            if (resolvedSsao.ssctEnabled) {
+                ao.ssctLightConeRad = resolvedSsao.ssctLightConeRad
+                ao.ssctShadowDistance = resolvedSsao.ssctShadowDistance
+                ao.ssctContactDistanceMax = resolvedSsao.ssctContactDistanceMax
+                ao.ssctIntensity = resolvedSsao.ssctIntensity
+                ao.ssctDepthBias = resolvedSsao.ssctDepthBias
+                ao.ssctDepthSlopeBias = resolvedSsao.ssctDepthSlopeBias
+                ao.ssctSampleCount = resolvedSsao.ssctSampleCount
+                ao.ssctRayCount = resolvedSsao.ssctRayCount
+                ao.ssctLightDirection = floatArrayOf(0f, 0f, -1f)
             }
+        } else {
+            ao.upsampling = View.QualityLevel.LOW
+            ao.bentNormals = false
+            ao.ssctEnabled = false
         }
         view.ambientOcclusionOptions = ao
 
@@ -8079,6 +8110,128 @@ internal fun resolveWorldViewAntiAliasing(
         },
         msaaEnabled = msaaSampleCount > 1,
         msaaSampleCount = msaaSampleCount,
+    )
+}
+
+private fun FilamentQualityLevel.toFilamentViewQualityLevel(): View.QualityLevel = when (this) {
+    FilamentQualityLevel.LOW -> View.QualityLevel.LOW
+    FilamentQualityLevel.MEDIUM -> View.QualityLevel.MEDIUM
+    FilamentQualityLevel.HIGH -> View.QualityLevel.HIGH
+    FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
+}
+
+/**
+ * Resolve Filament `View.RenderQuality.hdrColorBuffer` precision for [WorldRenderer] with
+ * tier and power/thermal throttling guards (`MEDIUM` = 32-bit `R11F_G11F_B10F`, `HIGH` = 64-bit
+ * `RGBA16F`).
+ */
+internal fun resolveWorldViewHdrColorBufferQuality(
+    viewQuality: FilamentViewQualityPlan,
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): FilamentQualityLevel {
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
+    return if (
+        !throttled &&
+        tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
+        viewQuality.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
+        profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
+    ) {
+        FilamentQualityLevel.HIGH
+    } else {
+        FilamentQualityLevel.MEDIUM
+    }
+}
+
+/**
+ * Resolved Filament 1.81.1 `View.AmbientOcclusionOptions` configuration for [WorldRenderer],
+ * including bilateral upsampling, bent normals, and conservative mobile SSCT contact-shadow defaults.
+ */
+internal data class ResolvedWorldViewSsaoOptions(
+    val enabled: Boolean,
+    val resolution: Float,
+    val radius: Float,
+    val intensity: Float,
+    val bilateralThreshold: Float,
+    val quality: FilamentQualityLevel,
+    val upsampling: FilamentQualityLevel,
+    val bentNormals: Boolean,
+    val ssctEnabled: Boolean,
+    val ssctLightConeRad: Float = DEFAULT_SSCT_LIGHT_CONE_RAD,
+    val ssctShadowDistance: Float = DEFAULT_SSCT_SHADOW_DISTANCE,
+    val ssctContactDistanceMax: Float = DEFAULT_SSCT_CONTACT_DISTANCE_MAX,
+    val ssctIntensity: Float = DEFAULT_SSCT_INTENSITY,
+    val ssctDepthBias: Float = DEFAULT_SSCT_DEPTH_BIAS,
+    val ssctDepthSlopeBias: Float = DEFAULT_SSCT_DEPTH_SLOPE_BIAS,
+    val ssctSampleCount: Int = DEFAULT_SSCT_SAMPLE_COUNT,
+    val ssctRayCount: Int = DEFAULT_SSCT_RAY_COUNT,
+) {
+    companion object {
+        const val DEFAULT_SSCT_LIGHT_CONE_RAD: Float = 0.5f
+        const val DEFAULT_SSCT_SHADOW_DISTANCE: Float = 0.25f
+        const val DEFAULT_SSCT_CONTACT_DISTANCE_MAX: Float = 0.75f
+        const val DEFAULT_SSCT_INTENSITY: Float = 0.65f
+        const val DEFAULT_SSCT_DEPTH_BIAS: Float = 0.015f
+        const val DEFAULT_SSCT_DEPTH_SLOPE_BIAS: Float = 0.015f
+        const val DEFAULT_SSCT_SAMPLE_COUNT: Int = 4
+        const val DEFAULT_SSCT_RAY_COUNT: Int = 1
+    }
+}
+
+/**
+ * Resolve Filament `View.AmbientOcclusionOptions` for [WorldRenderer] with bilateral upsampling
+ * on half-resolution presets, bent normals on unthrottled High+ presets, and conservative SSCT
+ * contact shadows on unthrottled High-Ultra/Ultra presets on non-constrained tiers.
+ */
+internal fun resolveWorldViewSsaoOptions(
+    viewQuality: FilamentViewQualityPlan,
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): ResolvedWorldViewSsaoOptions {
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
+    val enabled = !throttled && profile.ssaoEnabled
+    if (!enabled) {
+        return ResolvedWorldViewSsaoOptions(
+            enabled = false,
+            resolution = 0.5f,
+            radius = profile.ssaoRadius,
+            intensity = 0f,
+            bilateralThreshold = profile.ssaoBilateralThreshold,
+            quality = FilamentQualityLevel.LOW,
+            upsampling = FilamentQualityLevel.LOW,
+            bentNormals = false,
+            ssctEnabled = false,
+        )
+    }
+    val quality = when {
+        profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> FilamentQualityLevel.ULTRA
+        profile.ssaoQuality == SsaoQuality.HIGH -> FilamentQualityLevel.HIGH
+        profile.ssaoQuality == SsaoQuality.MEDIUM -> FilamentQualityLevel.MEDIUM
+        else -> FilamentQualityLevel.LOW
+    }
+    val upsampling = if (profile.ssaoResolution < 1.0f) {
+        FilamentQualityLevel.HIGH
+    } else {
+        FilamentQualityLevel.LOW
+    }
+    val bentNormals = profile.ssaoBentNormals && viewQuality.ssaoBentNormals
+    val ssctEnabled = profile.ssaoSsctEnabled &&
+        viewQuality.ssaoSsctEnabled &&
+        deviceTier != DeviceTier.CONSTRAINED
+    return ResolvedWorldViewSsaoOptions(
+        enabled = true,
+        resolution = profile.ssaoResolution,
+        radius = profile.ssaoRadius,
+        intensity = profile.ssaoIntensity,
+        bilateralThreshold = profile.ssaoBilateralThreshold,
+        quality = quality,
+        upsampling = upsampling,
+        bentNormals = bentNormals,
+        ssctEnabled = ssctEnabled,
     )
 }
 
