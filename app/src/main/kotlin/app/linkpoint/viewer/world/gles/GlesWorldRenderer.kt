@@ -553,6 +553,7 @@ class GlesWorldRenderer(
     private val viewProjMat = FloatArray(16)
     private val skyViewMat = FloatArray(16)
     private val skyViewProjMat = FloatArray(16)
+    private val uvAnimScratch = FloatArray(DRAW_UV_SCRATCH_SIZE)
     private val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var isBuildingDrawItems: Boolean = false
@@ -3393,6 +3394,9 @@ class GlesWorldRenderer(
                         normalKhr = pbr?.transforms?.get(TextureSlot.NORMAL),
                         mrKhr = pbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS),
                         emissiveKhr = pbr?.transforms?.get(TextureSlot.EMISSIVE),
+                        textureAnim = resolveFaceTextureAnim(o.textureAnim, buf.faceIndex),
+                        faceIndex = buf.faceIndex,
+                        baseRotation = rot,
                     )
             }
         }
@@ -3652,8 +3656,24 @@ class GlesWorldRenderer(
             }
             GLES20.glUniformMatrix4fv(prog.uniform("uModel"), 1, false, item.modelMatrix, 0)
             GLES20.glUniform4f(prog.uniform("uColor"), item.colorR, item.colorG, item.colorB, item.colorA)
-            GLES20.glUniform4f(prog.uniform("uUvTransform"), item.repeatU, item.repeatV, item.offsetU, item.offsetV)
-            GLES20.glUniform2f(prog.uniform("uUvRot"), item.cosRot, item.sinRot)
+            if (item.textureAnim != null) {
+                evaluateDrawItemUv(item, elapsedSeconds, uvAnimScratch)
+                GLES20.glUniform4f(
+                    prog.uniform("uUvTransform"),
+                    uvAnimScratch[DRAW_UV_REPEAT_U],
+                    uvAnimScratch[DRAW_UV_REPEAT_V],
+                    uvAnimScratch[DRAW_UV_OFFSET_U],
+                    uvAnimScratch[DRAW_UV_OFFSET_V],
+                )
+                GLES20.glUniform2f(
+                    prog.uniform("uUvRot"),
+                    uvAnimScratch[DRAW_UV_COS_ROT],
+                    uvAnimScratch[DRAW_UV_SIN_ROT],
+                )
+            } else {
+                GLES20.glUniform4f(prog.uniform("uUvTransform"), item.repeatU, item.repeatV, item.offsetU, item.offsetV)
+                GLES20.glUniform2f(prog.uniform("uUvRot"), item.cosRot, item.sinRot)
+            }
             val texFlipLoc = prog.uniform("uTexFlipY")
             if (texFlipLoc >= 0) {
                 GLES20.glUniform1f(texFlipLoc, if (item.textureGlId != 0 && item.textureFlipY) 1f else 0f)

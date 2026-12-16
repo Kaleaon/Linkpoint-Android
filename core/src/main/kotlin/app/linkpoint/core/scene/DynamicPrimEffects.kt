@@ -39,11 +39,29 @@ data class TextureAnimParams(
     fun appliesToFace(faceIndex: Int): Boolean = isEnabled && (face == ALL_SIDES || face == faceIndex)
 
     /**
-     * Evaluate the animated [FaceAppearance] UV transform at [timeSeconds], returning
-     * a copy with updated `repeatU`, `repeatV`, `offsetU`, `offsetV`, and `rotation`.
+     * Evaluate the animated UV transform at [timeSeconds] without allocating, writing
+     * `[repeatU, repeatV, offsetU, offsetV, rotation]` into [out] (length >= [UV_SCRATCH_SIZE]).
+     *
+     * When [appliesToFace] is false for [faceIndex], writes the unmodified base values into [out].
      */
-    fun applyTo(base: FaceAppearance, faceIndex: Int, timeSeconds: Float): FaceAppearance {
-        if (!appliesToFace(faceIndex)) return base
+    fun evaluateUv(
+        baseRepeatU: Float,
+        baseRepeatV: Float,
+        baseOffsetU: Float,
+        baseOffsetV: Float,
+        baseRotation: Float,
+        faceIndex: Int,
+        timeSeconds: Float,
+        out: FloatArray,
+    ) {
+        require(out.size >= UV_SCRATCH_SIZE) { "out array must have length >= $UV_SCRATCH_SIZE, got ${out.size}" }
+        out[UV_REPEAT_U] = baseRepeatU
+        out[UV_REPEAT_V] = baseRepeatV
+        out[UV_OFFSET_U] = baseOffsetU
+        out[UV_OFFSET_V] = baseOffsetV
+        out[UV_ROTATION] = baseRotation
+        if (!appliesToFace(faceIndex)) return
+
         val totalFrames = if (length > 0f) length else (maxOf(1, sizeX) * maxOf(1, sizeY)).toFloat()
         val rawPhase = timeSeconds * rate
         val dir = if (isReverse) -1f else 1f
@@ -54,21 +72,25 @@ data class TextureAnimParams(
             } else {
                 start + dir * floor(rawPhase)
             }
-            return base.copy(rotation = base.rotation + angle)
+            out[UV_ROTATION] = baseRotation + angle
+            return
         }
 
         if (isScale) {
             val span = if (length > 0f) length else 1f
             val frac = wrapPhase(rawPhase, span)
             val s = (start + frac).coerceAtLeast(0.01f)
-            return base.copy(repeatU = base.repeatU * s, repeatV = base.repeatV * s)
+            out[UV_REPEAT_U] = baseRepeatU * s
+            out[UV_REPEAT_V] = baseRepeatV * s
+            return
         }
 
         // Slide / sprite-sheet frame animation.
         if (isSmooth) {
             val slide = wrapPhase(rawPhase, if (length > 0f) length else 1f)
             val delta = if (isReverse) -slide else slide
-            return base.copy(offsetU = base.offsetU + delta)
+            out[UV_OFFSET_U] = baseOffsetU + delta
+            return
         }
 
         val cols = sizeX.coerceAtLeast(1)
@@ -82,11 +104,35 @@ data class TextureAnimParams(
         val cellV = 1f / rows
         val offU = (col + 0.5f) * cellU - 0.5f
         val offV = 0.5f - (row + 0.5f) * cellV
+        out[UV_REPEAT_U] = cellU
+        out[UV_REPEAT_V] = cellV
+        out[UV_OFFSET_U] = offU
+        out[UV_OFFSET_V] = offV
+    }
+
+    /**
+     * Evaluate the animated [FaceAppearance] UV transform at [timeSeconds], returning
+     * a copy with updated `repeatU`, `repeatV`, `offsetU`, `offsetV`, and `rotation`.
+     */
+    fun applyTo(base: FaceAppearance, faceIndex: Int, timeSeconds: Float): FaceAppearance {
+        if (!appliesToFace(faceIndex)) return base
+        val uv = FloatArray(UV_SCRATCH_SIZE)
+        evaluateUv(
+            baseRepeatU = base.repeatU,
+            baseRepeatV = base.repeatV,
+            baseOffsetU = base.offsetU,
+            baseOffsetV = base.offsetV,
+            baseRotation = base.rotation,
+            faceIndex = faceIndex,
+            timeSeconds = timeSeconds,
+            out = uv,
+        )
         return base.copy(
-            repeatU = cellU,
-            repeatV = cellV,
-            offsetU = offU,
-            offsetV = offV,
+            repeatU = uv[UV_REPEAT_U],
+            repeatV = uv[UV_REPEAT_V],
+            offsetU = uv[UV_OFFSET_U],
+            offsetV = uv[UV_OFFSET_V],
+            rotation = uv[UV_ROTATION],
         )
     }
 
@@ -111,6 +157,13 @@ data class TextureAnimParams(
         const val ROTATE = 0x20
         const val SCALE = 0x40
         const val ALL_SIDES = -1
+
+        const val UV_REPEAT_U = 0
+        const val UV_REPEAT_V = 1
+        const val UV_OFFSET_U = 2
+        const val UV_OFFSET_V = 3
+        const val UV_ROTATION = 4
+        const val UV_SCRATCH_SIZE = 5
 
         fun parse(bytes: ByteArray): TextureAnimParams? {
             if (bytes.size < 16) return null
