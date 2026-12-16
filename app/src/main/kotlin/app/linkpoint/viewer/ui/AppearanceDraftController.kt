@@ -16,16 +16,19 @@ import java.util.UUID
  *
  * Preserves unsaved edits and pre-edit baselines across navigation between `AppearanceEditorTab`,
  * `OutfitsAndWornTab`, and Live 3D Preview (`BodyShapeStudioSheet`), and synchronizes
- * [app.linkpoint.core.ViewerSession.setAppearanceEditingDirty] exclusively whenever
- * [BodyShapeEditorState.hasAnyDirty] transitions between `true` and `false`.
+ * [app.linkpoint.core.ViewerSession.setDirtyAppearanceSlots] (or the legacy
+ * [app.linkpoint.core.ViewerSession.setAppearanceEditingDirty] callback) whenever the active
+ * dirty wearable slot set changes or diverges from session state.
  */
 internal class AppearanceDraftController(
-    private val setSessionEditingDirty: (Boolean) -> Unit,
+    private val setSessionEditingDirty: (Boolean) -> Unit = {},
+    private val setSessionDirtySlots: ((Set<WearableType>) -> Unit)? = null,
+    private val getSessionDirtySlots: (() -> Set<WearableType>)? = null,
     private val avatarAppearanceProvider: (UUID?) -> AvatarAppearanceState? = { null },
 ) {
     private val lock = Any()
     private var activeSelfId: UUID? = null
-    private var lastReportedDirty: Boolean = false
+    private var lastReportedDirtySlots: Set<WearableType> = emptySet()
 
     private val _state = MutableStateFlow(BodyShapeEditorState())
     val state: StateFlow<BodyShapeEditorState> = _state.asStateFlow()
@@ -111,7 +114,7 @@ internal class AppearanceDraftController(
 
     fun onDiscardAll(): BodyShapeEditorState = updateAndReturnLocked { it.onDiscardAll() }
 
-    fun onResetNeutral(): BodyShapeEditorState = updateAndReturnLocked { it.onResetNeutral() }
+    fun onResetNeutral(itemId: UUID? = null): BodyShapeEditorState = updateAndReturnLocked { it.onResetNeutral(itemId) }
 
     fun onSyncStarted() {
         updateLocked { it.onSyncStarted() }
@@ -121,8 +124,11 @@ internal class AppearanceDraftController(
         updateLocked { it.copy(syncPending = false) }
     }
 
-    fun onSyncStateChanged(syncState: AppearanceSyncState) {
-        updateLocked { it.onSyncStateChanged(syncState) }
+    fun onSyncStateChanged(
+        syncState: AppearanceSyncState,
+        shapeItemId: UUID? = null,
+    ) {
+        updateLocked { it.onSyncStateChanged(syncState, shapeItemId) }
     }
 
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null) {
@@ -190,10 +196,24 @@ internal class AppearanceDraftController(
 
     private fun commitLocked(next: BodyShapeEditorState): BodyShapeEditorState {
         _state.value = next
-        val nextDirty = next.hasAnyDirty
-        if (nextDirty != lastReportedDirty) {
-            lastReportedDirty = nextDirty
-            setSessionEditingDirty(nextDirty)
+        val nextDirtySlots: Set<WearableType> = buildSet {
+            for ((slot, _) in next.dirtySlots) add(slot)
+            if (next.dirty && isEmpty()) add(WearableType.SHAPE)
+        }
+        val slotSink = setSessionDirtySlots
+        if (slotSink != null) {
+            val sessionDiverged = getSessionDirtySlots?.invoke()?.let { it != nextDirtySlots } ?: false
+            if (nextDirtySlots != lastReportedDirtySlots || sessionDiverged) {
+                lastReportedDirtySlots = nextDirtySlots
+                slotSink(nextDirtySlots)
+            }
+        } else {
+            val prevDirty = lastReportedDirtySlots.isNotEmpty()
+            val nextDirty = nextDirtySlots.isNotEmpty()
+            lastReportedDirtySlots = nextDirtySlots
+            if (nextDirty != prevDirty) {
+                setSessionEditingDirty(nextDirty)
+            }
         }
         return next
     }

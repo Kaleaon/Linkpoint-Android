@@ -459,7 +459,6 @@ class SharedWorldHelpersTest {
             sharedPool = pool,
             textureFetcher = fetcher,
             peekMaterial = { null },
-            prepareTopDownSlab = false,
             maxWarmQueueSize = 4,
         )
 
@@ -574,7 +573,6 @@ class SharedWorldHelpersTest {
             sharedPool = pool,
             textureFetcher = fetcher,
             peekMaterial = { id -> if (id == matId) material else null },
-            prepareTopDownSlab = false,
             maxWarmQueueSize = 8,
         )
 
@@ -760,7 +758,6 @@ class SharedWorldHelpersTest {
                 sharedPool = filamentPool,
                 textureFetcher = fetcher,
                 peekMaterial = { id -> if (id == matId) pbrMat else null },
-                prepareTopDownSlab = true,
                 maxWarmQueueSize = 16,
                 useSrgbForColorTextures = true,
             )
@@ -863,7 +860,6 @@ class SharedWorldHelpersTest {
                 sharedPool = glesPool,
                 textureFetcher = fetcher,
                 peekMaterial = { id -> if (id == matId) pbrMat else null },
-                prepareTopDownSlab = false,
                 maxWarmQueueSize = 16,
                 useSrgbForColorTextures = false,
             )
@@ -976,7 +972,6 @@ class SharedWorldHelpersTest {
                 sharedPool = resPool,
                 textureFetcher = fetcher,
                 peekMaterial = { null },
-                prepareTopDownSlab = true,
                 maxWarmQueueSize = 8,
                 useSrgbForColorTextures = true,
             )
@@ -1125,13 +1120,21 @@ class SharedWorldHelpersTest {
             assertTrue(queued.isEmpty())
             hudControls.hudEditLayoutMode = false
 
-            // 4. HUD miss falls through to 3D ray picking and delivers PickHit
+            // 4. HUD miss falls through to 3D ray picking and delivers PickHit with tap screen coordinates
             hudHitResult = false
             assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
             assertEquals(1, queued.size)
             queued.removeFirst().run()
             assertEquals(1, worldHits.size)
             assertEquals(101L, worldHits[0].obj.localId)
+            assertEquals(500f, worldHits[0].screenX)
+            assertEquals(500f, worldHits[0].screenY)
+
+            // 5. pickCenter leaves screenX/screenY null so radial menu centers in viewport
+            val centerHit = coordinator.pickCenter(1000, 1000, 1f)
+            assertEquals(101L, centerHit?.obj?.localId)
+            assertNull(centerHit?.screenX)
+            assertNull(centerHit?.screenY)
         } finally {
             pool.shutdown()
         }

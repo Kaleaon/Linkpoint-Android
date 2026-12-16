@@ -10,7 +10,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -38,9 +37,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -657,50 +653,27 @@ fun WinampEqVisualizer(
 }
 
 /**
- * Classic Mac OS X Aqua left-aligned translucent traffic-light window gel dots
+ * Classic Mac OS X Aqua left-aligned decorative translucent traffic-light window gel dots
  * derived purely from semantic `error`, `warn`, and `ok` theme tokens.
  */
 @Composable
 fun MacAquaTrafficLights(
     modifier: Modifier = Modifier,
-    onClose: (() -> Unit)? = null,
-    playCloseSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val performUiAudio = rememberUiAudioPerformer()
-    val closeAction: (() -> Unit)? = onClose?.let { callback ->
-        {
-            if (playCloseSound) {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-            }
-            callback()
-        }
-    }
-    val dots = listOf(
-        Triple(cs.error, "Close window", closeAction),
-        Triple(lp.warn, "Minimize window", null),
-        Triple(lp.ok, "Zoom window", null),
-    )
+    val dotColors = listOf(cs.error, lp.warn, lp.ok)
     Row(
         modifier = modifier.testTag("mac_aqua_traffic_lights"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        dots.forEach { (color, desc, action) ->
-            val dotMod = Modifier
-                .size(12.dp)
-                .clip(CircleShape)
-                .macAquaGel(base = color, highlight = Color.White, cornerRadius = 6.dp)
-                .then(
-                    if (action != null) {
-                        Modifier
-                            .clickable(role = Role.Button, onClick = action)
-                            .semantics { contentDescription = desc }
-                    } else {
-                        Modifier
-                    },
-                )
-            Box(modifier = dotMod)
+        dotColors.forEach { color ->
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .macAquaGel(base = color, highlight = Color.White, cornerRadius = 6.dp),
+            )
         }
     }
 }

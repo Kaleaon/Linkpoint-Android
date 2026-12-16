@@ -10,7 +10,7 @@ name: OpenSim Live Tests
 #   passing status via the always-running gate job (`OpenSim Live Gate`), which
 #   is enforced on `main` via branch protection.
 # - Nightly schedules and manual dispatches with big_oar=true also run
-#   tools/opensim/live.py --big against the cached 770 MB real-world OAR.
+#   tools/opensim/live.py --big against the cached 6.84 GB real-world OAR.
 # - SecondLifeLiveTest is intentionally excluded so untrusted forks can never
 #   access Second Life credentials.
 
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       big_oar:
-        description: 'Run --big against the cached 770 MB real-world OAR (Furniture Vault)'
+        description: 'Run --big against the cached 6.84 GB real-world OAR (Furniture Vault)'
         type: boolean
         default: false
 
@@ -95,7 +95,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run_opensim == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 120 || 60 }}
+    timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 140 || 60 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -143,25 +143,51 @@ jobs:
           path: |
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-497ff7cb-with-ids
+          key: opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-
+            opensim-big-oar-furniture-vault-497ff7cb-with-ids
             opensim-big-oar-furniture-vault-497ff7cb
 
       - name: Prepare big real-world OAR archive
-        if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
-        timeout-minutes: 25
+        id: prepare-big-oar
+        if: needs.changes.outputs.big_oar == 'true'
+        timeout-minutes: 45
         env:
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
-        run: python3 tools/opensim/live.py --prepare-big-oar
+          CACHE_MATCHED_KEY: ${{ steps.restore-big-oar.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          OAR_FILE="$HOME/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz"
+          IDS_FILE="${OAR_FILE}.ids"
+          snapshot() {
+            for f in "$OAR_FILE" "$IDS_FILE"; do
+              if [ -f "$f" ]; then
+                stat -c '%i:%s:%y' "$f"
+              else
+                echo "missing"
+              fi
+            done
+          }
+          BEFORE="$(snapshot)"
+          python3 tools/opensim/live.py --prepare-big-oar
+          AFTER="$(snapshot)"
+          if [ "$BEFORE" != "$AFTER" ] || [[ "${CACHE_MATCHED_KEY:-}" != opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-* ]]; then
+            echo "OAR archive or index was downloaded, repaired, or migrated; saving fresh versioned cache entry."
+            echo "save_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Cached OAR archive and index passed SHA-256 verification without modification; skipping cache save."
+            echo "save_cache=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Save big real-world OAR archive and index to cache
-        if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
+        if: needs.changes.outputs.big_oar == 'true' && steps.prepare-big-oar.outputs.save_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-497ff7cb-with-ids
+          key: opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Run OpenSim live test suite
         id: run-opensim-live

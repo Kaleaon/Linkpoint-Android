@@ -23,6 +23,7 @@
 /.github/rulesets/ @Kaleaon
 /tools/ci/ @Kaleaon
 /gradle/verification-metadata.xml @Kaleaon
+/gradle/verification-keyring.keys @Kaleaon
 /.github/CODEOWNERS @Kaleaon
 /.github/sensitive-paths.json @Kaleaon
 **/AndroidManifest.xml @Kaleaon

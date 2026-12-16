@@ -53,6 +53,7 @@ class AppAudioFocusCoordinator internal constructor(
     private var voiceFocusOwner: Any? = null
     private var voiceFocusListener: ((Int) -> Unit)? = null
     private var voiceFocusActive: Boolean = false
+    private var voiceFocusTransientlyLost: Boolean = false
     private var voiceFocusGeneration: Long = 0L
     private var voiceFocusRequestToken: Long? = null
 
@@ -107,6 +108,8 @@ class AppAudioFocusCoordinator internal constructor(
         get() = synchronized(lock) { mediaFocusHeld }
 
     private fun hasHigherThanMediaFocusLocked(): Boolean = voiceFocusActive || ringtoneFocusActive || tonePreviewFocusActive
+
+    private fun higherThanMediaFocusStateLocked(): MediaFocusState = if (voiceFocusTransientlyLost) MediaFocusState.PAUSED else MediaFocusState.DUCKED
 
     /**
      * Request voice communication focus (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`).
@@ -169,6 +172,7 @@ class AppAudioFocusCoordinator internal constructor(
                 null
             }
             voiceFocusActive = false
+            voiceFocusTransientlyLost = false
             gen = ++voiceFocusGeneration
             voiceFocusOwner = owner
             voiceFocusListener = onFocusChange
@@ -249,6 +253,7 @@ class AppAudioFocusCoordinator internal constructor(
             voiceFocusOwner = null
             voiceFocusListener = null
             voiceFocusActive = false
+            voiceFocusTransientlyLost = false
             voiceFocusRequestToken = null
             voiceFocusGeneration++
             if (externalLoss) {
@@ -717,8 +722,9 @@ class AppAudioFocusCoordinator internal constructor(
                 mediaLostPermanently = false
                 mediaTokenToAbandon = null
                 needRequest = false
-                _mediaFocusState.value = MediaFocusState.DUCKED
-                currentState = MediaFocusState.DUCKED
+                val state = higherThanMediaFocusStateLocked()
+                _mediaFocusState.value = state
+                currentState = state
             } else if (mediaFocusHeld) {
                 mediaTokenToAbandon = null
                 needRequest = false
@@ -776,8 +782,9 @@ class AppAudioFocusCoordinator internal constructor(
                 currentState = _mediaFocusState.value
             } else if (hasHigherThanMediaFocusLocked()) {
                 shouldRequest = false
-                _mediaFocusState.value = MediaFocusState.DUCKED
-                currentState = MediaFocusState.DUCKED
+                val state = higherThanMediaFocusStateLocked()
+                _mediaFocusState.value = state
+                currentState = state
             } else if (mediaFocusHeld) {
                 shouldRequest = false
                 _mediaFocusState.value = MediaFocusState.GAINED
@@ -806,6 +813,7 @@ class AppAudioFocusCoordinator internal constructor(
             voiceFocusOwner = null
             voiceFocusListener = null
             voiceFocusActive = false
+            voiceFocusTransientlyLost = false
             voiceFocusRequestToken = null
             voiceFocusGeneration++
             ringtoneFocusOwner = null
@@ -853,8 +861,9 @@ class AppAudioFocusCoordinator internal constructor(
         synchronized(lock) {
             if (!mediaWanted) return MediaFocusState.GAINED
             if (hasHigherThanMediaFocusLocked()) {
-                _mediaFocusState.value = MediaFocusState.DUCKED
-                return MediaFocusState.DUCKED
+                val state = higherThanMediaFocusStateLocked()
+                _mediaFocusState.value = state
+                return state
             }
             if (mediaFocusHeld) return _mediaFocusState.value
             uiChimeTokenToAbandon = if (uiChimeExternalFocusHeld) uiChimeFocusRequestToken else null
@@ -884,8 +893,9 @@ class AppAudioFocusCoordinator internal constructor(
                 abandonBecauseSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 mediaFocusHeld = false
                 mediaFocusRequestToken = null
-                _mediaFocusState.value = MediaFocusState.DUCKED
-                MediaFocusState.DUCKED
+                val state = higherThanMediaFocusStateLocked()
+                _mediaFocusState.value = state
+                state
             } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 mediaFocusHeld = true
                 mediaFocusRequestToken = gen
@@ -915,6 +925,7 @@ class AppAudioFocusCoordinator internal constructor(
             when (focusChange) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     voiceFocusActive = false
+                    voiceFocusTransientlyLost = false
                     if (mediaWanted) {
                         mediaLostPermanently = true
                         _mediaFocusState.value = MediaFocusState.PAUSED
@@ -922,6 +933,7 @@ class AppAudioFocusCoordinator internal constructor(
                 }
 
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    voiceFocusTransientlyLost = true
                     if (mediaWanted) {
                         _mediaFocusState.value = MediaFocusState.PAUSED
                     }
@@ -930,6 +942,7 @@ class AppAudioFocusCoordinator internal constructor(
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
                 AudioManager.AUDIOFOCUS_GAIN,
                 -> {
+                    voiceFocusTransientlyLost = false
                     if (mediaWanted && !mediaLostPermanently) {
                         _mediaFocusState.value = MediaFocusState.DUCKED
                     }

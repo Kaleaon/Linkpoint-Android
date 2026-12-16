@@ -120,6 +120,7 @@ internal fun BodyShapeStudioContent(
     val cs = MaterialTheme.colorScheme
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
+    val wornShapeItemId = wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId ?: wornShapeItem?.id
     val defaultNewShapeName = remember(wornShapeItem, wornWearables) {
         val base = wornShapeItem?.name?.takeIf { it.isNotBlank() }
             ?: wornWearables[WearableType.SHAPE]?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
@@ -146,7 +147,9 @@ internal fun BodyShapeStudioContent(
     }
 
     LaunchedEffect(syncState) {
-        host.appearanceDraft.onSyncStateChanged(syncState)
+        val currentShapeItemId = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
+            ?: wornShapeItemId
+        host.appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
     }
 
     fun applyParamsToScene(next: ByteArray) {
@@ -191,8 +194,13 @@ internal fun BodyShapeStudioContent(
     }
 
     fun handleResetNeutral() {
-        val previousState = host.appearanceDraft.state.value.snapshot()
-        val nextState = host.appearanceDraft.onResetNeutral()
+        val current = host.appearanceDraft.state.value
+        val shapeItemId = wornShapeItem?.id ?: wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId
+        val previousWearable = current.activeWearableFor(WearableType.SHAPE, shapeItemId)
+            ?: current.activeWearableFor(WearableType.SHAPE)
+        val previousParams = current.params.copyOf()
+        val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
+        val nextState = host.appearanceDraft.onResetNeutral(itemId = shapeItemId)
         applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = resetMessage
@@ -200,8 +208,14 @@ internal fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(R.string.shell_undo_action)
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                host.appearanceDraft.restoreStateSnapshot(previousState)
-                applyParamsToScene(previousState.params)
+                val restored = host.appearanceDraft.restoreSlotSnapshot(
+                    slot = WearableType.SHAPE,
+                    previousWearable = previousWearable,
+                    previousParams = previousParams,
+                    wasSlotDirty = wasSlotDirty,
+                    itemId = shapeItemId,
+                )
+                applyParamsToScene(restored.params)
                 localStatus = revertedMessage
             }
         }
@@ -443,7 +457,7 @@ internal fun BodyShapeStudioContent(
                             label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                             value = value,
                             onValueChange = { nextVal ->
-                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal)
+                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
                                 applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                             },
                             onValueChangeFinished = {
@@ -471,13 +485,13 @@ internal fun BodyShapeStudioContent(
                                 },
                                 worldInput = host.worldInput,
                                 onNumericCommit = { committedVal ->
-                                    val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal)
+                                    val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, itemId = wornShapeItemId)
                                     applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                                 },
                             ),
                             onResetToBaseline = if (isModified) {
                                 {
-                                    val nextState = host.appearanceDraft.onResetSliderToBaseline(spec)
+                                    val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, itemId = wornShapeItemId)
                                     applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                                     localStatus = ctx.getString(
                                         R.string.settings_outfits_appearance_reset_slider_status,

@@ -1,12 +1,20 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
+import android.view.KeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import app.linkpoint.core.worlds.MoveInput
+import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.KeyChord
+import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.input.WorldInputController
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -79,134 +87,160 @@ class PlanetScreenAccessibilityTest {
         assertEquals(ToggleableState.On, onConfig[SemanticsProperties.ToggleableState])
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun keyboardHandlerMapsWasdArrowsSpaceAndFlyOnKeyDownAndKeyUp() {
-        val pressedKeys = mutableSetOf<Key>()
-        var input = MoveInput.NONE
+    fun worldInputRoutesSpacebarJumpAndAscendADTurnShiftADStrafeAndFlyToggle() = runTest {
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        worldInput.worldActive = true
+        worldInput.viewportFocused = true
+        val controller = PlanetInputController()
         var flyState = false
 
-        fun dispatch(key: Key, type: KeyEventType): Boolean = PlanetScreenAccessibility.handleKeyEvent(
-            key = key,
-            type = type,
-            pressedKeys = pressedKeys,
-            currentInput = input,
-            onInputUpdated = { input = it },
-            onFlyToggled = { flyState = it },
-        )
-
-        // W / S forward and backward
-        assertTrue(dispatch(Key.W, KeyEventType.KeyDown))
-        assertEquals(1.0, input.forward, 1e-6)
-        assertTrue(dispatch(Key.W, KeyEventType.KeyUp))
-        assertEquals(0.0, input.forward, 1e-6)
-
-        assertTrue(dispatch(Key.S, KeyEventType.KeyDown))
-        assertEquals(-1.0, input.forward, 1e-6)
-        assertTrue(dispatch(Key.S, KeyEventType.KeyUp))
-        assertEquals(0.0, input.forward, 1e-6)
-
-        // A / D strafe left and right
-        assertTrue(dispatch(Key.A, KeyEventType.KeyDown))
-        assertEquals(-1.0, input.strafe, 1e-6)
-        assertTrue(dispatch(Key.A, KeyEventType.KeyUp))
-        assertEquals(0.0, input.strafe, 1e-6)
-
-        assertTrue(dispatch(Key.D, KeyEventType.KeyDown))
-        assertEquals(1.0, input.strafe, 1e-6)
-        assertTrue(dispatch(Key.D, KeyEventType.KeyUp))
-        assertEquals(0.0, input.strafe, 1e-6)
-
-        // Arrow keys: up/down move forward/back, left/right turn
-        assertTrue(dispatch(Key.DirectionUp, KeyEventType.KeyDown))
-        assertEquals(1.0, input.forward, 1e-6)
-        assertTrue(dispatch(Key.DirectionUp, KeyEventType.KeyUp))
-        assertEquals(0.0, input.forward, 1e-6)
-
-        assertTrue(dispatch(Key.DirectionDown, KeyEventType.KeyDown))
-        assertEquals(-1.0, input.forward, 1e-6)
-        assertTrue(dispatch(Key.DirectionDown, KeyEventType.KeyUp))
-        assertEquals(0.0, input.forward, 1e-6)
-
-        assertTrue(dispatch(Key.DirectionLeft, KeyEventType.KeyDown))
-        assertEquals(PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC, input.yawRate, 1e-6)
-        assertTrue(dispatch(Key.DirectionLeft, KeyEventType.KeyUp))
-        assertEquals(0.0, input.yawRate, 1e-6)
-
-        assertTrue(dispatch(Key.DirectionRight, KeyEventType.KeyDown))
-        assertEquals(-PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC, input.yawRate, 1e-6)
-        assertTrue(dispatch(Key.DirectionRight, KeyEventType.KeyUp))
-        assertEquals(0.0, input.yawRate, 1e-6)
-
-        // Spacebar jump press & release
-        assertTrue(dispatch(Key.Spacebar, KeyEventType.KeyDown))
-        assertTrue(input.jump)
-        assertTrue(dispatch(Key.Spacebar, KeyEventType.KeyUp))
-        assertFalse(input.jump)
-
-        // F toggles fly once per press (ignores key repeats) and clears descend when turning off
-        assertTrue(dispatch(Key.F, KeyEventType.KeyDown))
-        assertTrue(flyState)
-        assertTrue(input.fly)
-        assertTrue(dispatch(Key.F, KeyEventType.KeyDown))
-        assertTrue("Key repeat must not flip fly off", flyState)
-        assertTrue(dispatch(Key.F, KeyEventType.KeyUp))
-
-        input = input.copy(descend = true)
-        assertTrue(dispatch(Key.F, KeyEventType.KeyDown))
-        assertFalse(flyState)
-        assertFalse(input.fly)
-        assertFalse("Disabling fly must clear descend", input.descend)
-        assertTrue(dispatch(Key.F, KeyEventType.KeyUp))
-    }
-
-    @Test
-    fun keyboardHandlerPassesThroughFocusTraversalEscapeAndFocusedButtonActivationKeys() {
-        val pressedKeys = mutableSetOf<Key>()
-        var input = MoveInput.NONE
-        var flyToggles = 0
-
-        for (passthroughKey in listOf(Key.Tab, Key.Escape, Key.Enter, Key.NumPadEnter, Key.DirectionCenter)) {
-            assertFalse(
-                "Expected $passthroughKey KeyDown to pass through",
-                PlanetScreenAccessibility.handleKeyEvent(
-                    key = passthroughKey,
-                    type = KeyEventType.KeyDown,
-                    pressedKeys = pressedKeys,
-                    currentInput = input,
-                    onInputUpdated = { input = it },
-                    onFlyToggled = { flyToggles++ },
-                ),
-            )
+        val axesJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            combine(worldInput.axes, worldInput.config) { axes, config -> axes to config }
+                .collect { (axes, config) ->
+                    controller.updateHardwareInput(axes, config)
+                }
+        }
+        val actionsJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            worldInput.actions.collect { action ->
+                if (action == WorldAction.TOGGLE_FLY) {
+                    flyState = !flyState
+                    controller.setFly(flyState)
+                }
+            }
+        }
+        val pulsesJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            worldInput.movementPulses.collect { action ->
+                if ((action == WorldAction.JUMP_FLY_UP || action == WorldAction.PRIMARY_FIRE) && !flyState) {
+                    controller.triggerJump()
+                }
+            }
         }
 
-        // Focused button handles Spacebar before container shortcut runs
-        assertFalse(
-            PlanetScreenAccessibility.handleKeyEvent(
-                key = Key.Spacebar,
-                type = KeyEventType.KeyDown,
-                pressedKeys = pressedKeys,
-                currentInput = input,
-                childControlFocused = true,
-                onInputUpdated = { input = it },
-                onFlyToggled = { flyToggles++ },
-            ),
-        )
-        assertFalse(input.jump)
+        // W / S and Up / Down move forward and backward
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertEquals(1.0, controller.consumeForTick().forward, 1e-6)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+        assertEquals(0.0, controller.consumeForTick().forward, 1e-6)
 
-        // System modifier chords pass through unchanged
-        assertFalse(
-            PlanetScreenAccessibility.handleKeyEvent(
-                key = Key.W,
-                type = KeyEventType.KeyDown,
-                pressedKeys = pressedKeys,
-                currentInput = input,
-                hasSystemModifier = true,
-                onInputUpdated = { input = it },
-                onFlyToggled = { flyToggles++ },
-            ),
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true))
+        assertEquals(-1.0, controller.consumeForTick().forward, 1e-6)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = false))
+        assertEquals(0.0, controller.consumeForTick().forward, 1e-6)
+
+        // Plain A / D turn left and right (not strafe)
+        val expectedTurnRate = InputConfig.DEFAULT.turnSpeedRadPerSec.toDouble()
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true))
+        val turnLeft = controller.consumeForTick()
+        assertEquals(expectedTurnRate, turnLeft.yawRate, 1e-6)
+        assertEquals(0.0, turnLeft.strafe, 1e-6)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = false))
+
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = true))
+        val turnRight = controller.consumeForTick()
+        assertEquals(-expectedTurnRate, turnRight.yawRate, 1e-6)
+        assertEquals(0.0, turnRight.strafe, 1e-6)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = false))
+
+        // Shift+A / Shift+D strafe left and right
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true, shift = true))
+        val strafeLeft = controller.consumeForTick()
+        assertEquals(-1.0, strafeLeft.strafe, 1e-6)
+        assertEquals(0.0, strafeLeft.yawRate, 1e-6)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = false, shift = true))
+
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = true, shift = true))
+        val strafeRight = controller.consumeForTick()
+        assertEquals(1.0, strafeRight.strafe, 1e-6)
+        assertEquals(0.0, strafeRight.yawRate, 1e-6)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = false, shift = true))
+
+        // Fast Spacebar tap (down + up before next tick) latches a one-shot jump via PRIMARY_FIRE pulse
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = true))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = false))
+        assertTrue("Fast Spacebar tap must set jump=true on next tick", controller.consumeForTick().jump)
+        assertFalse("One-shot Spacebar jump latch must clear on following tick", controller.consumeForTick().jump)
+
+        // F toggles fly; holding Spacebar while flying keeps jump/ascend active until released
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = false))
+        assertTrue(flyState)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = true))
+        assertTrue(controller.consumeForTick().let { it.fly && it.jump })
+        assertTrue(controller.consumeForTick().let { it.fly && it.jump })
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = false))
+        assertFalse(controller.consumeForTick().jump)
+
+        // Custom InputConfig key bindings are preserved
+        worldInput.updateConfig(
+            InputConfig.DEFAULT.withKeyBinding(WorldAction.PRIMARY_FIRE, KeyChord(KeyEvent.KEYCODE_J)),
         )
-        assertEquals(MoveInput.NONE, input)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_J, down = true))
+        assertTrue("Custom PRIMARY_FIRE binding must ascend while flying", controller.consumeForTick().jump)
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_J, down = false))
+        assertFalse(controller.consumeForTick().jump)
+
+        axesJob.cancel()
+        actionsJob.cancel()
+        pulsesJob.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun worldInputBlocksMovementAndFlyToggleWhenViewportNotFocused() = runTest {
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        worldInput.worldActive = true
+        worldInput.viewportFocused = false
+        val controller = PlanetInputController()
+        var flyToggles = 0
+
+        val axesJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            combine(worldInput.axes, worldInput.config) { axes, config -> axes to config }
+                .collect { (axes, config) ->
+                    controller.updateHardwareInput(axes, config)
+                }
+        }
+        val actionsJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            worldInput.actions.collect { action ->
+                if (action == WorldAction.TOGGLE_FLY) {
+                    flyToggles++
+                }
+            }
+        }
+        val pulsesJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            worldInput.movementPulses.collect { action ->
+                if (action == WorldAction.JUMP_FLY_UP || action == WorldAction.PRIMARY_FIRE) {
+                    controller.triggerJump()
+                }
+            }
+        }
+
+        val blockedKeys = listOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_F,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_SPACE,
+        )
+        for (keyCode in blockedKeys) {
+            assertFalse(
+                "Expected keyCode=$keyCode to be declined while HUD control holds focus",
+                worldInput.dispatchKeyDirect(keyCode, down = true),
+            )
+            assertFalse(worldInput.dispatchKeyDirect(keyCode, down = false))
+        }
+        assertEquals(MoveInput.NONE, controller.consumeForTick())
         assertEquals(0, flyToggles)
+
+        axesJob.cancel()
+        actionsJob.cancel()
+        pulsesJob.cancel()
     }
 
     @Test
@@ -235,42 +269,53 @@ class PlanetScreenAccessibilityTest {
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun planetInputControllerMergesKeyboardInputAndClearsHeldAxesOnBlur() {
+    fun planetInputControllerMergesWorldInputAndClearsHeldAxesOnBlur() = runTest {
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        worldInput.worldActive = true
+        worldInput.viewportFocused = true
         val controller = PlanetInputController()
-        val pressedKeys = mutableSetOf<Key>()
         var flyState = false
 
-        fun dispatch(key: Key, type: KeyEventType): Boolean = PlanetScreenAccessibility.handleKeyEvent(
-            key = key,
-            type = type,
-            pressedKeys = pressedKeys,
-            currentInput = controller.currentKeyboardInput(),
-            onInputUpdated = { controller.updateKeyboardInput(it) },
-            onFlyToggled = { nextFly ->
-                flyState = nextFly
-                controller.setFly(nextFly)
-            },
-        )
+        val axesJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            combine(worldInput.axes, worldInput.config) { axes, config -> axes to config }
+                .collect { (axes, config) ->
+                    controller.updateHardwareInput(axes, config)
+                }
+        }
+        val actionsJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            worldInput.actions.collect { action ->
+                if (action == WorldAction.TOGGLE_FLY) {
+                    flyState = !flyState
+                    controller.setFly(flyState)
+                }
+            }
+        }
 
-        assertTrue(dispatch(Key.F, KeyEventType.KeyDown))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = false))
         assertTrue(flyState)
-        assertTrue(dispatch(Key.W, KeyEventType.KeyDown))
-        assertTrue(dispatch(Key.DirectionLeft, KeyEventType.KeyDown))
-        assertTrue(dispatch(Key.Spacebar, KeyEventType.KeyDown))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = true))
 
         val active = controller.consumeForTick()
         assertTrue(active.fly)
         assertEquals(1.0, active.forward, 1e-6)
-        assertEquals(PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC, active.yawRate, 1e-6)
+        assertEquals(InputConfig.DEFAULT.turnSpeedRadPerSec.toDouble(), active.yawRate, 1e-6)
         assertTrue(active.jump)
 
+        worldInput.clearHeld()
         controller.releaseHeldAxes()
         val released = controller.consumeForTick()
         assertTrue("Fly mode must be preserved when releasing held axes on blur", released.fly)
         assertEquals(0.0, released.forward, 1e-6)
         assertEquals(0.0, released.yawRate, 1e-6)
         assertFalse(released.jump)
+
+        axesJob.cancel()
+        actionsJob.cancel()
     }
 
     @Test
@@ -288,7 +333,10 @@ class PlanetScreenAccessibilityTest {
         assertTrue("PlanetScreen.kt must use ThemedButton", "ThemedButton(" in source)
         assertTrue("PlanetScreen.kt must use defaultMinSize for scalable controls", ".defaultMinSize(" in source)
         assertTrue("PlanetScreen.kt must wire SurfaceView contentDescription", "sv.contentDescription =" in source)
-        assertTrue("PlanetScreen.kt must expose Fly toggleable Role.Switch semantics", ".toggleable(" in source)
+        assertTrue(
+            "PlanetScreen.kt must expose Fly toggleable Role.Switch semantics",
+            "toggleableState = ToggleableState(fly)" in source,
+        )
         assertTrue("PlanetScreen.kt must expose Role.Switch", "Role.Switch" in source)
     }
 }

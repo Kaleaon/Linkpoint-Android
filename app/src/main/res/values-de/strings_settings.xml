@@ -102,12 +102,22 @@
     <string name="filament_api_opengl_es_subtitle">Erzwingt Filament die Verwendung des OpenGL ES 3.0+ Backends</string>
     <string name="filament_api_section_title">Filament Grafik-API</string>
     <string name="filament_api_vulkan_subtitle">Explizites Vulkan-Backend mit automatischem OpenGL ES-Fallback, wenn die Initialisierung fehlschlägt</string>
+    <string name="outfits_open_docked_switcher">3D-Wechsler</string>
+    <string name="outfits_open_docked_switcher_cd">Angedocktes Outfit-Lookbook über der 3D-Ansicht öffnen</string>
+    <string name="outfits_save_thumbnail_preview_cd">Outfit-Vorschaubild</string>
+    <string name="outfits_save_thumbnail_toggle">Ansichtsfenster-Vorschaubild speichern</string>
+    <string name="outfits_save_thumbnail_unavailable">Kein Ansichtsfenster-Schnappschuss verfügbar</string>
+    <string name="outfits_view_mode_grid">Raster</string>
+    <string name="outfits_view_mode_list">Liste</string>
+    <string name="outfits_view_mode_toggle_cd">Zwischen Raster- und Listenansicht wechseln</string>
     <string name="render_engine_filament_subtitle">Physikalisch basierte PBR-Materialien, Himmel IBL, kaskadierte Sonnenschatten und Blüte</string>
     <string name="render_engine_gles_subtitle">Leichtgewichtiger GLES 3.0 (mit ES 2.0 Fallback) Shader &amp; Drawlist-Motor nach Lumiya</string>
     <string name="settings_abandon_land_confirm">Land aufgeben</string>
     <string name="settings_abandon_land_message">\"%1$s\" (%2$s m²) dauerhaft aufgeben? Das Eigentum fällt sofort an Governor Linden oder den Estate-Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_abandon_land_sent">Anfrage zum Aufgeben von \"%1$s\" gesendet.</string>
     <string name="settings_abandon_land_title">Land aufgeben?</string>
+    <string name="settings_advanced_rlva_panel_title">Erweitert &amp; RLVa</string>
+    <string name="settings_appearance_panel_title">Design- &amp; Layout-Studio</string>
     <string name="settings_appearance_picker_active">Aktiv: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Strukturgeometrie, Rahmen, Typografie und Navigationschrom — unabhängig voneinander mit einer der %1$s-Farbvoreinstellungen gekoppelt.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tippen Sie auf eine voreingestellte Gruppe unten, um zu erweitern</string>
@@ -122,6 +132,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">Ausschalten - lässt Android Wi-Fi im Leerlauf schlafen, um Batterie zu sparen</string>
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
+    <string name="settings_brand_header_title">Linkpoint-Einstellungen</string>
     <string name="settings_cache_cached_grids_active_badge">Aktiv</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Dadurch werden zwischengespeicherte Dateien auf dem Datenträger für %1$s (%2$s) gelöscht. Dein aktives Grid und andere zwischengespeicherte Grids bleiben erhalten.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -203,6 +214,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">SL Standard: %1$s · Aktuell: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Ungebunden</string>
     <string name="settings_controls_clear_pad_undo">Alle Gamepad-Bindungen gelöscht</string>
+    <string name="settings_controls_panel_title">Steuerung &amp; Eingabe</string>
     <string name="settings_controls_reset_defaults_undo">Zurücksetzen der Tastatur- und Gamepad-Bindungen auf Standardwerte</string>
     <string name="settings_controls_settings_bind_esc">Esc belegen</string>
     <string name="settings_controls_settings_bind_tab">Tab belegen</string>
@@ -231,6 +243,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">Vollständige Bug-Berichte öffnen &amp; .filamat Diagnose</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Tipp: Während Sie sich in der 3D-Weltansicht befinden, können Sie das Performance Monitor Overlay direkt über den Header schließen oder jederzeit hier wieder aktivieren.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Zeichnung: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
+    <string name="settings_diagnostics_panel_title">Entwicklereinstellungen, Diagnose &amp; Fehlerberichte</string>
     <string name="settings_estate_tools_abandon_land">Land aufgeben</string>
     <string name="settings_estate_tools_broadcast">Rundfunk</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Mitteilung über die Senderegion</string>
@@ -261,6 +274,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_gles">Anti-Aliasing-Modi erfordern die Filament PBR-Engine</string>
     <string name="settings_graphics_aa_title">Kantenglättung</string>
+    <string name="settings_graphics_panel_title">Grafik &amp; Qualität</string>
     <string name="settings_graphics_settings_detected_tier">Erkannte Gerätestufe: %1$s · Empfohlen: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Aktives Ziel: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Voreingestellter Name (z. B. Clubbing, Foto)</string>
@@ -316,6 +330,7 @@
     <string name="settings_large_type_summary_off">Standard-Schriftgröße — aktivieren für größeren 18sp-Fließtext und 14sp-Beschriftungen in allen Layout-Paketen</string>
     <string name="settings_large_type_summary_on">Aktiviert — skaliert Fließtext auf 18sp und vergrößert kleine Beschriftungen auf 14sp in allen Layout-Paketen</string>
     <string name="settings_large_type_title">Große Schrift</string>
+    <string name="settings_local_region_panel_title">Deine lokale Region</string>
     <string name="settings_lovense_active_objects_header">Aktive Scripted Objects (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Erlauben der Sitzung</string>
     <string name="settings_lovense_consent_deny">Leugnen</string>
@@ -569,6 +584,10 @@
     <string name="settings_outfits_revert_shape_undo">Körperform auf den Zustand vor der Bearbeitung zurückgesetzt</string>
     <string name="settings_outfits_shape_discard_body">Deine ungespeicherten Körperform-Bearbeitungen wurden noch nicht mit dem Grid synchronisiert. Durch das Schließen wird die Vorschau zurückgesetzt und die Änderungen werden verworfen.</string>
     <string name="settings_outfits_shape_discard_title">Ungespeicherte Formänderungen verwerfen?</string>
+    <string name="settings_panel_collapse_cd">%1$s einklappen</string>
+    <string name="settings_panel_expand_cd">%1$s ausklappen</string>
+    <string name="settings_panel_state_collapsed">Eingeklappt</string>
+    <string name="settings_panel_state_expanded">Ausgeklappt</string>
     <string name="settings_parcel_admin_add_allowed">Zugelassene Zugabe</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Fortgeschritten: Geben Sie UUID ein</string>
     <string name="settings_parcel_admin_allowed">Zulässig (%1$s)</string>
@@ -645,6 +664,11 @@
     <string name="settings_rlva_trusted_owner_invalid">Geben Sie eine gültige UUID-Nullzahl an (z. B. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">Vertrauenswürdiger Eigentümer UUID</string>
     <string name="settings_rlva_trusted_owners_header">UUIDs für vertrauenswürdige Eigentümer (%1$d)</string>
+    <string name="settings_search_clear_cd">Suche löschen</string>
+    <string name="settings_search_empty_message">Keine Einstellungsbereiche stimmen mit „%1$s“ überein.</string>
+    <string name="settings_search_empty_title">Keine passenden Einstellungen</string>
+    <string name="settings_search_placeholder">Einstellungen suchen (z. B. Altersstufe, Benachrichtigungen, RLVa)</string>
+    <string name="settings_search_reset_action">Suche zurücksetzen</string>
     <string name="settings_security_biometric_account_summary_off">Aus — gespeicherte Konten werden ohne biometrische Bestätigung ausgefüllt und gewechselt</string>
     <string name="settings_security_biometric_account_summary_on">Aktiv — Fingerabdruck, Gesicht oder Geräte-PIN erforderlich vor dem Ausfüllen oder Anmelden gespeicherter Konten</string>
     <string name="settings_security_biometric_account_title">Biometrische Entsperrung gespeicherter Konten</string>

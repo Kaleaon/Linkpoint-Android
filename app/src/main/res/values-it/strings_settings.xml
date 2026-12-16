@@ -106,12 +106,22 @@
     <string name="filament_api_opengl_es_subtitle">Forza Filament a usare il backend OpenGL ES 3.0+</string>
     <string name="filament_api_section_title">API grafica Filament</string>
     <string name="filament_api_vulkan_subtitle">Backend Vulkan esplicito con fallback automatico a OpenGL ES se l\'inizializzazione fallisce</string>
+    <string name="outfits_open_docked_switcher">Selettore 3D</string>
+    <string name="outfits_open_docked_switcher_cd">Apri catalogo outfit ancorato sopra la vista 3D</string>
+    <string name="outfits_save_thumbnail_preview_cd">Anteprima miniatura outfit</string>
+    <string name="outfits_save_thumbnail_toggle">Salva miniatura della vista</string>
+    <string name="outfits_save_thumbnail_unavailable">Nessuna istantanea della vista disponibile</string>
+    <string name="outfits_view_mode_grid">Griglia</string>
+    <string name="outfits_view_mode_list">Elenco</string>
+    <string name="outfits_view_mode_toggle_cd">Alterna vista a griglia o elenco degli outfit</string>
     <string name="render_engine_filament_subtitle">Materiali PBR fisicamente basati, cielo IBL, ombre solari a cascata e bloom</string>
     <string name="render_engine_gles_subtitle">Motore leggero GLES 3.0 (con fallback ES 2.0) a shader e draw-list ispirato a Lumiya</string>
     <string name="settings_abandon_land_confirm">Abbandona terreno</string>
     <string name="settings_abandon_land_message">Abbandonare definitivamente \"%1$s\" (%2$s m²)? La proprietà tornerà immediatamente a Governor Linden o al proprietario della tenuta. Questa azione non può essere annullata.</string>
     <string name="settings_abandon_land_sent">Richiesta inviata per abbandonare \"%1$s\".</string>
     <string name="settings_abandon_land_title">Abbandonare il terreno?</string>
+    <string name="settings_advanced_rlva_panel_title">Avanzate e RLVa</string>
+    <string name="settings_appearance_panel_title">Studio tema e layout</string>
     <string name="settings_appearance_picker_active">Attivo: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Geometria strutturale, cornici, tipografia e navigazione — abbinabile indipendentemente a uno qualsiasi dei %1$s preset colore.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tocca un gruppo di preset qui sotto per espanderlo</string>
@@ -126,6 +136,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">Spento — consente ad Android di sospendere il Wi-Fi in inattività per risparmiare batteria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei connesso per ridurre disconnessioni in background</string>
     <string name="settings_background_keep_wifi_on_title">Mantieni Wi-Fi attivo durante la connessione</string>
+    <string name="settings_brand_header_title">Impostazioni di Linkpoint</string>
     <string name="settings_cache_cached_grids_active_badge">Attivo</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Questa operazione elimina i file memorizzati nella cache su disco per %1$s (%2$s). Il grid attivo e gli altri grid in cache rimangono intatti.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -209,6 +220,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">Predefinito SL: %1$s · Attuale: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Rimuovi assegnazione</string>
     <string name="settings_controls_clear_pad_undo">Tutte le assegnazioni del controller rimosse</string>
+    <string name="settings_controls_panel_title">Controlli e input</string>
     <string name="settings_controls_reset_defaults_undo">Assegnazioni tastiera e controller ripristinate ai predefiniti</string>
     <string name="settings_controls_settings_bind_esc">Assegna Esc</string>
     <string name="settings_controls_settings_bind_tab">Assegna Tab</string>
@@ -237,6 +249,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">Apri report bug completi e diagnostica .filamat</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Suggerimento: nella vista 3D puoi chiudere il monitor prestazioni dalla sua intestazione o riattivarlo qui in qualsiasi momento.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Distanza: %2$sm / %3$s ogg. · Limite VRAM: %4$sMB</string>
+    <string name="settings_diagnostics_panel_title">Impostazioni sviluppatore, diagnostica e segnalazione bug</string>
     <string name="settings_estate_tools_abandon_land">Abbandona terreno</string>
     <string name="settings_estate_tools_broadcast">Trasmetti</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Trasmetti messaggio di avviso alla regione</string>
@@ -267,6 +280,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA in pausa mentre Risparmio energetico è attivo</string>
     <string name="settings_graphics_aa_summary_gles">Le modalità anti-aliasing richiedono il motore Filament PBR</string>
     <string name="settings_graphics_aa_title">Anti-aliasing</string>
+    <string name="settings_graphics_panel_title">Grafica e qualità</string>
     <string name="settings_graphics_settings_detected_tier">Fascia dispositivo rilevata: %1$s · Consigliato: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Obiettivo attivo: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nome preset (es. Club, Foto)</string>
@@ -322,6 +336,7 @@
     <string name="settings_large_type_summary_off">Scala testo predefinita — attiva per testo principale più grande a 18sp ed etichette piccole a 14sp in tutti i pacchetti di layout</string>
     <string name="settings_large_type_summary_on">Attivo — imposta il testo principale a 18sp e porta le etichette piccole a 14sp in tutti i pacchetti di layout</string>
     <string name="settings_large_type_title">Testo grande</string>
+    <string name="settings_local_region_panel_title">La tua regione locale</string>
     <string name="settings_lovense_active_objects_header">Oggetti con script attivi (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Consenti sessione</string>
     <string name="settings_lovense_consent_deny">Rifiuta</string>
@@ -582,6 +597,10 @@
     <string name="settings_outfits_revert_shape_undo">Forma corpo ripristinata allo stato precedente</string>
     <string name="settings_outfits_shape_discard_body">Le modifiche alla forma del corpo non sono ancora state sincronizzate con la grid. Chiudendo ora verrà ripristinata l\'anteprima e verranno scartate.</string>
     <string name="settings_outfits_shape_discard_title">Scartare le modifiche forma non salvate?</string>
+    <string name="settings_panel_collapse_cd">Comprimi %1$s</string>
+    <string name="settings_panel_expand_cd">Espandi %1$s</string>
+    <string name="settings_panel_state_collapsed">Compresso</string>
+    <string name="settings_panel_state_expanded">Espanso</string>
     <string name="settings_parcel_admin_add_allowed">Aggiungi consentito</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzate: inserisci UUID</string>
     <string name="settings_parcel_admin_allowed">Consentiti (%1$s)</string>
@@ -658,6 +677,11 @@
     <string name="settings_rlva_trusted_owner_invalid">Inserisci un UUID valido diverso da zero (es. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">UUID proprietario attendibile</string>
     <string name="settings_rlva_trusted_owners_header">UUID proprietari attendibili (%1$d)</string>
+    <string name="settings_search_clear_cd">Cancella ricerca</string>
+    <string name="settings_search_empty_message">Nessun pannello delle impostazioni corrisponde a \"%1$s\".</string>
+    <string name="settings_search_empty_title">Nessuna impostazione corrispondente</string>
+    <string name="settings_search_placeholder">Cerca impostazioni (es. Maturità, Notifiche, RLVa)</string>
+    <string name="settings_search_reset_action">Reimposta ricerca</string>
     <string name="settings_security_biometric_account_summary_off">Spento — gli account salvati vengono compilati e cambiati senza conferma biometrica</string>
     <string name="settings_security_biometric_account_summary_on">Attivo — richiede conferma con impronta, volto o credenziali del dispositivo prima di compilare o accedere agli account salvati</string>
     <string name="settings_security_biometric_account_title">Sblocco biometrico account salvati</string>
