@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ConfigurationInfo
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.viewer.MemoryTrimTier
@@ -38,6 +40,10 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -141,7 +147,7 @@ class PlanetScreenTest {
         assertFalse("PlanetScreen must not spawn raw Thread instances", src.contains("Thread {"))
         assertFalse("PlanetScreen must not sleep on a raw thread", src.contains("Thread.sleep("))
         assertTrue("PlanetScreen must manage HoldPad tap pulses via rememberCoroutineScope", src.contains("rememberCoroutineScope()"))
-        assertTrue("PlanetScreen must register BackHandler", src.contains("BackHandler(enabled = !showLeaveConfirm)"))
+        assertTrue("PlanetScreen must register PredictiveBackHandler", src.contains("PredictiveBackHandler(enabled = !showLeaveConfirm)"))
         assertTrue("PlanetScreen must confirm leave via ConfirmDestructiveDialog", src.contains("ConfirmDestructiveDialog("))
         val leaveWorldCalls = Regex("""host\.leaveWorld\(\)""").findAll(src).count()
         assertTrue("host.leaveWorld() should only be invoked once (inside confirmation onConfirm)", leaveWorldCalls == 1)
@@ -379,6 +385,96 @@ class PlanetScreenTest {
         } finally {
             downEvent.recycle()
             upEvent.recycle()
+        }
+    }
+
+    @Test
+    fun cancelledPredictiveBackDoesNotOpenLeaveConfirmAndCommitOpensIt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = LocalWorldSession(
+            params = PlanetParams(seed = 104L, name = "Predictive Back World"),
+            displayName = "Explorer",
+        )
+        app.host.worldSession.value = session
+
+        composeRule.setContent {
+            LinkpointApp(app.host)
+        }
+        composeRule.waitForIdle()
+
+        // Start, progress, and cancel a predictive back swipe: must NOT open leave dialog.
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            composeRule.activity.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(48f, 120f, 0.55f, BackEventCompat.EDGE_LEFT),
+            )
+            composeRule.activity.onBackPressedDispatcher.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("planet_leave_confirm").assertDoesNotExist()
+        assertNotNull("Cancelled predictive back must keep world session active", app.host.worldSession.value)
+
+        // Start, progress, and commit a predictive back swipe: must open leave dialog.
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            composeRule.activity.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(80f, 120f, 0.85f, BackEventCompat.EDGE_LEFT),
+            )
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("planet_leave_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertNull("Confirming leave after committed predictive back must clear world session", app.host.worldSession.value)
+    }
+
+    @Test
+    fun globalRootOverlaysStaySuppressedDuringPlanetSessionAndAppearAfterLeave() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = LocalWorldSession(
+            params = PlanetParams(seed = 105L, name = "Overlay Guard World"),
+            displayName = "Explorer",
+        )
+        app.host.worldSession.value = session
+        app.host.mcpPolicy.setPermission("rez_prim", McpToolPermission.ASK)
+
+        val approvalJob = CoroutineScope(Dispatchers.IO).launch {
+            val _ = app.host.mcpPolicy.authorizeAndExecuteTool(
+                clientName = "Test Agent",
+                toolName = "rez_prim",
+                arguments = buildJsonObject {},
+                bridge = app.host.mcpBridge,
+            )
+        }
+        try {
+            composeRule.setContent {
+                LinkpointApp(app.host)
+            }
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                app.host.mcpPendingApprovals.value.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            // Pending MCP approval card must be suppressed while PlanetScreen is active.
+            composeRule.onNodeWithTag("mcp_extend_button").assertDoesNotExist()
+
+            // Leaving the planet clears worldSession and reveals the deferred approval card.
+            val _ = composeRule.onNodeWithTag("planet_leave").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("planet_leave_confirm").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            assertNull("Leaving planet must clear worldSession", app.host.worldSession.value)
+            val _ = composeRule.onNodeWithTag("mcp_extend_button").assertIsDisplayed()
+        } finally {
+            app.host.triggerMcpKillSwitch("Test Cleanup")
+            approvalJob.cancel()
         }
     }
 }

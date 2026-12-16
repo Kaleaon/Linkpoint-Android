@@ -35,6 +35,18 @@ data class FilamentPowerLoadPolicy(
     val allowDynamicIblRebuilds: Boolean
         get() = !isConstrained
 
+    /** Amortized local reflection probe cubemap captures pause under any power/thermal constraint. */
+    val allowLocalProbeCapture: Boolean
+        get() = !isConstrained
+
+    /** Ongoing dynamic reflection probe recaptures pause under any power/thermal constraint. */
+    val allowDynamicProbeRecapture: Boolean
+        get() = !isConstrained
+
+    /** Dedicated offscreen planar mirror passes pause under any power/thermal constraint. */
+    val allowPlanarMirrors: Boolean
+        get() = !isConstrained
+
     /** View-level quality upgrades (MSAA, SSAO, SSR, DPCF/PCSS shadows) step down when constrained. */
     val allowHighViewQuality: Boolean
         get() = !isConstrained
@@ -149,6 +161,18 @@ data class WaterAabb(
 )
 
 /**
+ * Resolved Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters.
+ *
+ * Pure Kotlin model in `:core` so unit tests can verify EV100-preserving aperture/shutter pairings
+ * independently of Android JNI bindings.
+ */
+data class FilamentCameraExposure(
+    val aperture: Float,
+    val shutterSpeed: Float,
+    val sensitivity: Float,
+)
+
+/**
  * Pure policy resolvers for Filament-specific post-processing, atmospheric view fog,
  * and reversed-Z sky-dome clipping invariants.
  */
@@ -171,6 +195,45 @@ object FilamentRenderPolicy {
 
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
+
+    /** Filament `Camera` default aperture (f/16). */
+    const val DEFAULT_CAMERA_APERTURE: Float = 16f
+
+    /** Filament `Camera` default shutter speed (1/125 s). */
+    const val DEFAULT_CAMERA_SHUTTER_SPEED: Float = 1f / 125f
+
+    /** Filament `Camera` default sensor sensitivity (ISO 100). */
+    const val DEFAULT_CAMERA_SENSITIVITY: Float = 100f
+
+    /** Filament `Camera` default EV100 exposure settings (`f/16`, `1/125s`, `ISO 100`). */
+    val DEFAULT_CAMERA_EXPOSURE: FilamentCameraExposure = FilamentCameraExposure(
+        aperture = DEFAULT_CAMERA_APERTURE,
+        shutterSpeed = DEFAULT_CAMERA_SHUTTER_SPEED,
+        sensitivity = DEFAULT_CAMERA_SENSITIVITY,
+    )
+
+    /**
+     * Resolve Filament `Camera.setExposure` parameters for a requested Depth of Field [apertureFStop]
+     * while preserving Filament's default EV100 (`f/16`, `1/125s`, `ISO 100`).
+     *
+     * Non-finite inputs fall back to [DEFAULT_CAMERA_APERTURE] (`f/16`), and finite values are
+     * clamped to `1.4f..16f` so the compensating shutter speed stays finite and safely inside
+     * Filament's supported range.
+     */
+    fun resolveDofCameraExposure(apertureFStop: Float): FilamentCameraExposure {
+        val safeFStop = if (apertureFStop.isFinite()) {
+            apertureFStop.coerceIn(1.4f, DEFAULT_CAMERA_APERTURE)
+        } else {
+            DEFAULT_CAMERA_APERTURE
+        }
+        val ratio = safeFStop / DEFAULT_CAMERA_APERTURE
+        val shutterSpeed = ratio * ratio / 125f
+        return FilamentCameraExposure(
+            aperture = safeFStop,
+            shutterSpeed = shutterSpeed,
+            sensitivity = DEFAULT_CAMERA_SENSITIVITY,
+        )
+    }
 
     /**
      * Resolve the unified Filament runtime power-and-load guard policy from Battery Saver,
@@ -445,8 +508,9 @@ object FilamentRenderPolicy {
         rawStrength: Float,
         showSky: Boolean,
         filter: RenderDebugFilter = RenderDebugFilter(),
+        capOptionalPostFx: Boolean = false,
     ): Float {
-        if (!showSky || !filter.showSky || !filter.showGodRays || filter.isolatedLocalId != null) return 0f
+        if (capOptionalPostFx || !showSky || !filter.showSky || !filter.showGodRays || filter.isolatedLocalId != null) return 0f
         if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
         return (rawStrength * 0.65f).coerceIn(0f, MAX_FILAMENT_GOD_RAYS_STRENGTH)
     }
@@ -456,8 +520,9 @@ object FilamentRenderPolicy {
         rawStrength: Float,
         showSky: Boolean,
         filter: RenderDebugFilter = RenderDebugFilter(),
+        capOptionalPostFx: Boolean = false,
     ): Float {
-        if (!showSky || !filter.showSky || !filter.showSkyAurora || filter.isolatedLocalId != null) return 0f
+        if (capOptionalPostFx || !showSky || !filter.showSky || !filter.showSkyAurora || filter.isolatedLocalId != null) return 0f
         if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
         return rawStrength.coerceIn(0f, 1f)
     }
@@ -695,6 +760,160 @@ object FilamentRenderPolicy {
             return framesSinceLastRedraw >= minOf(cadence, maxStaleFrames)
         }
         return framesSinceLastRedraw >= maxStaleFrames
+    }
+
+    // --- Amortized Local Reflection Probe Cubemap Capture & Planar Mirror Pass Gating ---
+
+    /** Dynamic local reflection probe face recapture cadence under normal load (1 face every 2 frames). */
+    const val LOCAL_PROBE_DYNAMIC_FACE_CADENCE_NORMAL_FRAMES: Int = 2
+
+    /** Dynamic local reflection probe face recapture cadence under moderate load (1 face every 4 frames). */
+    const val LOCAL_PROBE_DYNAMIC_FACE_CADENCE_MODERATE_FRAMES: Int = 4
+
+    /** Minimum eye translation (meters) before a stationary camera triggers a planar mirror redraw. */
+    const val PLANAR_MIRROR_CAMERA_POS_EPSILON_METERS: Float = 0.04f
+
+    /** Minimum forward-direction delta (`1 - dot`) before a stationary camera triggers a mirror redraw. */
+    const val PLANAR_MIRROR_CAMERA_DIR_EPSILON: Float = 0.0002f
+
+    /** Large camera jump (meters) that bypasses mirror cadence throttling. */
+    const val PLANAR_MIRROR_CAMERA_SNAP_METERS: Float = 1.5f
+
+    /** Large camera rotation (`1 - dot`) that bypasses mirror cadence throttling. */
+    const val PLANAR_MIRROR_CAMERA_SNAP_DIR_DELTA: Float = 0.04f
+
+    /** Planar mirror redraw cadence during steady camera motion (every frame under FULL budget). */
+    const val PLANAR_MIRROR_STEADY_CADENCE_FRAMES: Int = 1
+
+    /** Reduced planar mirror redraw cadence under moderate load (every 2nd frame). */
+    const val PLANAR_MIRROR_MODERATE_LOAD_CADENCE_FRAMES: Int = 2
+
+    /** Maximum frames to hold a cached planar mirror target while stationary before refreshing animated content. */
+    const val PLANAR_MIRROR_MAX_STALE_FRAMES: Int = 15
+
+    /**
+     * Face-capture cadence (frames between consecutive faces) for ongoing refreshes of a
+     * dynamic (`probe.isDynamic == true`) local reflection probe.
+     */
+    fun localProbeDynamicFaceCadenceFrames(moderateLoad: Boolean): Int = if (moderateLoad) {
+        LOCAL_PROBE_DYNAMIC_FACE_CADENCE_MODERATE_FRAMES
+    } else {
+        LOCAL_PROBE_DYNAMIC_FACE_CADENCE_NORMAL_FRAMES
+    }
+
+    /**
+     * Decide whether amortized local reflection probe cubemap capture should run on the current
+     * frame. Disabled when dynamic sky IBL is off, an object is isolated in diagnostics, on
+     * [DeviceTier.CONSTRAINED], or when [powerPolicy] is constrained.
+     */
+    fun shouldRunLocalProbeCapture(
+        dynamicSkyIbl: Boolean,
+        isolatedObject: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    ): Boolean {
+        if (!dynamicSkyIbl || isolatedObject) return false
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (!tierPolicy.allowLocalProbeCapture) return false
+        return powerPolicy.allowLocalProbeCapture
+    }
+
+    /**
+     * Decide whether inactive local reflection probe offscreen cubemap targets should be released
+     * to reclaim VRAM.
+     */
+    fun shouldReleaseLocalProbeTargets(
+        dynamicSkyIbl: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    ): Boolean {
+        if (!dynamicSkyIbl) return true
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        return !tierPolicy.allowLocalProbeCapture || !powerPolicy.allowLocalProbeCapture
+    }
+
+    /**
+     * Decide whether the dedicated offscreen `PlanarMirrorPass` should run on the current frame.
+     * Disabled on [DeviceTier.CONSTRAINED], low preset (`shadowDetail <= 0`), object isolation,
+     * or whenever [powerPolicy] is constrained.
+     */
+    fun shouldRunPlanarMirrorPass(
+        isolatedObject: Boolean = false,
+        shadowDetail: Int = 2,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    ): Boolean {
+        if (isolatedObject || shadowDetail <= 0) return false
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (!tierPolicy.allowPlanarMirrors) return false
+        return powerPolicy.allowPlanarMirrors
+    }
+
+    /**
+     * Decide whether inactive offscreen `PlanarMirrorPass` targets should be released to reclaim VRAM.
+     */
+    fun shouldReleasePlanarMirrorTarget(
+        shadowDetail: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    ): Boolean {
+        if (shadowDetail <= 0) return true
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        return !tierPolicy.allowPlanarMirrors || !powerPolicy.allowPlanarMirrors
+    }
+
+    /**
+     * Decide whether to re-render the offscreen `PlanarMirrorPass` on the current frame or reuse
+     * the previously rendered reflection texture. Stationary cameras reuse the cached mirror target
+     * until [PLANAR_MIRROR_MAX_STALE_FRAMES] or a structural scene change occurs; mirror switches,
+     * invalid targets, and large camera snaps redraw immediately.
+     */
+    fun shouldRedrawPlanarMirrorPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousMirrorLocalId: Long?,
+        currentMirrorLocalId: Long,
+        previousPose: CameraPose?,
+        currentPose: CameraPose,
+        structuralVersionChanged: Boolean = false,
+        moderateLoad: Boolean = false,
+    ): Boolean {
+        if (!hasValidTarget ||
+            !wasActivePreviousFrame ||
+            previousPose == null ||
+            previousMirrorLocalId != currentMirrorLocalId ||
+            structuralVersionChanged
+        ) {
+            return true
+        }
+        val dx = currentPose.eye.x - previousPose.eye.x
+        val dy = currentPose.eye.y - previousPose.eye.y
+        val dz = currentPose.eye.z - previousPose.eye.z
+        val posDeltaSq = dx * dx + dy * dy + dz * dz
+        val prevFwd = (previousPose.center - previousPose.eye).normalized()
+        val currFwd = (currentPose.center - currentPose.eye).normalized()
+        val dirDelta = 1f - prevFwd.dot(currFwd).coerceIn(-1f, 1f)
+
+        if (posDeltaSq >= PLANAR_MIRROR_CAMERA_SNAP_METERS * PLANAR_MIRROR_CAMERA_SNAP_METERS ||
+            dirDelta >= PLANAR_MIRROR_CAMERA_SNAP_DIR_DELTA
+        ) {
+            return true
+        }
+
+        val cameraMoved = posDeltaSq >= PLANAR_MIRROR_CAMERA_POS_EPSILON_METERS * PLANAR_MIRROR_CAMERA_POS_EPSILON_METERS ||
+            dirDelta >= PLANAR_MIRROR_CAMERA_DIR_EPSILON
+
+        if (!cameraMoved) {
+            return framesSinceLastRedraw >= PLANAR_MIRROR_MAX_STALE_FRAMES
+        }
+
+        val cadence = if (moderateLoad) {
+            PLANAR_MIRROR_MODERATE_LOAD_CADENCE_FRAMES
+        } else {
+            PLANAR_MIRROR_STEADY_CADENCE_FRAMES
+        }
+        return framesSinceLastRedraw >= cadence
     }
 
     /** Half-thickness (meters) of the region-water slab tested against the camera frustum. */

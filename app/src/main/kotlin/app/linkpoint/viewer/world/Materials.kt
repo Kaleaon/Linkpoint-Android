@@ -102,6 +102,85 @@ internal object ProjectorShadowBindingLogic {
 }
 
 /**
+ * Pure-Kotlin safety guard for binding planar mirror uniforms (`uUseMirrorMap`, `uMirrorMatrix`,
+ * `uMirrorMap`, `uMirrorStrength`). Checks [hasParameter] before writing each uniform so a
+ * fallback material lacking mirror parameters never crashes Filament's native
+ * `MaterialInstance.setParameter` precondition.
+ */
+internal object MirrorBindingLogic {
+    const val PARAM_USE_MIRROR_MAP = "uUseMirrorMap"
+    const val PARAM_MIRROR_MATRIX = "uMirrorMatrix"
+    const val PARAM_MIRROR_MAP = "uMirrorMap"
+    const val PARAM_MIRROR_STRENGTH = "uMirrorStrength"
+
+    data class MirrorParamCaps(
+        val hasUseMirrorMap: Boolean,
+        val hasMirrorMatrix: Boolean,
+        val hasMirrorMap: Boolean,
+        val hasMirrorStrength: Boolean,
+    ) {
+        val hasMirrorParams: Boolean
+            get() = hasUseMirrorMap && hasMirrorMatrix && hasMirrorMap
+
+        companion object {
+            inline fun resolve(hasParameter: (String) -> Boolean): MirrorParamCaps = MirrorParamCaps(
+                hasUseMirrorMap = hasParameter(PARAM_USE_MIRROR_MAP),
+                hasMirrorMatrix = hasParameter(PARAM_MIRROR_MATRIX),
+                hasMirrorMap = hasParameter(PARAM_MIRROR_MAP),
+                hasMirrorStrength = hasParameter(PARAM_MIRROR_STRENGTH),
+            )
+        }
+    }
+
+    inline fun <T> applyMirrorParams(
+        mirrorTexture: T?,
+        fallbackTexture: T,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+        caps: MirrorParamCaps,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        if (caps.hasMirrorParams) {
+            if (mirrorTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16) {
+                setFloat(PARAM_USE_MIRROR_MAP, 1f)
+                setMat4(PARAM_MIRROR_MATRIX, mirrorMatrix)
+                setTexture(PARAM_MIRROR_MAP, mirrorTexture)
+            } else {
+                setFloat(PARAM_USE_MIRROR_MAP, 0f)
+                setTexture(PARAM_MIRROR_MAP, fallbackTexture)
+            }
+        }
+        if (caps.hasMirrorStrength) {
+            setFloat(PARAM_MIRROR_STRENGTH, strength.coerceIn(0f, 2f))
+        }
+    }
+
+    inline fun <T> applyMirrorParams(
+        mirrorTexture: T?,
+        fallbackTexture: T,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+        hasParameter: (String) -> Boolean,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        applyMirrorParams(
+            mirrorTexture = mirrorTexture,
+            fallbackTexture = fallbackTexture,
+            mirrorMatrix = mirrorMatrix,
+            strength = strength,
+            caps = MirrorParamCaps.resolve(hasParameter),
+            setFloat = setFloat,
+            setMat4 = setMat4,
+            setTexture = setTexture,
+        )
+    }
+}
+
+/**
  * Pure-Kotlin state machine for [Materials.reproject] and [Materials.bindProjectorShadowMap].
  * Decouples projector frustum/texture updates from shadow-map bindings so calling
  * `reproject(projector, texture)` on stationary frames preserves the active shadow map and
@@ -260,147 +339,6 @@ internal class ProjectorUniformState<T : Any> {
             }
             return true
         }
-    }
-}
-
-/**
- * Pure-Kotlin state cache for the active spot-light projector and its bound shadow map.
- *
- * When [updateReproject] is invoked with `preserveExistingShadow = true` (the 2-argument
- * `Materials.reproject(projector, texture)` call from `WorldRenderer.syncLights`), any currently
- * bound shadow texture and light-space matrix are preserved as long as the projector remains
- * active, so stationary frames return early with zero `MaterialInstance.setParameter` calls.
- * Shadow bindings are cleared when the projector or its texture becomes null, or when a caller
- * explicitly supplies shadow arguments.
- */
-internal class ProjectorReprojectStateCache<T : Any> {
-    var hasApplied: Boolean = false
-        private set
-    var projector: SpotProjector? = null
-        private set
-    var texture: T? = null
-        private set
-    var shadowTexture: T? = null
-        private set
-    var hasShadowMatrix: Boolean = false
-        private set
-    val lightSpaceMatrix: FloatArray = FloatArray(16)
-
-    val activeLightSpaceMatrix: FloatArray?
-        get() = if (hasShadowMatrix) lightSpaceMatrix else null
-
-    val hasBoundShadow: Boolean
-        get() = shadowTexture != null && hasShadowMatrix
-
-    fun updateReproject(
-        projector: SpotProjector?,
-        validTexture: T?,
-        validShadowTexture: T?,
-        lightSpaceMatrix: FloatArray?,
-        preserveExistingShadow: Boolean,
-        isTextureValid: (T) -> Boolean = { true },
-    ): Boolean {
-        val active = projector != null && validTexture != null
-        val effectiveProjector = if (active) projector else null
-        val effectiveTexture = if (active) validTexture else null
-        val effectiveShadow: T?
-        val effectiveMatrix: FloatArray?
-        if (!active) {
-            effectiveShadow = null
-            effectiveMatrix = null
-        } else if (preserveExistingShadow) {
-            val preservedShadow = shadowTexture?.takeIf(isTextureValid)
-            if (preservedShadow != null && hasShadowMatrix) {
-                effectiveShadow = preservedShadow
-                effectiveMatrix = this.lightSpaceMatrix
-            } else {
-                effectiveShadow = null
-                effectiveMatrix = null
-            }
-        } else if (validShadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
-            effectiveShadow = validShadowTexture
-            effectiveMatrix = lightSpaceMatrix
-        } else {
-            effectiveShadow = null
-            effectiveMatrix = null
-        }
-
-        val shadowChanged = effectiveShadow !== shadowTexture ||
-            (effectiveMatrix != null) != hasShadowMatrix ||
-            (effectiveMatrix != null && effectiveMatrix !== this.lightSpaceMatrix && !matricesClose(this.lightSpaceMatrix, effectiveMatrix))
-
-        if (hasApplied &&
-            this.projector == effectiveProjector &&
-            this.texture === effectiveTexture &&
-            !shadowChanged
-        ) {
-            return false
-        }
-
-        hasApplied = true
-        this.projector = effectiveProjector
-        this.texture = effectiveTexture
-        this.shadowTexture = effectiveShadow
-        if (effectiveMatrix != null) {
-            if (effectiveMatrix !== this.lightSpaceMatrix) {
-                System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
-            }
-            hasShadowMatrix = true
-        } else {
-            hasShadowMatrix = false
-        }
-        return true
-    }
-
-    fun updateShadowMap(
-        validShadowTexture: T?,
-        lightSpaceMatrix: FloatArray?,
-    ): Boolean {
-        val effectiveShadow = if (
-            projector != null &&
-            texture != null &&
-            lightSpaceMatrix != null &&
-            lightSpaceMatrix.size >= 16
-        ) {
-            validShadowTexture
-        } else {
-            null
-        }
-        val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
-        val unchanged = effectiveShadow === shadowTexture &&
-            (effectiveMatrix != null) == hasShadowMatrix &&
-            (effectiveMatrix == null || matricesClose(this.lightSpaceMatrix, effectiveMatrix))
-        if (unchanged) return false
-        shadowTexture = effectiveShadow
-        if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
-            hasShadowMatrix = true
-        } else {
-            hasShadowMatrix = false
-        }
-        return true
-    }
-
-    fun onProjectorTextureReplaced(replacement: T?) {
-        texture = replacement
-        if (replacement == null) {
-            projector = null
-            shadowTexture = null
-            hasShadowMatrix = false
-        }
-    }
-
-    fun clear() {
-        texture = null
-        shadowTexture = null
-        hasShadowMatrix = false
-    }
-
-    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
-        for (i in 0 until 16) {
-            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
-        }
-        return true
     }
 }
 
@@ -678,6 +616,42 @@ internal object MaterialRetirementLogic {
             }
         }
         return reclaimed
+    }
+}
+
+/**
+ * Pure-Kotlin anisotropic filtering update helper for [Materials.setAnisotropy].
+ * Clamps the requested anisotropy level to `[MIN_ANISOTROPY, MAX_ANISOTROPY]`, skips work when
+ * unchanged, and rebinds every alive `(texture, slot)` pair in `textureBindings`.
+ */
+internal object SamplerAnisotropyLogic {
+    const val MIN_ANISOTROPY = 0f
+    const val MAX_ANISOTROPY = 8f
+
+    fun clamp(level: Float): Float = if (level.isNaN()) MIN_ANISOTROPY else level.coerceIn(MIN_ANISOTROPY, MAX_ANISOTROPY)
+
+    inline fun <TEX, MI, SLOT> applyAnisotropy(
+        currentLevel: Float,
+        requestedLevel: Float,
+        textureBindings: Map<TEX, List<SLOT>>,
+        isTextureAlive: (TEX) -> Boolean,
+        instanceOf: (SLOT) -> MI,
+        isInstanceAlive: (MI) -> Boolean,
+        onAnisotropyChanged: (Float) -> Unit,
+        rebindSlot: (TEX, SLOT) -> Unit,
+    ): Float? {
+        val clamped = clamp(requestedLevel)
+        if (clamped == currentLevel) return null
+        onAnisotropyChanged(clamped)
+        for ((texture, slots) in textureBindings) {
+            if (!isTextureAlive(texture)) continue
+            for (i in 0 until slots.size) {
+                val slot = slots[i]
+                if (!isInstanceAlive(instanceOf(slot))) continue
+                rebindSlot(texture, slot)
+            }
+        }
+        return clamped
     }
 }
 
@@ -1018,6 +992,10 @@ class Materials(
     var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip", targetApi = targetApi)
         private set
 
+    /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, with graceful fallback). */
+    var primMirror: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_mirror", targetApi = targetApi)
+        private set
+
     /**
      * Attach a background-prepared optional material on the Filament main thread.
      * Returns true when a new non-null [Material] was built and bound.
@@ -1140,6 +1118,45 @@ class Materials(
         }
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
 
+    /** Current hardware anisotropic filtering level applied to [sampler] (`0f..8f`). */
+    var currentAnisotropy: Float = 0f
+        private set
+
+    /**
+     * Update hardware anisotropic filtering on the shared repeating [sampler] (clamped to `0f..8f`)
+     * and rebind active texture parameters across cached and retired [MaterialInstance]s when the
+     * effective level changes.
+     *
+     * Returns `true` when the anisotropy level changed and active samplers were rebound.
+     */
+    fun setAnisotropy(level: Float): Boolean {
+        if (destroyed) return false
+        val applied = SamplerAnisotropyLogic.applyAnisotropy(
+            currentLevel = currentAnisotropy,
+            requestedLevel = level,
+            textureBindings = textureBindings,
+            isTextureAlive = { safeTextureNativeObject(it) != 0L },
+            instanceOf = { it.instance },
+            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+            onAnisotropyChanged = { clamped ->
+                currentAnisotropy = clamped
+                sampler.anisotropy = clamped
+            },
+            rebindSlot = { texture, slot ->
+                slot.instance.setParameter(slot.textureParam, texture, sampler)
+            },
+        ) ?: return false
+        val projTex = projectorState.currentProjectorTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (projTex != null) {
+            forEachLitAndMaskedInstance { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    mi.setParameter("uProjMap", projTex, sampler)
+                }
+            }
+        }
+        return applied == currentAnisotropy
+    }
+
     /**
      * Screen-space clamp sampler for single-level offscreen targets such as
      * [RefractionPass] (`uRefractionMap`): `CLAMP_TO_EDGE` prevents refracted
@@ -1204,6 +1221,15 @@ class Materials(
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val projectorState = ProjectorUniformState<Texture>()
     private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
+    private val mirrorInstances = HashMap<Long, MaterialInstance>()
+    private val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
+    private var currentMirrorTexture: Texture? = null
+    private val currentMirrorMatrix = FloatArray(16)
+    private var hasCurrentMirrorMatrix = false
+    private var currentMirrorStrength = 1f
+
+    /** True when a valid planar mirror reflection texture and matrix are currently bound. */
+    val hasBoundPlanarMirror: Boolean get() = currentMirrorTexture != null && hasCurrentMirrorMatrix
 
     /** True when a valid projector depth shadow map and light-space matrix are currently bound. */
     val hasBoundProjectorShadow: Boolean get() = projectorState.hasBoundShadow
@@ -1479,7 +1505,7 @@ class Materials(
         }
     }
 
-    /** A shared material instance for one face appearance (colour, glow, texture, transform, and culling). */
+    /** A shared material instance for one face appearance (colour, glow, texture, transform, PBR base color, KHR UV transform, and culling). */
     fun face(
         app: FaceAppearance,
         texture: Texture?,
@@ -1489,8 +1515,11 @@ class Materials(
         isolationKey: Long = 0L,
         outputLinear: Boolean = true,
         hud: Boolean = false,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
     ): MaterialInstance {
         val validTex = validBindableTexture(texture)
+        val k = khr ?: TextureTransform()
         val key = UnlitMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1499,15 +1528,26 @@ class Materials(
             outputLinear = outputLinear,
             hud = hud,
             isolationKey = isolationKey,
+            pbr = pbr,
+            khrBase = k,
         )
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
+                mi.setParameter(
+                    "uBaseColorFactor",
+                    key.baseColorR,
+                    key.baseColorG,
+                    key.baseColorB,
+                    key.baseColorA,
+                )
                 mi.setParameter("uGlow", app.glow)
                 mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
                 mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
+                mi.setParameter("uKhrRotation", k.rotation)
                 mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
                 mi.setParameter("uTexture", validTex ?: white, sampler)
                 mi.setDoubleSided(doubleSided)
@@ -1774,7 +1814,17 @@ class Materials(
         mi.setParameter("uKhrNormalRotation", kn.rotation)
         mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
         trackTextureBinding(normalTexture, mi, cacheKind, cacheKey, "uNormalMap", "uUseNormalMap")
+        val legacySpec = resolved.legacySpecular
         mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uLegacySpecularMode", if (legacySpec != null) 1f else 0f)
+        mi.setParameter(
+            "uSpecColor",
+            legacySpec?.specColorR ?: 1f,
+            legacySpec?.specColorG ?: 1f,
+            legacySpec?.specColorB ?: 1f,
+        )
+        mi.setParameter("uSpecExp", legacySpec?.normalizedSpecExp ?: 0f)
+        mi.setParameter("uEnvIntensity", legacySpec?.normalizedEnvIntensity ?: 0f)
         mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
         mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
@@ -2056,6 +2106,104 @@ class Materials(
         )
     }
 
+    /**
+     * Returns a dedicated [MaterialInstance] for a Second Life planar mirror prim (`isMirror == true`),
+     * backed by `prim_mirror.filamat` (or falling back cleanly to [faceLit] if `prim_mirror` is unavailable).
+     */
+    fun faceMirror(
+        app: FaceAppearance,
+        mirrorLocalId: Long,
+    ): MaterialInstance {
+        val mat = primMirror ?: return faceLit(app, null)
+        val mi = mirrorInstances.getOrPut(mirrorLocalId) {
+            mat.createInstance().also { created ->
+                if (mat.hasParameter("uRoughness")) created.setParameter("uRoughness", 0.05f)
+                if (mat.hasParameter("uMetallic")) created.setParameter("uMetallic", 1.0f)
+                applyMirrorToInstance(
+                    mi = created,
+                    mirrorTexture = currentMirrorTexture,
+                    mirrorMatrix = if (hasCurrentMirrorMatrix) currentMirrorMatrix else null,
+                    strength = currentMirrorStrength,
+                )
+            }
+        }
+        val c = app.color
+        if (mat.hasParameter("uColor")) {
+            mi.setParameter("uColor", c[0], c[1], c[2], 1f)
+        }
+        return mi
+    }
+
+    /**
+     * Bind or unbind the dedicated planar mirror reflection texture and `proj * view` matrix on all
+     * live mirror [MaterialInstance]s. Passing `texture = null` immediately unbinds `uMirrorMap`
+     * (replacing it with [white] and setting `uUseMirrorMap = 0f`) so [PlanarMirrorPass] can safely
+     * write to its `RenderTarget` without a read/write feedback loop.
+     */
+    fun bindPlanarMirrorMap(
+        texture: Texture?,
+        mirrorMatrix: FloatArray?,
+        strength: Float = 1f,
+    ) {
+        val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val effectiveTexture = if (validTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16) {
+            validTexture
+        } else {
+            null
+        }
+        val effectiveMatrix = if (effectiveTexture != null) mirrorMatrix else null
+        val safeStrength = strength.coerceIn(0f, 2f)
+        val unchanged = effectiveTexture === currentMirrorTexture &&
+            (effectiveMatrix != null) == hasCurrentMirrorMatrix &&
+            kotlin.math.abs(safeStrength - currentMirrorStrength) < 1e-4f &&
+            (effectiveMatrix == null || mirrorMatricesClose(currentMirrorMatrix, effectiveMatrix))
+        if (unchanged) return
+
+        currentMirrorTexture = effectiveTexture
+        currentMirrorStrength = safeStrength
+        if (effectiveMatrix != null) {
+            System.arraycopy(effectiveMatrix, 0, currentMirrorMatrix, 0, 16)
+            hasCurrentMirrorMatrix = true
+        } else {
+            hasCurrentMirrorMatrix = false
+        }
+        for (mi in mirrorInstances.values) {
+            if (safeMaterialNativeObject(mi) != 0L) {
+                applyMirrorToInstance(mi, effectiveTexture, effectiveMatrix, safeStrength)
+            }
+        }
+    }
+
+    private fun mirrorMatricesClose(a: FloatArray, b: FloatArray): Boolean {
+        for (i in 0 until 16) {
+            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
+        }
+        return true
+    }
+
+    private fun mirrorParamCapsFor(mat: Material): MirrorBindingLogic.MirrorParamCaps = mirrorParamCapsCache.getOrPut(mat) {
+        MirrorBindingLogic.MirrorParamCaps.resolve { name -> mat.hasParameter(name) }
+    }
+
+    private fun applyMirrorToInstance(
+        mi: MaterialInstance,
+        mirrorTexture: Texture?,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+    ) {
+        val caps = mirrorParamCapsFor(mi.material)
+        MirrorBindingLogic.applyMirrorParams(
+            mirrorTexture = mirrorTexture,
+            fallbackTexture = white,
+            mirrorMatrix = mirrorMatrix,
+            strength = strength,
+            caps = caps,
+            setFloat = { name, value -> mi.setParameter(name, value) },
+            setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
+            setTexture = { name, tex -> mi.setParameter(name, tex, clampLinearSampler) },
+        )
+    }
+
     private fun applyProjectorToInstance(
         mi: MaterialInstance,
         projector: SpotProjector?,
@@ -2152,6 +2300,13 @@ class Materials(
         retiredLitBlendInstances.clear()
         retiredUnlitInstances.clear()
         retiredUnlitBlendInstances.clear()
+        for (mi in mirrorInstances.values) {
+            engine.destroyMaterialInstance(mi)
+        }
+        mirrorInstances.clear()
+        mirrorParamCapsCache.clear()
+        currentMirrorTexture = null
+        hasCurrentMirrorMatrix = false
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
         for (m in listOf(prim, primBlend, primLit, primLitMask, primLitBlend, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
@@ -2159,10 +2314,12 @@ class Materials(
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
+        primMirror?.let { engine.destroyMaterial(it) }
         beacon = null
         auroraSky = null
         godRays = null
         weatherPrecip = null
+        primMirror = null
     }
 
     companion object {

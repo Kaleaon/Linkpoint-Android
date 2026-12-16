@@ -262,7 +262,7 @@ class GpuTextures(
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
         coordinator.beginFrameBudget(budget)
-        sharedPool?.pumpAsyncStreams(fetcher, prepareTopDownSlab = true)
+        sharedPool?.pumpAsyncStreams(fetcher)
     }
 
     /** Enqueue a needed texture into the deduplicated distance/priority load queue and async streamer. */
@@ -291,7 +291,6 @@ class GpuTextures(
             distanceSq = distanceSq,
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
-            prepareTopDownSlab = true,
             enqueueGpuUploadIfPooled = false,
         )
     }
