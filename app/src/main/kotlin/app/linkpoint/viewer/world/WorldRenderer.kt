@@ -4611,7 +4611,7 @@ class WorldRenderer(
         if (!hud && o.reflectionProbe?.isMirror == true) {
             return materials.faceMirror(app, o.localId) to "prim_mirror"
         }
-        val resolved = if (hud) null else (pbr ?: resolvePbr(o, f))
+        val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = if (hud) null else (legacyMaterial ?: resolveLegacyMaterial(app))
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,

@@ -1218,7 +1218,11 @@ object WorldRenderOptimization {
         allowLitBlend: Boolean = true,
     ): FilamentFaceShader {
         if (hud) {
-            return if (resolvedAlpha.isBlended) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.UNLIT_OPAQUE
+            return if (resolvedAlpha.isBlended || resolvedAlpha.isMasked) {
+                FilamentFaceShader.UNLIT_BLEND
+            } else {
+                FilamentFaceShader.UNLIT_OPAQUE
+            }
         }
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN

@@ -89,7 +89,17 @@ object AlphaResolver {
         legacyAlphaCutoff: Float = 0f,
     ): ResolvedFaceAlpha {
         if (hud) {
-            val blend = isInvisibleTexture || faceAlpha < OPAQUE_ALPHA_THRESHOLD || textureHasAlpha
+            if (isInvisibleTexture) {
+                return ResolvedFaceAlpha(ResolvedAlphaKind.BLEND)
+            }
+            if (pbrAlphaMode != null) {
+                return when (pbrAlphaMode) {
+                    AlphaMode.OPAQUE -> ResolvedFaceAlpha(ResolvedAlphaKind.OPAQUE)
+                    AlphaMode.MASK -> ResolvedFaceAlpha(ResolvedAlphaKind.MASK, alphaCutoff = pbrAlphaCutoff.coerceIn(0f, 1f))
+                    AlphaMode.BLEND -> ResolvedFaceAlpha(ResolvedAlphaKind.BLEND)
+                }
+            }
+            val blend = faceAlpha < OPAQUE_ALPHA_THRESHOLD || textureHasAlpha
             return ResolvedFaceAlpha(if (blend) ResolvedAlphaKind.BLEND else ResolvedAlphaKind.OPAQUE)
         }
         if (shouldHideTransparentFace(
