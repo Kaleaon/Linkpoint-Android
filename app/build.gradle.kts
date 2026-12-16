@@ -185,6 +185,10 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             ndk {
+                // Release APKs intentionally ship ARM ABIs only (verified by
+                // tools/ci/verify_apk_native_alignment.py); ChromeOS runs ARM
+                // binaries via binary translation.
+                //noinspection ChromeOsAbiSupport
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
                 debugSymbolLevel = "FULL"
             }
