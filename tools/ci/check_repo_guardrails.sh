@@ -60,8 +60,10 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
+    "tools/ci/verify_apk_native_alignment.py"
 )
 
 in_git_repo=false
@@ -496,7 +498,7 @@ if mq
   mq_params = mq["parameters"] || {}
   expected_mq = {
     "grouping_strategy" => "ALLGREEN",
-    "merge_method" => "SQUASH",
+    "merge_method" => "MERGE",
     "check_response_timeout_minutes" => 60,
     "max_entries_to_build" => 5,
     "max_entries_to_merge" => 5,
@@ -968,6 +970,7 @@ required_ci_tasks = %w[
   :mockgrid:test
   :mockgrid:runOar
   :app:verifyDesignTokensParity
+  :app:testNativeTexcomp
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
