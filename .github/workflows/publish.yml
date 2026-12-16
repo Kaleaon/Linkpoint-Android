@@ -232,28 +232,6 @@ jobs:
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
-      - name: Audit merged R8 outputs and release APK size
-        run: |
-          set -euo pipefail
-          ./tools/ci/audit_r8_outputs.py \
-            --configuration app/build/outputs/mapping/release/configuration.txt \
-            --mapping app/build/outputs/mapping/release/mapping.txt \
-            --apk app/build/outputs/apk/release/app-release.apk \
-            --allowlist tools/ci/r8_audit_allowlist.json \
-            --report-json app/build/outputs/mapping/release/r8-audit-report.json
-
-      - name: Upload R8 configuration and audit report
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: publish-r8-audit-report-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            app/build/outputs/mapping/release/configuration.txt
-            app/build/outputs/mapping/release/r8-audit-report.json
-          if-no-files-found: ignore
-          retention-days: 7
-          overwrite: true
-
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
         env:
@@ -267,7 +245,6 @@ jobs:
           NATIVE_SYMBOLS_DIR="app/build/intermediates/native_debug_metadata/release/extractReleaseNativeDebugMetadata/out"
 
           test -f "$APK_SRC"
-          test -s "$MAPPING_SRC"
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
           CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 29 --print-certs "$APK_SRC")"
@@ -283,6 +260,7 @@ jobs:
           ./tools/ci/verify_apk_native_alignment.py \
             --sdk-dir "$SDK_DIR" \
             --expected-abis arm64-v8a,armeabi-v7a \
+            --max-apk-bytes 104857600 \
             "$APK_SRC"
           mkdir -p dist
 
@@ -290,9 +268,17 @@ jobs:
           SHA256_FILENAME="${APK_FILENAME}.sha256"
           cp "$APK_SRC" "dist/$APK_FILENAME"
 
-          MAPPING_FILENAME="Linkpoint-${VERSION_NAME}-mapping.zip"
-          MAPPING_SHA256_FILENAME="${MAPPING_FILENAME}.sha256"
-          zip -9 -j "dist/$MAPPING_FILENAME" "$MAPPING_SRC"
+          HAS_MAPPING="false"
+          MAPPING_FILENAME=""
+          MAPPING_SHA256_FILENAME=""
+          if [ -s "$MAPPING_SRC" ]; then
+            HAS_MAPPING="true"
+            MAPPING_FILENAME="Linkpoint-${VERSION_NAME}-mapping.zip"
+            MAPPING_SHA256_FILENAME="${MAPPING_FILENAME}.sha256"
+            zip -9 -j "dist/$MAPPING_FILENAME" "$MAPPING_SRC"
+          else
+            echo "No R8 mapping.txt produced (release minification disabled); skipping mapping archive."
+          fi
 
           HAS_NATIVE_SYMBOLS="false"
           NATIVE_SYMBOLS_FILENAME=""
@@ -318,8 +304,10 @@ jobs:
             cd dist
             sha256sum "$APK_FILENAME" > "$SHA256_FILENAME"
             sha256sum -c "$SHA256_FILENAME"
-            sha256sum "$MAPPING_FILENAME" > "$MAPPING_SHA256_FILENAME"
-            sha256sum -c "$MAPPING_SHA256_FILENAME"
+            if [ "$HAS_MAPPING" = "true" ]; then
+              sha256sum "$MAPPING_FILENAME" > "$MAPPING_SHA256_FILENAME"
+              sha256sum -c "$MAPPING_SHA256_FILENAME"
+            fi
             if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
               sha256sum "$NATIVE_SYMBOLS_FILENAME" > "$NATIVE_SYMBOLS_SHA256_FILENAME"
               sha256sum -c "$NATIVE_SYMBOLS_SHA256_FILENAME"
@@ -415,16 +403,27 @@ jobs:
           VERSION_NAME="2.0.$((RUN_NUMBER - 102))"
           APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
           SHA256_FILENAME="${APK_FILENAME}.sha256"
-          MAPPING_FILENAME="Linkpoint-${VERSION_NAME}-mapping.zip"
-          MAPPING_SHA256_FILENAME="${MAPPING_FILENAME}.sha256"
+          MAPPING_CANDIDATE="Linkpoint-${VERSION_NAME}-mapping.zip"
+          MAPPING_SHA256_CANDIDATE="${MAPPING_CANDIDATE}.sha256"
           NATIVE_SYMBOLS_CANDIDATE="Linkpoint-${VERSION_NAME}-native-symbols.zip"
           NATIVE_SYMBOLS_SHA256_CANDIDATE="${NATIVE_SYMBOLS_CANDIDATE}.sha256"
 
           cd release-assets
           test -f "$APK_FILENAME"
           test -f "$SHA256_FILENAME"
-          test -f "$MAPPING_FILENAME"
-          test -f "$MAPPING_SHA256_FILENAME"
+
+          HAS_MAPPING="false"
+          MAPPING_FILENAME=""
+          MAPPING_SHA256_FILENAME=""
+          MAPPING_SHA256=""
+          if [ -f "$MAPPING_CANDIDATE" ] && [ -f "$MAPPING_SHA256_CANDIDATE" ]; then
+            HAS_MAPPING="true"
+            MAPPING_FILENAME="$MAPPING_CANDIDATE"
+            MAPPING_SHA256_FILENAME="$MAPPING_SHA256_CANDIDATE"
+          elif [ -f "$MAPPING_CANDIDATE" ] || [ -f "$MAPPING_SHA256_CANDIDATE" ]; then
+            echo "ERROR: Incomplete R8 mapping pair in release-assets/ (expected both ${MAPPING_CANDIDATE} and ${MAPPING_SHA256_CANDIDATE})." >&2
+            exit 1
+          fi
 
           HAS_NATIVE_SYMBOLS="false"
           NATIVE_SYMBOLS_FILENAME=""
@@ -440,11 +439,14 @@ jobs:
           fi
 
           sha256sum -c "$SHA256_FILENAME"
-          sha256sum -c "$MAPPING_SHA256_FILENAME"
           APK_SHA256="$(cut -d' ' -f1 < "$SHA256_FILENAME")"
-          MAPPING_SHA256="$(cut -d' ' -f1 < "$MAPPING_SHA256_FILENAME")"
           test -n "$APK_SHA256"
-          test -n "$MAPPING_SHA256"
+
+          if [ "$HAS_MAPPING" = "true" ]; then
+            sha256sum -c "$MAPPING_SHA256_FILENAME"
+            MAPPING_SHA256="$(cut -d' ' -f1 < "$MAPPING_SHA256_FILENAME")"
+            test -n "$MAPPING_SHA256"
+          fi
 
           if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
             sha256sum -c "$NATIVE_SYMBOLS_SHA256_FILENAME"
@@ -458,6 +460,7 @@ jobs:
             echo "apk_filename=${APK_FILENAME}"
             echo "sha256_filename=${SHA256_FILENAME}"
             echo "apk_sha256=${APK_SHA256}"
+            echo "has_mapping=${HAS_MAPPING}"
             echo "mapping_filename=${MAPPING_FILENAME}"
             echo "mapping_sha256_filename=${MAPPING_SHA256_FILENAME}"
             echo "mapping_sha256=${MAPPING_SHA256}"
@@ -484,6 +487,7 @@ jobs:
           APK_FILENAME: ${{ steps.metadata.outputs.apk_filename }}
           SHA256_FILENAME: ${{ steps.metadata.outputs.sha256_filename }}
           APK_SHA256: ${{ steps.metadata.outputs.apk_sha256 }}
+          HAS_MAPPING: ${{ steps.metadata.outputs.has_mapping }}
           MAPPING_FILENAME: ${{ steps.metadata.outputs.mapping_filename }}
           MAPPING_SHA256_FILENAME: ${{ steps.metadata.outputs.mapping_sha256_filename }}
           MAPPING_SHA256: ${{ steps.metadata.outputs.mapping_sha256 }}
@@ -499,7 +503,9 @@ jobs:
             echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device. Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
             echo ""
             echo "**APK SHA-256:** \`${APK_SHA256}\`"
-            echo "**R8 Mapping SHA-256:** \`${MAPPING_SHA256}\` (\`${MAPPING_FILENAME}\`)"
+            if [ "$HAS_MAPPING" = "true" ]; then
+              echo "**R8 Mapping SHA-256:** \`${MAPPING_SHA256}\` (\`${MAPPING_FILENAME}\`)"
+            fi
             if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
               echo "**Native Symbols SHA-256:** \`${NATIVE_SYMBOLS_SHA256}\` (\`${NATIVE_SYMBOLS_FILENAME}\`)"
             fi
@@ -507,12 +513,16 @@ jobs:
             echo "**Verify checksums & SLSA provenance:**"
             echo '```sh'
             echo "sha256sum -c ${SHA256_FILENAME}"
-            echo "sha256sum -c ${MAPPING_SHA256_FILENAME}"
+            if [ "$HAS_MAPPING" = "true" ]; then
+              echo "sha256sum -c ${MAPPING_SHA256_FILENAME}"
+            fi
             if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
               echo "sha256sum -c ${NATIVE_SYMBOLS_SHA256_FILENAME}"
             fi
             echo "gh attestation verify ${APK_FILENAME} --repo ${REPO}"
-            echo "gh attestation verify ${MAPPING_FILENAME} --repo ${REPO}"
+            if [ "$HAS_MAPPING" = "true" ]; then
+              echo "gh attestation verify ${MAPPING_FILENAME} --repo ${REPO}"
+            fi
             if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
               echo "gh attestation verify ${NATIVE_SYMBOLS_FILENAME} --repo ${REPO}"
             fi
@@ -533,6 +543,7 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
           APK_FILENAME: ${{ steps.metadata.outputs.apk_filename }}
           SHA256_FILENAME: ${{ steps.metadata.outputs.sha256_filename }}
+          HAS_MAPPING: ${{ steps.metadata.outputs.has_mapping }}
           MAPPING_FILENAME: ${{ steps.metadata.outputs.mapping_filename }}
           MAPPING_SHA256_FILENAME: ${{ steps.metadata.outputs.mapping_sha256_filename }}
           HAS_NATIVE_SYMBOLS: ${{ steps.metadata.outputs.has_native_symbols }}
@@ -543,19 +554,20 @@ jobs:
           set -euo pipefail
           APK_PATH="release-assets/${APK_FILENAME}"
           SHA256_PATH="release-assets/${SHA256_FILENAME}"
-          MAPPING_PATH="release-assets/${MAPPING_FILENAME}"
-          MAPPING_SHA256_PATH="release-assets/${MAPPING_SHA256_FILENAME}"
           test -f "$APK_PATH"
           test -f "$SHA256_PATH"
-          test -f "$MAPPING_PATH"
-          test -f "$MAPPING_SHA256_PATH"
           test -f release-body.md
           ASSETS=(
             "$APK_PATH"
             "$SHA256_PATH"
-            "$MAPPING_PATH"
-            "$MAPPING_SHA256_PATH"
           )
+          if [ "$HAS_MAPPING" = "true" ]; then
+            MAPPING_PATH="release-assets/${MAPPING_FILENAME}"
+            MAPPING_SHA256_PATH="release-assets/${MAPPING_SHA256_FILENAME}"
+            test -f "$MAPPING_PATH"
+            test -f "$MAPPING_SHA256_PATH"
+            ASSETS+=("$MAPPING_PATH" "$MAPPING_SHA256_PATH")
+          fi
           if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
             NATIVE_SYMBOLS_PATH="release-assets/${NATIVE_SYMBOLS_FILENAME}"
             NATIVE_SYMBOLS_SHA256_PATH="release-assets/${NATIVE_SYMBOLS_SHA256_FILENAME}"
