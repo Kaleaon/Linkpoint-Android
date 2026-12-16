@@ -1408,7 +1408,7 @@ class AppearanceBakingPipelineTest {
                     version = 22,
                     name = "Tinted Shirt",
                     typeCode = WearableType.SHIRT.code,
-                    parameters = mapOf(800 to 0.5f, 801 to 0.25f, 802 to 0.75f),
+                    parameters = mapOf(803 to 0.5f, 804 to 0.25f, 805 to 0.75f),
                     textures = mapOf(AvatarTextureSlots.UPPER_SHIRT to shirtTexId),
                 )
                 val beforeSavePackets = sim.appearancePackets.size
@@ -1463,9 +1463,9 @@ class AppearanceBakingPipelineTest {
             Tinted Shirt
             type 4
             parameters 3
-            800 0.5000
-            801 0.2500
-            802 1.0000
+            803 0.5000
+            804 0.2500
+            805 1.0000
             textures 0
         """.trimIndent()
         val parsed = LLWearable.parse(wearableText)
@@ -1491,6 +1491,129 @@ class AppearanceBakingPipelineTest {
         assertEquals(50, out[1].toInt() and 0xFF)
         assertEquals(200, out[2].toInt() and 0xFF)
         assertEquals(255, out[3].toInt() and 0xFF)
+    }
+
+    @Test
+    fun extractWearableTintUsesCanonicalIdsForAllClothingWearables() {
+        val expectedIds = mapOf(
+            WearableType.SHIRT to Triple(803, 804, 805),
+            WearableType.PANTS to Triple(806, 807, 808),
+            WearableType.SHOES to Triple(812, 813, 817),
+            WearableType.SOCKS to Triple(818, 819, 820),
+            WearableType.JACKET to Triple(834, 835, 836),
+            WearableType.GLOVES to Triple(827, 829, 830),
+            WearableType.UNDERSHIRT to Triple(821, 822, 823),
+            WearableType.UNDERPANTS to Triple(824, 825, 826),
+            WearableType.SKIRT to Triple(921, 922, 923),
+        )
+
+        for ((wearableType, ids) in expectedIds) {
+            val params = mapOf(
+                ids.first to 0.2f,
+                ids.second to 0.4f,
+                ids.third to 0.6f,
+            )
+            val (r, g, b) = AvatarLayerCompositor.extractWearableTint(wearableType, params)
+            assertEquals("Red tint mismatch for $wearableType", 0.2f, r, 0.0001f)
+            assertEquals("Green tint mismatch for $wearableType", 0.4f, g, 0.0001f)
+            assertEquals("Blue tint mismatch for $wearableType", 0.6f, b, 0.0001f)
+        }
+
+        // Shirt fit parameters 800..802 must not affect shirt tint.
+        val shirtFitOnly = mapOf(800 to 0.1f, 801 to 0.2f, 802 to 0.3f)
+        assertEquals(
+            Triple(1f, 1f, 1f),
+            AvatarLayerCompositor.extractWearableTint(WearableType.SHIRT, shirtFitOnly),
+        )
+
+        // Tattoo and Universal keep their dedicated tint parameter IDs.
+        assertEquals(
+            Triple(0.3f, 0.5f, 0.7f),
+            AvatarLayerCompositor.extractWearableTint(
+                WearableType.TATTOO,
+                mapOf(1071 to 0.3f, 1072 to 0.5f, 1073 to 0.7f),
+            ),
+        )
+        assertEquals(
+            Triple(0.25f, 0.5f, 0.75f),
+            AvatarLayerCompositor.extractWearableTint(
+                WearableType.UNIVERSAL,
+                mapOf(1200 to 0.25f, 1201 to 0.5f, 1202 to 0.75f),
+            ),
+        )
+
+        // Missing, non-finite, and out-of-range channel values default to 1f or clamp to 0f..1f.
+        assertEquals(
+            Triple(0f, 1f, 1f),
+            AvatarLayerCompositor.extractWearableTint(
+                WearableType.SHIRT,
+                mapOf(803 to -0.5f, 804 to Float.NaN, 805 to 1.5f),
+            ),
+        )
+        assertEquals(
+            Triple(1f, 0.4f, 1f),
+            AvatarLayerCompositor.extractWearableTint(
+                WearableType.PANTS,
+                mapOf(807 to 0.4f, 808 to Float.POSITIVE_INFINITY),
+            ),
+        )
+
+        // Non-clothing wearables always return neutral white tint (1f, 1f, 1f).
+        val nonClothingTypes = listOf(
+            WearableType.SKIN,
+            WearableType.HAIR,
+            WearableType.EYES,
+            WearableType.SHAPE,
+            WearableType.ALPHA,
+            WearableType.PHYSICS,
+        )
+        val arbitraryParams = mapOf(803 to 0.1f, 804 to 0.2f, 805 to 0.3f)
+        for (wearableType in nonClothingTypes) {
+            assertEquals(
+                "Non-clothing $wearableType must return neutral tint",
+                Triple(1f, 1f, 1f),
+                AvatarLayerCompositor.extractWearableTint(wearableType, arbitraryParams),
+            )
+        }
+    }
+
+    @Test
+    fun extractWearableTintMatchesVisualParamsClothingTintSliders() {
+        val tintSlidersByWearable = VisualParams.CLOTHING_SLIDERS
+            .filter { it.label == "Tint Red" || it.label == "Tint Green" || it.label == "Tint Blue" }
+            .groupBy { it.wearableType }
+
+        assertTrue(
+            "Expected clothing tint sliders in VisualParams.CLOTHING_SLIDERS",
+            tintSlidersByWearable.keys.containsAll(listOf(WearableType.SHIRT, WearableType.PANTS, WearableType.SKIRT)),
+        )
+
+        for ((wearableType, sliders) in tintSlidersByWearable) {
+            val redId = sliders.single { it.label == "Tint Red" }.id
+            val greenId = sliders.single { it.label == "Tint Green" }.id
+            val blueId = sliders.single { it.label == "Tint Blue" }.id
+
+            val (r, g, b) = AvatarLayerCompositor.extractWearableTint(
+                wearableType,
+                mapOf(redId to 0.15f, greenId to 0.45f, blueId to 0.85f),
+            )
+            assertEquals("Red slider ID $redId mismatch for $wearableType", 0.15f, r, 0.0001f)
+            assertEquals("Green slider ID $greenId mismatch for $wearableType", 0.45f, g, 0.0001f)
+            assertEquals("Blue slider ID $blueId mismatch for $wearableType", 0.85f, b, 0.0001f)
+        }
+
+        // Fit sliders in VisualParams.CLOTHING_SLIDERS must not alter extracted tint.
+        val fitSlidersByWearable = VisualParams.CLOTHING_SLIDERS
+            .filter { it.label != "Tint Red" && it.label != "Tint Green" && it.label != "Tint Blue" }
+            .groupBy { it.wearableType }
+        for ((wearableType, fitSliders) in fitSlidersByWearable) {
+            val fitParams = fitSliders.associate { it.id to 0.25f }
+            assertEquals(
+                "Fit sliders must not tint $wearableType",
+                Triple(1f, 1f, 1f),
+                AvatarLayerCompositor.extractWearableTint(wearableType, fitParams),
+            )
+        }
     }
 
     @Test
