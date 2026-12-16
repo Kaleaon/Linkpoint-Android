@@ -210,6 +210,7 @@ object SharedSceneDiagnostics {
                 isPrim = !o.isAvatar && !isMeshObj && !isSculptObj,
                 isMouselook = isMouselook,
                 isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
+                attachmentPoint = attachRoot?.attachmentPoint ?: 0,
             )
             val renderState = when {
                 attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint) -> "HUD_ATTACHMENT"

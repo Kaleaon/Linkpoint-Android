@@ -101,6 +101,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.StreamUrlResolver
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
@@ -186,6 +187,31 @@ object SharedMediaLogic {
             }
         }
         return null
+    }
+
+    /**
+     * Builds a synthetic [PickHit] at the center of [faceIndex] on [mediaObj] for HUD menu
+     * Shared Media activation, transforming center surface coordinates `st = (0.5, 0.5)` through
+     * the face's [TextureEntry] appearance via [HudLayout.stCoords].
+     */
+    fun buildHudMenuMediaPickHit(mediaObj: SimObject, faceIndex: Int): PickHit {
+        val centerSt = Vec3(0.5f, 0.5f, 0f)
+        val centerUv = HudLayout.stCoords(
+            u = centerSt.x,
+            v = centerSt.y,
+            app = mediaObj.textures?.face(faceIndex),
+        )
+        return PickHit(
+            obj = mediaObj,
+            distance = 0f,
+            worldPoint = Vec3.ZERO,
+            localPoint = Vec3.ZERO,
+            faceIndex = faceIndex,
+            uv = centerUv,
+            isAvatar = false,
+            fullId = mediaObj.fullId,
+            st = centerSt,
+        )
     }
 
     /**
