@@ -1664,43 +1664,17 @@ private fun OutfitsAndWornTab(
         }
     }
 
-    if (showSaveOutfit) {
-        val pendingThumb = candidateThumbnail
-        SaveOutfitDialog(
-            host = host,
-            candidateThumbnail = pendingThumb,
-            onDismiss = {
-                showSaveOutfit = false
-                candidateThumbnail = null
-            },
-            onSave = { outfitName, saveThumb ->
-                showSaveOutfit = false
-                candidateThumbnail = null
-                scope.launch {
-                    try {
-                        val result = host.session.saveCurrentOutfitResult(outfitName)
-                        val savedFolderId = extractSavedOutfitFolderId(result)
-                        if (saveThumb && pendingThumb != null && savedFolderId != null) {
-                            withContext(Dispatchers.IO) {
-                                val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
-                            }
-                        }
-                        status = OutfitStatusMessage(
-                            text = InventoryActionLogic.formatSaveOutfitResult(result),
-                            isError = !result.isSuccess,
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        status = OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() } ?: "Save failed",
-                            isError = true,
-                        )
-                    }
-                }
-            },
-        )
-    }
+    SaveOutfitDialogHost(
+        visible = showSaveOutfit,
+        host = host,
+        candidateThumbnail = candidateThumbnail,
+        scope = scope,
+        onDismiss = {
+            showSaveOutfit = false
+            candidateThumbnail = null
+        },
+        onStatus = { status = it },
+    )
 
     val pendingRename = renameTarget
     if (pendingRename != null) {
