@@ -327,6 +327,9 @@
     <string name="settings_estate_top_objects_teleported">Teleportiere zu %1$s.</string>
     <string name="settings_estate_top_objects_title">Estate-Top-Objekte</string>
     <string name="settings_estate_top_objects_unnamed_object">Unbenanntes Objekt</string>
+    <string name="settings_gamepad_rumble_summary_off">Aus — Weltereignis-Haptik bleibt auch bei aktivem Gamepad auf dem Telefon</string>
+    <string name="settings_gamepad_rumble_summary_on">Aktiv — leitet Dual-Motor-Rumble ab Android 12 an den aktiven Bluetooth-Controller</string>
+    <string name="settings_gamepad_rumble_title">Gamepad-Rumble</string>
     <string name="settings_graphics_aa_summary">Glatte gezackte Kanten mit FXAA, temporaler TAA oder 4x MSAA auf Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_constrained">TAA und 4x MSAA sind auf leistungsschwachen Geräten deaktiviert; Aus und FXAA bleiben verfügbar</string>
@@ -831,6 +834,14 @@
     <string name="settings_sell_land_uuid_invalid">Gib eine gültige Bewohner-UUID ein.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint ist ein Open-Source-Drittanbieter-Viewer. Es wird nicht von Linden Lab hergestellt, mit Linden Lab verbunden oder von Linden Lab unterstützt. Second Life ist eine Marke von Linden Lab.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_world_haptics_intensity_label">Intensität der Welthaptik</string>
+    <string name="settings_world_haptics_intensity_summary">Skaliert die Stärke der Telefon-Wellenformen und des Bluetooth-Gamepad-Rumbles</string>
+    <string name="settings_world_haptics_quiet_mode_summary_off">Aus — Weltereignis-Vibrationen folgen dem Intensitätsregler und Bitte nicht stören</string>
+    <string name="settings_world_haptics_quiet_mode_summary_on">Aktiv — schaltet Weltereignis-Vibrationen stumm, behält aber UI-Tippfeedback bei</string>
+    <string name="settings_world_haptics_quiet_mode_title">Leiser Modus</string>
+    <string name="settings_world_haptics_summary_off">Aus — Weltereignisse lösen keine Telefon- oder Controller-Vibrationen aus</string>
+    <string name="settings_world_haptics_summary_on">Aktiv — strukturierte Vibrationen für Kollisionen, Teleports, L$-Zahlungen, Sitzen und Landungen</string>
+    <string name="settings_world_haptics_title">Weltereignis-Haptik</string>
     <string name="sound_notif_channel_group_chat_desc">Gruppenchat und Mitteilungen</string>
     <string name="sound_notif_channel_group_chat_title">Gruppenchat &amp; Mitteilungen</string>
     <string name="sound_notif_channel_inventory_offers_desc">Objekt- und Landmarken-Angebote</string>

@@ -317,6 +317,9 @@
     <string name="settings_estate_top_objects_teleported">%1$s(으)로 텔레포트 중입니다.</string>
     <string name="settings_estate_top_objects_title">사유지 상위 오브젝트</string>
     <string name="settings_estate_top_objects_unnamed_object">이름 없는 오브젝트</string>
+    <string name="settings_gamepad_rumble_summary_off">사용 안 함 — 게임패드 사용 중에도 월드 햅틱이 휴대전화에서 유지됩니다</string>
+    <string name="settings_gamepad_rumble_summary_on">사용 — Android 12 이상에서 활성 블루투스 컨트롤러로 듀얼 모터 진동을 전달합니다</string>
+    <string name="settings_gamepad_rumble_title">게임패드 진동</string>
     <string name="settings_graphics_aa_summary">FXAA, 임시 TAA, 또는 Filament에 4x MSAA를 사용하는 매끄러운 끌 가장자리</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA 및 MSAA는 배터리 세이스터가 활성화 된 동안 일시 중지</string>
     <string name="settings_graphics_aa_summary_constrained">제한 기기에서는 TAA와 4x MSAA가 비활성화되며 없음 및 FXAA는 계속 사용할 수 있습니다</string>
@@ -814,6 +817,14 @@
     <string name="settings_sell_land_uuid_invalid">유효한 주민 UUID를 입력하세요.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint는 오픈 소스 제 3 자 뷰어입니다. 그것은, 제휴, 또는 린든 연구소에 의해 승인되지 않습니다. Second Life는 린든 실험실의 상표입니다.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_world_haptics_intensity_label">월드 햅틱 강도</string>
+    <string name="settings_world_haptics_intensity_summary">월드 이벤트용 휴대전화 파형과 블루투스 게임패드 진동 강도를 조절합니다</string>
+    <string name="settings_world_haptics_quiet_mode_summary_off">꺼짐 — 월드 이벤트 진동이 강도 슬라이더와 방해 금지 상태를 따릅니다</string>
+    <string name="settings_world_haptics_quiet_mode_summary_on">켜짐 — 기본 UI 터치 피드백은 유지하면서 월드 이벤트 진동을 음소거합니다</string>
+    <string name="settings_world_haptics_quiet_mode_title">조용한 모드</string>
+    <string name="settings_world_haptics_summary_off">사용 안 함 — 월드 이벤트에서 휴대전화나 컨트롤러 진동을 발생시키지 않습니다</string>
+    <string name="settings_world_haptics_summary_on">사용 — 충돌, 텔레포트, L$ 결제, 앉기 및 착지 시 질감 있는 진동을 재생합니다</string>
+    <string name="settings_world_haptics_title">월드 이벤트 햅틱</string>
     <string name="sound_notif_channel_group_chat_desc">그룹 채팅 및 공지</string>
     <string name="sound_notif_channel_group_chat_title">그룹 채팅 및 공지</string>
     <string name="sound_notif_channel_inventory_offers_desc">항목 및 랜드마크 제안</string>

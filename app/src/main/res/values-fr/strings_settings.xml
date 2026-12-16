@@ -337,6 +337,9 @@
     <string name="settings_estate_top_objects_teleported">Téléportation vers %1$s.</string>
     <string name="settings_estate_top_objects_title">Objets principaux du domaine</string>
     <string name="settings_estate_top_objects_unnamed_object">Objet sans nom</string>
+    <string name="settings_gamepad_rumble_summary_off">Désactivées — l\'haptique du monde reste sur le téléphone même avec une manette active</string>
+    <string name="settings_gamepad_rumble_summary_on">Activées — dirige les vibrations double moteur vers la manette Bluetooth active sur Android 12+</string>
+    <string name="settings_gamepad_rumble_title">Vibrations de la manette</string>
     <string name="settings_graphics_aa_summary">Lisse les bords décalés en utilisant FXAA, TAA temporal ou 4x MSAA sur Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA et MSAA se sont arrêtés pendant que Battery Saver est actif</string>
     <string name="settings_graphics_aa_summary_constrained">TAA et MSAA 4x sont désactivés sur les appareils limités ; Aucun et FXAA restent disponibles</string>
@@ -848,6 +851,14 @@
     <string name="settings_sell_land_uuid_invalid">Saisissez un UUID de résident valide.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint est un visionneur tiers open-source. Il n\'est pas fabriqué par Linden Lab, affilié à celui-ci ou soutenu par celui-ci. Second Life est une marque de commerce de Linden Lab.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_world_haptics_intensity_label">Intensité haptique du monde</string>
+    <string name="settings_world_haptics_intensity_summary">Ajuste la puissance des ondes du téléphone et des vibrations de la manette Bluetooth</string>
+    <string name="settings_world_haptics_quiet_mode_summary_off">Inactif — les vibrations du monde suivent le curseur d\'intensité et Ne pas déranger</string>
+    <string name="settings_world_haptics_quiet_mode_summary_on">Actif — coupe les vibrations d\'événements du monde tout en gardant le retour tactile de l\'interface</string>
+    <string name="settings_world_haptics_quiet_mode_title">Mode silencieux</string>
+    <string name="settings_world_haptics_summary_off">Désactivée — les événements du monde ne déclenchent aucune vibration sur le téléphone ou la manette</string>
+    <string name="settings_world_haptics_summary_on">Activée — vibrations texturées pour collisions, téléportations, paiements L$, assise et atterrissages</string>
+    <string name="settings_world_haptics_title">Haptique des événements du monde</string>
     <string name="sound_notif_channel_group_chat_desc">Chat et avis de groupe</string>
     <string name="sound_notif_channel_group_chat_title">Chat et avis de groupe</string>
     <string name="sound_notif_channel_inventory_offers_desc">Offres d\'objets et de repères</string>

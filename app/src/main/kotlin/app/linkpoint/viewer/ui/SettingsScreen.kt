@@ -668,6 +668,10 @@ internal fun SettingsScreen(
     var lovenseBusy by remember { mutableStateOf(false) }
     var showLovenseControl by remember { mutableStateOf(false) }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    val worldHapticsEnabled by host.worldHapticsEnabled.collectAsState()
+    val gamepadRumbleEnabled by host.gamepadRumbleEnabled.collectAsState()
+    val worldHapticsIntensity by host.worldHapticsIntensity.collectAsState()
+    val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsState()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
@@ -1202,6 +1206,63 @@ internal fun SettingsScreen(
                                             }
                                         },
                                         modifier = Modifier.testTag("settings_haptics_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_world_haptics_title),
+                                        summary =
+                                        stringResource(
+                                            if (worldHapticsEnabled) {
+                                                R.string.settings_world_haptics_summary_on
+                                            } else {
+                                                R.string.settings_world_haptics_summary_off
+                                            },
+                                        ),
+                                        checked = worldHapticsEnabled,
+                                        onCheckedChange = { enabled -> host.setWorldHapticsEnabled(enabled) },
+                                        enabled = hapticsEnabled,
+                                        modifier = Modifier.testTag("settings_world_haptics_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_gamepad_rumble_title),
+                                        summary =
+                                        stringResource(
+                                            if (gamepadRumbleEnabled) {
+                                                R.string.settings_gamepad_rumble_summary_on
+                                            } else {
+                                                R.string.settings_gamepad_rumble_summary_off
+                                            },
+                                        ),
+                                        checked = gamepadRumbleEnabled,
+                                        onCheckedChange = { enabled -> host.setGamepadRumbleEnabled(enabled) },
+                                        enabled = hapticsEnabled && worldHapticsEnabled,
+                                        modifier = Modifier.testTag("settings_gamepad_rumble_toggle"),
+                                    )
+                                    ThemedLabeledSlider(
+                                        label = stringResource(R.string.settings_world_haptics_intensity_label),
+                                        value = worldHapticsIntensity,
+                                        onValueChange = { host.setWorldHapticsIntensity(it) },
+                                        sliderModifier = Modifier.testTag("settings_world_haptics_intensity_slider"),
+                                        valueRange = 0f..1f,
+                                        steps = 9,
+                                        unit = SliderValueUnit.PERCENT,
+                                        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
+                                        summary = stringResource(R.string.settings_world_haptics_intensity_summary),
+                                        enabled = hapticsEnabled && worldHapticsEnabled && !worldHapticsQuietMode,
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_world_haptics_quiet_mode_title),
+                                        summary =
+                                        stringResource(
+                                            if (worldHapticsQuietMode) {
+                                                R.string.settings_world_haptics_quiet_mode_summary_on
+                                            } else {
+                                                R.string.settings_world_haptics_quiet_mode_summary_off
+                                            },
+                                        ),
+                                        checked = worldHapticsQuietMode,
+                                        onCheckedChange = { enabled -> host.setWorldHapticsQuietMode(enabled) },
+                                        enabled = hapticsEnabled && worldHapticsEnabled,
+                                        modifier = Modifier.testTag("settings_world_haptics_quiet_mode_toggle"),
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),

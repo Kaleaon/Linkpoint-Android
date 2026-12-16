@@ -330,6 +330,9 @@
     <string name="settings_estate_top_objects_teleported">Teleporting to %1$s.</string>
     <string name="settings_estate_top_objects_title">Estate Top Objects</string>
     <string name="settings_estate_top_objects_unnamed_object">Unnamed Object</string>
+    <string name="settings_gamepad_rumble_summary_off">Disabled — world event haptics stay on the phone even while using a gamepad</string>
+    <string name="settings_gamepad_rumble_summary_on">Enabled — routes dual-motor rumble to the active Bluetooth controller on Android 12+</string>
+    <string name="settings_gamepad_rumble_title">Gamepad Rumble</string>
     <string name="settings_graphics_aa_summary">Smooths jagged edges using FXAA, temporal TAA, or 4x MSAA on Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
     <string name="settings_graphics_aa_summary_constrained">TAA and 4x MSAA are disabled on constrained devices; None and FXAA remain available</string>
@@ -836,6 +839,14 @@
     <string name="settings_sell_land_uuid_invalid">Enter a valid resident UUID.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
+    <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
+    <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>
+    <string name="settings_world_haptics_quiet_mode_summary_on">Active — silences world event vibrations while keeping basic UI touch feedback</string>
+    <string name="settings_world_haptics_quiet_mode_title">Quiet Mode</string>
+    <string name="settings_world_haptics_summary_off">Disabled — in-world events will not trigger phone or controller vibrations</string>
+    <string name="settings_world_haptics_summary_on">Enabled — textured vibrations for collisions, teleports, L$ payments, sitting, and landings</string>
+    <string name="settings_world_haptics_title">World Event Haptics</string>
     <string name="sound_notif_channel_group_chat_desc">Group chat and notices</string>
     <string name="sound_notif_channel_group_chat_title">Group Chat &amp; Notices</string>
     <string name="sound_notif_channel_inventory_offers_desc">Item and landmark offers</string>
