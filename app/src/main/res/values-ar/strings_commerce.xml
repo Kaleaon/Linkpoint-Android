@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convert.dae  ⁇  glTF 2.0</string>
+    <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">تحويل .dae ← glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">(أ) تحويل الهندسة المحتوية على (كولادا XML)، والأوضاع العادية، والأشعة فوق البنفسجية، والمواد إلى ثنائي glTF 2.0 (glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">إعادة التحويل إلى glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">انقذوا</string>
     <string name="commerce_buy_land_balance_unavailable">ولا يوجد حالياً رصيد حي من طراز L$، وهو تجديد للتحقق من الأموال.</string>
-    <string name="commerce_buy_land_confirm_price">Confirm Purchase ; L$ %1$s</string>
+    <string name="commerce_buy_land_confirm_price">تأكيد الشراء · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">أنا أقبل عهد العقارات</string>
     <string name="commerce_buy_land_covenant_empty">بطاقة الإيستات التذكارية فارغة</string>
     <string name="commerce_buy_land_covenant_error">لا يمكن تحميل الوعاء العقاري: %1$s</string>
@@ -25,7 +25,7 @@
     <string name="commerce_buy_land_select_group">الفريق المختار</string>
     <string name="commerce_buy_land_sent">تم إرسال طلب شراء القطعة مقابل L$ %1$s.</string>
     <string name="commerce_buy_land_shortfall">الرصيد غير الكافي: مختصر من طراز L$ %1$s</string>
-    <string name="commerce_buy_land_subtitle">%1$s ; %2$s m2</string>
+    <string name="commerce_buy_land_subtitle">%1$s · %2$s م²</string>
     <string name="commerce_buy_land_title">شراء أرض</string>
     <string name="commerce_grid_search_activate_tag">النشاط التافه</string>
     <string name="commerce_grid_search_apply_filters">تطبيق الفلاتر</string>
@@ -40,7 +40,7 @@
     <string name="commerce_grid_search_filters_count">الفلاتر (%1$d)</string>
     <string name="commerce_grid_search_find">اعثروا على</string>
     <string name="commerce_grid_search_group_chat">دردشة المجموعة</string>
-    <string name="commerce_grid_search_host_profile">Profile</string>
+    <string name="commerce_grid_search_host_profile">ملف المضيف</string>
     <string name="commerce_grid_search_invite_only">دعوة فقط</string>
     <string name="commerce_grid_search_joining_group">جارٍ الانضمام…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">يتطلب الانضمام إلى %1$s رسوم عضوية قدرها L$%2$s. اضغط على تأكيد الانضمام للمتابعة.</string>
@@ -59,7 +59,7 @@
     <string name="commerce_grid_search_no_groups">لم تطابق أي مجموعات بحثك.</string>
     <string name="commerce_grid_search_no_people">لم يطابق أي مقيمين بحثك.</string>
     <string name="commerce_grid_search_no_places">لم تطابق أي أماكن بحثك.</string>
-    <string name="commerce_grid_search_owner_profile">Profile Owner Prof</string>
+    <string name="commerce_grid_search_owner_profile">ملف المالك</string>
     <string name="commerce_grid_search_page_number">صفحة %1$d</string>
     <string name="commerce_grid_search_previous_page">السابق</string>
     <string name="commerce_grid_search_region_apply">تطبيق</string>
@@ -111,7 +111,7 @@
     <string name="commerce_mesh_upload_files_tga_j2k">الملفات (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">اسم المخزون</string>
     <string name="commerce_mesh_upload_next_owner_permissions">الرخصة التالية:</string>
-    <string name="commerce_mesh_upload_photo_picker">Photo picker</string>
+    <string name="commerce_mesh_upload_photo_picker">منتقي الصور</string>
     <string name="commerce_notecard_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_notecard_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="commerce_object_buy_cancel">إلغاء</string>
@@ -146,17 +146,17 @@
     <string name="commerce_upload_animation_priority_range">أولوية التقدير )٠-٦(</string>
     <string name="commerce_upload_balance_pill">الرصيد: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">التأثير الأرضي: %1$s ; Download %2$s ; Physics %3$s ; Server %4$s</string>
-    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD</string>
+    <string name="commerce_upload_multi_lod_physics_hull">متعدد مستويات التفاصيل وهيكل الفيزياء</string>
     <string name="commerce_upload_quoted_fee_remaining">الرسوم المقدّرة: %1$s  →  المتبقي: %2$s</string>
     <string name="commerce_upload_refresh_balance">الرصيد الحر</string>
-    <string name="commerce_upload_server_fee_quote">SERVER FE QUOTE</string>
+    <string name="commerce_upload_server_fee_quote">تقدير رسوم الخادم</string>
     <string name="upload_choose_file">اختر ملف %1$s…</string>
     <string name="upload_folder_current">الملاك الحالي</string>
     <string name="upload_folder_default">التخلف (%1$s)</string>
     <string name="upload_grid_no_cap">تحميل الأصول المحظورة في هذه المنطقة</string>
-    <string name="upload_grid_offline">ليس متصلاً بشبكة لازال بإمكانك تحويل \"الـ \"ج.ت.ت.ت.ت.ت.ع.ت</string>
+    <string name="upload_grid_offline">غير متصل بشبكة — لا يزال بإمكانك تحويل .dae إلى glTF 2.0 وحفظ .glb محلياً.</string>
     <string name="upload_grid_ready">الهدف: %1$s</string>
-    <string name="upload_panel_subtitle">Meshes (.dae  ⁇  glTF 2.0), Images, Animations, seems, Materials \" Scripts</string>
+    <string name="upload_panel_subtitle">المجسمات (.dae إلى glTF 2.0)، الصور، الحركات، الأصوات، المواد والسكربتات</string>
     <string name="upload_panel_title">مجموعة الأصول المحلية</string>
     <string name="upload_perm_copy">نسخ</string>
     <string name="upload_perm_modify">تعديل</string>

@@ -64,6 +64,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
+    "tools/ci/audit_r8_outputs.py"
 )
 
 in_git_repo=false

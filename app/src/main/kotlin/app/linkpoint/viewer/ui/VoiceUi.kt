@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -122,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -2232,7 +2232,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
+                ThemedIconButton(
                     onClick = onCopyTranscript,
                     enabled = state.hasTranscript,
                     modifier = Modifier
@@ -2246,7 +2246,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = onSaveTranscript,
                     enabled = state.hasTranscript,
                     modifier = Modifier
@@ -2260,7 +2260,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = onHideCaptions,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

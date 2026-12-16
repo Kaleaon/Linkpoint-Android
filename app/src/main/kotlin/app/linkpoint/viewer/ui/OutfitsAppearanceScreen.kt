@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -111,9 +110,11 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -518,6 +519,32 @@ internal suspend fun executeOutfitWearAction(
 }
 
 /**
+ * Runs an outfit folder removal coroutine action at the UI boundary so recoverable inventory or
+ * network failures surface a clean status message without crashing the main thread.
+ */
+internal suspend fun executeOutfitRemoveAction(
+    folderName: String,
+    fallbackSuccess: String = "Removed $folderName",
+    fallbackError: String = "Could not remove $folderName",
+    action: suspend () -> OutfitActionResult,
+): OutfitStatusMessage = try {
+    val res = action()
+    OutfitStatusMessage(
+        text = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+            ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
+        },
+        isError = res !is OutfitActionResult.Success && res !is OutfitActionResult.NotWorn,
+    )
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    OutfitStatusMessage(
+        text = e.message?.takeIf { it.isNotBlank() } ?: fallbackError,
+        isError = true,
+    )
+}
+
+/**
  * Runs an inventory folder fetch at the UI boundary, rethrowing [CancellationException] and
  * returning a user-facing error message on failure (or `null` on success).
  */
@@ -850,7 +877,7 @@ private fun OutfitsAndWornTab(
                 title = "Outfits & Currently Worn",
                 subtitle = "Save, rename, wear saved outfits, manage BoM layers & rebake textures",
                 headerActions = {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = {
                             scope.launch {
                                 loading = true
@@ -973,7 +1000,7 @@ private fun OutfitsAndWornTab(
                     trailingIcon =
                     if (searchQuery.isNotEmpty()) {
                         {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { searchQuery = "" },
                                 modifier =
                                 Modifier
@@ -1221,6 +1248,24 @@ private fun OutfitsAndWornTab(
                                     }
                                 }
                             },
+                            onRemove = {
+                                if (busyOutfitId != null) return@SavedOutfitLookbookCard
+                                busyOutfitId = folder.id
+                                scope.launch {
+                                    try {
+                                        status =
+                                            executeOutfitRemoveAction(
+                                                folderName = folder.name,
+                                                fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                                fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                            ) {
+                                                host.session.removeOutfitFolderResult(folder.id)
+                                            }
+                                    } finally {
+                                        busyOutfitId = null
+                                    }
+                                }
+                            },
                             onRename = { renameTarget = folder },
                             onDelete = { deleteTarget = folder },
                             modifier = Modifier.weight(1f),
@@ -1308,6 +1353,24 @@ private fun OutfitsAndWornTab(
                                 status =
                                     executeOutfitWearAction(folder.name, replace = false) {
                                         host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    }
+                            } finally {
+                                busyOutfitId = null
+                            }
+                        }
+                    },
+                    onRemove = {
+                        if (busyOutfitId != null) return@SavedOutfitLookbookCard
+                        busyOutfitId = folder.id
+                        scope.launch {
+                            try {
+                                status =
+                                    executeOutfitRemoveAction(
+                                        folderName = folder.name,
+                                        fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                        fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                    ) {
+                                        host.session.removeOutfitFolderResult(folder.id)
                                     }
                             } finally {
                                 busyOutfitId = null
@@ -1686,7 +1749,7 @@ private fun OutfitsAndWornTab(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SavedOutfitLookbookCard(
+internal fun SavedOutfitLookbookCard(
     host: ViewerHost,
     inv: app.linkpoint.core.model.InventoryState,
     folder: app.linkpoint.core.model.InventoryFolder,
@@ -1700,6 +1763,7 @@ private fun SavedOutfitLookbookCard(
     onRefreshThumbnail: () -> Unit,
     onWear: () -> Unit,
     onAdd: () -> Unit,
+    onRemove: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1860,6 +1924,17 @@ private fun SavedOutfitLookbookCard(
                         onClick = onAdd,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
                     )
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_outfit_lookbook_remove),
+                        icon = Icons.Filled.RemoveCircleOutline,
+                        enabled = !isOutfitSwapBusy,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            stringResource(R.string.world_outfit_lookbook_remove),
+                            folder.name,
+                        ),
+                        onClick = onRemove,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_remove_${folder.id}"),
+                    )
                     if (isThisOutfitBusy) {
                         CrystalLoader(
                             modifier = Modifier
@@ -2009,9 +2084,7 @@ internal fun AppearanceEditorTab(
 
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
-        if (currentDraft.isSlotDirty(selectedSlot, wornItemId) &&
-            currentDraft.activeWearableFor(selectedSlot, wornItemId) != null
-        ) {
+        if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
             return@LaunchedEffect
         }
         host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
@@ -2048,6 +2121,13 @@ internal fun AppearanceEditorTab(
             isSlotDirty = isSlotDirty,
             canModify = canModify,
             hasRequiredCap = isConnected && host.session.canSaveWearableInPlace(selectedSlot, wornItemId),
+            saving = savingWearable,
+            syncActive = isSyncActive,
+        )
+    val canEditSliders =
+        BodyShapeEditorLogic.canEditWearableSliders(
+            loadState = slotLoadState,
+            hasActiveWearable = activeWearable != null,
             saving = savingWearable,
             syncActive = isSyncActive,
         )
@@ -2243,7 +2323,7 @@ internal fun AppearanceEditorTab(
                             } else {
                                 slot.label
                             }
-                        Surface(
+                        ThemedClickableSurface(
                             onClick = { selectedSlot = slot },
                             shape = LocalLinkpointLook.current.chipShape,
                             color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
@@ -2879,7 +2959,7 @@ internal fun AppearanceEditorTab(
                         trailingIcon =
                         if (shapeSearchQuery.isNotEmpty()) {
                             {
-                                IconButton(onClick = { shapeSearchQuery = "" }) {
+                                ThemedIconButton(onClick = { shapeSearchQuery = "" }) {
                                     Icon(
                                         Icons.Filled.Close,
                                         contentDescription =
@@ -2967,6 +3047,7 @@ internal fun AppearanceEditorTab(
                                     }
                                 }
                             },
+                            enabled = canEditSliders,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
                         ) {
@@ -3035,6 +3116,7 @@ internal fun AppearanceEditorTab(
                                             host.appearanceDraft.onSliderDragFinished()
                                         },
                                         valueRange = 0f..1f,
+                                        enabled = canEditSliders,
                                         unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
                                         valueFormatter =
                                         if (isWearableHover) {
@@ -3129,6 +3211,7 @@ internal fun AppearanceEditorTab(
                                             applyPreview(updatedWearable, nextParams, editedSpec = spec)
                                         },
                                         valueRange = 0f..1f,
+                                        enabled = canEditSliders,
                                         unit = SliderValueUnit.PERCENT,
                                         sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
                                     )

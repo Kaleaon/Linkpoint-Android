@@ -214,7 +214,7 @@
     <string name="settings_connection_subtitle_reconnect_off">自動再接続オフ</string>
     <string name="settings_connection_subtitle_reconnect_on">自動再接続</string>
     <string name="settings_controller_mapping_dia_actions">アクション</string>
-    <string name="settings_controller_mapping_dia_all">すべて すべて</string>
+    <string name="settings_controller_mapping_dia_all">すべて</string>
     <string name="settings_controller_mapping_dia_bind">ビンド%1$s</string>
     <string name="settings_controller_mapping_dia_clear_pad">明確なパッド</string>
     <string name="settings_controller_mapping_dia_d_pad">D-PAD</string>
@@ -461,8 +461,8 @@
     <string name="settings_mcp_control_center_copy_token">コピートークン</string>
     <string name="settings_mcp_control_center_copy_url">URL のコピー</string>
     <string name="settings_mcp_control_center_emergency_kill_switch">緊急キルスイッチ</string>
-    <string name="settings_mcp_control_center_encrypted_relay_websocket_url_wss">暗号化されたリレーWebSocket URL(ws://)</string>
-    <string name="settings_mcp_control_center_internet_security_active_tls_https">アクティブインターネットセキュリティ: TLS (https:// または ws://)、Keystore Bearerトークン、Host allowlist、per-IP brute-force レート制限 (HTTP 429) が施行されます。</string>
+    <string name="settings_mcp_control_center_encrypted_relay_websocket_url_wss">暗号化リレー WebSocket URL (wss://)</string>
+    <string name="settings_mcp_control_center_internet_security_active_tls_https">インターネットセキュリティ有効: TLS (https:// または wss://)、Keystore Bearer トークン、ホスト許可リスト、IP ごとの総当たり攻撃レート制限 (HTTP 429) が適用されています。</string>
     <string name="settings_mcp_control_center_local_loopback">ローカルループバック: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP サーバーとインターネット橋</string>
     <string name="settings_mcp_control_center_network_access_scope">ネットワークアクセススコープ</string>

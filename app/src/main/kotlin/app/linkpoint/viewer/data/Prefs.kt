@@ -561,6 +561,7 @@ class Prefs(
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
+        const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
@@ -708,6 +709,7 @@ class Prefs(
                         storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
                 }
         }
@@ -1850,6 +1852,52 @@ class Prefs(
         .mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }
         .sorted()
         .joinToString(",")
+
+    /**
+     * Persisted per-group mute and timed snooze rules (indefinite or epoch-millisecond expiry),
+     * scoped per grid. Until-relog snoozes are intentionally kept in memory only.
+     */
+    var groupChatMuteRules: Map<UUID, PersistedGroupSilence>
+        get() = loadGroupChatMuteRules()
+        set(v) = saveGroupChatMuteRules(v)
+
+    fun loadGroupChatMuteRules(
+        gridScope: String = activeGridCacheKey,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Map<UUID, PersistedGroupSilence> {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope"
+        val raw = sp.getString(canonicalKey, null) ?: return emptyMap()
+        val decoded = GroupChatSilenceCodec.decode(raw, nowMs = nowMs)
+        val normalized = GroupChatSilenceCodec.encode(decoded, nowMs = nowMs)
+        if (normalized != raw) {
+            sp.edit {
+                if (normalized.isEmpty()) {
+                    remove(canonicalKey)
+                } else {
+                    putString(canonicalKey, normalized)
+                }
+            }
+        }
+        return decoded
+    }
+
+    fun saveGroupChatMuteRules(
+        rules: Map<UUID, PersistedGroupSilence>,
+        gridScope: String = activeGridCacheKey,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope"
+        val serialized = GroupChatSilenceCodec.encode(rules, nowMs = nowMs)
+        sp.edit {
+            if (serialized.isEmpty()) {
+                remove(canonicalKey)
+            } else {
+                putString(canonicalKey, serialized)
+            }
+        }
+    }
 
     /** Require an unmetered Wi-Fi connection before automatically downloading ~30 MB ML Kit language packs. */
     var chatTranslationWifiOnly: Boolean

@@ -270,6 +270,7 @@
     <string name="social_info_filter_all">alle</string>
     <string name="social_info_filter_destination_folders">Filterzielordner</string>
     <string name="social_info_filter_destination_folders_2">Filterzielordner …</string>
+    <string name="social_info_folder_fallback">Ordner</string>
     <string name="social_info_folder_name">Name des Ordners</string>
     <string name="social_info_group_notices_count">Gruppenmitteilungen (%1$d)</string>
     <string name="social_info_has_attachment_suffix">\" · Hat Attachment\"</string>
@@ -301,6 +302,11 @@
     <string name="social_info_protected_system_folders">Geschützte Systemordner können nicht umbenannt, verschoben oder gelöscht werden.</string>
     <string name="social_info_read">Lesen</string>
     <string name="social_info_read_notecard">Lesen Sie Notizkarte</string>
+    <string name="social_info_remove_folder_chip">Entfernen</string>
+    <string name="social_info_remove_folder_failed_fallback">Elemente aus \"%1$s\" konnten nicht entfernt werden.</string>
+    <string name="social_info_remove_folder_success_fallback">%1$d Elemente aus \"%2$s\" entfernt.</string>
+    <string name="social_info_remove_from_current_outfit">Aus aktuellem Outfit entfernen</string>
+    <string name="social_info_remove_from_current_outfit_desc">Legt getragene Kleidung, Anhänge und Gesten aus diesem Ordner ab</string>
     <string name="social_info_remove_from_layer">Entfernen von %1$s</string>
     <string name="social_info_rename">Umbenennung</string>
     <string name="social_info_required_body_part_cannot_be">Erforderliches Körperteil kann nicht ohne Ersatz entfernt werden</string>
@@ -577,6 +583,6 @@
     <string name="system_dialog_offer_from">Aus: %1$s</string>
     <string name="system_dialog_offer_from_task">Von: %1$s (Scripted Object)</string>
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
-    <string name="system_dialog_queue_counter">1 %1$d</string>
+    <string name="system_dialog_queue_counter">1 VON %1$d</string>
     <string name="system_dialog_script_owner">Eigentümer: %1$s</string>
 </resources>

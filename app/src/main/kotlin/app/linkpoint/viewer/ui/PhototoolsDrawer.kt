@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -278,6 +279,7 @@ fun PhototoolsDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        playCloseSound = false,
         modifier = modifier.testTag("phototools_drawer"),
     ) {
         Column(

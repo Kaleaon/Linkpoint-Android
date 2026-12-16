@@ -263,7 +263,7 @@
     <string name="settings_estate_tools_buy_pass_sent">L$ %1$s에 대 한 소포 액세스 패스.</string>
     <string name="settings_estate_tools_buy_pass_title">Parcel Access Pass를 구매하세요</string>
     <string name="settings_estate_tools_cancel_restart">자주 묻는 질문</string>
-    <string name="settings_estate_tools_confirm">의 의 의</string>
+    <string name="settings_estate_tools_confirm">확인</string>
     <string name="settings_estate_tools_covenant_updated">언젠가 업데이트 됨: %1$s</string>
     <string name="settings_estate_tools_deed_group">Deed 그룹: %1$s</string>
     <string name="settings_estate_tools_deed_parcel_to_group">그룹에 소포를 넣으십시오</string>
@@ -462,7 +462,7 @@
     <string name="settings_mcp_control_center_copy_url">URL 복사</string>
     <string name="settings_mcp_control_center_emergency_kill_switch">긴급 킬 스위치</string>
     <string name="settings_mcp_control_center_encrypted_relay_websocket_url_wss">암호화된 릴레이 WebSocket URL (wss://)</string>
-    <string name="settings_mcp_control_center_internet_security_active_tls_https">인터넷 보안 활성 : TLS (https:// 또는 wsss://), Keystore Bearer 토큰, 호스트 허용 목록 및 per-IP brute-force rate limiting (HTTP 429)는 시행됩니다.</string>
+    <string name="settings_mcp_control_center_internet_security_active_tls_https">인터넷 보안 활성: TLS (https:// 또는 wss://), Keystore Bearer 토큰, 호스트 허용 목록 및 IP별 무차별 대입 속도 제한(HTTP 429)이 적용됩니다.</string>
     <string name="settings_mcp_control_center_local_loopback">국부적으로 루프백: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP 서버 및 인터넷 브리지</string>
     <string name="settings_mcp_control_center_network_access_scope">네트워크 액세스 범위</string>
@@ -511,7 +511,7 @@
     <string name="settings_outfit_bom_dialogs_open_shape_studio">Body Shape Studio에서 편집하기</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">제품 이름</string>
     <string name="settings_outfit_bom_dialogs_rebake">리베이크</string>
-    <string name="settings_outfit_bom_dialogs_rebaking">Rebaking …</string>
+    <string name="settings_outfit_bom_dialogs_rebaking">다시 굽는 중…</string>
     <string name="settings_outfit_bom_dialogs_rename">이름 *</string>
     <string name="settings_outfit_bom_dialogs_rename_outfit">이름 필수</string>
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">저장 &amp; 착용</string>
@@ -530,7 +530,7 @@
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s 착용 가능 (%2$s BoM 층) · %3$s 클래식 슬롯 (s) BoM-active</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID를 적용하십시오</string>
     <string name="settings_outfits_appearance_attachment">관련 기사</string>
-    <string name="settings_outfits_appearance_body_shape">의 의 의</string>
+    <string name="settings_outfits_appearance_body_shape">외형</string>
     <string name="settings_outfits_appearance_body_shape_studio">바디 모양 스튜디오</string>
     <string name="settings_outfits_appearance_clear_texture">지우기</string>
     <string name="settings_outfits_appearance_close_sheet">가까운 몸 모양 스튜디오</string>

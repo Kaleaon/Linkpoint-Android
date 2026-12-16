@@ -115,7 +115,7 @@
     <string name="outfits_view_mode_list">Lista</string>
     <string name="outfits_view_mode_toggle_cd">Alternar vista de cuadrícula o lista de atuendos</string>
     <string name="render_engine_filament_subtitle">Materiales PBR de base física, cielo IBL, sombras de sol cascadas, y florecer</string>
-    <string name="render_engine_gles_subtitle">Ligero GLES 3.0 (con ES 2.0 retroceso) motor de tono &amp;amp; lista de atracción modelado en Lumiya</string>
+    <string name="render_engine_gles_subtitle">Motor ligero de shaders y listas de dibujo GLES 3.0 (con respaldo ES 2.0) inspirado en Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonar terreno</string>
     <string name="settings_abandon_land_message">¿Abandonar permanentemente \"%1$s\" (%2$s m²)? La propiedad volverá de inmediato a Governor Linden o al propietario de la finca. Esta acción no se puede deshacer.</string>
     <string name="settings_abandon_land_sent">Solicitud enviada para abandonar \"%1$s\".</string>
@@ -147,7 +147,7 @@
     <string name="settings_cache_cached_grids_title">Grids en caché</string>
     <string name="settings_cache_confirm_clear_bucket_message">Elimina todos los archivos en caché en %1$s. Los activos serán recargados según sea necesario.</string>
     <string name="settings_cache_confirm_clear_bucket_title">¿Despejado %1$s Cache?</string>
-    <string name="settings_cache_confirm_switch_root_action">Interruptor &amp;amp; Wipe</string>
+    <string name="settings_cache_confirm_switch_root_action">Cambiar y borrar</string>
     <string name="settings_cache_confirm_switch_root_message">Moving caches to %1$s limpia los buffers de streaming activos y elimina el directorio anterior de raíz de caché.</string>
     <string name="settings_cache_confirm_switch_root_title">¿Cubierta de la centralita de conmutación?</string>
     <string name="settings_cache_limit_error_gb">Entre 0,25 y 100 GB</string>
@@ -220,7 +220,7 @@
     <string name="settings_connection_auto_reconnect_summary_on">Activo — si la conexión cae o cambia las redes, Linkpoint vuelve a conectarse en su última ubicación automáticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconectar después del cambio de red</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
-    <string name="settings_connection_panel_title">Conexión \" Antecedentes \"</string>
+    <string name="settings_connection_panel_title">Conexión y segundo plano</string>
     <string name="settings_connection_subtitle_battery_optimized">Batería optimizada</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batería sin restricciones</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconexión apagado</string>
@@ -261,7 +261,7 @@
     <string name="settings_developer_settings_configured_render_profile">Perfil de Render configurado</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s · Eco=%2$s · Preload=%3$s colado / %4$s listo / %5$s completo</string>
     <string name="settings_developer_settings_export_all_bug_reports_to">Exportar todos los informes de errores a las descargas (%1$s)</string>
-    <string name="settings_developer_settings_export_session_telemetry_log_to">Sesión de Exportación \" Telemetry Log to Downloads</string>
+    <string name="settings_developer_settings_export_session_telemetry_log_to">Exportar registro de sesión y telemetría a Descargas</string>
     <string name="settings_developer_settings_open_full_bug_reports_filamat">Informes completos de errores abiertos &amp;gt; Diagnósticos .filamat</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Consejo: Mientras que en la vista 3D World, puede cerrar la Superposición de Monitor de Rendimiento directamente desde su encabezado o re-enable en cualquier momento aquí.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Dibujo: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
@@ -400,7 +400,7 @@
     <string name="settings_lovense_enable_summary_off">Desactivado por defecto — no hay tráfico de red local y no se requieren permisos Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Reenvía comandos hápticos OwnerSay autorizados a Lovense Remote / Connect en tu teléfono o LAN</string>
     <string name="settings_lovense_enable_title">Activar la API estándar Lovense</string>
-    <string name="settings_lovense_hide_control_sheet">Ocultar el control &amp;amp; Panic Stop</string>
+    <string name="settings_lovense_hide_control_sheet">Ocultar control y parada de pánico</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 o LAN IP)</string>
     <string name="settings_lovense_http_port_label">Puerto HTTP</string>
     <string name="settings_lovense_https_port_label">Puerto HTTPS</string>
@@ -410,7 +410,7 @@
     <string name="settings_lovense_intensity_cap_summary">Abrazaderas todos los niveles de motor de función y patrón en este techo</string>
     <string name="settings_lovense_last_status">Último estado: %1$s</string>
     <string name="settings_lovense_no_toys_yet">Sin juguetes descubiertos todavía. Usar Ajustes → Lovense Haptics → Descubra juguetes (GetToys).</string>
-    <string name="settings_lovense_open_control_sheet">Control abierto &amp;amp; Hoja de parada de pánico</string>
+    <string name="settings_lovense_open_control_sheet">Abrir panel de control y parada de pánico</string>
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · Batería: %3$s</string>
     <string name="settings_lovense_paired_toys_header">Juguetes pareados (%1$d)</string>
     <string name="settings_lovense_panel_title">Hápticos Lovense (API estándar)</string>
@@ -483,21 +483,21 @@
     <string name="settings_mcp_control_center_copy_token">Copia Token</string>
     <string name="settings_mcp_control_center_copy_url">Copiar URL</string>
     <string name="settings_mcp_control_center_emergency_kill_switch">Interruptor de emergencia</string>
-    <string name="settings_mcp_control_center_encrypted_relay_websocket_url_wss">URL de Relay WebSocket cifrada (ws://)</string>
+    <string name="settings_mcp_control_center_encrypted_relay_websocket_url_wss">URL de WebSocket de retransmisión cifrada (wss://)</string>
     <string name="settings_mcp_control_center_internet_security_active_tls_https">Funcionarios de seguridad en Internet: TLS (https:// o wss://), Keystore Bearer token, Host allowlist y per-IP brute-force limiting (HTTP 429) se aplican.</string>
     <string name="settings_mcp_control_center_local_loopback">Loopback local: %1$s</string>
-    <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP Server &amp;amp; Internet Bridge</string>
+    <string name="settings_mcp_control_center_mcp_server_internet_bridge">Servidor MCP y puente de Internet</string>
     <string name="settings_mcp_control_center_network_access_scope">Ámbito de acceso a la red</string>
     <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Una vez que un cliente MCP externo conecta localmente o a través de Internet, cada llamada de lectura, rapidez y herramienta aparece aquí.</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">URL de HTTPS pública (Túnel / Proxy inverso)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">Perfiles de Permisión Rápida</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Reactivar servidor MCP</string>
     <string name="settings_mcp_control_center_relay_registration_token">Token de registro de relés (WSS Handshake)</string>
-    <string name="settings_mcp_control_center_relay_token_separation_note">Separar de su ficha local MCP Bearer, que se verifica por marco dentro de los sobres del cliente.</string>
+    <string name="settings_mcp_control_center_relay_token_separation_note">Se envía solo durante el protocolo de enlace de retransmisión wss://. Independiente de tu token Bearer MCP local, que se verifica en cada trama dentro de los sobres del cliente.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Token de relé giratorio</string>
     <string name="settings_mcp_control_center_rotate_token">Token de rotación</string>
     <string name="settings_mcp_control_center_safety_floor_world_building_tools">Piso de seguridad: Las herramientas del edificio mundial siempre requieren confirmación explícita cuando están habilitadas.</string>
-    <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Interruptor rápido entre la gobernanza de sólo lectura bloqueada y el control de aplicaciones completas no deseado \" E2E Testing (World Building siempre se queda Pregunta).</string>
+    <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Cambia rápidamente entre el modo bloqueado de solo lectura y el control total desatendido de la aplicación y pruebas E2E (la construcción en el mundo siempre pregunta).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Certificado SHA-256 Fingerprint (Client Pinning)</string>
     <string name="settings_mcp_hud_agent_action_request">Solicitud de acción del agente</string>
     <string name="settings_mcp_hud_allow_for_session">Permiso para el período de sesiones</string>
@@ -538,7 +538,7 @@
     <string name="settings_outfit_bom_dialogs_rebaking">Rebajar…</string>
     <string name="settings_outfit_bom_dialogs_rename">Renombrar</string>
     <string name="settings_outfit_bom_dialogs_rename_outfit">Renombrar atuendo</string>
-    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Guardar &amp;amp; Wear</string>
+    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Guardar y vestir</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Guardar el ajuste actual</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">Ahorro</string>
     <string name="settings_outfit_bom_dialogs_save_shape_desc">Crea una nueva forma modificable que se puede usar en piezas corporales, la usa y solicita un pastel de Apariencia de Servidor-Side.</string>
@@ -550,7 +550,7 @@
     <string name="settings_outfit_bom_dialogs_wearable_no_modify">No modificar el permiso</string>
     <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Parte del cuerpo requerido: use un reemplazo para cambiar esta ranura.</string>
     <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Ranura: %1$s</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables \" Bakes on Mesh</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Prendas y Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (%2$s capas BoM) · %3$s tragaperras clásicas (s) BoM-activo</string>
     <string name="settings_outfits_appearance_apply_uuid">Aplicar UUID</string>
     <string name="settings_outfits_appearance_attachment">Adjunción</string>
@@ -578,7 +578,7 @@
     <string name="settings_outfits_appearance_layers_header">Capas</string>
     <string name="settings_outfits_appearance_live_3d_preview">Avance 3D en vivo</string>
     <string name="settings_outfits_appearance_live_shape_morphs">Morphs de forma viva</string>
-    <string name="settings_outfits_appearance_live_shape_subtitle">Actualizaciones de los volúmenes de colisión de malla instalados localmente &amp;amp; sincroniza VisualParams a la red</string>
+    <string name="settings_outfits_appearance_live_shape_subtitle">Actualiza los volúmenes de colisión de malla ajustada localmente y sincroniza VisualParams con la cuadrícula</string>
     <string name="settings_outfits_appearance_loading_wearable">Carga usable…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Aún no hay texturas cargadas en inventario. Abre la carpeta Textures o pega una textura UUID a continuación.</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modificar el artículo — use Guardar como Copiar</string>
@@ -653,7 +653,7 @@
     <string name="settings_panel_state_expanded">Expandido</string>
     <string name="settings_parcel_admin_add_allowed">Añadir permitido</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzado: introduzca UUID</string>
-    <string name="settings_parcel_admin_allowed">(%1$s)</string>
+    <string name="settings_parcel_admin_allowed">Permitidos (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica un cepillo de terreno Second Life ModifyLand centrado en las coordenadas actuales de tu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplicar el cepillo %1$s aquí</string>
     <string name="settings_parcel_admin_apply_permissions">Aplicar permisos</string>

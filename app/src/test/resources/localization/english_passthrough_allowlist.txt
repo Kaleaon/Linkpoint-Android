@@ -70,6 +70,7 @@ string:world_world_action_uuid
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
 string:frame_rate_cap_auto
+string:group_land_area_sqm
 string:group_tab_roles
 string:inventory_properties_sale_original
 string:login_disconnect_chat_tab_local
@@ -93,6 +94,7 @@ string:world_world_objs_fps_mb
 [values-pt-rBR]
 string:chat_link_clipboard_link_label
 string:frame_rate_cap_auto
+string:group_land_area_sqm
 string:inventory_properties_sale_original
 string:login_disconnect_chat_tab_local
 string:notecard_asset_type_item
@@ -114,11 +116,19 @@ string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
 
 [values-fr]
+plurals:blacklist_summary_permanent_count[one]
+plurals:chat_conference_participant_count[many]
+plurals:chat_conference_participant_count[one]
+plurals:chat_conference_participant_count[other]
+plurals:notif_conversations_count[many]
+plurals:notif_conversations_count[one]
+plurals:notif_conversations_count[other]
 string:blacklist_filter_permanent
 string:blacklist_scope_permanent
 string:chat_conference_roster
 string:commerce_grid_search_page_number
 string:frame_rate_cap_auto
+string:group_land_area_sqm
 string:group_post_notice_body
 string:group_role_description_label
 string:hud_layout_padding_preset_compact
@@ -157,13 +167,6 @@ string:world_tools_photo
 string:world_world_menu
 string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
-plurals:blacklist_summary_permanent_count[one]
-plurals:chat_conference_participant_count[many]
-plurals:chat_conference_participant_count[one]
-plurals:chat_conference_participant_count[other]
-plurals:notif_conversations_count[many]
-plurals:notif_conversations_count[one]
-plurals:notif_conversations_count[other]
 
 [values-de]
 string:chat_link_clipboard_link_label
@@ -232,8 +235,12 @@ string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
 
 [values-it]
+plurals:world_world_ao_slot_count[many]
+plurals:world_world_ao_slot_count[one]
+plurals:world_world_ao_slot_count[other]
 string:commerce_buy_land_subtitle
 string:frame_rate_cap_auto
+string:group_land_area_sqm
 string:group_member_status_unknown
 string:login_disconnect_chat_tab_im
 string:notecard_asset_type_script
@@ -282,9 +289,6 @@ string:world_tools_poser_on
 string:world_world_cam
 string:world_world_menu
 string:world_world_performance_vram_mb_sync_csm_ibl
-plurals:world_world_ao_slot_count[many]
-plurals:world_world_ao_slot_count[one]
-plurals:world_world_ao_slot_count[other]
 
 [values-ru]
 string:shell_design_pack_pip_os
