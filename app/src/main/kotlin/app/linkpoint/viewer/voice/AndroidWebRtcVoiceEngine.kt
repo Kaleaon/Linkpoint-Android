@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.AudioTrackSink
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -34,6 +35,21 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+/**
+ * Callback receiving decoded remote WebRTC audio PCM frames when live captions are opted in.
+ * Invoked directly on WebRTC's audio decode thread; implementations must be strictly non-blocking.
+ */
+fun interface VoiceRemoteAudioSink {
+    fun onRemoteAudioData(
+        audioData: ByteBuffer,
+        bitsPerSample: Int,
+        sampleRate: Int,
+        numberOfChannels: Int,
+        numberOfFrames: Int,
+        absoluteCaptureTimestampMs: Long,
+    )
+}
 
 /**
  * Pure-Kotlin Android WebRTC implementation of `:core`'s [VoiceEngine] contract backed by
@@ -63,6 +79,10 @@ class AndroidWebRtcVoiceEngine(
     private var audioDeviceModule: JavaAudioDeviceModule? = null
 
     @Volatile private var speakerMuted: Boolean = false
+
+    @Volatile private var remoteAudioTapEnabled: Boolean = false
+
+    @Volatile private var remoteAudioSink: VoiceRemoteAudioSink? = null
     private var apmFactory: LinkpointAudioProcessingFactory? = null
     private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
     private val audioLeaseManager = VoiceAudioLeaseManager(
@@ -99,6 +119,15 @@ class AndroidWebRtcVoiceEngine(
             val adm = audioDeviceModule ?: return
             val _ = runCatching { adm.setSpeakerMute(muted) }
         }
+    }
+
+    /**
+     * Enables or disables non-blocking tapping of decoded remote WebRTC audio frames for
+     * opt-in live captioning. Safe to toggle mid-call; works even when speaker output is muted.
+     */
+    fun setRemoteAudioTap(enabled: Boolean, sink: VoiceRemoteAudioSink?) {
+        remoteAudioSink = if (enabled) sink else null
+        remoteAudioTapEnabled = enabled && sink != null
     }
 
     private fun ensureFactory(): PeerConnectionFactory {
@@ -161,6 +190,8 @@ class AndroidWebRtcVoiceEngine(
                 rtcConfig = rtcConfig,
                 processingProvider = { processing },
                 audioLeaseManager = audioLeaseManager,
+                remoteAudioTapEnabledProvider = { remoteAudioTapEnabled },
+                remoteAudioSinkProvider = { remoteAudioSink },
                 onClosed = { activePeers.remove(peer) },
             )
             activePeers.add(peer)
@@ -169,6 +200,7 @@ class AndroidWebRtcVoiceEngine(
     }
 
     fun release() {
+        setRemoteAudioTap(false, null)
         synchronized(this) {
             val peersToClose = activePeers.toList()
             activePeers.clear()
@@ -413,6 +445,8 @@ private class AndroidPeerConnection(
     rtcConfig: PeerConnection.RTCConfiguration,
     private val processingProvider: () -> VoiceProcessingSettings,
     private val audioLeaseManager: VoiceAudioLeaseManager,
+    private val remoteAudioTapEnabledProvider: () -> Boolean,
+    private val remoteAudioSinkProvider: () -> VoiceRemoteAudioSink?,
     private val onClosed: () -> Unit,
 ) : VoicePeerConnection {
 
@@ -434,6 +468,28 @@ private class AndroidPeerConnection(
     private var audioTrack: AudioTrack? = null
     private var audioSender: RtpSender? = null
     private var dataChannel: AndroidDataChannel? = null
+    private val remoteAudioTracks = LinkedHashSet<AudioTrack>()
+    private val remoteAudioTrackSink = AudioTrackSink {
+            audioData,
+            bitsPerSample,
+            sampleRate,
+            numberOfChannels,
+            numberOfFrames,
+            absoluteCaptureTimestampMs,
+        ->
+        if (closed.get() || !remoteAudioTapEnabledProvider()) return@AudioTrackSink
+        val sink = remoteAudioSinkProvider() ?: return@AudioTrackSink
+        val _ = runCatching {
+            sink.onRemoteAudioData(
+                audioData = audioData,
+                bitsPerSample = bitsPerSample,
+                sampleRate = sampleRate,
+                numberOfChannels = numberOfChannels,
+                numberOfFrames = numberOfFrames,
+                absoluteCaptureTimestampMs = absoluteCaptureTimestampMs,
+            )
+        }
+    }
     private val audioLease: VoiceAudioLease
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
@@ -487,7 +543,15 @@ private class AndroidPeerConnection(
         override fun onRemoveStream(stream: MediaStream?) = Unit
         override fun onDataChannel(dc: DataChannel?) = Unit
         override fun onRenegotiationNeeded() = Unit
-        override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) = Unit
+        override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) {
+            val remoteTrack = receiver?.track() as? AudioTrack ?: return
+            synchronized(peerLock) {
+                if (closed.get()) return
+                if (remoteAudioTracks.add(remoteTrack)) {
+                    val _ = runCatching { remoteTrack.addSink(remoteAudioTrackSink) }
+                }
+            }
+        }
     }
 
     private val pc: PeerConnection = factory.createPeerConnection(rtcConfig, pcObserver)
@@ -740,6 +804,10 @@ private class AndroidPeerConnection(
         onClosed()
         listener = null
         synchronized(peerLock) {
+            for (remoteTrack in remoteAudioTracks) {
+                val _ = runCatching { remoteTrack.removeSink(remoteAudioTrackSink) }
+            }
+            remoteAudioTracks.clear()
             try {
                 dataChannel?.close()
             } catch (_: Exception) {}

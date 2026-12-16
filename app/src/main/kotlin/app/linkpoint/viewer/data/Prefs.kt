@@ -314,6 +314,9 @@ class Prefs(
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var voiceLiveCaptionsEnabled: Boolean
+        get() = sp.getBoolean("voice_live_captions_enabled", false)
+        set(v) = sp.edit { putBoolean("voice_live_captions_enabled", v) }
     var voiceHandheldSpeakerDefault: Boolean
         get() = sp.getBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, false)
         set(v) = sp.edit { putBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, v) }
@@ -835,12 +838,12 @@ class Prefs(
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
-    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
     var maxTextureDimension: Int
         get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
             sp.getInt(
                 "max_texture_dimension",
-                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+                deviceTierDefaults.maxTextureDimension,
             ),
         )
         set(v) = sp.edit {
@@ -1113,6 +1116,11 @@ class Prefs(
     var quickTouchEnabled: Boolean
         get() = sp.getBoolean("quick_touch_enabled", false)
         set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
+
+    /** Anchored 8-slice radial pie menu on in-world object/avatar picks (when false, opens WorldActionSheet directly). */
+    var radialPieMenuEnabled: Boolean
+        get() = sp.getBoolean("radial_pie_menu_enabled", true)
+        set(v) = sp.edit { putBoolean("radial_pie_menu_enabled", v) }
 
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     var hapticFeedbackEnabled: Boolean

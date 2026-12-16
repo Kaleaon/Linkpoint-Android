@@ -494,33 +494,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
 
-    def test_fails_when_audit_open_prs_misses_sensitive_path_pattern(self) -> None:
+    def test_fails_when_audit_open_prs_reintroduces_hardcoded_protected_paths(self) -> None:
         fixture = self._create_repo_fixture()
         audit_path = fixture / "tools/ci/audit_open_prs.py"
         content = audit_path.read_text(encoding="utf-8")
-        target = "return any(path_matches_pattern(normalized, pattern) for pattern in patterns)"
-        replacement = "return False"
+        audit_path.write_text(
+            content + '\nPROTECTED_PATH_PREFIXES = ("core/",)\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not define hardcoded PROTECTED_PATH_PREFIXES or PROTECTED_PATH_GLOBS tuples", result.stderr)
+
+    def test_fails_when_audit_open_prs_omits_sensitive_paths_import(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = "import sensitive_paths  # noqa: E402\n"
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("audit_open_prs.py: must import shared tools/ci/sensitive_paths.py policy loader", result.stderr)
+
+    def test_fails_when_audit_open_prs_misses_sensitive_paths_pattern(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = "    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
+        replacement = (
+            '    if normalized.startswith("app/src/main/cpp/"):\n'
+            "        return False\n"
+            "    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
+        )
         self.assertIn(target, content)
         audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("audit_open_prs.py: does not protect sensitive-paths.json pattern", result.stderr)
-        self.assertIn("app/src/main/kotlin/app/linkpoint/viewer/world/", result.stderr)
+        self.assertIn("audit_open_prs.is_protected_path did not exclude", result.stderr)
+        self.assertIn("app/src/main/cpp/", result.stderr)
 
     def test_fails_when_audit_open_prs_default_merge_method_mismatches_ruleset(self) -> None:
         fixture = self._create_repo_fixture()
         audit_path = fixture / "tools/ci/audit_open_prs.py"
         content = audit_path.read_text(encoding="utf-8")
-        target = 'DEFAULT_MERGE_METHOD = "SQUASH"'
-        replacement = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        target = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        replacement = 'DEFAULT_MERGE_METHOD = "SQUASH"'
         self.assertIn(target, content)
         audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('SQUASH'), got 'MERGE'",
+            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('MERGE'), got 'SQUASH'",
             result.stderr,
         )
 

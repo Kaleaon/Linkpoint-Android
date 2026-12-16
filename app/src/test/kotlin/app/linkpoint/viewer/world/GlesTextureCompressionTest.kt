@@ -9,8 +9,11 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
 import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
@@ -287,7 +290,74 @@ class GlesTextureCompressionTest {
             )
             cache.beginFrame(conserveBudget)
             assertEquals(TextureEviction.gpuBytesRgb565(rgbaData), cache.estimatedGlBytes(rgbaData))
+            assertEquals(
+                TextureEviction.gpuBytes(rgbaData),
+                cache.estimatedGlBytes(rgbaData, allowCompactRgb565 = false),
+            )
             assertEquals(etc2RgbBytes, cache.estimatedGlBytes(etc2RgbData))
+            assertEquals(etc2RgbBytes, cache.estimatedGlBytes(etc2RgbData, allowCompactRgb565 = false))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun glesTextureCacheForwardsCollectActiveTextureIdsAndDrawnObjectTracksPbrIds() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                blockCompressor = null,
+            )
+            assertNull(cache.collectActiveTextureIds)
+
+            val diffuseId = UUID.randomUUID()
+            val normalId = UUID.randomUUID()
+            val mrId = UUID.randomUUID()
+            val emissiveId = UUID.randomUUID()
+            val drawn = GlesDrawnObject(
+                localId = 42L,
+                signature = 1,
+                faces = listOf(
+                    GlesMeshBuffer(
+                        vbo = 0,
+                        ibo = 0,
+                        indexCount = 0,
+                        indexType = 0,
+                        vertexCount = 0,
+                        faceIndex = 0,
+                        isRigged = false,
+                        boundsCenter = Vec3.ZERO,
+                        boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                    ),
+                ),
+                apps = listOf(null),
+            )
+            assertNull(drawn.appliedTextureIds[0])
+            assertNull(drawn.appliedNormalIds[0])
+            assertNull(drawn.appliedMrIds[0])
+            assertNull(drawn.appliedEmissiveIds[0])
+
+            drawn.appliedTextureIds[0] = diffuseId
+            drawn.appliedNormalIds[0] = normalId
+            drawn.appliedMrIds[0] = mrId
+            drawn.appliedEmissiveIds[0] = emissiveId
+
+            val collector: () -> Set<UUID> = {
+                buildSet {
+                    drawn.appliedTextureIds.filterNotNullTo(this)
+                    drawn.appliedNormalIds.filterNotNullTo(this)
+                    drawn.appliedMrIds.filterNotNullTo(this)
+                    drawn.appliedEmissiveIds.filterNotNullTo(this)
+                }
+            }
+            cache.collectActiveTextureIds = collector
+            assertEquals(setOf(diffuseId, normalId, mrId, emissiveId), cache.collectActiveTextureIds?.invoke())
+
+            cache.collectActiveTextureIds = null
+            assertNull(cache.collectActiveTextureIds)
         } finally {
             scope.cancel()
         }
