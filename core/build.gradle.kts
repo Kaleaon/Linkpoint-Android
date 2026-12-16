@@ -4,9 +4,23 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 import java.time.Duration
 
 plugins {
-    `java-test-fixtures`
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+}
+
+val isImportBuild =
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
+val hasTestFixtures =
+    layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
+val hasUnitTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasLiveTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/liveTest").asFile.isDirectory
+val hasBenchmarkTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest").asFile.isDirectory
+
+if (hasTestFixtures) {
+    apply(plugin = "java-test-fixtures")
 }
 
 java {
@@ -21,15 +35,6 @@ kotlin {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
     }
 }
-
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
-val hasUnitTestSources =
-    !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
-val hasLiveTestSources =
-    !isImportBuild && layout.projectDirectory.dir("src/liveTest").asFile.isDirectory
-val hasBenchmarkTestSources =
-    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest").asFile.isDirectory
 
 val liveTest =
     if (hasLiveTestSources) {
@@ -83,12 +88,16 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     if (liveTest != null) {
-        "liveTestImplementation"(testFixtures(project(":core")))
+        if (hasTestFixtures) {
+            "liveTestImplementation"(testFixtures(project(":core")))
+        }
         "liveTestImplementation"(libs.junit)
         "liveTestImplementation"(libs.kotlinx.coroutines.test)
     }
     if (benchmarkTest != null) {
-        "benchmarkTestImplementation"(testFixtures(project(":core")))
+        if (hasTestFixtures) {
+            "benchmarkTestImplementation"(testFixtures(project(":core")))
+        }
         "benchmarkTestImplementation"(libs.junit)
         "benchmarkTestImplementation"(libs.kotlinx.coroutines.test)
     }
