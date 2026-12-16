@@ -403,6 +403,7 @@ class ViewerSession(
     maxRetainedGroupChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedGroupChatSessions,
     maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedConferenceChatSessions,
     maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
+    logoutTimeoutMs: Long = 5_000L,
 ) {
     private val tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
     private val effectiveMaxChatEntries: Int = maxChatEntries.coerceAtLeast(1)
@@ -1002,6 +1003,15 @@ class ViewerSession(
         clock = { monotonicClock() },
         optimisticCofDedupWindowMs = OPTIMISTIC_COF_DEDUP_WINDOW_MS,
         worldAttachMatchWindowMs = WORLD_ATTACH_MATCH_WINDOW_MS,
+        onBeforePublishTransitionPrune = { rlvaReleaseIds ->
+            for (id in rlvaReleaseIds) {
+                rlva.releaseObject(id)
+            }
+            if (rlva.enabled) {
+                _rlvaRestrictions.value = rlva.activeRestrictions()
+                _rlvaVisionSphere.value = rlva.visionSphereState()
+            }
+        },
     )
     internal var regionTransitionAttachmentGraceMs: Long = AttachmentStateReconciler.DEFAULT_REGION_TRANSITION_GRACE_MS
     private val regionTransitionReconcileJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
@@ -1728,7 +1738,7 @@ class ViewerSession(
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
     internal var udpInventoryFallbackPollAttempts: Int = 4
     internal var udpInventoryFallbackPollDelayMs: Long = 450L
-    internal var logoutTimeoutMs: Long = 5_000L
+    internal var logoutTimeoutMs: Long = logoutTimeoutMs
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
 
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
@@ -10848,8 +10858,8 @@ class ViewerSession(
                 }
                 c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
                 val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
-                attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
                 attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
+                attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
                 rlvaReleased = true
                 detachedTargetIds += idsToClear
             } else {
