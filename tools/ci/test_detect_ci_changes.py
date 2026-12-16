@@ -83,6 +83,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_verify_apk_native_alignment_triggers_app_build(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/verify_apk_native_alignment.py"])
+        self.assertTrue(flags["code"])
+        self.assertTrue(flags["app_build"])
+        self.assertFalse(flags["app_instrumentation"])
+        self.assertFalse(flags["opensim"])
+
     def test_opensim_flag_matches_expected_paths_only(self) -> None:
         opensim_paths = [
             "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
