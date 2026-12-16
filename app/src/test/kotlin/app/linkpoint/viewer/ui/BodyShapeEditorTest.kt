@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -334,5 +335,42 @@ class BodyShapeEditorTest {
         assertEquals(1.0f, AccessibleControlsDefaults.parseSliderNumericInput("3.5", SliderNumericInputMode.SIGNED_METERS_2M)!!, 1e-4f)
         assertEquals(0.0f, AccessibleControlsDefaults.parseSliderNumericInput("-5.0", SliderNumericInputMode.SIGNED_METERS_2M)!!, 1e-4f)
         assertEquals(0.75f, AccessibleControlsDefaults.parseSliderNumericInput("+1.00", SliderNumericInputMode.SIGNED_METERS_2M)!!, 1e-4f)
+    }
+
+    @Test
+    fun numericInputFormatsParsesAndFiltersAcrossGermanFrenchAndArabicLocales() {
+        val arLocale = Locale.forLanguageTag("ar")
+        val arEgLocale = Locale.forLanguageTag("ar-EG")
+
+        // German and French use comma decimal separators for SIGNED_METERS_2M.
+        assertEquals("1,00", AccessibleControlsDefaults.formatSliderNumericInput(0.75f, SliderNumericInputMode.SIGNED_METERS_2M, Locale.GERMANY))
+        assertEquals("-1,00", AccessibleControlsDefaults.formatSliderNumericInput(0.25f, SliderNumericInputMode.SIGNED_METERS_2M, Locale.FRANCE))
+        assertEquals("0,00", AccessibleControlsDefaults.formatSliderNumericInput(0.501f, SliderNumericInputMode.SIGNED_METERS_2M, Locale.GERMANY))
+
+        // Arabic locale formats and round-trips cleanly.
+        val formattedAr = AccessibleControlsDefaults.formatSliderNumericInput(0.75f, SliderNumericInputMode.SIGNED_METERS_2M, arLocale)
+        assertEquals(String.format(arLocale, "%.2f", 1.0f), formattedAr)
+        assertEquals(0.75f, AccessibleControlsDefaults.parseSliderNumericInput(formattedAr, SliderNumericInputMode.SIGNED_METERS_2M, arLocale)!!, 1e-4f)
+
+        val formattedArEg = AccessibleControlsDefaults.formatSliderNumericInput(0.25f, SliderNumericInputMode.SIGNED_METERS_2M, arEgLocale)
+        assertEquals(String.format(arEgLocale, "%.2f", -1.0f), formattedArEg)
+        assertEquals(0.25f, AccessibleControlsDefaults.parseSliderNumericInput(formattedArEg, SliderNumericInputMode.SIGNED_METERS_2M, arEgLocale)!!, 1e-4f)
+
+        // Parsing accepts German/French comma, Unicode minus, Arabic-Indic digits, Arabic decimal separator, and directional marks.
+        assertEquals(0.75f, AccessibleControlsDefaults.parseSliderNumericInput("1,00", SliderNumericInputMode.SIGNED_METERS_2M, Locale.GERMANY)!!, 1e-4f)
+        assertEquals(0.25f, AccessibleControlsDefaults.parseSliderNumericInput("\u22121,00", SliderNumericInputMode.SIGNED_METERS_2M, Locale.FRANCE)!!, 1e-4f)
+        assertEquals(0.75f, AccessibleControlsDefaults.parseSliderNumericInput("\u200F١٫٠٠\u200E", SliderNumericInputMode.SIGNED_METERS_2M, arLocale)!!, 1e-4f)
+        assertEquals(0.25f, AccessibleControlsDefaults.parseSliderNumericInput("\u061C\u2212١٫٠٠", SliderNumericInputMode.SIGNED_METERS_2M, arLocale)!!, 1e-4f)
+        assertEquals(0.75f, AccessibleControlsDefaults.parseSliderNumericInput("٧٥", SliderNumericInputMode.INTEGER_0_TO_100, arLocale)!!, 1e-4f)
+
+        // Inline text filter preserves localized signs/separators and strips directional marks before maxLen.
+        val pastedRtl = "\u200F\u200F\u061C\u2212١٫٢٥\u200E"
+        val filteredRtl = AccessibleControlsDefaults.filterSliderNumericInput(pastedRtl, SliderNumericInputMode.SIGNED_METERS_2M, arLocale)
+        assertEquals("\u2212١٫٢٥", filteredRtl)
+        assertEquals(0.1875f, AccessibleControlsDefaults.parseSliderNumericInput(filteredRtl, SliderNumericInputMode.SIGNED_METERS_2M, arLocale)!!, 1e-4f)
+
+        assertEquals("\u22121,25", AccessibleControlsDefaults.filterSliderNumericInput(" \u22121,25 m ", SliderNumericInputMode.SIGNED_METERS_2M, Locale.GERMANY))
+        assertEquals("٧٥٥", AccessibleControlsDefaults.filterSliderNumericInput("\u200F٧٥٫٥\u200E", SliderNumericInputMode.INTEGER_0_TO_100, arLocale))
+        assertEquals("\u2212٧٥", AccessibleControlsDefaults.filterSliderNumericInput("\u200F\u200F\u2212٧٥\u200E", SliderNumericInputMode.INTEGER_0_TO_100, arLocale))
     }
 }

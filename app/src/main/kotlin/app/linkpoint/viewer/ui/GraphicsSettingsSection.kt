@@ -197,6 +197,14 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
 }
 
 @Composable
+internal fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
+    GraphicsCapabilityBadgeKey.ES_3_0_PLUS -> "ES 3.0+"
+    GraphicsCapabilityBadgeKey.FILAMENT_ONLY -> stringResource(R.string.settings_graphics_badge_filament_only)
+    GraphicsCapabilityBadgeKey.BATTERY_SAVER -> stringResource(R.string.settings_graphics_badge_battery_saver)
+    GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(R.string.settings_graphics_badge_constrained_tier)
+}
+
+@Composable
 internal fun BackendCapabilityBadge(
     label: String,
     modifier: Modifier = Modifier,
@@ -320,12 +328,17 @@ internal fun GraphicsSettingsPanel(
     var selectedTab by rememberSaveable { mutableStateOf(GraphicsSettingsTab.GENERAL) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
-    val backendCap = remember(renderBackendStatus) {
-        resolveRenderBackendCapabilities(renderBackendStatus)
-    }
 
     val deviceTier by host.deviceTierState.collectAsState()
     val deviceHardwareProfile by host.deviceHardwareProfile.collectAsState()
+    val controlCap = remember(renderBackendStatus, deviceTier, batterySaver) {
+        resolveGraphicsControlCapabilities(
+            status = renderBackendStatus,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaver,
+        )
+    }
+    val backendCap = controlCap.backend
     val recommendedPreset = remember(deviceTier) {
         GraphicsPreset.byKey(DeviceTierDefaults.forTier(deviceTier).recommendedGraphicsPresetKey)
     }
@@ -781,18 +794,35 @@ internal fun GraphicsSettingsPanel(
                     unit = SliderValueUnit.INTEGER,
                     sliderModifier = Modifier.testTag("settings_max_objects_slider"),
                 )
+                val dynamicResBadgeLabel = backendCap.dynamicResolutionBadge
+                    ?: controlCap.dynamicResolutionBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = "Dynamic resolution scaling",
-                    summary = when {
-                        !backendCap.dynamicResolutionEnabled -> backendCap.dynamicResolutionUnsupportedSummary
-                        batterySaver -> "Managed by Battery Saver — 3D render scale capped at 50%–72% and 30 FPS"
-                        dynamicResolution -> "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS"
-                        else -> "Off — always renders at native viewport resolution"
+                    summary = when (controlCap.dynamicResolutionSummaryKey(dynamicResolution)) {
+                        DynamicResolutionSummaryKey.UNSUPPORTED_ES2 -> backendCap.dynamicResolutionUnsupportedSummary
+
+                        DynamicResolutionSummaryKey.BATTERY_SAVER -> stringResource(
+                            R.string.settings_graphics_dynamic_res_summary_battery_saver,
+                        )
+
+                        DynamicResolutionSummaryKey.CONSTRAINED_TIER -> stringResource(
+                            R.string.settings_graphics_dynamic_res_summary_constrained,
+                            controlCap.dynamicResolutionMinScalePercent,
+                            controlCap.dynamicResolutionMaxScalePercent,
+                        )
+
+                        DynamicResolutionSummaryKey.ENABLED -> stringResource(
+                            R.string.settings_graphics_dynamic_res_summary_on,
+                        )
+
+                        DynamicResolutionSummaryKey.DISABLED -> stringResource(
+                            R.string.settings_graphics_dynamic_res_summary_off,
+                        )
                     },
-                    checked = if (backendCap.dynamicResolutionEnabled) (dynamicResolution || batterySaver) else false,
-                    enabled = backendCap.dynamicResolutionEnabled && !batterySaver,
+                    checked = controlCap.effectiveDynamicResolutionChecked(dynamicResolution),
+                    enabled = backendCap.dynamicResolutionEnabled && controlCap.dynamicResolutionEnabled,
                     onCheckedChange = { host.setDynamicResolutionEnabled(it) },
-                    titleAccessory = backendCap.dynamicResolutionBadge?.let { badgeLabel ->
+                    titleAccessory = dynamicResBadgeLabel?.let { badgeLabel ->
                         { BackendCapabilityBadge(badgeLabel) }
                     },
                     modifier = Modifier.testTag("settings_dynamic_res_toggle"),
@@ -965,19 +995,26 @@ internal fun GraphicsSettingsPanel(
                         )
                     }
                 }
+                val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = "Glow / Bloom",
-                    summary = if (glowOn) {
-                        "Glowing faces bloom — bright emissives soften into the scene"
-                    } else {
-                        "Off — disables bloom post-processing pass"
-                    },
-                    checked = glowOn,
+                    summary = stringResource(
+                        when (controlCap.glowBloomSummaryKey(glowOn)) {
+                            GlowBloomSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_glow_summary_battery_saver
+                            GlowBloomSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_glow_summary_constrained
+                            GlowBloomSummaryKey.ENABLED -> R.string.settings_graphics_glow_summary_on
+                            GlowBloomSummaryKey.DISABLED -> R.string.settings_graphics_glow_summary_off
+                        },
+                    ),
+                    checked = controlCap.effectiveGlowBloomChecked(glowOn),
+                    enabled = controlCap.glowBloomEnabled,
                     onCheckedChange = { host.setGlowOn(it) },
+                    titleAccessory = glowBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_glow_toggle"),
                 )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                val filamentQualityEnabled = !backendCap.isGlesActive
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -985,8 +1022,8 @@ internal fun GraphicsSettingsPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.settings_graphics_aa_title))
-                        if (!filamentQualityEnabled) {
-                            BackendCapabilityBadge(FILAMENT_ONLY_BADGE)
+                        controlCap.antiAliasingBadgeKey?.let { badgeKey ->
+                            BackendCapabilityBadge(badgeKey.localizedLabel())
                         }
                     }
                     Row(
@@ -996,13 +1033,12 @@ internal fun GraphicsSettingsPanel(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
                         for (mode in AntiAliasingMode.entries) {
-                            val modeAllowed = filamentQualityEnabled &&
-                                (!batterySaver || (mode != AntiAliasingMode.TAA && mode != AntiAliasingMode.MSAA_4X))
                             ThemedHudChip(
                                 label = mode.shortLabel,
-                                selected = antiAliasingMode == mode,
-                                enabled = modeAllowed,
+                                selected = effectiveAaMode == mode,
+                                enabled = controlCap.isAntiAliasingModeEnabled(mode),
                                 accent = panelAccent,
                                 role = Role.RadioButton,
                                 onClick = { host.setAntiAliasingMode(mode) },
@@ -1012,10 +1048,11 @@ internal fun GraphicsSettingsPanel(
                     }
                     Text(
                         text = stringResource(
-                            when {
-                                !filamentQualityEnabled -> R.string.settings_graphics_aa_summary_gles
-                                batterySaver -> R.string.settings_graphics_aa_summary_battery_saver
-                                else -> R.string.settings_graphics_aa_summary
+                            when (controlCap.antiAliasingSummaryKey) {
+                                AntiAliasingSummaryKey.GLES -> R.string.settings_graphics_aa_summary_gles
+                                AntiAliasingSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_aa_summary_battery_saver
+                                AntiAliasingSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_aa_summary_constrained
+                                AntiAliasingSummaryKey.AVAILABLE -> R.string.settings_graphics_aa_summary
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
@@ -1029,8 +1066,8 @@ internal fun GraphicsSettingsPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.settings_graphics_ssao_title))
-                        if (!filamentQualityEnabled) {
-                            BackendCapabilityBadge(FILAMENT_ONLY_BADGE)
+                        controlCap.ssaoBadgeKey?.let { badgeKey ->
+                            BackendCapabilityBadge(badgeKey.localizedLabel())
                         }
                     }
                     Row(
@@ -1040,11 +1077,12 @@ internal fun GraphicsSettingsPanel(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
                         for (quality in SsaoQuality.entries) {
                             ThemedHudChip(
                                 label = quality.shortLabel,
-                                selected = ssaoQuality == quality,
-                                enabled = filamentQualityEnabled && !batterySaver,
+                                selected = effectiveSsao == quality,
+                                enabled = controlCap.ssaoEnabled,
                                 accent = panelAccent,
                                 role = Role.RadioButton,
                                 onClick = { host.setSsaoQuality(quality) },
@@ -1054,47 +1092,60 @@ internal fun GraphicsSettingsPanel(
                     }
                     Text(
                         text = stringResource(
-                            when {
-                                !filamentQualityEnabled -> R.string.settings_graphics_ssao_summary_gles
-                                batterySaver -> R.string.settings_graphics_ssao_summary_battery_saver
-                                else -> R.string.settings_graphics_ssao_summary
+                            when (controlCap.ssaoSummaryKey) {
+                                SsaoSummaryKey.GLES -> R.string.settings_graphics_ssao_summary_gles
+                                SsaoSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssao_summary_battery_saver
+                                SsaoSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssao_summary_constrained
+                                SsaoSummaryKey.AVAILABLE -> R.string.settings_graphics_ssao_summary
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
                 }
+                val ssrBadgeLabel = controlCap.ssrBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_ssr_title),
                     summary = stringResource(
-                        when {
-                            !filamentQualityEnabled -> R.string.settings_graphics_ssr_summary_gles
-                            batterySaver -> R.string.settings_graphics_ssr_summary_battery_saver
-                            !skyIbl -> R.string.settings_graphics_ssr_summary_needs_ibl
-                            ssrEnabled -> R.string.settings_graphics_ssr_summary_on
-                            else -> R.string.settings_graphics_ssr_summary_off
+                        when (controlCap.ssrSummaryKey(ssrEnabled, skyIbl)) {
+                            SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
+                            SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
+                            SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
+                            SsrSummaryKey.NEEDS_IBL -> R.string.settings_graphics_ssr_summary_needs_ibl
+                            SsrSummaryKey.ENABLED -> R.string.settings_graphics_ssr_summary_on
+                            SsrSummaryKey.DISABLED -> R.string.settings_graphics_ssr_summary_off
                         },
                     ),
-                    checked = filamentQualityEnabled && skyIbl && !batterySaver && ssrEnabled,
-                    enabled = filamentQualityEnabled && skyIbl && !batterySaver,
+                    checked = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl),
+                    enabled = controlCap.isSsrEnabled(skyIbl),
                     onCheckedChange = { host.setSsrEnabled(it) },
-                    titleAccessory = if (!filamentQualityEnabled) {
-                        { BackendCapabilityBadge(FILAMENT_ONLY_BADGE) }
-                    } else {
-                        null
+                    titleAccessory = ssrBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
                     },
                     modifier = Modifier.testTag("settings_ssr_toggle"),
                 )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSectionTitle("Aurora Atmosphere & Shaders")
+                val godRaysChecked = controlCap.effectiveGodRaysChecked(auroraSettings.godRaysEnabled)
+                val godRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = "Sun & Moon God Rays",
-                    summary = "Crepuscular radial light shafts around the sun and moon in OpenGL ES and Filament",
-                    checked = auroraSettings.godRaysEnabled,
+                    summary = stringResource(
+                        when (controlCap.godRaysSummaryKey) {
+                            OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_god_rays_summary_battery_saver
+                            OptionalPostFxSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_god_rays_summary_constrained
+                            OptionalPostFxSummaryKey.AVAILABLE -> R.string.settings_graphics_god_rays_summary
+                        },
+                    ),
+                    checked = godRaysChecked,
+                    enabled = controlCap.godRaysEnabled,
                     onCheckedChange = host::setAuroraGodRaysEnabled,
+                    titleAccessory = godRaysBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_god_rays_toggle"),
                 )
-                if (auroraSettings.godRaysEnabled) {
+                if (godRaysChecked) {
                     ThemedLabeledSlider(
                         label = "God-Ray Intensity",
                         value = auroraSettings.godRaysIntensity,
@@ -1104,14 +1155,26 @@ internal fun GraphicsSettingsPanel(
                         sliderModifier = Modifier.testTag("settings_god_rays_intensity"),
                     )
                 }
+                val skyAuroraChecked = controlCap.effectiveSkyAuroraChecked(auroraSettings.skyAuroraEnabled)
+                val skyAuroraBadgeLabel = controlCap.skyAuroraBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = "Night & Twilight Sky Aurora",
-                    summary = "Animated northern lights curtains across night and twilight skies",
-                    checked = auroraSettings.skyAuroraEnabled,
+                    summary = stringResource(
+                        when (controlCap.skyAuroraSummaryKey) {
+                            OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_sky_aurora_summary_battery_saver
+                            OptionalPostFxSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_sky_aurora_summary_constrained
+                            OptionalPostFxSummaryKey.AVAILABLE -> R.string.settings_graphics_sky_aurora_summary
+                        },
+                    ),
+                    checked = skyAuroraChecked,
+                    enabled = controlCap.skyAuroraEnabled,
                     onCheckedChange = host::setAuroraSkyEnabled,
+                    titleAccessory = skyAuroraBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_sky_aurora_toggle"),
                 )
-                if (auroraSettings.skyAuroraEnabled) {
+                if (skyAuroraChecked) {
                     ThemedLabeledSlider(
                         label = "Sky Aurora Intensity",
                         value = auroraSettings.skyAuroraIntensity,
@@ -1130,19 +1193,26 @@ internal fun GraphicsSettingsPanel(
                     unit = SliderValueUnit.MULTIPLIER,
                     sliderModifier = Modifier.testTag("settings_fog_density_slider"),
                 )
+                val bloomStrengthBadgeLabel = controlCap.bloomStrengthBadgeKey?.localizedLabel()
                 ThemedLabeledSlider(
                     label = "Bloom Glow Strength",
-                    summary = if (glowOn) {
-                        "Adjusts bloom intensity across OpenGL ES & Filament"
-                    } else {
-                        "Enable Glow / Bloom above to apply bloom strength"
-                    },
+                    summary = stringResource(
+                        when (controlCap.bloomStrengthSummaryKey(glowOn)) {
+                            BloomStrengthSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_bloom_strength_summary_battery_saver
+                            BloomStrengthSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_bloom_strength_summary_constrained
+                            BloomStrengthSummaryKey.ENABLED -> R.string.settings_graphics_bloom_strength_summary_on
+                            BloomStrengthSummaryKey.NEEDS_GLOW -> R.string.settings_graphics_bloom_strength_summary_needs_glow
+                        },
+                    ),
                     value = auroraSettings.bloomStrength,
                     onValueChange = host::setAuroraBloomStrength,
                     valueRange = 0f..1.5f,
-                    enabled = glowOn,
+                    enabled = controlCap.isBloomStrengthEnabled(glowOn),
                     unit = SliderValueUnit.MULTIPLIER,
                     sliderModifier = Modifier.testTag("settings_bloom_strength_slider"),
+                    titleAccessory = bloomStrengthBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                 )
             }
 

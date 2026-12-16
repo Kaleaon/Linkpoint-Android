@@ -14,6 +14,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.viewer.notifications.McpApprovalActionReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -196,7 +197,7 @@ internal class AndroidMcpApprovalNotificationPoster(
             R.string.settings_mcp_hud_wants_to_run,
             pending.clientName,
             pending.toolTitle,
-            pending.category.label,
+            localizedCategoryLabel(localized, pending.category),
         )
         val commandPreview = if (pending.argumentsSummary.isNotBlank()) {
             localized.getString(
@@ -299,6 +300,16 @@ internal class AndroidMcpApprovalNotificationPoster(
         }
         return true
     }
+}
+
+internal fun localizedCategoryLabel(context: Context, category: McpToolCategory): String = when (category) {
+    McpToolCategory.READ_ONLY -> context.getString(R.string.settings_mcp_category_read_only)
+    McpToolCategory.APP_CONTROL -> context.getString(R.string.settings_mcp_category_app_control)
+    McpToolCategory.TESTING -> context.getString(R.string.settings_mcp_category_testing)
+    McpToolCategory.NAVIGATION -> context.getString(R.string.settings_mcp_category_navigation)
+    McpToolCategory.SOCIAL -> context.getString(R.string.settings_mcp_category_social)
+    McpToolCategory.CREATIVE -> context.getString(R.string.settings_mcp_category_creative)
+    McpToolCategory.WORLD_BUILD -> context.getString(R.string.settings_mcp_category_world_build)
 }
 
 /**

@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.theme.CustomThemeCodec
+import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.ThemeContrastPair
+import app.linkpoint.viewer.theme.ThemeContrastWarning
+import app.linkpoint.viewer.theme.ThemeValidationError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -261,6 +266,38 @@ class UiLocalizationCoverageTest {
             "RenderBackendProbe must not embed raw English Filament init failure sentences",
             probeSrc.contains("Filament could not initialize on this GPU"),
         )
+
+        // CustomTheme model layer uses @StringRes IDs and typed ThemeValidationError without Context.
+        assertTrue(
+            "EditableThemeToken must expose non-zero @StringRes labelRes",
+            CustomThemeCodec.EDITABLE_THEME_TOKENS.isNotEmpty() &&
+                CustomThemeCodec.EDITABLE_THEME_TOKENS.all { it.labelRes != 0 },
+        )
+        assertTrue(
+            "ThemeContrastPair must expose non-zero @StringRes labelRes",
+            CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.isNotEmpty() &&
+                CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.all { it.labelRes != 0 },
+        )
+        assertEquals(
+            Int::class.java,
+            EditableThemeToken::class.java.getDeclaredField("labelRes").type,
+        )
+        assertEquals(
+            Int::class.java,
+            ThemeContrastPair::class.java.getDeclaredField("labelRes").type,
+        )
+        assertEquals(
+            Int::class.java,
+            ThemeContrastWarning::class.java.getDeclaredField("labelRes").type,
+        )
+        val validationErrors = CustomThemeCodec.validateThemeJson("").errors
+        assertEquals(listOf(ThemeValidationError.EmptyInput), validationErrors)
+        val validationErrorVariants = ThemeValidationError::class.java.declaredClasses
+            .filter { ThemeValidationError::class.java.isAssignableFrom(it) }
+        assertTrue(
+            "ThemeValidationError must be an interface declaring all 9 error variants",
+            ThemeValidationError::class.java.isInterface && validationErrorVariants.size == 9,
+        )
     }
 
     @Test
@@ -284,6 +321,7 @@ class UiLocalizationCoverageTest {
         )
 
         for (surfacePath in listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
@@ -361,7 +399,7 @@ class UiLocalizationCoverageTest {
             }
         }
 
-        val maxAllowed = 488
+        val maxAllowed = 479
         assertTrue(
             "Hardcoded English literals in wrapper composables, contentDescription, and showSnackbar " +
                 "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown). " +
@@ -710,6 +748,17 @@ class UiLocalizationCoverageTest {
 
         val baseDir = File(resDir, "values")
         val xmlFiles = discoverBaseStringCatalogs(baseDir)
+        assertTier1CatalogParity(resDir, xmlFiles)
+    }
+
+    @Test
+    fun settingsCatalogHasFullTier1ParityAndSemanticQuality() {
+        val resDir = resolveAppFile("src/main/res")
+        assertTier1CatalogParity(resDir, listOf("strings_settings.xml"))
+    }
+
+    private fun assertTier1CatalogParity(resDir: File, xmlFiles: List<String>) {
+        val baseDir = File(resDir, "values")
 
         val tier1Locales = linkedMapOf(
             "values-es" to setOf("one", "many", "other"),

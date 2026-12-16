@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -494,5 +495,108 @@ class OutfitsTabLogicTest {
                 wornWearableItemIds = setOf(shapeId),
             ).isEmpty(),
         )
+    }
+
+    @Test
+    fun mergeWornAttachmentsMarksTemporaryOnRezAttachmentsWithNonNullAttachItemId() {
+        val tempPropAttachId = UUID.randomUUID()
+        val tempPropFullId = UUID.randomUUID()
+        val tempHudAttachId = UUID.randomUUID()
+        val tempHudFullId = UUID.randomUUID()
+        val persistentAttachId = UUID.randomUUID()
+        val persistentFullId = UUID.randomUUID()
+
+        val objectsFolderId = UUID.randomUUID()
+        val tempPropItem =
+            testItem(
+                id = tempPropAttachId,
+                parentId = objectsFolderId,
+                name = "Temp Coffee Cup",
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+            )
+        val persistentItem =
+            testItem(
+                id = persistentAttachId,
+                parentId = objectsFolderId,
+                name = "Persistent Watch",
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+            )
+        val inv =
+            InventoryState(
+                rootId = rootId,
+                folders =
+                mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                    objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1),
+                ),
+                items =
+                mapOf(
+                    cofId to emptyList(),
+                    objectsFolderId to listOf(tempPropItem, persistentItem),
+                ),
+                loaded = setOf(cofId, objectsFolderId),
+            )
+
+        val sceneObjects =
+            listOf(
+                SimObject(
+                    localId = 501L,
+                    fullId = tempPropFullId,
+                    parentId = 10L,
+                    attachmentPoint = 6, // Right Hand
+                    attachItemId = tempPropAttachId,
+                    updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                ),
+                SimObject(
+                    localId = 502L,
+                    fullId = tempHudFullId,
+                    parentId = 10L,
+                    attachmentPoint = AttachmentPoint.HUD_CENTER,
+                    attachItemId = tempHudAttachId,
+                    updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                ),
+                SimObject(
+                    localId = 503L,
+                    fullId = persistentFullId,
+                    parentId = 10L,
+                    attachmentPoint = 5, // Left Hand
+                    attachItemId = persistentAttachId,
+                    updateFlags = 0L,
+                ),
+            )
+        val props =
+            mapOf(
+                tempHudFullId to ObjectPropertiesInfo(objectId = tempHudFullId, name = "Experience Temp HUD"),
+            )
+
+        val merged =
+            mergeWornAttachments(
+                cofItems = emptyList(),
+                inv = inv,
+                wornWearableItemIds = emptySet(),
+                wornAttachmentIds = setOf(persistentAttachId),
+                sceneObjects = sceneObjects,
+                objectProperties = props,
+                selfLocalId = 10L,
+            )
+
+        assertEquals(3, merged.size)
+
+        val persistentEntry = merged.first { it.detachItemId == persistentAttachId }
+        assertFalse(persistentEntry.isTemporary)
+        assertEquals(503L, persistentEntry.localId)
+
+        val tempPropEntry = merged.first { it.detachItemId == tempPropAttachId }
+        assertTrue(tempPropEntry.isTemporary)
+        assertEquals(501L, tempPropEntry.localId)
+        assertEquals("Temp Coffee Cup", tempPropEntry.name)
+
+        val tempHudEntry = merged.first { it.detachItemId == tempHudAttachId }
+        assertTrue(tempHudEntry.isTemporary)
+        assertEquals(502L, tempHudEntry.localId)
+        assertEquals("Experience Temp HUD", tempHudEntry.name)
     }
 }

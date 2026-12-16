@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -27,6 +28,8 @@ import kotlin.math.sqrt
  */
 class BackgroundFramePrepWorker(
     threadName: String = "linkpoint-frame-prep",
+    private val tidProvider: () -> Int = { 0 },
+    private val onWorkerThreadStarted: ((Int) -> Unit)? = null,
 ) {
     data class PreparedScene(
         val sceneVersion: Long,
@@ -38,6 +41,10 @@ class BackgroundFramePrepWorker(
         val selfLocalId: Long?,
         val blacklistVersion: Long = 0L,
         val culling: SceneCullingResult,
+        val minScreenSizePx: Float = 0f,
+        val viewportHeightPx: Int = 0,
+        val fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
+        val exemptLocalIds: Set<Long> = emptySet(),
     ) {
         fun matches(
             sceneVersion: Long,
@@ -50,6 +57,10 @@ class BackgroundFramePrepWorker(
             toleranceMetersSq: Float = 2.25f,
             camForward: Vec3 = DEFAULT_CAM_FORWARD,
             minForwardDot: Float = DEFAULT_FORWARD_DOT_THRESHOLD,
+            minScreenSizePx: Float = 0f,
+            viewportHeightPx: Int = 0,
+            fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
+            exemptLocalIds: Set<Long> = emptySet(),
         ): Boolean {
             if (this.sceneVersion != sceneVersion) return false
             if (this.blacklistVersion != blacklistVersion) return false
@@ -57,6 +68,10 @@ class BackgroundFramePrepWorker(
             if (this.isMouselook != isMouselook) return false
             if (this.filter != filter) return false
             if (this.selfLocalId != selfLocalId) return false
+            if (!(abs(this.minScreenSizePx - minScreenSizePx) <= MIN_SCREEN_SIZE_PX_TOLERANCE)) return false
+            if (abs(this.viewportHeightPx - viewportHeightPx) > VIEWPORT_HEIGHT_TOLERANCE_PX) return false
+            if (!(abs(this.fovYDegrees - fovYDegrees) <= FOV_TOLERANCE_DEGREES)) return false
+            if (this.exemptLocalIds != exemptLocalIds) return false
             val normalizedForward = normalizeForward(camForward)
             if (this.camForward.dot(normalizedForward) < minForwardDot) return false
             val dx = this.camPos.x - camPos.x
@@ -81,7 +96,20 @@ class BackgroundFramePrepWorker(
 
     private val executor: ExecutorService =
         Executors.newSingleThreadExecutor { r ->
-            Thread(r, threadName).apply { isDaemon = true }
+            Thread(
+                {
+                    onWorkerThreadStarted?.let { callback ->
+                        val _ = runCatching {
+                            val tid = tidProvider()
+                            if (tid > 0) {
+                                callback(tid)
+                            }
+                        }
+                    }
+                    r.run()
+                },
+                threadName,
+            ).apply { isDaemon = true }
         }
     private val busy = AtomicBoolean(false)
     private val preloadBusy = AtomicBoolean(false)
@@ -107,12 +135,19 @@ class BackgroundFramePrepWorker(
         selfAvatarId: UUID? = null,
         blacklistVersion: Long = 0L,
         camForward: Vec3 = DEFAULT_CAM_FORWARD,
+        minScreenSizePx: Float = 0f,
+        viewportHeightPx: Int = 0,
+        fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
+        exemptLocalIds: Set<Long> = emptySet(),
+        priorVisibleLocalIds: Set<Long> = emptySet(),
     ) {
         if (closed || !busy.compareAndSet(false, true)) return
         val versionAtStart = scene.structuralVersion
         val normalizedForward = normalizeForward(camForward)
         val hiddenCopy = if (waterHiddenLocalIds.isEmpty()) emptySet() else HashSet(waterHiddenLocalIds)
         val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
+        val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
+        val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
         runCatching {
             executor.execute {
                 try {
@@ -132,6 +167,11 @@ class BackgroundFramePrepWorker(
                             isJellyDolled = { id -> id in isJellyDolledSnapshot },
                             derenderedIds = derenderedCopy,
                             selfAvatarId = selfAvatarId,
+                            minScreenSizePx = minScreenSizePx,
+                            viewportHeightPx = viewportHeightPx,
+                            fovYDegrees = fovYDegrees,
+                            exemptLocalIds = exemptCopy,
+                            priorVisibleLocalIds = priorVisibleCopy,
                         )
                     if (!closed) {
                         latest =
@@ -145,6 +185,10 @@ class BackgroundFramePrepWorker(
                                 selfLocalId = selfLocalId,
                                 blacklistVersion = blacklistVersion,
                                 culling = result,
+                                minScreenSizePx = minScreenSizePx,
+                                viewportHeightPx = viewportHeightPx,
+                                fovYDegrees = fovYDegrees,
+                                exemptLocalIds = exemptCopy,
                             )
                     }
                 } finally {
@@ -166,6 +210,10 @@ class BackgroundFramePrepWorker(
         selfLocalId: Long?,
         blacklistVersion: Long = 0L,
         camForward: Vec3 = DEFAULT_CAM_FORWARD,
+        minScreenSizePx: Float = 0f,
+        viewportHeightPx: Int = 0,
+        fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
+        exemptLocalIds: Set<Long> = emptySet(),
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -177,6 +225,10 @@ class BackgroundFramePrepWorker(
                 selfLocalId = selfLocalId,
                 blacklistVersion = blacklistVersion,
                 camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = viewportHeightPx,
+                fovYDegrees = fovYDegrees,
+                exemptLocalIds = exemptLocalIds,
             )
         ) {
             return null
@@ -343,6 +395,15 @@ class BackgroundFramePrepWorker(
 
         /** Minimum cosine similarity between cached and current camera forward (~4.05°). */
         const val DEFAULT_FORWARD_DOT_THRESHOLD: Float = 0.9975f
+
+        /** Maximum tolerated drift in resolved screen-size pixel threshold before cache invalidation. */
+        const val MIN_SCREEN_SIZE_PX_TOLERANCE: Float = 0.05f
+
+        /** Maximum tolerated viewport height change (in pixels) before cache invalidation. */
+        const val VIEWPORT_HEIGHT_TOLERANCE_PX: Int = 16
+
+        /** Maximum tolerated vertical FOV change (in degrees) before cache invalidation. */
+        const val FOV_TOLERANCE_DEGREES: Float = 1.0f
 
         val DEFAULT_CAM_FORWARD: Vec3 = Vec3(0f, 1f, 0f)
 

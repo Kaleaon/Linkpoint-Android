@@ -418,6 +418,15 @@ class CameraRig {
     val followCamParams: FollowCamParams?
         get() = followCam.activeParams
 
+    /** True while active scripted cameras (FollowCam or sit offsets) are temporarily suspended by manual user input. */
+    var scriptedCameraSuspended: Boolean = false
+        private set
+
+    /** Temporarily suspend scripted cameras without clearing simulator-owned sit offsets or FollowCam parameters. */
+    private fun suspendScriptedCamera() {
+        scriptedCameraSuspended = true
+    }
+
     /** True while the handheld Phototools Gyro Viewfinder is actively steering this rig. */
     var gyroViewfinderActive: Boolean = false
         private set
@@ -465,7 +474,7 @@ class CameraRig {
         if (!gyroViewfinderActive) return
         if (!deltaYawRad.isFinite() || !deltaPitchRad.isFinite() || !deltaRollDeg.isFinite()) return
         if (deltaYawRad != 0f || deltaPitchRad != 0f || (applyRoll && deltaRollDeg != 0f)) {
-            clearSitCamera()
+            suspendScriptedCamera()
         }
         yaw = wrapAngle(gyroAnchorYaw + deltaYawRad)
         val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitchRad else -deltaPitchRad
@@ -518,6 +527,7 @@ class CameraRig {
         } else if (eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO) {
             sitEyeOffset = eyeOffset
             sitAtOffset = atOffset
+            scriptedCameraSuspended = false
             mode = CameraMode.ORBIT
             focusTarget = null
             freeOffset = Vec3.ZERO
@@ -539,6 +549,12 @@ class CameraRig {
     /** Apply an active scripted follow-camera parameter snapshot (or clear when null/inactive). */
     fun applyFollowCam(params: FollowCamParams?) {
         followCam.applyParams(params)
+        if (params != null && params.active) {
+            if (scriptedCameraSuspended) {
+                followCam.resetIntegrator()
+            }
+            scriptedCameraSuspended = false
+        }
     }
 
     /** Clear any active scripted follow-camera override so standard camera control resumes. */
@@ -556,7 +572,7 @@ class CameraRig {
         avatarEyeHeight: Float = 1.62f,
         avatarHeadingRad: Float = yaw,
     ) {
-        if (mode == CameraMode.MOUSELOOK) return
+        if (mode == CameraMode.MOUSELOOK || scriptedCameraSuspended) return
         followCam.step(
             dtSeconds = dtSeconds,
             avatarPos = avatarPos,
@@ -641,6 +657,7 @@ class CameraRig {
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
         followCam.copyFrom(other.followCam)
+        scriptedCameraSuspended = other.scriptedCameraSuspended
         gyroViewfinderActive = other.gyroViewfinderActive
         gyroAnchorYaw = other.gyroAnchorYaw
         gyroAnchorPitch = other.gyroAnchorPitch
@@ -648,7 +665,7 @@ class CameraRig {
     }
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
-        clearSitCamera()
+        suspendScriptedCamera()
         yaw = wrapAngle(yaw + deltaYaw)
         val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
@@ -672,8 +689,10 @@ class CameraRig {
      */
     fun applyGyroDelta(deltaYaw: Float, deltaPitch: Float) {
         if (gyroViewfinderActive) return
-        if (sitEyeOffset != null || sitAtOffset != null) return
-        if (followCam.isActive && mode == CameraMode.ORBIT) return
+        if (!scriptedCameraSuspended) {
+            if (sitEyeOffset != null || sitAtOffset != null) return
+            if (followCam.isActive && mode == CameraMode.ORBIT) return
+        }
         if (!deltaYaw.isFinite() || !deltaPitch.isFinite()) return
         if (deltaYaw == 0f && deltaPitch == 0f) return
         yaw = wrapAngle(yaw + deltaYaw)
@@ -699,7 +718,10 @@ class CameraRig {
      */
     fun recenterGyro(avatarYaw: Float) {
         if (gyroViewfinderActive) return
-        if (sitEyeOffset != null || sitAtOffset != null) return
+        if (!scriptedCameraSuspended) {
+            if (sitEyeOffset != null || sitAtOffset != null) return
+            if (followCam.isActive && mode == CameraMode.ORBIT) return
+        }
         yaw = wrapAngle(avatarYaw)
         lockedYawOffset = 0f
         pitch = if (mode == CameraMode.MOUSELOOK) 0f else DEFAULT_PITCH
@@ -737,7 +759,7 @@ class CameraRig {
 
     fun zoom(deltaMeters: Float) {
         if (!deltaMeters.isFinite()) return
-        clearSitCamera()
+        suspendScriptedCamera()
         val lo = effectiveMinDistance()
         val hi = effectiveMaxDistance()
         if (mode == CameraMode.MOUSELOOK) {
@@ -771,7 +793,7 @@ class CameraRig {
             reconcileModeWithDistanceLimits()
             return
         }
-        clearSitCamera()
+        suspendScriptedCamera()
         if (mode != CameraMode.FREE_PAN) {
             mode = CameraMode.FREE_PAN
             freeOffset = Vec3.ZERO
@@ -791,8 +813,7 @@ class CameraRig {
             clampDistance()
             return
         }
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         mode = CameraMode.FOCUS
         focusTarget = target
         distance = focusDistance.coerceIn(1.2f, 48f)
@@ -833,8 +854,7 @@ class CameraRig {
             reconcileModeWithDistanceLimits()
             return
         }
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -848,8 +868,7 @@ class CameraRig {
             reconcileModeWithDistanceLimits()
             return
         }
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         mode = CameraMode.FOCUS
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -861,8 +880,7 @@ class CameraRig {
             reconcileModeWithDistanceLimits()
             return
         }
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         if (mode != CameraMode.FREE_PAN) {
             mode = CameraMode.FREE_PAN
             focusTarget = null
@@ -897,8 +915,7 @@ class CameraRig {
             reconcileModeWithDistanceLimits()
             return
         }
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         mode = when (mode) {
             CameraMode.ORBIT -> CameraMode.FOCUS
             CameraMode.FOCUS -> CameraMode.FREE_PAN
@@ -940,8 +957,7 @@ class CameraRig {
             clampDistance()
             return
         }
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -965,8 +981,7 @@ class CameraRig {
             clampDistance()
             return
         }
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -1003,8 +1018,8 @@ class CameraRig {
 
     fun resetToDefault(avatarYaw: Float? = null) {
         mouselookZoomOutAccum = 0f
-        clearSitCamera()
-        clearFollowCam()
+        scriptedCameraSuspended = false
+        followCam.resetIntegrator()
         mode = if (isMouselookForced()) CameraMode.MOUSELOOK else CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -1021,8 +1036,7 @@ class CameraRig {
     }
 
     fun applyBookmark(b: CameraBookmark) {
-        clearSitCamera()
-        clearFollowCam()
+        suspendScriptedCamera()
         mouselookZoomOutAccum = 0f
         val effectiveMode = when {
             isMouselookForced() -> CameraMode.MOUSELOOK
@@ -1076,32 +1090,36 @@ class CameraRig {
             }
 
             CameraMode.ORBIT -> {
-                val followPose = followCam.resolvePose(
-                    avatarPos = avatarPos,
-                    avatarEyeHeight = avatarEyeHeight,
-                    fallbackHeadingRad = yaw,
-                    fovDegrees = fovDegrees,
-                    minDistanceLimit = minDistanceLimit,
-                    maxDistanceLimit = maxDistanceLimit,
-                )
-                if (followPose != null) {
-                    followPose
-                } else {
-                    val eyeOff = sitEyeOffset
-                    val atOff = sitAtOffset
-                    if (eyeOff != null && atOff != null && (eyeOff != Vec3.ZERO || atOff != Vec3.ZERO)) {
-                        val frameOrigin = sitFrameOrigin ?: avatarPos
-                        val frameRot = sitFrameRotation
-                        val eye = frameOrigin + (frameRot?.rotate(eyeOff) ?: eyeOff)
-                        val center = if (atOff != Vec3.ZERO) {
-                            frameOrigin + (frameRot?.rotate(atOff) ?: atOff)
-                        } else {
-                            head
-                        }
-                        CameraPose(eye = eye, center = center, fovYDegrees = fovDegrees)
+                if (!scriptedCameraSuspended) {
+                    val followPose = followCam.resolvePose(
+                        avatarPos = avatarPos,
+                        avatarEyeHeight = avatarEyeHeight,
+                        fallbackHeadingRad = yaw,
+                        fovDegrees = fovDegrees,
+                        minDistanceLimit = minDistanceLimit,
+                        maxDistanceLimit = maxDistanceLimit,
+                    )
+                    if (followPose != null) {
+                        followPose
                     } else {
-                        orbitPoseAround(head)
+                        val eyeOff = sitEyeOffset
+                        val atOff = sitAtOffset
+                        if (eyeOff != null && atOff != null && (eyeOff != Vec3.ZERO || atOff != Vec3.ZERO)) {
+                            val frameOrigin = sitFrameOrigin ?: avatarPos
+                            val frameRot = sitFrameRotation
+                            val eye = frameOrigin + (frameRot?.rotate(eyeOff) ?: eyeOff)
+                            val center = if (atOff != Vec3.ZERO) {
+                                frameOrigin + (frameRot?.rotate(atOff) ?: atOff)
+                            } else {
+                                head
+                            }
+                            CameraPose(eye = eye, center = center, fovYDegrees = fovDegrees)
+                        } else {
+                            orbitPoseAround(head)
+                        }
                     }
+                } else {
+                    orbitPoseAround(head)
                 }
             }
         }
