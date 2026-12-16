@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -383,9 +384,45 @@ fun BuildStudioSheet(
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var readingNotecard by remember(selectedObject?.localId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
+    var notecardBody by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardEmbeddedItems by remember(selectedObject?.localId, objId) {
+        mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
+    }
+    var notecardLoading by remember(selectedObject?.localId, objId) { mutableStateOf(false) }
+    var notecardError by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardReloadNonce by remember(selectedObject?.localId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
     var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
+
+    LaunchedEffect(objId, readingNotecard?.itemId, notecardReloadNonce) {
+        val card = readingNotecard ?: return@LaunchedEffect
+        val taskId = objId ?: run {
+            notecardLoading = false
+            notecardError = "Object ID is unavailable."
+            return@LaunchedEffect
+        }
+        notecardLoading = true
+        notecardError = null
+        notecardBody = null
+        notecardEmbeddedItems = emptyList()
+        try {
+            val parsed = session.fetchTaskNotecard(
+                taskId = taskId,
+                itemId = card.itemId,
+                ownerId = card.ownerId,
+                assetId = card.assetId,
+            )
+            notecardBody = parsed.bodyText
+            notecardEmbeddedItems = parsed.embeddedItems
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+        } finally {
+            notecardLoading = false
+        }
+    }
 
     LaunchedEffect(selectedObject?.localId, activeTab, isConnected) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
@@ -2458,7 +2495,7 @@ fun BuildStudioSheet(
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
                             onEditScript = { editingScript = it },
-                            onViewNotecard = { name, body -> viewingNotecard = name to body },
+                            onViewNotecard = { readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
@@ -2558,23 +2595,31 @@ fun BuildStudioSheet(
         )
     }
 
-    val openNotecard = viewingNotecard
-    if (openNotecard != null) {
-        ThemedDialog(
-            title = openNotecard.first,
-            onDismissRequest = { viewingNotecard = null },
-            scrollableBody = false,
-            confirmButton = {
-                ThemedButton(
-                    onClick = { viewingNotecard = null },
-                ) { Text(stringResource(R.string.world_build_studio_close)) }
+    val openNotecard = readingNotecard
+    if (openNotecard != null && objId != null) {
+        NotecardReaderBottomSheet(
+            notecardKey = Triple(objId, openNotecard.itemId, notecardReloadNonce),
+            title = openNotecard.name,
+            loading = notecardLoading,
+            error = notecardError,
+            body = notecardBody,
+            embeddedItems = notecardEmbeddedItems,
+            canEdit = false,
+            onDismiss = { readingNotecard = null },
+            onRetryLoad = { notecardReloadNonce++ },
+            onEdit = {},
+            onTeleportSlurl = { dest ->
+                readingNotecard = null
+                host.pendingTeleportPrompt.value = dest
             },
-        ) {
-            Text(
-                openNotecard.second.ifBlank { "(Empty notecard)" },
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            )
-        }
+            onCopyItem = { embeddedItem ->
+                val _ = session.copyInventoryFromNotecardAsync(
+                    notecardItemId = openNotecard.itemId,
+                    embeddedItem = embeddedItem,
+                    objectId = objId,
+                )
+            },
+        )
     }
 
     if (showAddItemDialog && selectedObject != null) {
@@ -3221,7 +3266,7 @@ internal fun BuildStudioContentsTab(
     onCopyWearError: (String) -> Unit = {},
     onShowAddItemDialog: () -> Unit = {},
     onEditScript: (TaskInventoryItem) -> Unit = {},
-    onViewNotecard: (String, String) -> Unit = { _, _ -> },
+    onViewNotecard: (TaskInventoryItem) -> Unit = {},
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
@@ -3705,25 +3750,9 @@ internal fun BuildStudioContentsTab(
                                         ),
                                     )
                                 }
-                            } else if (item.isNotecard && item.assetId != null) {
+                            } else if (item.isNotecard) {
                                 ThemedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching {
-                                                session.fetchAssetText(
-                                                    item.assetId!!,
-                                                    assetType = 7,
-                                                )
-                                            }.onSuccess { onViewNotecard(item.name, it) }
-                                                .onFailure { err ->
-                                                    if (err is CancellationException) throw err
-                                                    onStatus(
-                                                        err.message ?: "Could not load notecard",
-                                                        true,
-                                                    )
-                                                }
-                                        }
-                                    },
+                                    onClick = { onViewNotecard(item) },
                                     modifier =
                                     Modifier
                                         .defaultMinSize(

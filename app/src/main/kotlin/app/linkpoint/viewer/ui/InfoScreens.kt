@@ -178,6 +178,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -279,6 +280,7 @@ fun InventoryScreen(host: ViewerHost) {
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var previewingMedia by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
@@ -1950,6 +1952,10 @@ fun InventoryScreen(host: ViewerHost) {
                 editingNotecardError = null
                 editingNotecardItem = item
             },
+            onEditGesture = { item ->
+                activeSheetTarget = null
+                editingGestureItem = item
+            },
             onNewNotecard = { folderId ->
                 activeSheetTarget = null
                 notecardEditorMode = NotecardEditMode.Create(folderId)
@@ -2306,7 +2312,7 @@ fun InventoryScreen(host: ViewerHost) {
             onCopiedUuid = { label ->
                 outfitNotice = copiedUuidTemplate.replace("%s", label)
             },
-            readOnly = inv.isLibraryItem(latestItem),
+            readOnly = InventoryPropertiesEditorLogic.readOnlyReason(latestItem, inv) != null,
         )
     }
 
@@ -2613,7 +2619,7 @@ fun InventoryScreen(host: ViewerHost) {
             error = notecardError,
             body = notecardBody,
             embeddedItems = notecardEmbeddedItems,
-            canEdit = !inv.isLibraryItem(notecard),
+            canEdit = InventoryActionLogic.canEditInventoryItem(inv, notecard),
             onDismiss = { readingNotecard = null },
             onRetryLoad = { notecardReloadNonce++ },
             onEdit = {
@@ -2667,7 +2673,16 @@ fun InventoryScreen(host: ViewerHost) {
             host = host,
             inventoryItem = scriptItem,
             onDismiss = { editingScript = null },
-            readOnly = inv.isLibraryItem(scriptItem),
+            readOnly = !InventoryActionLogic.canEditInventoryItem(inv, scriptItem),
+        )
+    }
+
+    // Inventory Gesture Editor Modal (uploads via UpdateGestureAgentInventory)
+    editingGestureItem?.let { gestureItem ->
+        GestureEditorLoaderDialog(
+            host = host,
+            item = gestureItem,
+            onDismiss = { editingGestureItem = null },
         )
     }
 
@@ -3640,6 +3655,7 @@ internal fun InventoryActionBottomSheet(
     onPreviewTexture: (InventoryItem) -> Unit,
     onPreviewMedia: (InventoryItem) -> Unit = {},
     onEditNotecard: (InventoryItem) -> Unit,
+    onEditGesture: (InventoryItem) -> Unit = {},
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
@@ -3931,7 +3947,7 @@ internal fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                             )
-                            if (caps.canUseItemActions && !inv.isLibraryItem(resolved)) {
+                            if (caps.canUseItemActions && InventoryActionLogic.canEditInventoryItem(inv, item)) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
                                     leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
@@ -4268,6 +4284,23 @@ internal fun InventoryActionBottomSheet(
 
                         InventoryActionLogic.ASSET_GESTURE -> {
                             if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text("Edit Gesture") },
+                                    supportingContent = {
+                                        Text(
+                                            if (inv.isLibraryItem(resolved) || !resolved.canModify) {
+                                                "View trigger and steps (read-only)"
+                                            } else {
+                                                "Edit trigger, replacement, and steps"
+                                            },
+                                        )
+                                    },
+                                    leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onEditGesture(resolved) }
+                                        .testTag("inventory_sheet_edit_gesture"),
+                                )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
                                     leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
@@ -5005,7 +5038,11 @@ fun GroupsScreen(host: ViewerHost) {
         val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
         val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
         val totalContributedTier = remember(membersState) {
-            if (membersState.complete) membersState.members.sumOf { it.contribution } else null
+            if (membersState.complete) {
+                membersState.totalContribution ?: membersState.members.sumOf { it.contribution }
+            } else {
+                null
+            }
         }
         val teleportFailedMsg = stringResource(R.string.group_land_teleport_failed)
         val landOfflineMsg = stringResource(R.string.group_land_offline_error)
@@ -5088,6 +5125,27 @@ fun GroupsScreen(host: ViewerHost) {
                 val matchesRole = selectedRoleFilter == null ||
                     roleLabel.equals(selectedRoleFilter, ignoreCase = true)
                 matchesQuery && matchesRole
+            }
+        }
+
+        val displayedMembers = remember(filteredMembers, visibleMemberLimit) {
+            filteredMembers.take(visibleMemberLimit)
+        }
+        val missingDisplayedMemberIds = remember(activeTab, displayedMembers, knownNames) {
+            if (activeTab != GroupDetailTab.MEMBERS) {
+                emptyList()
+            } else {
+                displayedMembers
+                    .asSequence()
+                    .map { it.agentId }
+                    .filter { it != Messages.NULL_UUID && !knownNames.containsKey(it) }
+                    .toList()
+            }
+        }
+
+        LaunchedEffect(missingDisplayedMemberIds, isConnected) {
+            if (isConnected && missingDisplayedMemberIds.isNotEmpty()) {
+                host.session.requestNames(missingDisplayedMemberIds)
             }
         }
 
@@ -5425,7 +5483,7 @@ fun GroupsScreen(host: ViewerHost) {
                                     ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
                                 }
                                 items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
-                                    GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                                    GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
                                 }
                             }
 
@@ -5559,8 +5617,6 @@ fun GroupsScreen(host: ViewerHost) {
                                     )
                                 }
                             }
-
-                            val displayedMembers = filteredMembers.take(visibleMemberLimit)
 
                             if (membersState.loading && membersState.members.isEmpty()) {
                                 item(key = "grp_members_loading") {
@@ -6008,7 +6064,7 @@ fun GroupsScreen(host: ViewerHost) {
                 }
             } else {
                 items(filteredLiveNotices, key = { "notice_${it.id}" }) { notice ->
-                    GroupNoticeCard(notice = notice, host = host, showGroupName = true)
+                    GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = true)
                 }
             }
         }
@@ -6364,7 +6420,7 @@ internal fun GroupChatSilencePreferenceRow(
             onDismissRequest = { menuExpanded = false },
         ) {
             if (activeRule != null) {
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                     onClick = {
                         menuExpanded = false
@@ -6375,7 +6431,7 @@ internal fun GroupChatSilencePreferenceRow(
                         .testTag("group_pref_mute_option_unmute"),
                 )
             }
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_15m)) },
                 onClick = {
                     menuExpanded = false
@@ -6385,7 +6441,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_15m"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_1h)) },
                 onClick = {
                     menuExpanded = false
@@ -6395,7 +6451,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_1h"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                 onClick = {
                     menuExpanded = false
@@ -6405,7 +6461,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_until_relog"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                 onClick = {
                     menuExpanded = false
@@ -6823,7 +6879,7 @@ private fun InviteGroupMemberDialog(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.group_invite_search_hint)) },
+                    label = { Text(stringResource(R.string.group_invite_search_hint)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                 )
@@ -6930,10 +6986,10 @@ private fun InviteGroupMemberDialog(
 internal fun GroupNoticeCard(
     notice: GroupNotice,
     host: ViewerHost,
+    exportScope: CoroutineScope,
     showGroupName: Boolean = true,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
     var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
     var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
@@ -7067,20 +7123,38 @@ internal fun GroupNoticeCard(
             val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
             var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
             var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
+            var showExactAlarmSettingsAction by remember(notice.id) { mutableStateOf(false) }
             val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
             val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
+            val reminderApproximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
             val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
             val reminderPermDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
 
             noticeReminderFeedback?.let { feedback ->
-                Text(
-                    text = feedback,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("notice_reminder_feedback_${notice.id}"),
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = feedback,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("notice_reminder_feedback_${notice.id}"),
+                    )
+                    if (showExactAlarmSettingsAction) {
+                        ThemedButton(
+                            onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("notice_exact_alarm_settings_button_${notice.id}"),
+                        ) {
+                            Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                        }
+                    }
+                }
             }
 
             FlowRow(
@@ -7095,7 +7169,7 @@ internal fun GroupNoticeCard(
                         val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
                         val icsContent = Ics.build(event)
                         val fileName = Ics.fileName(event.summary)
-                        scope.launch {
+                        exportScope.launch {
                             try {
                                 val result = shareCalendarIcs(ctx, fileName, icsContent)
                                 val _ =
@@ -7114,7 +7188,7 @@ internal fun GroupNoticeCard(
                     ThemedButton(
                         onClick = {
                             val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
-                            scope.launch {
+                            exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
                         },
@@ -7197,17 +7271,22 @@ internal fun GroupNoticeCard(
                     existingReminder = existingNoticeReminder,
                     onSelectLeadTime = { lead ->
                         val reminder = ScheduledEventReminder.fromDraft(draft, lead)
-                        val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                        noticeReminderFeedback = if (EventReminderScheduler.hasNotificationPermission(ctx)) {
-                            reminderScheduledMsg
-                        } else {
-                            reminderPermDeniedMsg
-                        }
+                        val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                        val feedback = resolveReminderScheduleFeedback(
+                            usedExactAlarm = usedExact,
+                            hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                            exactScheduledMessage = reminderScheduledMsg,
+                            approximateScheduledMessage = reminderApproximateMsg,
+                            permissionDeniedMessage = reminderPermDeniedMsg,
+                        )
+                        noticeReminderFeedback = feedback.message
+                        showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
                         noticeReminderDraft = null
                     },
                     onCancelReminder = {
                         EventReminderScheduler.cancelReminder(ctx, draft.id)
                         noticeReminderFeedback = reminderCanceledMsg
+                        showExactAlarmSettingsAction = false
                         noticeReminderDraft = null
                     },
                     onDismiss = { noticeReminderDraft = null },

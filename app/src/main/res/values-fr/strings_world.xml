@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
     <string name="hud_layout_section_title">Superpositions HUD et marges</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Actif</string>
-    <string name="offline_grid_cached_grids_cleared_notice">Cache vidé pour %1$s.</string>
     <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
     <string name="outfits_avatar_health_open_button">Ouvrir</string>
@@ -260,6 +259,8 @@
         <item quantity="other">Contrôles capturés</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Fermer Santé de l\'avatar</string>
+    <string name="world_avatar_health_experiences_subtitle">Examiner ou révoquer les Expériences autorisées animant ou téléportant votre avatar</string>
+    <string name="world_avatar_health_experiences_title">Gérer les Expériences</string>
     <string name="world_avatar_health_force_appearance_subtitle">Recuit les couches Bakes on Mesh et les vêtements classiques</string>
     <string name="world_avatar_health_force_appearance_title">Forcer la mise à jour de l\'apparence</string>
     <string name="world_avatar_health_full_reset_button">Réinitialisation complète de l\'avatar</string>
