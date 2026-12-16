@@ -2179,6 +2179,9 @@ class ViewerHost(
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
 
+    /** Anchored 8-slice radial pie menu toggle for in-world object/avatar picks. */
+    val radialPieMenuEnabled = MutableStateFlow(prefs.radialPieMenuEnabled)
+
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
 
@@ -6393,6 +6396,11 @@ class ViewerHost(
     fun setQuickTouchEnabled(enabled: Boolean) {
         prefs.quickTouchEnabled = enabled
         quickTouchEnabled.value = enabled
+    }
+
+    fun setRadialPieMenuEnabled(enabled: Boolean) {
+        prefs.radialPieMenuEnabled = enabled
+        radialPieMenuEnabled.value = enabled
     }
 
     fun setHapticFeedbackEnabled(enabled: Boolean) {
