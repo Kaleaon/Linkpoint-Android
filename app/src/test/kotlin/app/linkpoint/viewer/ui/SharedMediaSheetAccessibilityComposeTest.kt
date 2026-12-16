@@ -14,21 +14,26 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.HudOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -471,5 +476,109 @@ class SharedMediaSheetAccessibilityComposeTest {
 
         assertNull(SharedMediaLogic.findFirstLinksetMediaFace(scene, 710L))
         assertNull(SharedMediaLogic.findFirstLinksetMediaFace(scene, 999L))
+    }
+
+    @Test
+    fun hudMenuReactivelyRevealsMediaButtonWhenMediaArrivesAndUsesTransformedCenterUv() {
+        val scene = SceneStore()
+        val hudRootId = UUID.randomUUID()
+        val hudChildId = UUID.randomUUID()
+        val defaultFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val mediaFaceAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 2f,
+            repeatV = 3f,
+            glow = 0f,
+            offsetU = 0.2f,
+            offsetV = -0.1f,
+            rotation = 0.5f,
+        )
+        val hudRoot = SimObject(
+            localId = 800L,
+            fullId = hudRootId,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+        )
+        val hudChild = SimObject(
+            localId = 801L,
+            fullId = hudChildId,
+            parentId = 800L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(default = defaultFace, faces = mapOf(2 to mediaFaceAppearance)),
+        )
+        scene.putForTest(hudRoot)
+        scene.putForTest(hudChild)
+
+        val hudOption = HudOption(
+            localId = 800L,
+            pointId = AttachmentPoint.HUD_TOP_LEFT,
+            label = "Wardrobe HUD",
+            pointName = "HUD Top Left",
+            fullId = hudRootId,
+        )
+
+        var openedHit: PickHit? = null
+        var openedFaceIndex: Int? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldHudMenuDropdown(
+                    expanded = true,
+                    onDismissRequest = {},
+                    scene = scene,
+                    wornHuds = listOf(hudOption),
+                    visibleHudIds = setOf(800L),
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenLayoutSettings = {},
+                    onToggleHud = {},
+                    onOpenHudMedia = { hit, faceIndex ->
+                        openedHit = hit
+                        openedFaceIndex = faceIndex
+                    },
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("world_hud_media_800").assertDoesNotExist()
+
+        val childMedia = MediaEntry(
+            homeUrl = "https://example.com/wardrobe",
+            currentUrl = "https://example.com/wardrobe",
+            firstClickInteract = false,
+        )
+        scene.applyObjectMedia(
+            fullId = hudChildId,
+            entries = listOf(null, null, childMedia),
+            version = "x-mv:0000000001/$hudChildId",
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_hud_media_800")
+            .assertExists()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val hit = openedHit
+        assertNotNull("Expected tapping HUD Media button to emit a PickHit", hit)
+        assertEquals(2, openedFaceIndex)
+        assertEquals(801L, hit!!.obj.localId)
+        assertEquals(hudChildId, hit.fullId)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), hit.st)
+        val expectedUv = HudLayout.stCoords(0.5f, 0.5f, mediaFaceAppearance)
+        assertEquals(expectedUv.x, hit.uv.x, 1e-6f)
+        assertEquals(expectedUv.y, hit.uv.y, 1e-6f)
+        assertEquals(expectedUv.z, hit.uv.z, 1e-6f)
     }
 }
