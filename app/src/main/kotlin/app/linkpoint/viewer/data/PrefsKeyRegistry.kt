@@ -156,6 +156,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("display_name_format", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LANGUAGE_TAG, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LOCALE_TAGS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_padding_horizontal", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))

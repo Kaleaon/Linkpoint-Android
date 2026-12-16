@@ -716,6 +716,10 @@
     <string name="qs_tile_away_label">Linkpoint 고속도로</string>
     <string name="qs_tile_busy_label">Linkpoint 다른 용무 중</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">개인정보 보호 실드</string>
+    <string name="qs_tile_privacy_shield_off">꺼짐</string>
+    <string name="qs_tile_privacy_shield_on">보호 중</string>
+    <string name="qs_tile_privacy_shield_recording">자동(녹화 중)</string>
     <string name="qs_tile_voice_mic_live">마이크 활성</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 음성</string>
     <string name="qs_tile_voice_off">음성 꺼짐</string>

@@ -238,6 +238,11 @@
     <string name="parcel_audio_stop">Stoppen</string>
     <string name="parcel_audio_volume_label">Paketmusikvolumen</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="privacy_shield_redacted_notification_body">Bei aktivem Datenschutzschild ausgeblendet</string>
+    <string name="privacy_shield_redacted_notification_title">Private Benachrichtigung</string>
+    <string name="privacy_shield_screenshot_banner_body">Der Datenschutzschild ist aus. Aktiviere ihn, um Guthaben, Regionsnamen und Chat-Vorschauen zu verbergen.</string>
+    <string name="privacy_shield_screenshot_banner_enable">Aktivieren</string>
+    <string name="privacy_shield_screenshot_banner_title">Screenshot erkannt</string>
     <string name="qr_action_close">QR-Blatt schließen</string>
     <string name="qr_action_scan">QR scannen</string>
     <string name="qr_action_show">QR anzeigen</string>

@@ -431,6 +431,11 @@ class Prefs(
         get() = sp.getBoolean("show_avatar_nameplates", true)
         set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
 
+    /** Persisted manual toggle for the unified Privacy Shield (recording auto-activation is never persisted). */
+    var privacyShieldManualEnabled: Boolean
+        get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
+
     var antiAliasingMode: AntiAliasingMode
         get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", deviceTierDefaults.antiAliasingModeKey))
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
@@ -588,6 +593,7 @@ class Prefs(
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
+        const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         const val KEY_AUTOMATION_CUSTOM_ROUTINES = "automation_custom_routines_v1"

@@ -716,6 +716,10 @@
     <string name="qs_tile_away_label">Linkpoint とにかく</string>
     <string name="qs_tile_busy_label">Linkpoint 取り込み中</string>
     <string name="qs_tile_content_description">%1$s、%2$s</string>
+    <string name="qs_tile_privacy_shield_label">プライバシーシールド</string>
+    <string name="qs_tile_privacy_shield_off">オフ</string>
+    <string name="qs_tile_privacy_shield_on">保護中</string>
+    <string name="qs_tile_privacy_shield_recording">自動（録画中）</string>
     <string name="qs_tile_voice_mic_live">マイク有効</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 音声</string>
     <string name="qs_tile_voice_off">ボイスオフ</string>

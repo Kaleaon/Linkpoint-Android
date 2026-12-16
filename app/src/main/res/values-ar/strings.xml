@@ -821,6 +821,10 @@
     <string name="qs_tile_away_label">بعيد في Linkpoint</string>
     <string name="qs_tile_busy_label">Linkpoint مشغول</string>
     <string name="qs_tile_content_description">%1$s، %2$s</string>
+    <string name="qs_tile_privacy_shield_label">درع الخصوصية</string>
+    <string name="qs_tile_privacy_shield_off">متوقف</string>
+    <string name="qs_tile_privacy_shield_on">محمي</string>
+    <string name="qs_tile_privacy_shield_recording">تلقائي (تسجيل)</string>
     <string name="qs_tile_voice_mic_live">الميكروفون نشط</string>
     <string name="qs_tile_voice_mute_label">صوت Linkpoint</string>
     <string name="qs_tile_voice_off">الصوت متوقف</string>
