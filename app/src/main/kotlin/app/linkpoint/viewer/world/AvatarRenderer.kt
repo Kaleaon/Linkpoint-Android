@@ -68,6 +68,7 @@ internal class AvatarRenderer(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        maxSkinDistanceMeters: Float = 96f,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -84,6 +85,7 @@ internal class AvatarRenderer(
         frustumCuller = frustumCuller,
         batterySaverEnabled = batterySaverEnabled,
         governorTier = governorTier,
+        maxSkinDistanceMeters = maxSkinDistanceMeters,
     )
 
     fun updatePoses(
@@ -103,6 +105,7 @@ internal class AvatarRenderer(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        maxSkinDistanceMeters: Float = 96f,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -120,6 +123,7 @@ internal class AvatarRenderer(
         frustumCuller = frustumCuller,
         batterySaverEnabled = batterySaverEnabled,
         governorTier = governorTier,
+        maxSkinDistanceMeters = maxSkinDistanceMeters,
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)
@@ -331,6 +335,7 @@ internal class AvatarRenderer(
         rm: RenderableManager,
     ) {
         val st = coordinator.stateFor(avatarLocalId) ?: return
+        if (st.jellyDolled && drawn.appliedPoseRevision >= 0L) return
         if (drawn.appliedPoseRevision == st.poseRevision) return
         if (drawn.isGpuSkinned) {
             uploadBonePalette(AvatarBodyMesh.SKIN, st.pose, drawn, rm)
