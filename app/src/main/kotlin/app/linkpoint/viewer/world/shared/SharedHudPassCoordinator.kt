@@ -81,7 +81,14 @@ class SharedHudPassCoordinator(
     private var a11ySnapshots: Map<Long, HudAccessibilitySnapshot> = emptyMap()
 
     fun snapshotFor(hudId: Long): HudAccessibilitySnapshot? {
-        a11ySnapshots[hudId]?.let { return it }
+        a11ySnapshots[hudId]?.let { cached ->
+            val liveRoot = scene.get(hudId)
+            return if (liveRoot != null && liveRoot.attachmentPoint != cached.rootObj.attachmentPoint) {
+                cached.copy(rootObj = liveRoot)
+            } else {
+                cached
+            }
+        }
         val root = scene.get(hudId) ?: return null
         val ms = scene.members(root)
         val pls = ms.mapNotNull { o ->
@@ -165,7 +172,19 @@ class SharedHudPassCoordinator(
             HudPickPrim(liveObj.localId, p, liveObj.scale, faces, appearancesFor(liveObj, faces))
         }
         val hit = HudLayout.pick(origin, dir, prims) ?: return null
-        val position = HudLayout.touchPosition(point, x, y, viewWidth.toFloat(), viewHeight.toFloat())
+        val position = HudLayout.touchPosition(
+            point = point,
+            touchX = x,
+            touchY = y,
+            viewportWidth = viewWidth.toFloat(),
+            viewportHeight = viewHeight.toFloat(),
+            userScale = transform.scaleFactor,
+            offsetH = transform.offsetX,
+            offsetV = transform.offsetY,
+            paddingH = transform.paddingH,
+            paddingTop = transform.paddingTop,
+            paddingBottom = transform.paddingBottom,
+        )
         return HudPickHit(hudRootId, point, hit, position)
     }
 
@@ -437,15 +456,21 @@ class SharedHudPassCoordinator(
         val placement = targetPlacement ?: return false
         val point = AttachmentPoint.of(snap.rootObj.attachmentPoint) ?: return false
         val liveObj = scene.get(localId) ?: placement.obj
-        val position = HudLayout.touchPosition(
-            point,
-            centerX,
-            centerY,
-            viewWidth.coerceAtLeast(1).toFloat(),
-            viewHeight.coerceAtLeast(1).toFloat(),
-        )
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
         val transform = transformFor(snap.rootObj.localId)
+        val position = HudLayout.touchPosition(
+            point = point,
+            touchX = centerX,
+            touchY = centerY,
+            viewportWidth = viewWidth.coerceAtLeast(1).toFloat(),
+            viewportHeight = viewHeight.coerceAtLeast(1).toFloat(),
+            userScale = transform.scaleFactor,
+            offsetH = transform.offsetX,
+            offsetV = transform.offsetY,
+            paddingH = transform.paddingH,
+            paddingTop = transform.paddingTop,
+            paddingBottom = transform.paddingBottom,
+        )
         val faces = cpuFacesFor(liveObj)
         if (faces != null) {
             val ndcX = 2f * centerX / viewWidth.coerceAtLeast(1) - 1f
@@ -510,9 +535,10 @@ class SharedHudPassCoordinator(
         return PrimVolume.build(o.params).faces
     }
 
-    /** Fingerprint of a HUD linkset including each member's backend geometry signature and transform. */
+    /** Fingerprint of a HUD linkset including attachment point and each member's backend geometry signature and transform. */
     fun fingerprint(rootObj: SimObject, ms: List<SimObject>): Int {
         var h = rootObj.localId.hashCode()
+        h = h * 31 + rootObj.attachmentPoint
         for (o in ms) {
             h = h * 31 + o.localId.hashCode()
             h = h * 31 + geometrySignature(o)

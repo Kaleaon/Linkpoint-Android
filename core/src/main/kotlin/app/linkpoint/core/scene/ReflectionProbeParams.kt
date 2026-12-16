@@ -171,9 +171,18 @@ object ReflectionProbeEvaluator {
 
     /**
      * Finds the smallest reflection probe in [scene] that encloses `(camX, camY, camZ)`,
-     * or `null` if the camera is outside all reflection probes. Allocates nothing on the hot path.
+     * or `null` if the camera is outside all matching reflection probes. Allocates nothing on the hot path.
+     *
+     * When [includeMirrors] is `false`, planar mirror probes (`probe.isMirror == true`) are skipped
+     * so local cubemap capture and ambient volume attenuation select only non-mirror room probes.
      */
-    fun findEnclosingProbe(scene: SceneStore, camX: Float, camY: Float, camZ: Float): SimObject? {
+    fun findEnclosingProbe(
+        scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        includeMirrors: Boolean = true,
+    ): SimObject? {
         if (!scene.hasReflectionProbes) return null
         var best: SimObject? = null
         var bestVolume = Float.POSITIVE_INFINITY
@@ -181,6 +190,7 @@ object ReflectionProbeEvaluator {
 
         scene.forEachReflectionProbe { obj ->
             val probe = obj.reflectionProbe ?: return@forEachReflectionProbe
+            if (!includeMirrors && probe.isMirror) return@forEachReflectionProbe
             val sx = obj.scale.x
             val sy = obj.scale.y
             val sz = obj.scale.z

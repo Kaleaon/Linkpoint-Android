@@ -161,6 +161,7 @@ object BugReportSanitizer {
         out = urlQuerySecretRegex.replace(out, "$1[REDACTED]")
         out = xmlLlsdSecretRegex.replace(out, "$1[REDACTED]$2")
         out = xmlLlsdBareValueSecretRegex.replace(out, "$1[REDACTED]$2")
+        out = bearerBasicRegex.replace(out) { m -> "${m.groupValues[1]} [REDACTED]" }
         out = secretParamRegex.replace(out) { m ->
             val quote = m.groupValues[1]
             val keyName = m.groupValues[2].ifEmpty { m.groupValues[3] }.ifEmpty { "secret" }
@@ -171,7 +172,6 @@ object BugReportSanitizer {
             }
         }
         out = md5PasswdHashRegex.replace(out, "[REDACTED]")
-        out = bearerBasicRegex.replace(out) { m -> "${m.groupValues[1]} [REDACTED]" }
         out = standaloneTokenRegex.replace(out, "[REDACTED_TOKEN]")
         out = emailRegex.replace(out, "[REDACTED_EMAIL]")
         out = ipv4Regex.replace(out) { m ->
