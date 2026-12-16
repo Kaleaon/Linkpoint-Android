@@ -2214,6 +2214,7 @@ class ViewerHost(
     private fun syncVoiceAndMediaForegroundService(
         snapshot: VoiceServiceSyncSnapshot = currentVoiceServiceSyncSnapshot(),
         foregroundEligible: Boolean = appInForeground.value,
+        startIfNotRunning: Boolean = true,
     ) {
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
@@ -2221,7 +2222,7 @@ class ViewerHost(
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
-            onStartService = if (foregroundEligible) {
+            onStartService = if (startIfNotRunning && foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
                         statusOverride = statusText,
@@ -3841,28 +3842,11 @@ class ViewerHost(
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
-                val state = session.state.value
-                if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
-                    val voiceActive = snap.voiceState == VoiceSessionState.CONNECTED ||
-                        snap.voiceState == VoiceSessionState.CONNECTING ||
-                        snap.voiceContinuityActive
-                    val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
-                    withContext(Dispatchers.Main) {
-                        ViewerService.syncMediaAndVoice(
-                            context = app,
-                            statusText = statusText,
-                            voiceActive = voiceActive,
-                            voiceConnecting = snap.voiceState == VoiceSessionState.CONNECTING,
-                            voiceMuted = snap.microphoneMuted,
-                            voiceSpeakerOn = snap.voiceSpeakerOn,
-                            voiceCallLabel = snap.activeCallLabel,
-                            mediaActive = snap.mediaActive,
-                            nowPlaying = snap.nowPlayingBanner,
-                            foregroundEligible = appInForeground.value,
-                            masterMuted = snap.masterMuted,
-                        )
-                    }
-                }
+                syncVoiceAndMediaForegroundService(
+                    snapshot = snap,
+                    foregroundEligible = appInForeground.value,
+                    startIfNotRunning = false,
+                )
             }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
