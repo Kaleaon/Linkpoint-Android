@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">Auto</string>
     <string name="frame_rate_cap_summary">Limita os FPS da visualização de forma independente da Economia de bateria sem reduzir a resolução ou os efeitos visuais. Limites de energia mais baixos continuam tendo prioridade.</string>
     <string name="frame_rate_cap_title">Limite de taxa de quadros</string>
+    <string name="friend_presence_offline">ficou offline</string>
+    <string name="friend_presence_online">está online agora</string>
+    <string name="friend_presence_open_profile">Abrir perfil</string>
     <string name="grid_search_failed">Não foi possível iniciar a busca. Tente novamente.</string>
     <string name="grid_search_timed_out">A busca expirou aguardando o grid. Tente novamente.</string>
     <string name="group_ability_assign_role">Atribuir membros a funções</string>

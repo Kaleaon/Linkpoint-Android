@@ -2522,7 +2522,8 @@ class BackgroundNotificationManager internal constructor(
                     .filter {
                         it.status == NotificationStatus.UNREAD &&
                             it.kind != NotificationKind.MISSED_VOICE_CALL &&
-                            it.kind != NotificationKind.GROUP_NOTICE
+                            it.kind != NotificationKind.GROUP_NOTICE &&
+                            it.kind != NotificationKind.FRIEND_PRESENCE
                     }
                     .associateBy { recordAlertKey(it) }
                 if (firstEmission) {
@@ -2627,6 +2628,8 @@ class BackgroundNotificationManager internal constructor(
             -> "notif:${record.id}"
 
             NotificationKind.MISSED_VOICE_CALL -> "missed_call:${record.referenceId ?: record.id}"
+
+            NotificationKind.FRIEND_PRESENCE -> "friend_presence:${record.senderId ?: record.id}"
         }
 
         internal fun formatOfferLine(
