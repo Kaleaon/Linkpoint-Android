@@ -1117,6 +1117,11 @@ class Prefs(
         get() = sp.getBoolean("quick_touch_enabled", false)
         set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
 
+    /** Anchored 8-slice radial pie menu on in-world object/avatar picks (when false, opens WorldActionSheet directly). */
+    var radialPieMenuEnabled: Boolean
+        get() = sp.getBoolean("radial_pie_menu_enabled", true)
+        set(v) = sp.edit { putBoolean("radial_pie_menu_enabled", v) }
+
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     var hapticFeedbackEnabled: Boolean
         get() = sp.getBoolean("haptic_feedback_enabled", true)

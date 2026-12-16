@@ -25,16 +25,13 @@ import kotlin.math.sqrt
  * (`waterFogF.glsl:91`: `int_v = waterPlane.w > 0.0 ? view *
  * waterPlane.w/es : vec3(0.0)`).
  *
- * Where the term lands in the trunk: the viewer's `applySkyAndWaterFog` is
- * called ONLY in the alpha/blend passes (`fullbrightF.glsl:92` IS_ALPHA,
- * `materialF.glsl:419` BLEND, `alphaF.glsl:305`, `pbralphaF.glsl:214`,
- * `pbrmetallicroughnessF.glsl:318` ALPHA_BLEND) — never on the opaque lit
- * path, whose objects are fogged through the water surface's framebuffer
- * sample (`waterF.glsl:282-283`). So the trunk fogs `prim_blend.mat` +
- * `prim_lit_mask.mat` only; `prim_lit.mat` (opaque), `terrain.mat` and
- * `prim.mat` get no term. Above-water fragments are unchanged in the trunk
- * (the viewer would run `atmosFragLighting` there; the trunk has no such
- * term — E-2 CLOSED).
+ * Where the term lands in the trunk: because Filament disables view fog
+ * underwater (`FilamentRenderPolicy.resolveViewFog`) and has no fullscreen
+ * underwater fog pass, the trunk applies per-material world-space water fog in
+ * `prim_blend.mat`, `prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`,
+ * and `terrain.mat`; opaque unlit / HUD `prim.mat` carries no water fog term.
+ * Above-water fragments are unchanged in the trunk (the viewer would run
+ * `atmosFragLighting` there; the trunk has no such term — E-2 CLOSED).
  */
 object WaterFog {
     /** The viewer's F constant (`waterFogF.glsl:111`, `F = 0.98`). */

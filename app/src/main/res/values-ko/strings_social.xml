@@ -117,10 +117,23 @@
         <item quantity="other">읽지 않은 알림 %1$d개</item>
     </plurals>
     <string name="notif_world_alert_fallback">월드 알림</string>
+    <string name="radar_action_derender">렌더링 숨김</string>
+    <string name="radar_action_freeze">동결</string>
+    <string name="radar_action_moderation">관리</string>
+    <string name="radar_action_mute_owner">소유자 음소거</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d avatars · %2$d 채팅 범위</item>
     </plurals>
+    <string name="radar_band_chat">채팅</string>
+    <string name="radar_band_far">범위 밖</string>
+    <string name="radar_band_shout">외치기</string>
+    <string name="radar_band_whisper">속삭임</string>
     <string name="radar_elevation_level">퀵메뉴</string>
+    <string name="radar_moderation_avatar_header">관리자 — 길게 누르기</string>
+    <string name="radar_moderation_no_land_permission">토지 또는 영지 관리 권한이 필요합니다</string>
+    <string name="radar_moderation_object_header">오브젝트 — 길게 누르기</string>
+    <string name="radar_nearest_none">대상 없음</string>
+    <string name="radar_nearest_readout">최근접 %1$dm · %2$s</string>
     <string name="radar_object_attachment">관련 기사</string>
     <string name="radar_object_beacon">팟캐스트</string>
     <plurals name="radar_object_census">
@@ -132,6 +145,10 @@
     <string name="radar_object_static">의 특징</string>
     <string name="radar_object_unnamed">의문자</string>
     <string name="radar_objects_empty">주변 장면 객체가 감지되지 않았습니다.</string>
+    <string name="radar_ring_chat_label">채팅 20m</string>
+    <string name="radar_ring_shout_label">외치기 100m</string>
+    <string name="radar_ring_whisper_label">속삭임 10m</string>
+    <string name="radar_toggle_moderation_action">관리 작업 전환</string>
     <string name="region_restart_dismiss">공지사항</string>
     <string name="region_restart_stay">사이트맵</string>
     <string name="region_restart_teleport_home">오시는 길</string>
@@ -296,12 +313,10 @@
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
     <string name="social_people_locate_on_map">오시는 길</string>
     <string name="social_people_look_at">더 보기</string>
-    <string name="social_people_map_backdrop">지도 Backdrop</string>
     <string name="social_people_map_location">본문 바로가기</string>
     <string name="social_people_message">의 의</string>
     <string name="social_people_modify_objects">개체 수정</string>
     <string name="social_people_my_profile">내 프로필</string>
-    <string name="social_people_offer">의 특징</string>
     <string name="social_people_offer_teleport">텔레포트(Teleport)</string>
     <string name="social_people_pay_l">급여 L$</string>
     <string name="social_people_pay_linden">급여 L$</string>

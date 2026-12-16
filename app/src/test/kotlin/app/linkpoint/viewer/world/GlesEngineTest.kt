@@ -745,6 +745,50 @@ class GlesEngineTest {
     }
 
     @Test
+    fun glesEs3LitShaderDecodesTextureSeparatelyAndEncodesLinearPbrOnce() {
+        for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3Fs = GlesShaderCatalog.shaderPair(program, useEs3 = true).fragmentSource
+            val es2Fs = GlesShaderCatalog.shaderPair(program, useEs3 = false).fragmentSource
+
+            assertTrue(
+                "${program.name} ES3 must define linearToSrgb transfer helper",
+                "vec3 linearToSrgb(vec3 c)" in es3Fs,
+            )
+            assertTrue(
+                "${program.name} ES3 PBR branch must decode tex.rgb separately from linear uColor.rgb",
+                "vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;" in es3Fs,
+            )
+            assertFalse(
+                "${program.name} ES3 PBR branch must not double-linearize base.rgb",
+                "srgbToLinear(clamp(base.rgb" in es3Fs,
+            )
+            assertTrue(
+                "${program.name} ES3 PBR branch must compose pbrLin, fullbright albedoLin, emissive, and glow in linear space",
+                "vec3 litLin = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));" in es3Fs,
+            )
+            assertTrue(
+                "${program.name} ES3 PBR branch must apply linearToSrgb once to litLin",
+                "lit = linearToSrgb(litLin);" in es3Fs,
+            )
+            assertFalse(
+                "${program.name} ES3 PBR branch must not use legacy pow(1.0 / 2.2) before emissive",
+                "pow(max(pbrLin, vec3(0.0)), vec3(1.0 / 2.2))" in es3Fs,
+            )
+
+            // ES 2.0 lit shader stays in display space with zero sRGB transfer ALU.
+            assertFalse("${program.name} ES2 must not add srgbToLinear", "srgbToLinear" in es2Fs)
+            assertFalse("${program.name} ES2 must not add linearToSrgb", "linearToSrgb" in es2Fs)
+        }
+
+        // primUnlitShader stays in display space on both ES 3.0 and ES 2.0.
+        for (useEs3 in listOf(true, false)) {
+            val unlitFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = useEs3).fragmentSource
+            assertFalse("PRIM_UNLIT (useEs3=$useEs3) must not add srgbToLinear", "srgbToLinear" in unlitFs)
+            assertFalse("PRIM_UNLIT (useEs3=$useEs3) must not add linearToSrgb", "linearToSrgb" in unlitFs)
+        }
+    }
+
+    @Test
     fun glesPbrAndShadowPipelineContractsAreWiredEndToEnd() {
         val probe = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
         val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")

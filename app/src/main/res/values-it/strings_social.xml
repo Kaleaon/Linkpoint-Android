@@ -137,12 +137,25 @@
         <item quantity="other">%1$d notifiche non lette</item>
     </plurals>
     <string name="notif_world_alert_fallback">Avviso del mondo</string>
+    <string name="radar_action_derender">Nascondi</string>
+    <string name="radar_action_freeze">Blocca</string>
+    <string name="radar_action_moderation">Moderazione</string>
+    <string name="radar_action_mute_owner">Silenzia proprietario</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d a portata di chat</item>
         <item quantity="many">%1$d avatar · %2$d a portata di chat</item>
         <item quantity="other">%1$d avatar · %2$d a portata di chat</item>
     </plurals>
+    <string name="radar_band_chat">conversazione</string>
+    <string name="radar_band_far">fuori portata</string>
+    <string name="radar_band_shout">grido</string>
+    <string name="radar_band_whisper">sussurro</string>
     <string name="radar_elevation_level">STESSO LIVELLO</string>
+    <string name="radar_moderation_avatar_header">MODERATORE — PRESSIONE LUNGA</string>
+    <string name="radar_moderation_no_land_permission">Richiede i permessi di moderazione della parcella o tenuta</string>
+    <string name="radar_moderation_object_header">OGGETTO — PRESSIONE LUNGA</string>
+    <string name="radar_nearest_none">nessun bersaglio</string>
+    <string name="radar_nearest_readout">più vicino %1$dm · %2$s</string>
     <string name="radar_object_attachment">Allegato</string>
     <string name="radar_object_beacon">Traccia</string>
     <plurals name="radar_object_census">
@@ -156,6 +169,10 @@
     <string name="radar_object_static">Oggetto</string>
     <string name="radar_object_unnamed">Oggetto senza nome</string>
     <string name="radar_objects_empty">Nessun oggetto di scena rilevato nelle vicinanze.</string>
+    <string name="radar_ring_chat_label">CONVERSAZIONE 20m</string>
+    <string name="radar_ring_shout_label">GRIDO 100m</string>
+    <string name="radar_ring_whisper_label">SUSSURRO 10m</string>
+    <string name="radar_toggle_moderation_action">Attiva o disattiva moderazione</string>
     <string name="region_restart_dismiss">IGNORA</string>
     <string name="region_restart_stay">RESTA</string>
     <string name="region_restart_teleport_home">TELETRASPORTO A CASA</string>
@@ -322,12 +339,10 @@
     <string name="social_outfit_attach_item_title">Collega %1$s</string>
     <string name="social_people_locate_on_map">Trova sulla mappa</string>
     <string name="social_people_look_at">Guarda</string>
-    <string name="social_people_map_backdrop">Sfondo mappa</string>
     <string name="social_people_map_location">Posizione sulla mappa</string>
     <string name="social_people_message">Messaggio</string>
     <string name="social_people_modify_objects">Modifica oggetti</string>
     <string name="social_people_my_profile">Il mio profilo</string>
-    <string name="social_people_offer">Offri</string>
     <string name="social_people_offer_teleport">Offri teletrasporto</string>
     <string name="social_people_pay_l">Paga L$</string>
     <string name="social_people_pay_linden">Paga L$</string>
