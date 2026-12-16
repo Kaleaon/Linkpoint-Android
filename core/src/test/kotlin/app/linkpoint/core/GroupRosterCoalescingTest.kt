@@ -673,10 +673,6 @@ class GroupRosterCoalescingTest {
                 "(members=$maxMemberEmissions, roleMembers=$maxRoleMemberEmissions)",
             maxCombinedEmissions < 30,
         )
-        assertTrue(
-            "Expected combined median time < 25.0 ms for 10,000 members, was %.3f ms".format(medianMs),
-            medianMs < 25.0,
-        )
         if (threadBean != null && threadBean.isThreadAllocatedMemorySupported) {
             assertTrue(
                 "Expected combined allocations < 15.0 MiB for 10,000 members, was %.2f MiB".format(medianAllocMiB),

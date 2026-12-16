@@ -180,9 +180,8 @@ class LegacyMaterialAndAlphaResolverTest {
         fetcher.request(id1)
         fetcher.request(id2)
 
-        repeat(40) {
-            if (fetcher.peek(id1) != null && fetcher.peek(id2) != null) return@repeat
-            delay(10L)
+        val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "first batch cached") {
+            fetcher.peek(id1) != null && fetcher.peek(id2) != null
         }
         assertEquals(1, postCalls.get())
         assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id1))
@@ -191,9 +190,8 @@ class LegacyMaterialAndAlphaResolverTest {
 
         // Requesting a 3rd entry evicts the least-recently-used entry to honor maxEntries = 2.
         fetcher.request(id3)
-        repeat(40) {
-            if (fetcher.peek(id3) != null) return@repeat
-            delay(10L)
+        val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "third entry cached") {
+            fetcher.peek(id3) != null
         }
         assertNotNull(fetcher.peek(id3))
         assertEquals(2, fetcher.cachedCount)
@@ -267,12 +265,12 @@ class LegacyMaterialAndAlphaResolverTest {
 
                 withTimeout(5_000L) {
                     allPostsDone.await()
-                    repeat(200) {
-                        if (fetcher.cachedCount == totalMaterials && ids.none { fetcher.isPending(it) }) {
-                            return@repeat
-                        }
-                        delay(5L)
-                    }
+                }
+                val _ = fetcher.completionVersionFlow.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "all $totalMaterials materials cached",
+                ) {
+                    fetcher.cachedCount == totalMaterials && ids.none { fetcher.isPending(it) }
                 }
                 val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
@@ -374,11 +372,8 @@ class LegacyMaterialAndAlphaResolverTest {
 
             // Verify fetcher remains healthy and semaphore permits were released after cancellation.
             fetcher.request(postClearId)
-            withTimeout(5_000L) {
-                repeat(200) {
-                    if (fetcher.peek(postClearId) != null) return@repeat
-                    delay(5L)
-                }
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "postClearId cached") {
+                fetcher.peek(postClearId) != null
             }
             assertEquals(LegacyMaterial(LegacyAlphaMode.BLEND, 128), fetcher.peek(postClearId))
         } finally {
@@ -402,11 +397,8 @@ class LegacyMaterialAndAlphaResolverTest {
                 batchDelayMs = 0L,
             )
             fetcher.request(id)
-            withTimeout(5_000L) {
-                repeat(200) {
-                    if (fetcher.peek(id) != null) return@repeat
-                    delay(5L)
-                }
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "clamped maxConcurrent fetch") {
+                fetcher.peek(id) != null
             }
             assertEquals(LegacyMaterial(LegacyAlphaMode.NONE, 0), fetcher.peek(id))
         } finally {
@@ -466,11 +458,8 @@ class LegacyMaterialAndAlphaResolverTest {
             assertEquals(0L, fetcher.completionVersion)
 
             releaseFirstBatch.complete(Unit)
-            withTimeout(5_000L) {
-                repeat(200) {
-                    if (fetcher.completionVersion == 1L && fetcher.pending == 0) return@repeat
-                    delay(5L)
-                }
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "completionVersion == 1") {
+                it == 1L && fetcher.pending == 0
             }
             assertEquals(1L, fetcher.completionVersion)
             assertEquals(0, fetcher.pending)
@@ -481,11 +470,8 @@ class LegacyMaterialAndAlphaResolverTest {
             failNext = true
             fetcher.request(idFail)
             assertEquals(1, fetcher.pending)
-            withTimeout(5_000L) {
-                repeat(200) {
-                    if (fetcher.completionVersion == 2L && fetcher.pending == 0) return@repeat
-                    delay(5L)
-                }
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "completionVersion == 2") {
+                it == 2L && fetcher.pending == 0
             }
             assertEquals(2L, fetcher.completionVersion)
             assertEquals(0, fetcher.pending)

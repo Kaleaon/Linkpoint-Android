@@ -3872,6 +3872,7 @@ class AppearanceBakingPipelineTest {
                     universalAssetId,
                     flags = WearableType.UNIVERSAL.code,
                 )
+                val packetsBeforeWear = sim.appearancePackets.size
                 assertTrue(session.wearItem(universalItem))
 
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentCachedTexture query for unset BoM universal") {
@@ -3880,9 +3881,13 @@ class AppearanceBakingPipelineTest {
                 val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Succeeded for unset BoM universal") {
                     it is app.linkpoint.core.model.AppearanceSyncState.Succeeded
                 }
+                val expectedInvisibleIndices = BakedTextureLayer.entries
+                    .filter { it == BakedTextureLayer.SKIRT || it.isBomOnly }
+                    .map { it.bakeIndex }
+                    .toSet()
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance for unset BoM universal") {
-                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
-                    last.wearableData.size == 11
+                    sim.appearancePackets.size > packetsBeforeWear &&
+                        sim.appearancePackets.last().wearableData.map { it.first }.toSet() == expectedInvisibleIndices
                 }
 
                 assertEquals("Legitimately unset BoM channels must require zero uploads", 0, uploadCount.get())

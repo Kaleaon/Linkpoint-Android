@@ -6,7 +6,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -357,7 +356,7 @@ class TemporaryAttachmentMetadataTest {
 
         RecordingSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(trackingHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(trackingHttp, scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 setInventory(
@@ -514,7 +513,7 @@ class TemporaryAttachmentMetadataTest {
 
         RecordingSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
                     buildLogin(
@@ -658,7 +657,7 @@ class TemporaryAttachmentMetadataTest {
 
         RecordingSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 setInventory(

@@ -270,24 +270,24 @@ class HudTest {
         assertEquals(0.25f, portraitLeftEdge.y, 1e-6f)
         assertEquals(0f, portraitLeftEdge.z, 1e-6f)
 
-        // HUD_TOP_LEFT anchor (0.5, 0.5) projects to view (-0.25, +0.5) -> pixel (100, 200) on 400x800.
-        val portraitTopLeftAnchor = HudLayout.touchPosition(topLeft, 100f, 200f, viewportWidth = 400f, viewportHeight = 800f)
+        // HUD_TOP_LEFT anchor (0.5, 0.5) projects to view (-0.5, +1.0) -> pixel (0, 0) on 400x800.
+        val portraitTopLeftAnchor = HudLayout.touchPosition(topLeft, 0f, 0f, viewportWidth = 400f, viewportHeight = 800f)
         assertEquals(0.5f, portraitTopLeftAnchor.y, 1e-6f)
         assertEquals(0.5f, portraitTopLeftAnchor.z, 1e-6f)
-        // Pixel (0, 0) is 100px = 0.125*h left and 200px = 0.25*h above the Top Left anchor.
-        val portraitTopLeftCorner = HudLayout.touchPosition(topLeft, 0f, 0f, viewportWidth = 400f, viewportHeight = 800f)
-        assertEquals(0.625f, portraitTopLeftCorner.y, 1e-6f)
-        assertEquals(0.75f, portraitTopLeftCorner.z, 1e-6f)
+        // Pixel (100, 200) is 100px = 0.125*h right and 200px = 0.25*h below the Top Left anchor.
+        val portraitTopLeftOffset = HudLayout.touchPosition(topLeft, 100f, 200f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0.375f, portraitTopLeftOffset.y, 1e-6f)
+        assertEquals(0.25f, portraitTopLeftOffset.z, 1e-6f)
 
         // Landscape 1600x900 (aspect = 16/9): horizontal offset normalizes by viewportHeight (900), not width (1600).
         val landscapeHalfHeightLeft = HudLayout.touchPosition(center, 350f, 450f, viewportWidth = 1600f, viewportHeight = 900f)
         assertEquals(0.5f, landscapeHalfHeightLeft.y, 1e-6f)
         assertEquals(0f, landscapeHalfHeightLeft.z, 1e-6f)
-        // HUD_BOTTOM_RIGHT anchor (-0.5, -0.5) projects to pixel (1200, 675); quarter-height up is (1200, 450).
-        val landscapeAnchor = HudLayout.touchPosition(bottomRight, 1200f, 675f, viewportWidth = 1600f, viewportHeight = 900f)
+        // HUD_BOTTOM_RIGHT anchor (-0.5, -0.5) projects to pixel (1600, 900); quarter-height up is (1600, 675).
+        val landscapeAnchor = HudLayout.touchPosition(bottomRight, 1600f, 900f, viewportWidth = 1600f, viewportHeight = 900f)
         assertEquals(-0.5f, landscapeAnchor.y, 1e-6f)
         assertEquals(-0.5f, landscapeAnchor.z, 1e-6f)
-        val landscapeUpper = HudLayout.touchPosition(bottomRight, 1200f, 450f, viewportWidth = 1600f, viewportHeight = 900f)
+        val landscapeUpper = HudLayout.touchPosition(bottomRight, 1600f, 675f, viewportWidth = 1600f, viewportHeight = 900f)
         assertEquals(-0.5f, landscapeUpper.y, 1e-6f)
         assertEquals(-0.25f, landscapeUpper.z, 1e-6f)
     }
