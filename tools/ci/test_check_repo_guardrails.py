@@ -376,7 +376,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          name: release-apk-${{ github.run_number }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -435,7 +435,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          name: release-apk-${{ github.run_number }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -457,7 +457,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          name: release-apk-${{ github.run_number }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -471,6 +471,79 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publish.yml (job release", result.stderr)
         self.assertIn("actions/download-artifact must specify a non-empty name", result.stderr)
+
+    def test_fails_when_publish_release_upload_embeds_run_attempt(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}\n"
+            "          path: dist/*\n"
+        )
+        replacement = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          path: dist/*\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job build", result.stderr)
+        self.assertIn("release actions/upload-artifact name must not include github.run_attempt", result.stderr)
+
+    def test_fails_when_publish_release_download_embeds_run_attempt(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}\n"
+            "          path: release-assets\n"
+        )
+        replacement = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          path: release-assets\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release", result.stderr)
+        self.assertIn("actions/download-artifact name must not include github.run_attempt", result.stderr)
+
+    def test_fails_when_publish_release_upload_omits_overwrite_true(self) -> None:
+        cases = (
+            (
+                "omitted",
+                "          retention-days: 7\n"
+                "          overwrite: true\n",
+                "          retention-days: 7\n",
+            ),
+            (
+                "false",
+                "          retention-days: 7\n"
+                "          overwrite: true\n",
+                "          retention-days: 7\n"
+                "          overwrite: false\n",
+            ),
+        )
+        for case_name, target, replacement in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publish.yml (job build", result.stderr)
+                self.assertIn("release actions/upload-artifact must set overwrite: true", result.stderr)
 
     def test_fails_when_publish_release_create_omits_draft_flag(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
