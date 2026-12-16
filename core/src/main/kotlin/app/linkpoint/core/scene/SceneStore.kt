@@ -211,8 +211,11 @@ class SceneStore(
     /** Live particle emitters in the current region ($O(\text{emitters})$). */
     fun particleObjects(): List<SimObject> = collectBucket(particleIds)
 
-    /** Live non-attachment Animesh objects ($O(\text{animesh})$). */
+    /** Live rezzed and non-HUD attached Animesh linkset roots ($O(\text{animesh})$). */
     fun animeshObjects(): List<SimObject> = collectBucket(animeshIds)
+
+    /** True when [localId] is an active rezzed or non-HUD attached Animesh linkset root containing at least one mesh prim. */
+    fun isIndexedAnimeshRoot(localId: Long): Boolean = animeshIds.contains(localId)
 
     /** Live non-avatar objects with visible hover text ($O(\text{hoverText})$). */
     fun hoverTextObjects(): List<SimObject> = collectBucket(hoverTextIds)
@@ -430,6 +433,7 @@ class SceneStore(
         overrides.clear()
         pendingMedia.clear()
         avatarStates.clear()
+        objectAnimations.clear()
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
@@ -598,6 +602,52 @@ class SceneStore(
         if (changed) {
             _appearanceRevision.update { it + 1L }
             bumpStructuralVersion()
+            version++
+        }
+    }
+
+    /** Per-object animation state received via `ObjectAnimation` (High 30), keyed by object full UUID. */
+    data class ObjectAnimationState(
+        val objectId: java.util.UUID,
+        val animations: List<java.util.UUID> = emptyList(),
+        val animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
+        val revision: Long = 0L,
+    )
+
+    private val objectAnimations = ConcurrentHashMap<java.util.UUID, ObjectAnimationState>()
+
+    /** The latest `ObjectAnimation` state for [objectId], or null when none has arrived. */
+    fun objectAnimation(objectId: java.util.UUID?): ObjectAnimationState? = if (objectId == null) null else objectAnimations[objectId]
+
+    /** Apply one `ObjectAnimation` (High 30) update and bump [version] when the active animations or sequences change. */
+    fun applyObjectAnimation(
+        objectId: java.util.UUID,
+        animations: List<java.util.UUID>,
+        animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
+    ) {
+        val resolvedSequences = if (animationSequences.isNotEmpty() || animations.isEmpty()) {
+            animationSequences.toList()
+        } else {
+            animations.mapIndexed { index, id -> id to index }
+        }
+        var changed = false
+        objectAnimations.compute(objectId) { _, prev ->
+            if (prev != null &&
+                prev.animations == animations &&
+                prev.animationSequences == resolvedSequences
+            ) {
+                prev
+            } else {
+                changed = true
+                ObjectAnimationState(
+                    objectId = objectId,
+                    animations = animations.toList(),
+                    animationSequences = resolvedSequences,
+                    revision = (prev?.revision ?: 0L) + 1L,
+                )
+            }
+        }
+        if (changed) {
             version++
         }
     }
@@ -1090,6 +1140,28 @@ class SceneStore(
         return null
     }
 
+    /**
+     * If [o] belongs to a rezzed or non-HUD attached Animesh linkset whose root (or an
+     * ancestor prim, or [o] itself) carries [SimObject.isAnimesh], returns the highest
+     * non-avatar Animesh prim in its hierarchy. Returns null for avatars, HUD attachments,
+     * and non-Animesh objects.
+     */
+    fun animeshRoot(o: SimObject): SimObject? {
+        if (o.isAvatar) return null
+        val attachRoot = attachmentRoot(o)
+        if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
+        var cur: SimObject? = o
+        var highestAnimesh: SimObject? = null
+        var hops = 0
+        while (cur != null && hops++ < 8) {
+            if (cur.isAvatar) break
+            if (cur.isAnimesh) highestAnimesh = cur
+            if (cur.parentId == 0L) break
+            cur = objects[cur.parentId]
+        }
+        return highestAnimesh
+    }
+
     private fun collectBucket(ids: Set<Long>): List<SimObject> {
         if (ids.isEmpty()) return emptyList()
         val out = ArrayList<SimObject>(ids.size)
@@ -1277,6 +1349,7 @@ class SceneStore(
         removed.fullId?.let { fullId ->
             fullIdToLocalId.remove(fullId, removed.localId)
             pendingMedia.remove(fullId)
+            objectAnimations.remove(fullId)
             killedFullIds.add(fullId)
         }
         removed.attachItemId?.let { attachId ->
@@ -1393,6 +1466,22 @@ class SceneStore(
         }
     }
 
+    private fun hasMeshInLinkset(root: SimObject): Boolean {
+        if (root.sculpt?.kind == SculptKind.MESH) return true
+        var frontier = childrenByParent[root.localId]?.toList().orEmpty()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                val child = objects[cid] ?: continue
+                if (child.sculpt?.kind == SculptKind.MESH) return true
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
+        }
+        return false
+    }
+
     private fun updateSingleSpatialAndAnimesh(obj: SimObject) {
         if (obj.isAvatar) {
             worldSpatialIndex.remove(obj.localId)
@@ -1400,15 +1489,22 @@ class SceneStore(
             return
         }
         val attachRoot = attachmentRoot(obj)
-        if (attachRoot != null) {
-            worldSpatialIndex.remove(obj.localId)
-            animeshIds.remove(obj.localId)
-            return
-        }
-        if (obj.isAnimesh && obj.sculpt?.kind == SculptKind.MESH) {
+        val root = animeshRoot(obj)
+        if (root != null && root.localId == obj.localId && hasMeshInLinkset(obj)) {
             animeshIds += obj.localId
         } else {
             animeshIds.remove(obj.localId)
+            if (root != null && root.localId != obj.localId) {
+                if (hasMeshInLinkset(root)) {
+                    animeshIds += root.localId
+                } else {
+                    animeshIds.remove(root.localId)
+                }
+            }
+        }
+        if (attachRoot != null) {
+            worldSpatialIndex.remove(obj.localId)
+            return
         }
         val wt = worldTransform(obj)
         if (wt != null) {

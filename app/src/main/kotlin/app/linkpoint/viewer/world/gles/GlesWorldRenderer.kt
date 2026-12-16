@@ -325,7 +325,15 @@ class GlesWorldRenderer(
         maxEstimatedBytes = memoryBudgetProfile.gpuSculptCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
-    private val pickingSupport = SharedWorldPickingSupport(session.scene, meshes, sculpts, sharedPool) { lodFactor }
+    private val pickingSupport = SharedWorldPickingSupport(
+        session.scene,
+        meshes,
+        sculpts,
+        sharedPool,
+        lodFactorProvider = { lodFactor },
+        animeshPoseProvider = { avatarTracker.animeshPoseFor(it) },
+        avatarPoseProvider = { avatarTracker.poseFor(it) },
+    )
     private val particleStepCoordinator = SharedParticleStepCoordinator()
     private val waterPrimMeshes = ArrayList<Pair<GlesMeshBuffer, FloatArray>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
@@ -1765,13 +1773,18 @@ class GlesWorldRenderer(
 
         // Keep alt_inverse_bind_matrix joint overrides and progressive BoM classic-slot hiding in sync.
         val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
-        val animeshSkins = HashMap<Long, LlMesh.MeshSkin>()
+        val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         for ((localId, d) in drawn.entries) {
             val skin = d.riggedDecoded?.skin ?: continue
-            if (d.isRiggedAttachment && d.ownerAvatarLocalId != null) {
-                avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }.add(skin)
-            } else if (d.isAnimesh) {
-                animeshSkins[localId] = skin
+            if (skin.altInverseBind == null) continue
+            when {
+                d.isAnimesh -> {
+                    val animeshRootId = d.animeshRootLocalId ?: localId
+                    animeshSkins.getOrPut(animeshRootId) { ArrayList() }.add(skin)
+                }
+
+                d.isRiggedAttachment && d.ownerAvatarLocalId != null ->
+                    avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }.add(skin)
             }
         }
         avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
@@ -1940,9 +1953,12 @@ class GlesWorldRenderer(
         if (s != null && s.kind == SculptKind.MESH) {
             val chosenLod = lod ?: "high_lod"
             val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+            val animeshRoot = session.scene.animeshRoot(o)
+            val isAnimesh = animeshRoot != null
+            val animeshRootId = animeshRoot?.localId
             // Pure static world meshes (non-attachment, non-Animesh) can upload straight from
             // local/shared pool without touching MeshFetcher or disk cache.
-            if (ownerAv == null && !o.isAnimesh) {
+            if (ownerAv == null && !isAnimesh) {
                 val bufs =
                     uploadCachedMesh(s.assetId, chosenLod, mask, isEs3) {
                         meshes.request(s.assetId, preferredLod = chosenLod, highPriority = false)
@@ -1975,16 +1991,17 @@ class GlesWorldRenderer(
                 val allFacesRigged = decoded.faces.isNotEmpty() && decoded.faces.all { it.isRigged }
                 val useDirectGpu = canGpuSkin && allFacesRigged && boneCount in 1..maxBonesSupported
                 val initialPose =
-                    if (ownerAv != null) {
-                        avatarTracker.poseFor(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
+                    if (isAnimesh) {
+                        avatarTracker.animeshPoseFor(animeshRootId!!)
+                            ?: AvatarRig.computePose(animeshRoot.scale.z.coerceIn(0.5f, 3f))
                     } else {
-                        avatarTracker.animeshPoseFor(o.localId) ?: AvatarRig.computePose(o.scale.z.coerceIn(0.5f, 3f))
+                        avatarTracker.poseFor(ownerAv!!.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
                     }
                 val initialPoseRev =
-                    if (ownerAv != null) {
-                        avatarTracker.stateFor(ownerAv.localId)?.poseRevision ?: -1L
+                    if (isAnimesh) {
+                        avatarTracker.animeshPoseRevision(animeshRootId!!)
                     } else {
-                        avatarTracker.animeshPoseRevision(o.localId)
+                        avatarTracker.stateFor(ownerAv!!.localId)?.poseRevision ?: -1L
                     }
 
                 val bufs: List<GlesMeshBuffer>
@@ -2093,8 +2110,9 @@ class GlesWorldRenderer(
                     faces = bufs,
                     apps = bufs.map { o.textures?.face(it.faceIndex) },
                     ownsFaces = true,
-                    isRiggedAttachment = ownerAv != null,
-                    isAnimesh = o.isAnimesh && ownerAv == null,
+                    isRiggedAttachment = ownerAv != null && !isAnimesh,
+                    isAnimesh = isAnimesh,
+                    animeshRootLocalId = animeshRootId,
                     ownerAvatarLocalId = ownerAv?.localId,
                     riggedDecoded = decoded,
                     isGpuSkinned = hasGpuSkinnedFace,
@@ -2498,6 +2516,26 @@ class GlesWorldRenderer(
                         }
                         d.appliedPoseRevision = st.poseRevision
                     }
+                } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
+                    val animeshRootId = d.animeshRootLocalId ?: localId
+                    if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
+                        val ownerAv = scene.get(d.ownerAvatarLocalId)
+                        val attachRoot = scene.attachmentRoot(o)
+                        val avWt = ownerAv?.let { scene.interpolatedWorldTransform(it, nowNanos) }
+                        if (ownerAv != null && attachRoot != null && avWt != null) {
+                            updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
+                            reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, d.worldCenterPos)
+                        }
+                    } else {
+                        val poseRoot = scene.get(animeshRootId) ?: o
+                        val wt = scene.interpolatedWorldTransform(poseRoot, nowNanos)
+                        if (wt != null) {
+                            if (animeshRootId != localId) {
+                                updateObjectTransform(d, o, wt.first, wt.second, null, null)
+                            }
+                            reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, wt.first)
+                        }
+                    }
                 } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
                     val ownerAv = scene.get(d.ownerAvatarLocalId)
                     val attachRoot = scene.attachmentRoot(o)
@@ -2507,11 +2545,6 @@ class GlesWorldRenderer(
                     }
                     if (d.isRiggedAttachment && d.riggedDecoded?.skin != null && avWt != null) {
                         reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, avWt.first)
-                    }
-                } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
-                    val wt = scene.interpolatedWorldTransform(o, nowNanos)
-                    if (wt != null) {
-                        reskinRiggedIfNeeded(d, localId, isAnimesh = true, wt.first)
                     }
                 }
             }
@@ -3903,6 +3936,7 @@ class GlesWorldRenderer(
         gpuSkinningEnabled = gpuSkinningEnabled,
         maxBonesSupported = maxBonesSupported,
         attachmentPoint = attachmentPoint,
+        animeshRootLocalId = session.scene.animeshRoot(o)?.localId ?: 0L,
     )
 
     override fun trimMemory(aggressive: Boolean) {
@@ -4379,7 +4413,8 @@ internal fun updateGlesObjectTransform(
                     attachRoot,
                     o,
                     scene,
-                    d.isRiggedAttachment,
+                    isRigged = d.isRiggedAttachment,
+                    isAnimesh = d.isAnimesh && d.riggedDecoded?.skin != null,
                 ) ?: return
             px = res.first.x
             py = res.first.y
@@ -4391,10 +4426,17 @@ internal fun updateGlesObjectTransform(
         }
 
         d.isAnimesh -> {
-            px = pos.x
-            py = pos.y
-            pz = pos.z
-            q = rot
+            val rootWt = if (d.animeshRootLocalId != null && d.animeshRootLocalId != o.localId) {
+                scene.get(d.animeshRootLocalId)?.let { scene.worldTransform(it) }
+            } else {
+                null
+            }
+            val effectivePos = rootWt?.first ?: pos
+            val effectiveRot = rootWt?.second ?: rot
+            px = effectivePos.x
+            py = effectivePos.y
+            pz = effectivePos.z
+            q = effectiveRot
             sx = 1f
             sy = 1f
             sz = 1f
@@ -4436,6 +4478,7 @@ internal fun computeGlesObjectSignature(
     gpuSkinningEnabled: Boolean = false,
     maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
     attachmentPoint: Int = 0,
+    animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
 ): Int {
     var h = o.pcode.hashCode()
     h = h * 31 + (o.sculpt?.hashCode() ?: o.params.hashCode())
@@ -4445,6 +4488,7 @@ internal fun computeGlesObjectSignature(
     h = h * 31 + attachmentPoint
     h = h * 31 + (if (o.flexible != null) 1 else 0)
     h = h * 31 + (if (o.isAnimesh) 1 else 0)
+    h = h * 31 + animeshRootLocalId.hashCode()
     h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
     h = h * 31 + maxBonesSupported
     return h
