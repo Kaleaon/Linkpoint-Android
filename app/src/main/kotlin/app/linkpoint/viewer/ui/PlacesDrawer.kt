@@ -25,9 +25,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
@@ -35,6 +39,8 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,19 +73,24 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -88,7 +99,9 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 internal enum class PlacesTab {
     FAVORITES,
@@ -149,7 +162,81 @@ internal object PlacesUiLogic {
             it.name.contains(q, ignoreCase = true) || it.description.contains(q, ignoreCase = true)
         }
     }
+
+    const val MAX_LANDMARK_NAME_LENGTH = 63
+    const val MAX_LANDMARK_DESCRIPTION_LENGTH = 127
+
+    fun sanitizeLandmarkName(raw: String): String = raw.trim().take(MAX_LANDMARK_NAME_LENGTH)
+
+    fun sanitizeLandmarkDescription(raw: String): String = raw.trim().take(MAX_LANDMARK_DESCRIPTION_LENGTH)
+
+    /**
+     * Resolve a Favorites inventory link (`assetType == 24`) to its underlying landmark item
+     * so edits and deletes operate cleanly on the backing inventory entry.
+     */
+    fun resolveEditableLandmarkTarget(
+        item: InventoryItem,
+        inv: InventoryState,
+    ): InventoryItem = inv.resolveItem(item)
+
+    /**
+     * Returns `true` when [item] (and its resolved target if it is an inventory link) resides in
+     * the resident's writable personal inventory rather than the read-only grid Library.
+     */
+    fun canMutateLandmark(
+        item: InventoryItem,
+        inv: InventoryState,
+    ): Boolean {
+        val resolved = inv.resolveItem(item)
+        return !inv.isLibraryItem(item) && !inv.isLibraryItem(resolved)
+    }
+
+    /**
+     * Format a `(displayLabel, slurl)` pair from a [ResolvedLandmark] (or fallback name/description
+     * location hint on [fallbackItem]). Returns `null` when the region name is unavailable or fails
+     * SLurl validation.
+     */
+    fun formatLandmarkSlurl(
+        resolved: ResolvedLandmark?,
+        fallbackItem: InventoryItem? = null,
+        gridHost: String? = null,
+    ): Pair<String, String>? {
+        val regionName = resolved?.regionName?.takeIf { it.isNotBlank() }
+        if (regionName != null) {
+            val sx = resolved.localX.toInt()
+            val sy = resolved.localY.toInt()
+            val sz = resolved.localZ.toInt()
+            val slurl = PairingPayloadCodec.encodeSlurl(
+                regionName = regionName,
+                x = sx,
+                y = sy,
+                z = sz,
+                gridHost = gridHost,
+            ) ?: return null
+            return "$regionName ($sx, $sy, $sz)" to slurl
+        }
+        val hint = fallbackItem?.let { LandmarkAssetParser.parseLocationHint(it.name, it.description) }
+            ?: return null
+        val sx = hint.localX.toInt()
+        val sy = hint.localY.toInt()
+        val sz = hint.localZ.toInt()
+        val slurl = PairingPayloadCodec.encodeSlurl(
+            regionName = hint.regionName,
+            x = sx,
+            y = sy,
+            z = sz,
+            gridHost = gridHost,
+        ) ?: return null
+        return "${hint.regionName} ($sx, $sy, $sz)" to slurl
+    }
 }
+
+private data class LandmarkResolvedLocation(
+    val regionName: String,
+    val x: Int,
+    val y: Int,
+    val z: Int,
+)
 
 /**
  * Collapsible global Favorites bar rendered inside `Root.kt`'s `activeContent` so all
@@ -337,11 +424,150 @@ fun PlacesDrawer(
     var destinationsReloadNonce by remember { mutableIntStateOf(0) }
     var landmarkFilter by rememberSaveable { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(true) }
     var qrLocationToShare by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showCreateLandmarkDialog by remember { mutableStateOf(false) }
+    var createNameInput by remember { mutableStateOf("") }
+    var createDescInput by remember { mutableStateOf("") }
+    var createPinToFavorites by remember { mutableStateOf(false) }
+    var landmarkToEdit by remember { mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null) }
+    var landmarkToDelete by remember { mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null) }
+    var isMutatingLandmark by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val currentRegion by host.session.region.collectAsState()
     val currentPos by host.session.agentPosition.collectAsState()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
+    val mapBlocks by host.session.mapBlocks.collectAsState()
+
+    val createdMsg = stringResource(R.string.world_places_landmark_created)
+    val createdPinnedMsg = stringResource(R.string.world_places_landmark_created_pinned)
+    val createFailedMsg = stringResource(R.string.world_places_landmark_create_failed)
+    val updatedMsg = stringResource(R.string.world_places_landmark_updated)
+    val updateFailedMsg = stringResource(R.string.world_places_landmark_update_failed)
+    val deletedMsg = stringResource(R.string.world_places_landmark_deleted)
+    val deleteFailedMsg = stringResource(R.string.world_places_landmark_delete_failed)
+    val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
+    val readOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
+
+    suspend fun resolveLandmarkLocation(item: InventoryItem): LandmarkResolvedLocation? {
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val cachedRegion = cached?.regionName?.takeIf { it.isNotBlank() }
+        if (cached != null && cachedRegion != null) {
+            return LandmarkResolvedLocation(
+                regionName = cachedRegion,
+                x = cached.localX.toInt(),
+                y = cached.localY.toInt(),
+                z = cached.localZ.toInt(),
+            )
+        }
+        val assetId = target.assetId ?: item.assetId
+        if (assetId != null) {
+            val assetData = try {
+                host.session.fetchLandmarkAsset(assetId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (assetData != null) {
+                val blockName = if (assetData.gridX != null && assetData.gridY != null) {
+                    mapBlocks[assetData.gridX to assetData.gridY]?.name?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+                val currentRegionName = currentRegion?.takeIf { it.handle == assetData.regionHandle }
+                    ?.name
+                    ?.takeIf { it.isNotBlank() }
+                val hintRegion = LandmarkAssetParser.parseLocationHint(item.name, item.description)?.regionName
+                    ?: LandmarkAssetParser.parseLocationHint(target.name, target.description)?.regionName
+                val regionName = blockName ?: currentRegionName ?: hintRegion
+                if (regionName != null) {
+                    return LandmarkResolvedLocation(
+                        regionName = regionName,
+                        x = assetData.localX.toInt(),
+                        y = assetData.localY.toInt(),
+                        z = assetData.localZ.toInt(),
+                    )
+                }
+            }
+        }
+        val hint = LandmarkAssetParser.parseLocationHint(item.name, item.description)
+            ?: LandmarkAssetParser.parseLocationHint(target.name, target.description)
+        return hint?.let {
+            LandmarkResolvedLocation(
+                regionName = it.regionName,
+                x = it.localX.toInt(),
+                y = it.localY.toInt(),
+                z = it.localZ.toInt(),
+            )
+        }
+    }
+
+    fun shareLandmarkSlurl(item: InventoryItem) {
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
+        if (immediate != null) {
+            statusMessage = null
+            qrLocationToShare = immediate
+            return
+        }
+        scope.launch {
+            val loc = resolveLandmarkLocation(item)
+            val slurl = loc?.let { PairingPayloadCodec.encodeSlurl(it.regionName, it.x, it.y, it.z) }
+            if (loc != null && slurl != null) {
+                statusMessage = null
+                qrLocationToShare = "${loc.regionName} (${loc.x}, ${loc.y}, ${loc.z})" to slurl
+            } else {
+                statusIsError = true
+                statusMessage = unresolvedMsg
+            }
+        }
+    }
+
+    fun previewLandmarkOnMap(item: InventoryItem) {
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cachedRegion = (resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id])
+            ?.regionName
+            ?.takeIf { it.isNotBlank() }
+        if (cachedRegion != null) {
+            statusMessage = null
+            host.previewRegionOnMap(cachedRegion)
+            return
+        }
+        scope.launch {
+            val loc = resolveLandmarkLocation(item)
+            if (loc != null) {
+                statusMessage = null
+                host.previewRegionOnMap(loc.regionName)
+            } else {
+                statusIsError = true
+                statusMessage = unresolvedMsg
+            }
+        }
+    }
+
+    fun requestEditLandmark(item: InventoryItem) {
+        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
+            statusIsError = true
+            statusMessage = readOnlyMsg
+            return
+        }
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        landmarkToEdit = item to target
+    }
+
+    fun requestDeleteLandmark(item: InventoryItem) {
+        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
+            statusIsError = true
+            statusMessage = readOnlyMsg
+            return
+        }
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        landmarkToDelete = item to target
+    }
 
     val effectiveTab = PlacesUiLogic.resolveSelectedTab(selectedTab, destinationsUrl)
     LaunchedEffect(destinationsUrl) {
@@ -414,6 +640,27 @@ fun PlacesDrawer(
                             val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
                             if (regionName != null) {
                                 IconButton(
+                                    enabled = isConnected,
+                                    onClick = {
+                                        val sx = currentPos?.x?.toInt() ?: 128
+                                        val sy = currentPos?.y?.toInt() ?: 128
+                                        val sz = currentPos?.z?.toInt() ?: 30
+                                        createNameInput = "$regionName ($sx, $sy, $sz)"
+                                        createDescInput = ""
+                                        createPinToFavorites = selectedTab == PlacesTab.FAVORITES
+                                        showCreateLandmarkDialog = true
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("places_create_landmark_here"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AddLocationAlt,
+                                        contentDescription = stringResource(R.string.world_places_create_landmark_cd),
+                                        tint = if (isConnected) cs.primary else cs.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(
                                     onClick = {
                                         val sx = currentPos?.x?.toInt() ?: 128
                                         val sy = currentPos?.y?.toInt() ?: 128
@@ -447,8 +694,10 @@ fun PlacesDrawer(
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.error,
-                                modifier = Modifier.padding(bottom = 6.dp),
+                                color = if (statusIsError) cs.error else cs.primary,
+                                modifier = Modifier
+                                    .padding(bottom = 6.dp)
+                                    .testTag("places_status_message"),
                             )
                         }
 
@@ -537,17 +786,25 @@ fun PlacesDrawer(
                                             val assetId = remember(item, inv) {
                                                 inv.resolveItem(item).assetId ?: item.assetId
                                             }
+                                            val canMutate = remember(item, inv) {
+                                                PlacesUiLogic.canMutateLandmark(item, inv)
+                                            }
                                             PlacesLandmarkRow(
                                                 item = item,
                                                 isPinned = true,
                                                 canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
                                                 canTogglePin = isConnected,
+                                                canEdit = isConnected && canMutate && !isMutatingLandmark,
+                                                canDelete = isConnected && canMutate && !isMutatingLandmark,
                                                 onTeleport = {
                                                     if (assetId != null) {
                                                         if (runConnectedSessionAction(
                                                                 host.session,
                                                                 disconnectedMsg,
-                                                                { statusMessage = it },
+                                                                {
+                                                                    statusIsError = true
+                                                                    statusMessage = it
+                                                                },
                                                             ) {
                                                                 host.session.teleportToLandmark(assetId, item.name)
                                                             }
@@ -560,11 +817,18 @@ fun PlacesDrawer(
                                                     val _ = runConnectedSessionAction(
                                                         host.session,
                                                         disconnectedMsg,
-                                                        { statusMessage = it },
+                                                        {
+                                                            statusIsError = true
+                                                            statusMessage = it
+                                                        },
                                                     ) {
                                                         host.session.unpinLandmarkFromFavorites(item.id)
                                                     }
                                                 },
+                                                onShareSlurl = { shareLandmarkSlurl(item) },
+                                                onPreviewOnMap = { previewLandmarkOnMap(item) },
+                                                onEdit = { requestEditLandmark(item) },
+                                                onDelete = { requestDeleteLandmark(item) },
                                             )
                                         }
                                     }
@@ -597,17 +861,25 @@ fun PlacesDrawer(
                                             val pinned = remember(item, favorites, inv) {
                                                 PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
                                             }
+                                            val canMutate = remember(item, inv) {
+                                                PlacesUiLogic.canMutateLandmark(item, inv)
+                                            }
                                             PlacesLandmarkRow(
                                                 item = item,
                                                 isPinned = pinned,
                                                 canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
                                                 canTogglePin = isConnected,
+                                                canEdit = isConnected && canMutate && !isMutatingLandmark,
+                                                canDelete = isConnected && canMutate && !isMutatingLandmark,
                                                 onTeleport = {
                                                     if (assetId != null) {
                                                         if (runConnectedSessionAction(
                                                                 host.session,
                                                                 disconnectedMsg,
-                                                                { statusMessage = it },
+                                                                {
+                                                                    statusIsError = true
+                                                                    statusMessage = it
+                                                                },
                                                             ) {
                                                                 host.session.teleportToLandmark(assetId, item.name)
                                                             }
@@ -620,7 +892,10 @@ fun PlacesDrawer(
                                                     val _ = runConnectedSessionAction(
                                                         host.session,
                                                         disconnectedMsg,
-                                                        { statusMessage = it },
+                                                        {
+                                                            statusIsError = true
+                                                            statusMessage = it
+                                                        },
                                                     ) {
                                                         if (pinned) {
                                                             host.session.unpinLandmarkFromFavorites(item.id)
@@ -629,6 +904,10 @@ fun PlacesDrawer(
                                                         }
                                                     }
                                                 },
+                                                onShareSlurl = { shareLandmarkSlurl(item) },
+                                                onPreviewOnMap = { previewLandmarkOnMap(item) },
+                                                onEdit = { requestEditLandmark(item) },
+                                                onDelete = { requestDeleteLandmark(item) },
                                             )
                                         }
                                     }
@@ -828,6 +1107,217 @@ fun PlacesDrawer(
         }
     }
 
+    if (showCreateLandmarkDialog) {
+        ThemedDialog(
+            title = stringResource(R.string.world_map_bookmark_dialog_title),
+            onDismissRequest = { showCreateLandmarkDialog = false },
+            modifier = Modifier.testTag("places_create_landmark_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = {
+                        val pinned = createPinToFavorites
+                        val cleanName = PlacesUiLogic.sanitizeLandmarkName(createNameInput).ifEmpty { null }
+                        val cleanDesc = PlacesUiLogic.sanitizeLandmarkDescription(createDescInput).ifEmpty { null }
+                        var createdId: UUID? = null
+                        if (runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { msg ->
+                                    statusIsError = true
+                                    statusMessage = msg
+                                },
+                            ) {
+                                createdId = host.session.createLandmarkHere(
+                                    customName = cleanName,
+                                    customDescription = cleanDesc,
+                                    addToFavorites = pinned,
+                                )
+                            }
+                        ) {
+                            showCreateLandmarkDialog = false
+                            if (createdId == null) {
+                                statusIsError = true
+                                statusMessage = createFailedMsg
+                            } else {
+                                statusIsError = false
+                                statusMessage = if (pinned) createdPinnedMsg else createdMsg
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("places_create_landmark_save_button"),
+                ) {
+                    Text(stringResource(R.string.world_map_bookmark_save))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showCreateLandmarkDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("places_create_landmark_cancel_button"),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            ThemedTextField(
+                value = createNameInput,
+                onValueChange = { createNameInput = it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH) },
+                label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("places_create_landmark_name_input"),
+            )
+            Spacer(Modifier.height(8.dp))
+            ThemedTextField(
+                value = createDescInput,
+                onValueChange = { createDescInput = it.take(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH) },
+                label = { Text(stringResource(R.string.world_places_landmark_description_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("places_create_landmark_description_input"),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .toggleable(
+                        value = createPinToFavorites,
+                        role = Role.Switch,
+                        onValueChange = { createPinToFavorites = it },
+                    )
+                    .testTag("places_create_landmark_pin_switch"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ThemedSwitch(
+                    checked = createPinToFavorites,
+                    onCheckedChange = null,
+                )
+            }
+        }
+    }
+
+    landmarkToEdit?.let { (displayItem, targetItem) ->
+        EditLandmarkDialog(
+            initialName = targetItem.name,
+            initialDescription = targetItem.description,
+            enabled = isConnected && !isMutatingLandmark,
+            nameInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            descriptionInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            onDismiss = { landmarkToEdit = null },
+            onSave = { newName, newDescription ->
+                val cleanName = PlacesUiLogic.sanitizeLandmarkName(newName)
+                val cleanDesc = PlacesUiLogic.sanitizeLandmarkDescription(newDescription)
+                if (cleanName.isEmpty()) return@EditLandmarkDialog
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { msg ->
+                        statusIsError = true
+                        statusMessage = msg
+                    },
+                ) {
+                    isMutatingLandmark = true
+                    landmarkToEdit = null
+                    scope.launch {
+                        try {
+                            if (cleanDesc == targetItem.description) {
+                                host.session.renameInventoryItemAsync(targetItem.id, cleanName)
+                            } else {
+                                val _ = host.session.updateInventoryItemPropertiesAsync(
+                                    itemId = targetItem.id,
+                                    update = InventoryItemPropertiesUpdate(
+                                        name = cleanName,
+                                        description = cleanDesc,
+                                    ),
+                                )
+                            }
+                            if (displayItem.id != targetItem.id && cleanName != displayItem.name) {
+                                try {
+                                    host.session.renameInventoryItemAsync(displayItem.id, cleanName)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Link rename is best-effort after target update succeeds.
+                                }
+                            }
+                            statusIsError = false
+                            statusMessage = updatedMsg
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            statusIsError = true
+                            statusMessage = e.message?.takeIf { it.isNotBlank() } ?: updateFailedMsg
+                        } finally {
+                            isMutatingLandmark = false
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    landmarkToDelete?.let { (displayItem, targetItem) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_places_delete_landmark_title),
+            message = stringResource(R.string.world_places_delete_landmark_message, targetItem.name),
+            confirmLabel = stringResource(R.string.world_places_action_delete),
+            confirmTestTag = "places_delete_landmark_confirm",
+            dismissTestTag = "places_delete_landmark_dismiss",
+            onDismiss = { landmarkToDelete = null },
+            onConfirm = {
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { msg ->
+                        statusIsError = true
+                        statusMessage = msg
+                    },
+                ) {
+                    isMutatingLandmark = true
+                    landmarkToDelete = null
+                    scope.launch {
+                        try {
+                            host.session.trashInventoryItemAsync(targetItem.id)
+                            if (displayItem.id != targetItem.id) {
+                                try {
+                                    host.session.unpinLandmarkFromFavorites(displayItem.id)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Best-effort cleanup of the Favorites link after trashing target.
+                                }
+                            }
+                            statusIsError = false
+                            statusMessage = deletedMsg
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            statusIsError = true
+                            statusMessage = e.message?.takeIf { it.isNotBlank() } ?: deleteFailedMsg
+                        } finally {
+                            isMutatingLandmark = false
+                        }
+                    }
+                }
+            },
+        )
+    }
+
     qrLocationToShare?.let { (displayLabel, slurl) ->
         QrPairingSheet(
             title = stringResource(R.string.qr_sheet_title_slurl),
@@ -885,15 +1375,97 @@ private fun PlacesTabChip(
 }
 
 @Composable
+internal fun EditLandmarkDialog(
+    initialName: String,
+    initialDescription: String,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (name: String, description: String) -> Unit,
+    modifier: Modifier = Modifier,
+    nameInputModifier: Modifier = Modifier,
+    descriptionInputModifier: Modifier = Modifier,
+) {
+    var nameInput by rememberSaveable(initialName) {
+        mutableStateOf(initialName.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH))
+    }
+    var descriptionInput by rememberSaveable(initialDescription) {
+        mutableStateOf(initialDescription.take(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH))
+    }
+    val canSave = enabled && PlacesUiLogic.sanitizeLandmarkName(nameInput).isNotEmpty()
+
+    ThemedDialog(
+        title = stringResource(R.string.world_places_edit_landmark_title),
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag("landmark_edit_dialog"),
+        confirmButton = {
+            ThemedButton(
+                enabled = canSave,
+                onClick = {
+                    onSave(
+                        PlacesUiLogic.sanitizeLandmarkName(nameInput),
+                        PlacesUiLogic.sanitizeLandmarkDescription(descriptionInput),
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("landmark_edit_save_button"),
+            ) {
+                Text(stringResource(R.string.world_map_bookmark_save))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("landmark_edit_cancel_button"),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        ThemedTextField(
+            value = nameInput,
+            onValueChange = { nameInput = it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH) },
+            label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(nameInputModifier)
+                .testTag("landmark_edit_name_input"),
+        )
+        Spacer(Modifier.height(8.dp))
+        ThemedTextField(
+            value = descriptionInput,
+            onValueChange = { descriptionInput = it.take(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH) },
+            label = { Text(stringResource(R.string.world_places_landmark_description_label)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(descriptionInputModifier)
+                .testTag("landmark_edit_description_input"),
+        )
+    }
+}
+
+@Composable
 private fun PlacesLandmarkRow(
     item: InventoryItem,
     isPinned: Boolean,
     canTeleport: Boolean,
     canTogglePin: Boolean,
+    canEdit: Boolean,
+    canDelete: Boolean,
     onTeleport: () -> Unit,
     onTogglePin: () -> Unit,
+    onShareSlurl: () -> Unit,
+    onPreviewOnMap: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
     Surface(
         onClick = onTeleport,
         enabled = canTeleport,
@@ -949,6 +1521,93 @@ private fun PlacesLandmarkRow(
                     contentDescription = if (isPinned) "Unpin from Favorites" else "Pin to Favorites",
                     tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
                 )
+            }
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("places_landmark_more_${item.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.world_places_landmark_actions_cd, item.name),
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.world_places_action_share_slurl)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.QrCode2,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onShareSlurl()
+                        },
+                        modifier = Modifier.testTag("places_landmark_action_share_${item.id}"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.world_places_action_preview_on_map)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Map,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onPreviewOnMap()
+                        },
+                        modifier = Modifier.testTag("places_landmark_action_map_${item.id}"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.world_places_action_edit)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        enabled = canEdit,
+                        onClick = {
+                            menuExpanded = false
+                            onEdit()
+                        },
+                        modifier = Modifier.testTag("places_landmark_action_edit_${item.id}"),
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.world_places_action_delete),
+                                color = if (canDelete) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = if (canDelete) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        enabled = canDelete,
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        },
+                        modifier = Modifier.testTag("places_landmark_action_delete_${item.id}"),
+                    )
+                }
             }
         }
     }

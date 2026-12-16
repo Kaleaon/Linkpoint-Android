@@ -110,7 +110,7 @@ class LookTokenAndControlContractTest {
         assertEquals(HeadStyle.STACK, LayoutPacks.WIN95.look.head)
         assertEquals(CardStyle.BOX, LayoutPacks.WIN95.look.card)
         assertEquals(SegStyle.FILL, LayoutPacks.WIN95.look.seg)
-        assertFalse(LayoutPacks.WIN95.look.chips)
+        assertTrue(LayoutPacks.WIN95.look.chips)
         assertEquals(8.dp, LayoutPacks.WIN95.look.gap)
     }
 

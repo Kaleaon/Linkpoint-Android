@@ -1530,6 +1530,12 @@ class ViewerSession(
     val scriptRunningStates: StateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>> = _scriptRunningStates
     private val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)
     val estateCovenant: StateFlow<EstateCovenantInfo?> = _estateCovenant
+    private val landStatLock = Any()
+    private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
+    private val _landStatReport = MutableStateFlow(LandStatReportState())
+
+    /** Accumulated estate Top Scripts / Top Colliders report from `LandStatReply` (`Low 422`). */
+    val landStatReport: StateFlow<LandStatReportState> = _landStatReport.asStateFlow()
     private val _mapServerUrl = MutableStateFlow<String?>(null)
 
     /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
@@ -1888,6 +1894,8 @@ class ViewerSession(
         _region.value = null
         _balance.value = null
         _parcel.value = null
+        _estateCovenant.value = null
+        clearLandStatState()
         _offers.value = emptyList()
         _dialogs.value = emptyList()
         scene.clear()
@@ -2669,9 +2677,36 @@ class ViewerSession(
     private val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     @Volatile private var circuit: Circuit? = null
-    private val jobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+    private val jobsLock = Any()
+    private val jobs = mutableListOf<Job>()
+    private val circuitJobs = mutableListOf<Job>()
 
-    @Volatile private var circuitJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+    private fun addSessionJob(job: Job) {
+        synchronized(jobsLock) {
+            jobs += job
+        }
+    }
+
+    private fun drainSessionJobs(): List<Job> = synchronized(jobsLock) {
+        jobs.toList().also { jobs.clear() }
+    }
+
+    private fun addCircuitJob(job: Job) {
+        synchronized(jobsLock) {
+            circuitJobs += job
+        }
+    }
+
+    private fun drainCircuitJobs(): List<Job> = synchronized(jobsLock) {
+        circuitJobs.toList().also { circuitJobs.clear() }
+    }
+
+    private fun replaceCircuitJobs(newJobs: List<Job>): List<Job> = synchronized(jobsLock) {
+        val previous = circuitJobs.toList()
+        circuitJobs.clear()
+        circuitJobs.addAll(newJobs)
+        previous
+    }
     private val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
     private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
     private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
@@ -2900,7 +2935,7 @@ class ViewerSession(
             resetAgentPauseState(rescheduleIfBackgrounded = true)
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
-            jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
+            addSessionJob(scope.launch { processRlvaSharedEffectsLoop(rlvCh) })
             requestMuteListFromServer()
             val (sendWearablesRequest, triggerDeferredWearablesSync) = synchronized(wearablesSyncLock) {
                 when {
@@ -2919,8 +2954,8 @@ class ViewerSession(
             } else if (triggerDeferredWearablesSync) {
                 appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
-            jobs += scope.launch { agentUpdateLoop() }
-            jobs += scope.launch { watchdog() }
+            addSessionJob(scope.launch { agentUpdateLoop() })
+            addSessionJob(scope.launch { watchdog() })
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
             replayPresenceAnimationsIfNeeded()
@@ -2980,7 +3015,17 @@ class ViewerSession(
         val destFolderId: UUID?,
         val destFolderType: Int,
     )
+    private data class PendingNoCopyRez(
+        val itemId: UUID,
+        val parentId: UUID,
+        val reconcileJob: Job,
+    ) {
+        @Volatile var inReconcileFetch: Boolean = false
+    }
     private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
+    private val pendingNoCopyRezzes = java.util.concurrent.ConcurrentHashMap<UUID, PendingNoCopyRez>()
+
+    @Volatile internal var noCopyRezReconcileDelayMs: Long = 2_500L
     private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     private fun nextInventoryCallbackId(): Long {
@@ -3049,6 +3094,58 @@ class ViewerSession(
         updateInventoryState { st, _ ->
             if (toInvalidate.none { it in st.loaded }) st else st.copy(loaded = st.loaded - toInvalidate)
         }
+    }
+
+    private fun clearPendingNoCopyRezzes() {
+        val entries = pendingNoCopyRezzes.values.toList()
+        pendingNoCopyRezzes.clear()
+        for (entry in entries) {
+            entry.reconcileJob.cancel()
+        }
+    }
+
+    private fun clearPendingNoCopyRezzesForFolders(folderIds: Collection<UUID>, callerJob: Job? = null) {
+        if (folderIds.isEmpty() || pendingNoCopyRezzes.isEmpty()) return
+        val refreshed = folderIds.toSet()
+        for ((itemId, entry) in pendingNoCopyRezzes.entries) {
+            if (entry.parentId in refreshed && pendingNoCopyRezzes.remove(itemId, entry)) {
+                if (!entry.inReconcileFetch && entry.reconcileJob !== callerJob) {
+                    entry.reconcileJob.cancel()
+                }
+            }
+        }
+    }
+
+    private fun scheduleNoCopyRezReconcile(resolved: InventoryItem) {
+        val itemId = resolved.id
+        val parentId = resolved.parentId
+        markInventoryFolderStale(parentId)
+        lateinit var entry: PendingNoCopyRez
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val delayMs = noCopyRezReconcileDelayMs
+                if (delayMs > 0L) {
+                    delay(delayMs)
+                }
+                if (state.value == ConnectionState.CONNECTED && parentId != Messages.NULL_UUID) {
+                    entry.inReconcileFetch = true
+                    fetchInventoryFolder(parentId, force = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort reconciliation; parent folder remains marked stale for UI/manual retry.
+            } finally {
+                val _ = pendingNoCopyRezzes.remove(itemId, entry)
+            }
+        }
+        entry = PendingNoCopyRez(
+            itemId = itemId,
+            parentId = parentId,
+            reconcileJob = job,
+        )
+        pendingNoCopyRezzes.put(itemId, entry)?.reconcileJob?.cancel()
+        val _ = job.start()
     }
 
     @Volatile private var arrivedAt = 0L
@@ -3446,10 +3543,9 @@ class ViewerSession(
         val code = circuitCode
         endpointPolicy.resolveAndValidate(ip)
         val previous = circuit
-        val previousJobs = circuitJobs
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
-        previousJobs.forEach { it.cancel() }
+        drainCircuitJobs().forEach { it.cancel() }
         appearanceBakeCoordinator.onRegionChanging()
         clearLocalHoverHeightOverride()
         _authoritativeSelfHoverHeight.value = null
@@ -3499,6 +3595,8 @@ class ViewerSession(
         waterPrimTracker.clear()
         _parcel.value = null
         _parcelMedia.value = null
+        _estateCovenant.value = null
+        clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         clearScriptControlState()
@@ -3521,7 +3619,7 @@ class ViewerSession(
         val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
-        circuitJobs = java.util.concurrent.CopyOnWriteArrayList()
+        drainCircuitJobs().forEach { it.cancel() }
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
         val previousSeedCapabilityConsumed = seedCapabilityConsumed
@@ -3532,41 +3630,47 @@ class ViewerSession(
         lastSentAlwaysRun = false
         if (promoted == null) fresh.start()
         // UNDISPATCHED: the flows do not replay, so we must be subscribed before the first packet can arrive.
-        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            fresh.messages.collect { rx ->
-                if (_state.value == ConnectionState.RECONNECTING) {
-                    _state.value = ConnectionState.CONNECTED
-                    errorRecoveryManager?.clearActiveError()
-                    syncAgentPauseOnConnected()
-                    syncSimulatorAlwaysRun()
+        addCircuitJob(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                fresh.messages.collect { rx ->
+                    if (_state.value == ConnectionState.RECONNECTING) {
+                        _state.value = ConnectionState.CONNECTED
+                        errorRecoveryManager?.clearActiveError()
+                        syncAgentPauseOnConnected()
+                        syncSimulatorAlwaysRun()
+                    }
+                    onMessage(rx)
                 }
-                onMessage(rx)
-            }
-        }
-        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            fresh.lost.collect {
-                if (
-                    it == Msg.UseCircuitCode &&
-                    !(lastTeleportRequest != null && teleportRetriesLeft > 0) &&
-                    _state.value != ConnectionState.RECONNECTING &&
-                    lastRebindStartedAt == 0L
-                ) {
-                    _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+            },
+        )
+        addCircuitJob(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                fresh.lost.collect {
+                    if (
+                        it == Msg.UseCircuitCode &&
+                        !(lastTeleportRequest != null && teleportRetriesLeft > 0) &&
+                        _state.value != ConnectionState.RECONNECTING &&
+                        lastRebindStartedAt == 0L
+                    ) {
+                        _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+                    }
                 }
-            }
-        }
-        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            fresh.pingTimeout.collect { missed ->
-                if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
-                    errorRecoveryManager?.logTelemetry(
-                        "session",
-                        "PING_TIMEOUT",
-                        "Simulator did not answer $missed consecutive keepalive pings",
-                    )
-                    circuitTimeoutSignal.trySend(fresh)
+            },
+        )
+        addCircuitJob(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                fresh.pingTimeout.collect { missed ->
+                    if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
+                        errorRecoveryManager?.logTelemetry(
+                            "session",
+                            "PING_TIMEOUT",
+                            "Simulator did not answer $missed consecutive keepalive pings",
+                        )
+                        circuitTimeoutSignal.trySend(fresh)
+                    }
                 }
-            }
-        }
+            },
+        )
         // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
         promoted?.handshake?.let { onMessage(it, allowMovementRetry = false) }
         // Snapshot and encode the initial AgentUpdate before sending CompleteAgentMovement so a
@@ -3601,7 +3705,7 @@ class ViewerSession(
             withTimeout(timeoutMs) { done.await() }
         } catch (e: TimeoutCancellationException) {
             fresh.close()
-            circuitJobs.forEach { it.cancel() }
+            drainCircuitJobs().forEach { it.cancel() }
             if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
             restorePreviousCircuit(
@@ -3613,8 +3717,7 @@ class ViewerSession(
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
-                circuitJobs.forEach { it.cancel() }
-                circuitJobs.clear()
+                drainCircuitJobs().forEach { it.cancel() }
                 fresh.close()
                 if (movementDone === done) movementDone = null
                 val shouldRestorePrevious = restorePreviousOnCancel &&
@@ -3671,8 +3774,9 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock null
         val root = circuit ?: return@withLock null
         if (expectedCircuit != null && root !== expectedCircuit) return@withLock null
+        val rebindStartedAt = monotonicClock()
         if (!root.rebind()) return@withLock null
-        lastRebindStartedAt = monotonicClock()
+        lastRebindStartedAt = rebindStartedAt
         val shouldSendResume = synchronized(pauseLock) {
             if (_inForeground.value) {
                 pauseTimerJob?.cancel()
@@ -3747,40 +3851,39 @@ class ViewerSession(
         lastSentAlwaysRun = previousLastSentAlwaysRun
         currentCircuitCode = previousCircuitCode
         seedCapabilityConsumed = previousSeedCapabilityConsumed
-        circuitJobs = if (previous != null) {
-            java.util.concurrent.CopyOnWriteArrayList(
-                listOf(
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        previous.messages.collect { rx ->
-                            if (_state.value == ConnectionState.RECONNECTING) {
-                                _state.value = ConnectionState.CONNECTED
-                                errorRecoveryManager?.clearActiveError()
-                                syncAgentPauseOnConnected()
-                                syncSimulatorAlwaysRun()
-                            }
-                            onMessage(rx)
+        val restoredJobs = if (previous != null) {
+            listOf(
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    previous.messages.collect { rx ->
+                        if (_state.value == ConnectionState.RECONNECTING) {
+                            _state.value = ConnectionState.CONNECTED
+                            errorRecoveryManager?.clearActiveError()
+                            syncAgentPauseOnConnected()
+                            syncSimulatorAlwaysRun()
                         }
-                    },
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) }
-                    },
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        previous.pingTimeout.collect { missed ->
-                            if (_state.value == ConnectionState.CONNECTED && circuit === previous) {
-                                errorRecoveryManager?.logTelemetry(
-                                    "session",
-                                    "PING_TIMEOUT",
-                                    "Simulator did not answer $missed consecutive keepalive pings",
-                                )
-                                circuitTimeoutSignal.trySend(previous)
-                            }
+                        onMessage(rx)
+                    }
+                },
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) }
+                },
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    previous.pingTimeout.collect { missed ->
+                        if (_state.value == ConnectionState.CONNECTED && circuit === previous) {
+                            errorRecoveryManager?.logTelemetry(
+                                "session",
+                                "PING_TIMEOUT",
+                                "Simulator did not answer $missed consecutive keepalive pings",
+                            )
+                            circuitTimeoutSignal.trySend(previous)
                         }
-                    },
-                ),
+                    }
+                },
             )
         } else {
-            java.util.concurrent.CopyOnWriteArrayList()
+            emptyList()
         }
+        replaceCircuitJobs(restoredJobs).forEach { it.cancel() }
     }
 
     /**
@@ -3939,7 +4042,7 @@ class ViewerSession(
                             return TransportRecoveryCycleResult.RECOVERED
                         }
                     } else {
-                        val deadline = monotonicClock() + reconnectProbeMs
+                        val deadline = lastRebindStartedAt + reconnectProbeMs
                         while (
                             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                             monotonicClock() < deadline &&
@@ -4020,7 +4123,7 @@ class ViewerSession(
         // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
         // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
         val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
-        val deadline = monotonicClock() + reconnectProbeMs
+        val deadline = lastRebindStartedAt + reconnectProbeMs
         while (
             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
             monotonicClock() < deadline &&
@@ -4064,7 +4167,7 @@ class ViewerSession(
         _state.value = ConnectionState.RECONNECTING
         val retryProbed = rebindActiveTransportCircuit()
         if (retryProbed != null) {
-            val retryDeadline = monotonicClock() + reconnectProbeMs
+            val retryDeadline = lastRebindStartedAt + reconnectProbeMs
             while (
                 !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                 monotonicClock() < retryDeadline &&
@@ -5736,6 +5839,7 @@ class ViewerSession(
             }
 
             is Incoming.KickUser -> {
+                clearReconnectSnapshot()
                 val reason = m.reason.ifBlank { "You were disconnected by the simulator" }
                 _notices.tryEmit(
                     ViewerNotice.Disconnected(
@@ -5781,15 +5885,22 @@ class ViewerSession(
                 if (isSelf && m.cofVersion < lastAppliedSelfCofVersion.get()) {
                     // Drop stale out-of-order AvatarAppearance packet so local textures never roll back.
                 } else {
-                    val pendingOverride = if (isSelf) localHoverHeightOverride else null
-                    val effectiveHover = if (pendingOverride != null) {
-                        val confirmed = kotlin.math.abs(m.hoverHeight.z - pendingOverride) <= HOVER_CONFIRM_EPSILON
-                        val expired = (hoverClockMs() - localHoverHeightOverrideSetAtMs) >= HOVER_OVERRIDE_GRACE_MS
-                        if (confirmed || expired) {
-                            clearLocalHoverHeightOverride()
-                            m.hoverHeight
-                        } else {
-                            app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, pendingOverride)
+                    val effectiveHover = if (isSelf) {
+                        synchronized(hoverOverrideLock) {
+                            val pendingOverride = localHoverHeightOverride
+                            if (pendingOverride != null) {
+                                val confirmed = kotlin.math.abs(m.hoverHeight.z - pendingOverride) <= HOVER_CONFIRM_EPSILON
+                                val expired = (hoverClockMs() - localHoverHeightOverrideSetAtMs) >= HOVER_OVERRIDE_GRACE_MS
+                                if (confirmed || expired) {
+                                    localHoverHeightOverride = null
+                                    localHoverHeightOverrideSetAtMs = 0L
+                                    m.hoverHeight
+                                } else {
+                                    app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, pendingOverride)
+                                }
+                            } else {
+                                m.hoverHeight
+                            }
                         }
                     } else {
                         m.hoverHeight
@@ -6067,6 +6178,36 @@ class ViewerSession(
                 if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
             }
 
+            is Incoming.LandStatReply -> {
+                synchronized(landStatLock) {
+                    val current = _landStatReport.value
+                    if (m.reportType != current.reportType) {
+                        if (current.isLoading) {
+                            return
+                        }
+                        landStatEntriesByKey.clear()
+                    }
+                    for (entry in m.entries) {
+                        val key = if (entry.taskId != Messages.NULL_UUID) {
+                            "u:${entry.taskId}"
+                        } else {
+                            "l:${entry.taskLocalId}:${entry.taskName}"
+                        }
+                        landStatEntriesByKey[key] = entry
+                    }
+                    val accumulated = landStatEntriesByKey.values.toList()
+                    val done = m.totalObjectCount == 0 || m.entries.isEmpty() || accumulated.size >= m.totalObjectCount
+                    _landStatReport.value = LandStatReportState(
+                        reportType = m.reportType,
+                        requestFlags = m.requestFlags,
+                        entries = accumulated,
+                        totalObjectCount = maxOf(m.totalObjectCount, accumulated.size),
+                        isLoading = !done,
+                        hasReceivedReply = true,
+                    )
+                }
+            }
+
             is Incoming.GroupProfileReply -> {
                 _groupProfiles.update { it + (m.profile.groupId to m.profile) }
                 if (m.profile.groupId != UUID(0, 0) && m.profile.name.isNotBlank()) {
@@ -6236,6 +6377,30 @@ class ViewerSession(
                         transactionId = m.transactionId,
                     )
                     trashPendingDeclinedOffers(newlyDeliveredIds, fromFetchedInventory = false)
+                }
+            }
+
+            is Incoming.RemoveInventoryItem -> {
+                if (m.agentId == agentId && m.itemIds.isNotEmpty()) {
+                    val removedSet = m.itemIds.toSet()
+                    for (itemId in removedSet) {
+                        pendingNoCopyRezzes.remove(itemId)?.reconcileJob?.cancel()
+                    }
+                    updateInventoryState { st, index ->
+                        var changed = false
+                        for (itemId in removedSet) {
+                            if (index.remove(itemId) != null) changed = true
+                        }
+                        val updatedItems = st.items.mapValues { (_, list) ->
+                            if (list.any { it.id in removedSet }) {
+                                changed = true
+                                list.filterNot { it.id in removedSet }
+                            } else {
+                                list
+                            }
+                        }
+                        if (changed) st.copy(items = updatedItems) else st
+                    }
                 }
             }
 
@@ -14534,6 +14699,8 @@ class ViewerSession(
      */
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean = wearOutfitFolderResult(folderId, replace).isSuccess
 
+    private val hoverOverrideLock = Any()
+
     @Volatile private var localHoverHeightOverride: Float? = null
 
     @Volatile private var localHoverHeightOverrideSetAtMs: Long = 0L
@@ -14549,11 +14716,13 @@ class ViewerSession(
 
     /** True while a local hover-height adjustment is awaiting simulator confirmation or grace expiry. */
     val hasPendingHoverHeightOverride: Boolean
-        get() = localHoverHeightOverride != null
+        get() = synchronized(hoverOverrideLock) { localHoverHeightOverride != null }
 
     private fun clearLocalHoverHeightOverride() {
-        localHoverHeightOverride = null
-        localHoverHeightOverrideSetAtMs = 0L
+        synchronized(hoverOverrideLock) {
+            localHoverHeightOverride = null
+            localHoverHeightOverrideSetAtMs = 0L
+        }
     }
 
     private fun activeAvatarHoverZ(
@@ -15903,8 +16072,10 @@ class ViewerSession(
      */
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
         val clamped = if (zMeters.isFinite()) zMeters.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
-        localHoverHeightOverride = clamped
-        localHoverHeightOverrideSetAtMs = hoverClockMs()
+        synchronized(hoverOverrideLock) {
+            localHoverHeightOverride = clamped
+            localHoverHeightOverrideSetAtMs = hoverClockMs()
+        }
         val myId = selfId ?: return
         scene.setAvatarHoverHeight(myId, clamped)
         if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
@@ -17183,17 +17354,7 @@ class ViewerSession(
             ),
         )
         if (!resolved.canOwnerCopy) {
-            updateInventoryState { st, index ->
-                index.remove(resolved.id)
-                val updatedItems = st.items.mapValues { (_, list) ->
-                    if (list.any { it.id == resolved.id }) {
-                        list.filterNot { it.id == resolved.id }
-                    } else {
-                        list
-                    }
-                }
-                st.copy(items = updatedItems)
-            }
+            scheduleNoCopyRezReconcile(resolved)
         }
         system("Rezzing ${resolved.name}…")
         return rayEnd
@@ -17235,6 +17396,14 @@ class ViewerSession(
             return RezItemValidation.Invalid(
                 result = OutfitActionResult.Failed(msg),
                 errorMessage = msg,
+            )
+        }
+        if (!resolved.canOwnerCopy && pendingNoCopyRezzes.containsKey(resolved.id)) {
+            val msg = "\"${resolved.name}\" is already being rezzed. Please wait a moment."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.Failed(msg),
+                errorMessage = msg,
+                emitNoticeInResult = true,
             )
         }
         return RezItemValidation.Valid(resolved)
@@ -17521,6 +17690,20 @@ class ViewerSession(
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) {
         if (updates.isEmpty() || _state.value != ConnectionState.CONNECTED) return
         circuit?.send(Messages.agentAnimations(agentId, sessionId, updates))
+    }
+
+    /**
+     * Broadcast a 3D sound trigger (`SoundTrigger`, High 29) at the resident's current position
+     * and region handle, matching [executeGestureSteps]. Returns `true` if the packet was sent.
+     */
+    fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean {
+        if (soundId == Messages.NULL_UUID || _state.value != ConnectionState.CONNECTED) return false
+        val c = circuit ?: return false
+        val here = _agentPosition.value ?: Vec3(128f, 128f, 30f)
+        val regionHandle = _region.value?.handle ?: 0L
+        val clampedGain = if (gain.isFinite()) gain.coerceIn(0f, 1f) else 1.0f
+        c.send(Messages.soundTrigger(soundId, agentId, agentId, Messages.NULL_UUID, regionHandle, here, clampedGain))
+        return true
     }
 
     /** Update resident presence (`ONLINE`, `AWAY`, `BUSY`) and sync `AgentControl.AWAY` + SL built-in animations. */
@@ -21155,6 +21338,90 @@ class ViewerSession(
         circuit!!.send(Messages.estateCovenantRequest(agentId, sessionId))
     }
 
+    /** Request an estate Top Scripts or Top Colliders report (`LandStatRequest`, Low 421). */
+    fun requestLandStat(
+        reportType: LandStatReportType,
+        requestFlags: Long = LandStatRequestFlags.NONE,
+        filter: String = "",
+        parcelLocalId: Int = 0,
+    ) {
+        requireConnected()
+        synchronized(landStatLock) {
+            landStatEntriesByKey.clear()
+            _landStatReport.value = LandStatReportState(
+                reportType = reportType,
+                requestFlags = requestFlags,
+                entries = emptyList(),
+                totalObjectCount = 0,
+                isLoading = true,
+                hasReceivedReply = false,
+            )
+        }
+        circuit!!.send(
+            Messages.landStatRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                reportType = reportType,
+                requestFlags = requestFlags,
+                filter = filter,
+                parcelLocalId = parcelLocalId,
+            ),
+        )
+    }
+
+    /**
+     * Return a selected object from `LandStatReply` by task UUID (`ParcelReturnObjects` `TaskIDs`)
+     * or by local ID (`DeRezObject` `DEST_RETURN_TO_OWNER`) without requiring the object to be in
+     * the avatar's local [SceneStore].
+     */
+    fun returnLandStatTask(
+        taskId: UUID,
+        taskLocalId: Long = 0L,
+        parcelLocalId: Int = _parcel.value?.localId ?: 0,
+    ): Boolean {
+        val activeCircuit = circuit
+        if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) return false
+        return when {
+            taskId != Messages.NULL_UUID -> {
+                activeCircuit.send(
+                    Messages.parcelReturnObjects(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localId = parcelLocalId.coerceAtLeast(0),
+                        returnType = 16L,
+                        taskIds = listOf(taskId),
+                    ),
+                )
+                system("Requested return of estate object $taskId")
+                true
+            }
+
+            taskLocalId > 0L -> {
+                activeCircuit.send(
+                    Messages.deRezObject(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localIds = listOf(taskLocalId),
+                        destination = Messages.DEST_RETURN_TO_OWNER,
+                        destFolderId = Messages.NULL_UUID,
+                        groupId = _activeGroupId.value ?: Messages.NULL_UUID,
+                    ),
+                )
+                system("Requested return of estate object #$taskLocalId")
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    private fun clearLandStatState() {
+        synchronized(landStatLock) {
+            landStatEntriesByKey.clear()
+            _landStatReport.value = LandStatReportState()
+        }
+    }
+
     fun sendEstateOwnerMessage(method: String, params: List<String> = emptyList()) {
         requireConnected()
         circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, method, params))
@@ -22601,6 +22868,7 @@ class ViewerSession(
             }
             try {
                 fetchInventoryFolders(listOf(folderId))
+                clearPendingNoCopyRezzesForFolders(listOf(folderId), currentCoroutineContext()[Job])
                 deferred.complete(Unit)
             } catch (t: Throwable) {
                 deferred.completeExceptionally(t)
@@ -23493,6 +23761,9 @@ class ViewerSession(
                 removedFolderIds = removedFolders,
                 updatedFolders = combinedNewItems,
             )
+            // Clear pending no-copy rez guards before publishing the refreshed folder state
+            // so observers reacting to the reloaded folder can retry immediately without racing.
+            clearPendingNoCopyRezzesForFolders(allRefreshedParents)
             if (index.size > inventoryMaxLoadedItems || nextLoaded.size > inventoryMaxLoadedFolders) {
                 val (evictedState, evicted) = evictColdFoldersLocked(
                     st = updatedState,
@@ -25752,6 +26023,7 @@ class ViewerSession(
             clearReconnectSnapshot()
             return
         }
+        clearReconnectSnapshot()
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
@@ -25842,12 +26114,9 @@ class ViewerSession(
         settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
-        jobs.forEach { it.cancel() }
-        jobs.clear()
+        drainSessionJobs().forEach { it.cancel() }
         cancelActiveCapsJob()
-        val activeCircuitJobs = circuitJobs
-        activeCircuitJobs.forEach { it.cancel() }
-        activeCircuitJobs.clear()
+        drainCircuitJobs().forEach { it.cancel() }
         circuit?.close()
         circuit = null
         closeChildren()
@@ -25951,11 +26220,13 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
+        clearLandStatState()
         resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
+        clearPendingNoCopyRezzes()
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()

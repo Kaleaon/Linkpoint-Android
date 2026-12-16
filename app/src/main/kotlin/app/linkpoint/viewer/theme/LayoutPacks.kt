@@ -142,6 +142,32 @@ data class LayoutLook(
 )
 
 /**
+ * Corner geometry profile from linkpoint-design `layout-schema.v3.json`.
+ */
+enum class CornerProfile(val label: String) {
+    SHARP("Sharp"),
+    ROUNDED("Rounded"),
+    PILLED("Pilled"),
+}
+
+/**
+ * Spacing density tier from linkpoint-design `layout-schema.v3.json`.
+ */
+enum class DensityProfile(val label: String) {
+    COMPACT("Compact"),
+    STANDARD("Standard"),
+    COMFORTABLE("Comfortable"),
+}
+
+/**
+ * Motion curve profile from linkpoint-design `layout-schema.v3.json`.
+ */
+enum class MotionProfile(val label: String) {
+    STANDARD("Standard"),
+    EXPRESSIVE("Expressive"),
+}
+
+/**
  * Immutable structural geometry & typography contract for a layout pack.
  * Every layout pack pairs orthogonally with every Ktheme palette.
  */
@@ -154,6 +180,7 @@ data class LayoutPack(
     val cornerSmall: Dp,
     val cornerMedium: Dp,
     val cornerLarge: Dp,
+    val navr: Dp = cornerSmall,
     val borderWidth: Dp,
     val useVoidBackground: Boolean,
     val uppercaseHeaders: Boolean,
@@ -161,6 +188,9 @@ data class LayoutPack(
     val bodyFontFamily: FontFamily,
     val spacingUnit: Dp,
     val headerLetterSpacing: Float,
+    val cornerProfile: CornerProfile = CornerProfile.ROUNDED,
+    val densityProfile: DensityProfile = DensityProfile.STANDARD,
+    val motionProfile: MotionProfile = MotionProfile.STANDARD,
     val look: LayoutLook,
 ) {
     /** True when this layout pack defines a strictly sharp 0dp corner profile (e.g. Metro, Windows 95). */

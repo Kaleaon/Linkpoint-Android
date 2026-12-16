@@ -427,7 +427,7 @@ class ClassificationTest(unittest.TestCase):
                 client=client,
                 pull_requests=[pr],
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                merge_method="SQUASH",
+                merge_method="MERGE",
                 dry_run=False,
                 sensitive_paths=malformed_policy,
             )

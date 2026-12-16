@@ -49,9 +49,30 @@ class SoundFetcher(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun request(soundId: UUID) {
+        val _ = requestEntry(soundId, forceRetry = false)
+    }
+
+    /**
+     * Fetches and returns [Sound] (with parsed [OggInfo] duration metadata), awaiting any in-flight download.
+     * When [forceRetry] is true, bypasses the [retryAfterMs] failure cooldown to start a fresh download.
+     */
+    suspend fun fetch(soundId: UUID, forceRetry: Boolean = false): Result<Sound> {
+        val entry = requestEntry(soundId, forceRetry = forceRetry)
+            ?: return Result.failure(java.io.IOException("No ViewerAsset capability for sound $soundId"))
+        return try {
+            entry.result.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun requestEntry(soundId: UUID, forceRetry: Boolean): Entry? {
         val cacheKey = "sound_$soundId"
         val cap = capability()
-        if (cap == null && diskCache?.contains(cacheKey) != true) return
+        if (cap == null && diskCache?.contains(cacheKey) != true) return null
         val reqGen = generation.get()
         val mine = CompletableDeferred<Result<Sound>>()
         val entry: Entry
@@ -60,7 +81,9 @@ class SoundFetcher(
             if (existing != null) {
                 val done = existing.result.isCompleted
                 val failed = done && existing.result.getCompleted().isFailure
-                if (!failed || clock() - existing.at < retryAfterMs) return // cached, in flight, or failed too recently to retry
+                if (!failed || (!forceRetry && clock() - existing.at < retryAfterMs)) {
+                    return existing
+                }
             }
             entry = Entry(mine, clock())
             entries[soundId] = entry
@@ -114,6 +137,7 @@ class SoundFetcher(
                 job.cancel()
             }
         }
+        return entry
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

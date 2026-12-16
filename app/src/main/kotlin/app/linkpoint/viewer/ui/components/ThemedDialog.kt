@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -282,9 +283,11 @@ fun ThemedDialog(
             focusKey = focusKey,
         )
 
+        val dialogMaxWidth = resolvedLook.measure?.coerceAtMost(460.dp) ?: 460.dp
+        val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
         val baseModifier = modifier
             .fillMaxWidth(0.92f)
-            .widthIn(max = 460.dp)
+            .widthIn(max = dialogMaxWidth)
             .heightIn(max = 680.dp)
             .imePadding()
             .accessibleOverlayPane(title)
@@ -329,8 +332,12 @@ fun ThemedDialog(
                         .weight(1f, fill = false)
                         .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(
-                            horizontal = 16.dp,
-                            vertical = if (pack.look.head == HeadStyle.SWEEP) 14.dp else 12.dp,
+                            horizontal = dialogPad,
+                            vertical = if (pack.look.head == HeadStyle.SWEEP) {
+                                (dialogPad + 2.dp).coerceAtMost(18.dp)
+                            } else {
+                                dialogPad
+                            },
                         ),
                     verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
                 ) {
@@ -342,14 +349,17 @@ fun ThemedDialog(
                 if (dismissButton != null || confirmButton != null) {
                     val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
                     ThemedFlowActionRow(
-                        modifier = Modifier.padding(
-                            PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 4.dp,
-                                bottom = 16.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.surfaceDim.copy(alpha = 0.22f))
+                            .padding(
+                                PaddingValues(
+                                    start = dialogPad,
+                                    end = dialogPad,
+                                    top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                    bottom = dialogPad,
+                                ),
                             ),
-                        ),
                         horizontalSpacing = footerSpacing,
                         verticalSpacing = 8.dp,
                         horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
