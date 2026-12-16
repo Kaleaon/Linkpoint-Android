@@ -185,9 +185,9 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
                 debugSymbolLevel = "FULL"
             }
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -337,6 +337,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)

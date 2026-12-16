@@ -30,6 +30,10 @@ data class RenderTierPolicy(
     val maxShadowType: FilamentShadowType,
     /** Whether offscreen behind-water refraction passes are permitted on this tier. */
     val allowWaterRefraction: Boolean,
+    /** Whether amortized local reflection probe cubemap capture is permitted on this tier. */
+    val allowLocalProbeCapture: Boolean = allowWaterRefraction,
+    /** Whether dedicated offscreen planar mirror passes are permitted on this tier. */
+    val allowPlanarMirrors: Boolean = allowWaterRefraction,
     /** Whether MSAA (> 1x), TAA, SSAO, and SSR are permitted on this tier. */
     val allowHeavyPostAndAa: Boolean,
     /** Whether optional post-FX (bloom, depth of field, weather precipitation) are capped off. */

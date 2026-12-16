@@ -445,6 +445,11 @@
     <string name="world_map_teleport_home">텔레포트 홈</string>
     <string name="world_map_teleport_to">%1$s에 텔레포트</string>
     <string name="world_map_teleport_to_region_or_slurl">지역 또는 SLurl에 텔레포트</string>
+    <string name="world_minimap_altitude_above">위 (+%1$dm)</string>
+    <string name="world_minimap_altitude_below">아래 (-%1$dm)</string>
+    <string name="world_minimap_altitude_level">같은 높이</string>
+    <string name="world_minimap_callout_dismiss_cd">주민 카드 닫기</string>
+    <string name="world_minimap_callout_walk">걷기</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
     <string name="world_phototools_atmosphere_aurora">대기권 &amp; 오로라</string>

@@ -147,6 +147,7 @@ import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -215,11 +216,12 @@ private fun AccountMaturitySettingsPanel(
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == app.linkpoint.core.model.ConnectionState.CONNECTED
     val maturityState by host.session.accountMaturity.collectAsState()
+    val cachedMaturityCode by host.lastSyncedMaturityRating.collectAsState()
     val scope = rememberCoroutineScope()
     var confirmationMessage by remember { mutableStateOf<String?>(null) }
 
-    val fallbackCached = remember(host.prefs.lastSyncedMaturityRating) {
-        app.linkpoint.core.model.MaturityRating.fromWire(host.prefs.lastSyncedMaturityRating)
+    val fallbackCached = remember(cachedMaturityCode) {
+        app.linkpoint.core.model.MaturityRating.fromWire(cachedMaturityCode)
     }
     val displayCurrent = maturityState.current ?: fallbackCached
     val maxAllowed = maturityState.maxAllowed
@@ -1667,7 +1669,9 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                         onClick = {
                             scope.launch {
                                 clipboard.setClipEntry(
-                                    ClipData.newPlainText("Local region invite code", inviteCode).toClipEntry(),
+                                    SensitiveClipboard
+                                        .newPlainText("Local region invite code", inviteCode, isSensitive = true)
+                                        .toClipEntry(),
                                 )
                                 clipboardNotice = "Copied local region invite code to clipboard"
                             }
@@ -1704,7 +1708,9 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                             onCopyClick = {
                                 scope.launch {
                                     clipboard.setClipEntry(
-                                        ClipData.newPlainText("Local region invite", localRegionQrPayload).toClipEntry(),
+                                        SensitiveClipboard
+                                            .newPlainText("Local region invite", localRegionQrPayload, isSensitive = true)
+                                            .toClipEntry(),
                                     )
                                     clipboardNotice = "Copied local region pairing URI to clipboard"
                                 }
