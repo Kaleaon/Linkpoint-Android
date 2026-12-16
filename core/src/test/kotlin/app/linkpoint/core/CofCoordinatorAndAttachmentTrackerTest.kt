@@ -2702,6 +2702,229 @@ class CofCoordinatorAndAttachmentTrackerTest {
         assertEquals(listOf(shirtItem.id.toString()), createdTargets.toList())
     }
 
+    @Test
+    fun wearFolderOutfitItemsOnAttachmentOnlyFolderTriggersAppearanceSyncAfterCofMutation(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val braceletItem = InventoryItem(UUID.randomUUID(), outfitId, "Silver Bracelet", 6, 6, "", UUID.randomUUID())
+        val braceletLinkId = UUID.randomUUID()
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url == "http://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, emptyList()))
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                        delay(40)
+                        sim.events += "HTTP:AIS_CREATE:$braceletLinkId"
+                        HttpResponse(200, """{"item_id":"$braceletLinkId"}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                sim.activitySignal.awaitCondition(what = "initial connect UDP:APPEARANCE") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
+
+                seedFolderItems(session, cofId, emptyList(), markLoaded = true)
+                seedFolderItems(session, outfitId, listOf(braceletItem), markLoaded = true)
+                sim.events.clear()
+
+                assertEquals(1, session.wearFolderOutfitItems(outfitId))
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after attachment-only folder wear") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
+
+                val createIdx = sim.events.indexOf("HTTP:AIS_CREATE:$braceletLinkId")
+                val appearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue(
+                    "Attachment-only folder wear must create COF link before syncing appearance: ${sim.events}",
+                    createIdx in 0 until appearIdx,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun syncAddItemsSkipsOnCofMutatedAndAlreadyLinkedSimulatorAttachSkipsDuplicateWriteAndBake(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val alreadyLinkedItem = InventoryItem(UUID.randomUUID(), rootId, "Existing Ring", 6, 6, "", UUID.randomUUID())
+        val newItem = InventoryItem(UUID.randomUUID(), rootId, "New Ring", 6, 6, "", UUID.randomUUID())
+        val existingLink = InventoryItem(UUID.randomUUID(), cofId, alreadyLinkedItem.name, ViewerSession.AT_LINK, 6, "", alreadyLinkedItem.id)
+
+        // 1) Direct CofSyncCoordinator check: onCofMutated is skipped when target is already in COF.
+        val createdTargets = CopyOnWriteArrayList<String>()
+        val fakeAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String {
+                createdTargets += targetId
+                return UUID.randomUUID().toString()
+            }
+
+            override suspend fun createLinks(
+                folderId: String,
+                links: List<app.linkpoint.core.inventory.AisLinkRequest>,
+            ): List<String?> = links.map { req ->
+                createLink(folderId, req.targetId, req.assetType, req.invType, req.name, req.description)
+            }
+        }
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(rootId to listOf(alreadyLinkedItem, newItem), cofId to listOf(existingLink)),
+                loaded = setOf(rootId, cofId),
+            ),
+        )
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { InventoryRepository(fakeAis, UdpInventoryDataSource()) },
+            onSyncFailure = { msg, _ -> error("Unexpected sync failure: $msg") },
+        )
+        val mutatedCount = AtomicInteger(0)
+        assertTrue(
+            coordinator.syncAddItems(
+                itemsToLink = listOf(alreadyLinkedItem),
+                onCofMutated = { mutatedCount.incrementAndGet() },
+            ),
+        )
+        assertEquals("Already-linked item must not invoke onCofMutated", 0, mutatedCount.get())
+        assertTrue("Already-linked item must not create duplicate link", createdTargets.isEmpty())
+
+        assertTrue(
+            coordinator.syncAddItems(
+                itemsToLink = listOf(newItem),
+                onCofMutated = { mutatedCount.incrementAndGet() },
+            ),
+        )
+        assertEquals("New item must invoke onCofMutated once", 1, mutatedCount.get())
+        assertEquals(listOf(newItem.id.toString()), createdTargets.toList())
+
+        // 2) Full ViewerSession check: already-linked simulator attach triggers no COF write and no extra appearance sync.
+        val aisCreateCount = AtomicInteger(0)
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    )
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                        aisCreateCount.incrementAndGet()
+                        HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                sim.activitySignal.awaitCondition(what = "initial connect UDP:APPEARANCE") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
+
+                seedFolderItems(session, rootId, listOf(alreadyLinkedItem), markLoaded = true)
+                seedFolderItems(session, cofId, listOf(existingLink), markLoaded = true)
+                val avatarLocalId = 100L
+                sim.inject(Outgoing(Msg.ObjectUpdate, buildFullObjectUpdate(avatarLocalId, sim.agent, 0L, 0, PCode.AVATAR), true))
+                val _ = session.scene.awaitSceneValue(what = "avatar observed") { it.findByFullId(sim.agent) }
+
+                sim.events.clear()
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = 105L,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = 6,
+                            nameValues = "AttachItemID STRING RW SV ${alreadyLinkedItem.id}",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornAttachmentIds.awaitState(what = "already-linked attachment tracked") {
+                    alreadyLinkedItem.id in it
+                }
+                delay(200)
+
+                assertEquals("Already-linked simulator attach must not create duplicate COF links", 0, aisCreateCount.get())
+                assertTrue(
+                    "Already-linked simulator attach must not trigger unnecessary appearance sync: ${sim.events}",
+                    sim.events.none { it.startsWith("UDP:APPEARANCE:") },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     private companion object {
         fun simAgentWearablesUpdate(
             agentId: UUID,

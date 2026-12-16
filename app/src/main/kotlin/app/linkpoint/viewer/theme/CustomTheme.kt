@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.theme
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.R
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -17,7 +19,7 @@ import kotlin.math.roundToInt
 @Immutable
 data class EditableThemeToken(
     val key: String,
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val optional: Boolean = false,
 )
 
@@ -26,7 +28,7 @@ data class EditableThemeToken(
  */
 @Immutable
 data class ThemeContrastPair(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val foregroundKey: String,
     val backgroundKey: String,
 )
@@ -36,7 +38,7 @@ data class ThemeContrastPair(
  */
 @Immutable
 data class ThemeContrastWarning(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val foregroundKey: String,
     val backgroundKey: String,
     val ratio: Double,
@@ -54,12 +56,35 @@ data class CustomTheme(
 )
 
 /**
+ * Structured validation failure returned by [CustomThemeCodec.validateThemeJson].
+ * Formatted into localized user-facing text by Compose UI via `stringResource`.
+ */
+@Immutable
+sealed interface ThemeValidationError {
+    data object EmptyInput : ThemeValidationError
+    data class FileTooLarge(val sizeKb: Int, val maxKb: Int) : ThemeValidationError
+    data class InvalidJsonSyntax(val detail: String?) : ThemeValidationError
+    data class NonObjectRoot(val actualType: String) : ThemeValidationError
+    data class UnsupportedVersion(
+        val version: String,
+        val supportedVersion: Int = CustomThemeCodec.SCHEMA_VERSION,
+    ) : ThemeValidationError
+    data object MissingColorsObject : ThemeValidationError
+    data class MissingRequiredToken(
+        val tokenKey: String,
+        @param:StringRes val labelRes: Int,
+    ) : ThemeValidationError
+    data class NonStringToken(val tokenKey: String, val actualType: String) : ThemeValidationError
+    data class InvalidHexColor(val tokenKey: String, val rawValue: String) : ThemeValidationError
+}
+
+/**
  * Diagnostic result returned by [CustomThemeCodec.validateThemeJson].
  */
 @Immutable
 data class ThemeValidationResult(
     val valid: Boolean,
-    val errors: List<String>,
+    val errors: List<ThemeValidationError>,
     val theme: CustomTheme?,
 )
 
@@ -87,42 +112,42 @@ object CustomThemeCodec {
     )
 
     val EDITABLE_THEME_TOKENS: List<EditableThemeToken> = listOf(
-        EditableThemeToken("pri", "Primary"),
-        EditableThemeToken("sec", "Secondary"),
-        EditableThemeToken("sec2", "Accent"),
-        EditableThemeToken("bg", "Background"),
-        EditableThemeToken("surf", "Surface"),
-        EditableThemeToken("surf2", "Raised surface"),
-        EditableThemeToken("ink", "Text"),
-        EditableThemeToken("ink2", "Muted text"),
-        EditableThemeToken("ok", "Success"),
-        EditableThemeToken("warn", "Warning"),
-        EditableThemeToken("err", "Danger"),
-        EditableThemeToken("onerr", "Danger text", optional = true),
-        EditableThemeToken("onok", "Success text", optional = true),
-        EditableThemeToken("onwarn", "Warning text", optional = true),
-        EditableThemeToken("muted", "Timestamp text", optional = true),
+        EditableThemeToken("pri", R.string.theme_studio_token_pri),
+        EditableThemeToken("sec", R.string.theme_studio_token_sec),
+        EditableThemeToken("sec2", R.string.theme_studio_token_sec2),
+        EditableThemeToken("bg", R.string.theme_studio_token_bg),
+        EditableThemeToken("surf", R.string.theme_studio_token_surf),
+        EditableThemeToken("surf2", R.string.theme_studio_token_surf2),
+        EditableThemeToken("ink", R.string.theme_studio_token_ink),
+        EditableThemeToken("ink2", R.string.theme_studio_token_ink2),
+        EditableThemeToken("ok", R.string.theme_studio_token_ok),
+        EditableThemeToken("warn", R.string.theme_studio_token_warn),
+        EditableThemeToken("err", R.string.theme_studio_token_err),
+        EditableThemeToken("onerr", R.string.theme_studio_token_onerr, optional = true),
+        EditableThemeToken("onok", R.string.theme_studio_token_onok, optional = true),
+        EditableThemeToken("onwarn", R.string.theme_studio_token_onwarn, optional = true),
+        EditableThemeToken("muted", R.string.theme_studio_token_muted, optional = true),
     )
 
     val CUSTOM_THEME_CONTRAST_PAIRS: List<ThemeContrastPair> = listOf(
-        ThemeContrastPair("Text on background", "ink", "bg"),
-        ThemeContrastPair("Text on surface", "ink", "surf"),
-        ThemeContrastPair("Text on raised surface", "ink", "surf2"),
-        ThemeContrastPair("Muted text on background", "ink2", "bg"),
-        ThemeContrastPair("Muted text on surface", "ink2", "surf"),
-        ThemeContrastPair("Muted text on raised surface", "ink2", "surf2"),
-        ThemeContrastPair("Timestamp text on background", "muted", "bg"),
-        ThemeContrastPair("Timestamp text on surface", "muted", "surf"),
-        ThemeContrastPair("Timestamp text on raised surface", "muted", "surf2"),
-        ThemeContrastPair("Primary on background", "pri", "bg"),
-        ThemeContrastPair("Primary on surface", "pri", "surf"),
-        ThemeContrastPair("Secondary on background", "sec", "bg"),
-        ThemeContrastPair("Secondary on surface", "sec", "surf"),
-        ThemeContrastPair("Accent on background", "sec2", "bg"),
-        ThemeContrastPair("Accent on surface", "sec2", "surf"),
-        ThemeContrastPair("Success text on success", "onok", "ok"),
-        ThemeContrastPair("Warning text on warning", "onwarn", "warn"),
-        ThemeContrastPair("Danger text on danger", "onerr", "err"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ink_bg, "ink", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ink_surf, "ink", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ink_surf2, "ink", "surf2"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ink2_bg, "ink2", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ink2_surf, "ink2", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ink2_surf2, "ink2", "surf2"),
+        ThemeContrastPair(R.string.theme_studio_contrast_muted_bg, "muted", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_muted_surf, "muted", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_muted_surf2, "muted", "surf2"),
+        ThemeContrastPair(R.string.theme_studio_contrast_pri_bg, "pri", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_pri_surf, "pri", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_sec_bg, "sec", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_sec_surf, "sec", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_sec2_bg, "sec2", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_sec2_surf, "sec2", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_onok_ok, "onok", "ok"),
+        ThemeContrastPair(R.string.theme_studio_contrast_onwarn_warn, "onwarn", "warn"),
+        ThemeContrastPair(R.string.theme_studio_contrast_onerr_err, "onerr", "err"),
     )
 
     /** Normalizes a 3-digit or 6-digit hex color (`#RGB` -> `#RRGGBB`, uppercase). */
@@ -185,7 +210,7 @@ object CustomThemeCodec {
         if (jsonInput.isNullOrEmpty()) {
             return ThemeValidationResult(
                 valid = false,
-                errors = listOf("File is empty or invalid content."),
+                errors = listOf(ThemeValidationError.EmptyInput),
                 theme = null,
             )
         }
@@ -196,7 +221,7 @@ object CustomThemeCodec {
             val maxKb = (maxBytes / 1024.0).roundToInt()
             return ThemeValidationResult(
                 valid = false,
-                errors = listOf("File size (${sizeKb}KB) exceeds the maximum limit of ${maxKb}KB."),
+                errors = listOf(ThemeValidationError.FileTooLarge(sizeKb = sizeKb, maxKb = maxKb)),
                 theme = null,
             )
         }
@@ -206,7 +231,7 @@ object CustomThemeCodec {
         } catch (err: JSONException) {
             return ThemeValidationResult(
                 valid = false,
-                errors = listOf("Invalid JSON syntax: ${err.message ?: "malformed JSON"}"),
+                errors = listOf(ThemeValidationError.InvalidJsonSyntax(detail = err.message)),
                 theme = null,
             )
         }
@@ -219,12 +244,12 @@ object CustomThemeCodec {
             }
             return ThemeValidationResult(
                 valid = false,
-                errors = listOf("Theme JSON payload must be a JSON object, got $got."),
+                errors = listOf(ThemeValidationError.NonObjectRoot(actualType = got)),
                 theme = null,
             )
         }
 
-        val errors = mutableListOf<String>()
+        val errors = mutableListOf<ThemeValidationError>()
 
         if (parsedAny.has("version")) {
             val versionVal = parsedAny.opt("version")
@@ -235,26 +260,38 @@ object CustomThemeCodec {
                 else -> false
             }
             if (!isVersionOne) {
-                errors += "Unsupported theme version: $versionVal. Only version $SCHEMA_VERSION is supported."
+                errors += ThemeValidationError.UnsupportedVersion(
+                    version = versionVal?.toString() ?: "null",
+                    supportedVersion = SCHEMA_VERSION,
+                )
             }
         }
 
         val colorsVal = if (parsedAny.has("colors")) parsedAny.opt("colors") else null
         if (colorsVal !is JSONObject) {
-            errors += "Theme payload is missing a valid 'colors' object."
+            errors += ThemeValidationError.MissingColorsObject
         } else {
             for (token in EDITABLE_THEME_TOKENS) {
                 val present = colorsVal.has(token.key) && !colorsVal.isNull(token.key)
                 if (!present) {
                     if (!token.optional) {
-                        errors += "Missing required color token \"${token.key}\" (${token.label})."
+                        errors += ThemeValidationError.MissingRequiredToken(
+                            tokenKey = token.key,
+                            labelRes = token.labelRes,
+                        )
                     }
                 } else {
                     val rawVal = colorsVal.opt(token.key)
                     if (rawVal !is String) {
-                        errors += "Color token \"${token.key}\" must be a string, got ${rawVal?.javaClass?.simpleName ?: "null"}."
+                        errors += ThemeValidationError.NonStringToken(
+                            tokenKey = token.key,
+                            actualType = rawVal?.javaClass?.simpleName ?: "null",
+                        )
                     } else if (!HEX_REGEX.matches(rawVal.trim())) {
-                        errors += "Invalid hex color format for token \"${token.key}\": \"$rawVal\". Expected #RGB or #RRGGBB."
+                        errors += ThemeValidationError.InvalidHexColor(
+                            tokenKey = token.key,
+                            rawValue = rawVal,
+                        )
                     }
                 }
             }
@@ -444,7 +481,7 @@ object CustomThemeCodec {
             val ratio = ColorContrast.contrastRatio(fg, bg)
             if (ratio < minRatio) {
                 warnings += ThemeContrastWarning(
-                    label = pair.label,
+                    labelRes = pair.labelRes,
                     foregroundKey = pair.foregroundKey,
                     backgroundKey = pair.backgroundKey,
                     ratio = ratio,
