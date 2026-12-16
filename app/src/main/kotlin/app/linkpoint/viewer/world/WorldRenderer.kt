@@ -636,7 +636,8 @@ class WorldRenderer(
         val isAnimesh: Boolean = false,
         val animeshRootLocalId: Long? = null,
         val ownerAvatarLocalId: Long? = null,
-        val riggedDecoded: LlMesh.Decoded? = null,
+        val riggedSkin: LlMesh.MeshSkin? = null,
+        val cpuSkinningFaces: List<MeshFace>? = null,
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
@@ -3133,7 +3134,7 @@ class WorldRenderer(
                 }
                 continue
             }
-            if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null && d.ownerAvatarLocalId == null)) {
+            if (o.isAvatar || (d.isAnimesh && d.riggedSkin != null && d.ownerAvatarLocalId == null)) {
                 val poseTarget = if (d.isAnimesh && d.animeshRootLocalId != null && d.animeshRootLocalId != o.localId) {
                     session.scene.get(d.animeshRootLocalId) ?: o
                 } else {
@@ -3168,7 +3169,7 @@ class WorldRenderer(
                         o,
                         session.scene,
                         d.isRiggedAttachment,
-                        isAnimesh = d.isAnimesh && d.riggedDecoded != null,
+                        isAnimesh = d.isAnimesh && d.riggedSkin != null,
                     ) ?: continue
                     applyTransformAndMarkProjectorShadow(
                         d,
@@ -3550,7 +3551,7 @@ class WorldRenderer(
             }
             keep += o.localId
             drawnCount++
-            if (d.ownerAvatarLocalId != null || (d.isAnimesh && d.riggedDecoded != null)) {
+            if (d.ownerAvatarLocalId != null || (d.isAnimesh && d.riggedSkin != null)) {
                 animatedDrawnIds += o.localId
             }
             if (o.flexible != null && d.baseFlexMesh != null) {
@@ -3580,7 +3581,7 @@ class WorldRenderer(
                 }
 
                 c.ownerAvatar != null && c.attachRoot != null -> {
-                    val isRiggedAnimesh = d.isAnimesh && d.riggedDecoded != null
+                    val isRiggedAnimesh = d.isAnimesh && d.riggedSkin != null
                     val tr = avatarRenderer.attachmentWorldTransform(
                         c.ownerAvatar,
                         c.pos,
@@ -3608,7 +3609,7 @@ class WorldRenderer(
                     )
                 }
 
-                d.isAnimesh && d.riggedDecoded != null -> {
+                d.isAnimesh && d.riggedSkin != null -> {
                     // Rigged Animesh bakes root scale.z into AvatarRig.computePose; keep entity transform unit-scaled
                     // and anchored at the linkset root transform for multi-prim Animesh linksets.
                     val rootWt = if (animeshRoot != null && animeshRoot.localId != o.localId) {
@@ -4131,7 +4132,7 @@ class WorldRenderer(
         val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
-            val skin = d.riggedDecoded?.skin ?: continue
+            val skin = d.riggedSkin ?: continue
             if (skin.altInverseBind == null) continue
             when {
                 d.isAnimesh -> {
@@ -4177,7 +4178,7 @@ class WorldRenderer(
         val maxGpuSkinD2 = AVATAR_GPU_SKIN_DISTANCE * AVATAR_GPU_SKIN_DISTANCE
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
-            if (d.isAnimesh && d.riggedDecoded != null) {
+            if (d.isAnimesh && d.riggedSkin != null) {
                 val o = session.scene.get(localId) ?: continue
                 val animeshRootId = d.animeshRootLocalId ?: localId
                 if (d.ownerAvatarLocalId != null) {
@@ -4294,7 +4295,7 @@ class WorldRenderer(
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
                 val avatarWt = session.scene.interpolatedWorldTransform(owner, now) ?: continue
                 val prevPoseRev = d.appliedPoseRevision
-                if (d.isRiggedAttachment && d.riggedDecoded != null) {
+                if (d.isRiggedAttachment && d.riggedSkin != null) {
                     reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
                 }
                 if (d.appliedPoseRevision != prevPoseRev) {
@@ -4392,7 +4393,8 @@ class WorldRenderer(
                 isAnimesh = isAnimesh,
                 animeshRootLocalId = animeshRoot?.localId,
                 ownerAvatarLocalId = ownerAvatar?.localId,
-                riggedDecoded = decoded,
+                riggedSkin = decoded.skin,
+                cpuSkinningFaces = if (useGpu) null else decoded.faces,
                 isGpuSkinned = useGpu,
                 boneCount = boneCount,
                 castShadows = castShadows,
@@ -4437,13 +4439,13 @@ class WorldRenderer(
         maxSkinD2: Float,
         maxGpuSkinD2: Float,
     ) {
-        val decoded = d.riggedDecoded ?: return
+        val skin = d.riggedSkin ?: return
         val dx = worldPos.x - camPos[0]
         val dy = worldPos.y - camPos[1]
         val dz = worldPos.z - camPos[2]
         val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
         if (dx * dx + dy * dy + dz * dz <= limitD2) {
-            avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, decoded, d, rm)
+            avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, skin, d.cpuSkinningFaces, d, rm)
         }
     }
 
@@ -6065,7 +6067,8 @@ class WorldRenderer(
         isAnimesh: Boolean = false,
         animeshRootLocalId: Long? = null,
         ownerAvatarLocalId: Long? = null,
-        riggedDecoded: LlMesh.Decoded? = null,
+        riggedSkin: LlMesh.MeshSkin? = null,
+        cpuSkinningFaces: List<MeshFace>? = null,
         baseFlexMesh: List<MeshFace>? = null,
         isGpuSkinned: Boolean = false,
         boneCount: Int = 0,
@@ -6165,7 +6168,8 @@ class WorldRenderer(
             isAnimesh = isAnimesh,
             animeshRootLocalId = animeshRootLocalId,
             ownerAvatarLocalId = ownerAvatarLocalId,
-            riggedDecoded = riggedDecoded,
+            riggedSkin = riggedSkin,
+            cpuSkinningFaces = cpuSkinningFaces,
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
             boneCount = boneCount,
@@ -8039,7 +8043,7 @@ class WorldRenderer(
             val skinningMode = when {
                 d.appliedJellyDoll -> "JellyDoll"
                 d.isGpuSkinned -> "GPU"
-                d.isRiggedAttachment || (d.isAnimesh && d.riggedDecoded != null) -> "CPU"
+                d.isRiggedAttachment || (d.isAnimesh && d.riggedSkin != null) -> "CPU"
                 d.geometryKind == "AvatarBody" -> "AvatarCPU"
                 else -> "Static"
             }

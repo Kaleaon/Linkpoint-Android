@@ -2005,7 +2005,7 @@ class GlesWorldRenderer(
         val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         for ((localId, d) in drawn.entries) {
-            val skin = d.riggedDecoded?.skin ?: continue
+            val skin = d.riggedSkin ?: continue
             if (skin.altInverseBind == null) continue
             when {
                 d.isAnimesh -> {
@@ -2257,6 +2257,7 @@ class GlesWorldRenderer(
                 val bufs: List<GlesMeshBuffer>
                 var faceActiveJoints: List<IntArray?>? = null
                 var faceBoneCounts: IntArray? = null
+                var cpuSkinningFaces: List<MeshFace?>? = null
                 var effectiveBoneCount = 0
                 var ownsFaces = true
 
@@ -2335,6 +2336,7 @@ class GlesWorldRenderer(
                         val pal = MeshSkinner.palette(skin, initialPose)
                         val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
                         val activeList = ArrayList<IntArray?>(decoded.faces.size)
+                        val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
                         for (idx in decoded.faces.indices) {
                             val comp = compacted[idx]
                             val uploaded =
@@ -2354,33 +2356,51 @@ class GlesWorldRenderer(
                             if (uploaded != null) {
                                 builtBufs += uploaded
                                 activeList += comp?.activeJointIndices
+                                cpuFaces += if (comp != null) null else decoded.faces[idx]
                             }
                         }
                         bufs = builtBufs
                         faceActiveJoints = activeList
                         faceBoneCounts = IntArray(builtBufs.size) { idx -> activeList[idx]?.size ?: 0 }
+                        cpuSkinningFaces = selectGlesCpuSkinningFaces(cpuFaces)
                         effectiveBoneCount = faceBoneCounts.maxOrNull() ?: 0
                     } else {
                         val pal = MeshSkinner.palette(skin, initialPose)
-                        bufs =
-                            decoded.faces.mapNotNull { face ->
+                        val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
+                        val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
+                        for (face in decoded.faces) {
+                            val uploaded =
                                 GlesGeometryBuilder.uploadStatic(
                                     MeshSkinner.skinFace(face, skin, initialPose, pal),
                                     dynamicUsage = true,
                                     isEs3 = isEs3,
                                 )
+                            if (uploaded != null) {
+                                builtBufs += uploaded
+                                cpuFaces += face
                             }
+                        }
+                        bufs = builtBufs
+                        cpuSkinningFaces = selectGlesCpuSkinningFaces(cpuFaces)
                     }
                 } else {
                     val pal = MeshSkinner.palette(skin, initialPose)
-                    bufs =
-                        decoded.faces.mapNotNull { face ->
+                    val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
+                    val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
+                    for (face in decoded.faces) {
+                        val uploaded =
                             GlesGeometryBuilder.uploadStatic(
                                 MeshSkinner.skinFace(face, skin, initialPose, pal),
                                 dynamicUsage = true,
                                 isEs3 = isEs3,
                             )
+                        if (uploaded != null) {
+                            builtBufs += uploaded
+                            cpuFaces += face
                         }
+                    }
+                    bufs = builtBufs
+                    cpuSkinningFaces = selectGlesCpuSkinningFaces(cpuFaces)
                 }
                 if (bufs.isEmpty()) return null
                 val hasGpuSkinnedFace = bufs.any { it.isRigged }
@@ -2394,7 +2414,8 @@ class GlesWorldRenderer(
                     isAnimesh = isAnimesh,
                     animeshRootLocalId = animeshRootId,
                     ownerAvatarLocalId = ownerAv?.localId,
-                    riggedDecoded = decoded,
+                    riggedSkin = skin,
+                    cpuSkinningFaces = cpuSkinningFaces,
                     isGpuSkinned = hasGpuSkinnedFace,
                     boneCount = if (hasGpuSkinnedFace) effectiveBoneCount else 0,
                     faceActiveJoints = faceActiveJoints,
@@ -2407,7 +2428,7 @@ class GlesWorldRenderer(
                     geometryKind = "LLMesh",
                 ).also { drawnObj ->
                     if (hasGpuSkinnedFace) {
-                        updateRiggedPose(drawnObj, skin, initialPose, decoded.faces)
+                        updateRiggedPose(drawnObj, skin, initialPose, null)
                     }
                     drawnObj.appliedPoseRevision = initialPoseRev
                 }
@@ -2636,7 +2657,7 @@ class GlesWorldRenderer(
         d: GlesDrawnObject,
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
-        rawFaces: List<MeshFace>,
+        rawFaces: List<MeshFace?>?,
     ): Boolean = updateGlesRiggedPoseInPlace(
         d = d,
         skin = skin,
@@ -2737,7 +2758,7 @@ class GlesWorldRenderer(
             nowNanos: Long,
             elapsedSeconds: Float,
             updateObjectTransform: (GlesDrawnObject, SimObject, Vec3, Quat, SimObject?, SimObject?) -> Unit,
-            updateRiggedPose: (GlesDrawnObject, LlMesh.MeshSkin, AvatarPose, List<MeshFace>) -> Boolean,
+            updateRiggedPose: (GlesDrawnObject, LlMesh.MeshSkin, AvatarPose, List<MeshFace?>?) -> Boolean,
             updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
             camPos: FloatArray? = null,
             maxSkinDistance: Float = AVATAR_SKIN_DISTANCE,
@@ -2773,8 +2794,7 @@ class GlesWorldRenderer(
                 worldPos: Vec3,
             ) {
                 if (!isWithinReskinDistance(worldPos, d.isGpuSkinned)) return
-                val decoded = d.riggedDecoded ?: return
-                val skin = decoded.skin ?: return
+                val skin = d.riggedSkin ?: return
                 val pose: AvatarPose
                 val poseRevision: Long
                 if (isAnimesh) {
@@ -2788,7 +2808,7 @@ class GlesWorldRenderer(
                     poseRevision = st.poseRevision
                 }
                 if (d.appliedPoseRevision != poseRevision) {
-                    if (updateRiggedPose(d, skin, pose, decoded.faces)) {
+                    if (updateRiggedPose(d, skin, pose, d.cpuSkinningFaces)) {
                         drawCacheInvalidated = true
                     }
                     d.appliedPoseRevision = poseRevision
@@ -2818,7 +2838,7 @@ class GlesWorldRenderer(
                     }
                     if (d.appliedPoseRevision != st.poseRevision) {
                         if (d.isGpuSkinned) {
-                            if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, AvatarBodyMesh.FACES)) {
+                            if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
                                 drawCacheInvalidated = true
                             }
                         } else {
@@ -2832,7 +2852,7 @@ class GlesWorldRenderer(
                         d.appliedPoseRevision = st.poseRevision
                         onDynamicShadowMotion?.invoke()
                     }
-                } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
+                } else if (d.isAnimesh && d.riggedSkin != null) {
                     val animeshRootId = d.animeshRootLocalId ?: localId
                     if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
                         val ownerAv = scene.get(d.ownerAvatarLocalId)
@@ -2859,7 +2879,7 @@ class GlesWorldRenderer(
                     if (ownerAv != null && attachRoot != null && avWt != null) {
                         updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
                     }
-                    if (d.isRiggedAttachment && d.riggedDecoded?.skin != null && avWt != null) {
+                    if (d.isRiggedAttachment && d.riggedSkin != null && avWt != null) {
                         reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, avWt.first)
                     }
                 }
@@ -5116,7 +5136,7 @@ internal class GlesDynamicDrawnIndex {
         val id = o.localId
         if (o.isAvatar ||
             (d.isBodyAttachment && d.ownerAvatarLocalId != null) ||
-            (d.isAnimesh && d.riggedDecoded?.skin != null)
+            (d.isAnimesh && d.riggedSkin != null)
         ) {
             animatedDrawnIds += id
         } else {
@@ -5141,6 +5161,12 @@ internal class GlesDynamicDrawnIndex {
 }
 
 /**
+ * Returns `null` when every uploaded face is GPU-skinned (all entries `null`), or retains the
+ * sparse per-face list containing only non-GPU-skinned [MeshFace]s for per-frame CPU skinning.
+ */
+internal fun selectGlesCpuSkinningFaces(uploadedCpuFaces: List<MeshFace?>): List<MeshFace?>? = if (uploadedCpuFaces.any { it != null }) uploadedCpuFaces else null
+
+/**
  * Updates bone palettes or CPU-skinned vertices in place for a rigged [GlesDrawnObject].
  *
  * Returns `true` only when a backing `FloatArray` (or `faceBoneScratch` array) reference changed
@@ -5151,7 +5177,7 @@ internal fun updateGlesRiggedPoseInPlace(
     d: GlesDrawnObject,
     skin: LlMesh.MeshSkin,
     pose: AvatarPose,
-    rawFaces: List<MeshFace>,
+    rawFaces: List<MeshFace?>?,
     flattenBonePalette: (LlMesh.MeshSkin, AvatarPose, FloatArray?) -> FloatArray,
     updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
 ): Boolean {
@@ -5178,8 +5204,11 @@ internal fun updateGlesRiggedPoseInPlace(
                 if (nextFaceArr !== prevFaceArr) {
                     refChanged = true
                 }
-            } else {
-                val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
+            } else if (rawFaces != null) {
+                val rawFace =
+                    rawFaces.getOrNull(i)?.takeIf { it.faceIndex == d.faces[i].faceIndex }
+                        ?: rawFaces.firstOrNull { it != null && it.faceIndex == d.faces[i].faceIndex }
+                        ?: rawFaces.getOrNull(i)
                 if (rawFace != null) {
                     val pal =
                         cpuPal ?: Array(skin.jointNames.size) { j ->
@@ -5197,11 +5226,11 @@ internal fun updateGlesRiggedPoseInPlace(
         d.boneScratch = flatPal
         return flatPal !== prevBoneScratch
     }
+    if (rawFaces == null) return false
     val pal = MeshSkinner.palette(skin, pose)
     for (i in d.faces.indices) {
-        if (i < rawFaces.size) {
-            updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFaces[i], skin, pose, pal))
-        }
+        val rawFace = rawFaces.getOrNull(i) ?: continue
+        updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFace, skin, pose, pal))
     }
     return false
 }
@@ -5314,7 +5343,7 @@ internal fun updateGlesObjectTransform(
                     o,
                     scene,
                     isRigged = d.isRiggedAttachment,
-                    isAnimesh = d.isAnimesh && d.riggedDecoded?.skin != null,
+                    isAnimesh = d.isAnimesh && d.riggedSkin != null,
                 ) ?: return
             px = res.first.x
             py = res.first.y
