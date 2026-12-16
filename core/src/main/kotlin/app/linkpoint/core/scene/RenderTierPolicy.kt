@@ -56,6 +56,8 @@ data class RenderTierPolicy(
     val secondaryMapMaxDimension: Int = UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
     /** Maximum camera distance (meters) at which secondary material maps are fetched and bound. */
     val secondaryMapMaxDistanceMeters: Float = UNRESTRICTED_SECONDARY_MAP_DISTANCE_METERS,
+    /** Maximum active diagnostic category beacons permitted on this tier. */
+    val maxCategoryBeacons: Int = STANDARD_MAX_CATEGORY_BEACONS,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -132,6 +134,9 @@ data class RenderTierPolicy(
         const val MIN_SECONDARY_MAP_DIMENSION: Int = 64
         const val DEFAULT_SECONDARY_MAP_DISTANCE_HYSTERESIS_METERS: Float = 4f
 
+        const val CONSTRAINED_MAX_CATEGORY_BEACONS: Int = 16
+        const val STANDARD_MAX_CATEGORY_BEACONS: Int = BeaconClassifier.DEFAULT_MAX_BEACONS
+
         val CONSTRAINED: RenderTierPolicy = RenderTierPolicy(
             tier = DeviceTier.CONSTRAINED,
             dynamicResMaxScale = CONSTRAINED_DYNAMIC_RES_MAX_SCALE,
@@ -154,6 +159,7 @@ data class RenderTierPolicy(
             secondaryMapDimensionDivisor = CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
             secondaryMapMaxDimension = CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
             secondaryMapMaxDistanceMeters = CONSTRAINED_SECONDARY_MAP_MAX_DISTANCE_METERS,
+            maxCategoryBeacons = CONSTRAINED_MAX_CATEGORY_BEACONS,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(
@@ -178,6 +184,7 @@ data class RenderTierPolicy(
             secondaryMapDimensionDivisor = STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
             secondaryMapMaxDimension = UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
             secondaryMapMaxDistanceMeters = UNRESTRICTED_SECONDARY_MAP_DISTANCE_METERS,
+            maxCategoryBeacons = STANDARD_MAX_CATEGORY_BEACONS,
         )
 
         val HIGH_END: RenderTierPolicy = STANDARD.copy(tier = DeviceTier.HIGH_END)
