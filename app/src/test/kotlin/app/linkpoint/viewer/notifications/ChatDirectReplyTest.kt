@@ -5,13 +5,17 @@ import android.os.Build
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.BackgroundNotificationPoster
+import app.linkpoint.viewer.KeywordAlertConfig
+import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.NotificationIdAllocator
@@ -526,6 +530,161 @@ class ChatDirectReplyTest {
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         assertEquals(DirectReplyOutcome.Sent(groupRequest), dispatcher.dispatch(groupRequest))
+        assertEquals(listOf(groupId), markedGroupReads)
+    }
+
+    @Test
+    fun keywordEscalatedPrivateImAndGroupResolveDirectReplyAndDispatchWhileNonReplyableAlertsReturnNull() {
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "urgent, auction",
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = DirectReplyRecordingPoster()
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { 1_000L },
+            keywordMatcherProvider = { matcher },
+        )
+
+        val peerId = UUID.randomUUID()
+        val sessionOnlyId = UUID.randomUUID()
+        val resolvedPeerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val objectId = UUID.randomUUID()
+        val conferenceId = UUID.randomUUID()
+
+        // 1. Private IM escalated to KEYWORD_ALERTS (with fromId)
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Urgent ping!", 1, peerId, false, 1_000L),
+        )
+        val imSnapshot = poster.postedConversations.values.first { it.deepLink.targetId == peerId }
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, imSnapshot.channel)
+        val imTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(imSnapshot)
+        assertEquals(
+            DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = peerId, peerName = "Alice"),
+            imTarget,
+        )
+
+        // 2. Private IM escalated to KEYWORD_ALERTS (null fromId, non-null sessionId)
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, null, "Bob", "Urgent session IM!", 1, sessionOnlyId, false, 2_000L),
+        )
+        val sessionImSnapshot = poster.postedConversations.values.first { it.deepLink.targetId == sessionOnlyId }
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, sessionImSnapshot.channel)
+        val sessionImTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(sessionImSnapshot)
+        assertEquals(
+            DirectReplyTarget.PrivateIm(peerId = null, sessionId = sessionOnlyId, peerName = "Bob"),
+            sessionImTarget,
+        )
+
+        // 3. Group chat escalated to KEYWORD_ALERTS
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(3L, groupId, peerId, "Alice", "Live auction now!", outgoing = false, timestampMs = 3_000L),
+        )
+        val groupSnapshot = poster.postedConversations.values.first { it.deepLink.targetId == groupId }
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, groupSnapshot.channel)
+        val groupTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(groupSnapshot)
+        assertEquals(
+            DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
+            groupTarget,
+        )
+
+        // 4. Non-replyable keyword alerts: LOCAL_CHAT, OBJECT_IM, and CONFERENCE_CHAT must return null
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.LOCAL, peerId, "Alice", "Auction in local!", 0, null, false, 4_000L),
+        )
+        val localSnapshot = poster.postedConversations[NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID]
+        assertNotNull(localSnapshot)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, localSnapshot!!.channel)
+        assertNull(AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(localSnapshot))
+
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.OBJECT_IM, objectId, "Vendor Bot", "Urgent object notice", 0, objectId, false, 5_000L),
+        )
+        val objectImSnapshot = poster.postedConversations.values.first { it.title == "Vendor Bot" }
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, objectImSnapshot.channel)
+        assertNull(AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(objectImSnapshot))
+
+        val conferenceSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.conferenceChatKey(conferenceId),
+            notificationId = 2299,
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            title = "Ad-hoc Conference",
+            deepLink = NotificationDeepLink(NotificationDestination.CONFERENCE_CHAT, conferenceId, "Ad-hoc Conference"),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Alice: Urgent conference!"),
+            latestLine = "Alice: Urgent conference!",
+            latestTimestampMs = 6_000L,
+        )
+        assertNull(AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(conferenceSnapshot))
+        // Verify ConferenceChatEntry deep link destination matches CONFERENCE_CHAT
+        val confEntry = ConferenceChatEntry(6L, conferenceId, peerId, "Alice", "Urgent conference!", false, 6_000L)
+        assertEquals(conferenceId, confEntry.sessionId)
+
+        // 5. Dispatching direct replies from keyword-escalated snapshots sends replies and marks conversations read
+        val sentIms = mutableListOf<Pair<UUID, String>>()
+        val sentGroups = mutableListOf<Pair<UUID, String>>()
+        val markedImReads = mutableListOf<Pair<UUID, UUID?>>()
+        val markedGroupReads = mutableListOf<UUID>()
+        val dispatcher = ChatDirectReplyDispatcher(
+            isConnected = { true },
+            resolvePeerIdForSession = { sid -> if (sid == sessionOnlyId) resolvedPeerId else null },
+            sendPrivateIm = { targetPeerId, text, _ -> sentIms += targetPeerId to text },
+            sendGroupChat = { targetGroupId, text -> sentGroups += targetGroupId to text },
+            onReplySent = { req ->
+                val _ = manager.onDirectReplySent(req, senderName = "You", timestampMs = 7_000L)
+            },
+            onReplyDisconnected = { throw AssertionError("Should not disconnect") },
+            markImRead = { targetPeerId, sid -> markedImReads += targetPeerId to sid },
+            markGroupRead = { targetGroupId -> markedGroupReads += targetGroupId },
+        )
+
+        val imRequest = DirectReplyRequest(
+            target = imTarget!!,
+            replyText = "On it!",
+            notificationId = imSnapshot.notificationId,
+            channelId = BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(1),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(DirectReplyOutcome.Sent(imRequest), dispatcher.dispatch(imRequest))
+
+        val sessionImRequest = DirectReplyRequest(
+            target = sessionImTarget!!,
+            replyText = "Got your session IM!",
+            notificationId = sessionImSnapshot.notificationId,
+            channelId = BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(1),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(DirectReplyOutcome.Sent(sessionImRequest), dispatcher.dispatch(sessionImRequest))
+
+        val groupRequest = DirectReplyRequest(
+            target = groupTarget!!,
+            replyText = "Heading to the auction!",
+            notificationId = groupSnapshot.notificationId,
+            channelId = BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(1),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(DirectReplyOutcome.Sent(groupRequest), dispatcher.dispatch(groupRequest))
+
+        assertEquals(listOf(peerId to "On it!", resolvedPeerId to "Got your session IM!"), sentIms)
+        assertEquals(listOf(groupId to "Heading to the auction!"), sentGroups)
+        assertEquals(listOf(peerId to peerId, resolvedPeerId to sessionOnlyId), markedImReads)
         assertEquals(listOf(groupId), markedGroupReads)
     }
 
