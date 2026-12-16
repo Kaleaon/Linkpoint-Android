@@ -155,7 +155,30 @@ internal object TerrainChunkGrid {
         return dirtyChunks
     }
 
-    internal val EMPTY_INDICES = IntArray(0)
+    /**
+     * Build counter-clockwise triangle indices (seen from above) for a chunk grid of [w] x [h]
+     * vertices.
+     */
+    internal fun buildChunkIndices(w: Int, h: Int): IntArray {
+        val idx = IntArray((w - 1) * (h - 1) * 6)
+        var t = 0
+        for (lj in 0 until h - 1) {
+            for (li in 0 until w - 1) {
+                val a = lj * w + li
+                val b = a + 1
+                val c = a + w
+                val d = c + 1
+                // Counter-clockwise seen from above.
+                idx[t++] = a
+                idx[t++] = b
+                idx[t++] = d
+                idx[t++] = a
+                idx[t++] = d
+                idx[t++] = c
+            }
+        }
+        return idx
+    }
 
     /**
      * Populate world positions, central-difference normals (sampled from the full 256x256
@@ -236,23 +259,7 @@ internal object TerrainChunkGrid {
         val uv = FloatArray(vertCount * 2)
         fillChunkVertices(heights, cx, cy, pos, nrm, uv, stride)
 
-        val idx = IntArray((w - 1) * (h - 1) * 6)
-        var t = 0
-        for (lj in 0 until h - 1) {
-            for (li in 0 until w - 1) {
-                val a = lj * w + li
-                val b = a + 1
-                val c = a + w
-                val d = c + 1
-                // Counter-clockwise seen from above.
-                idx[t++] = a
-                idx[t++] = b
-                idx[t++] = d
-                idx[t++] = a
-                idx[t++] = d
-                idx[t++] = c
-            }
-        }
+        val idx = buildChunkIndices(w, h)
         return MeshFace(0, pos, nrm, uv, idx)
     }
 }
@@ -378,7 +385,7 @@ class TerrainRenderer(
     private var normalArrayTex: Texture? = null
     private var mrArrayTex: Texture? = null
     private val sliceUploadPool = TerrainSliceUploadBufferPool()
-    private val chunkUpdateScratch = HashMap<Int, MeshFace>(3)
+    private val chunkUpdateScratch = HashMap<Int, MeshFace>(4)
     private val instance: MaterialInstance = materials.terrain.createInstance()
     private val clampSampler = TextureSampler(
         TextureSampler.MinFilter.LINEAR,
@@ -881,13 +888,14 @@ class TerrainRenderer(
                     existingFace.vertexCount == vertCount &&
                     existingFace.indexCount == indexCount
                 ) {
-                    val scratch = chunkUpdateScratch.getOrPut(vertCount) {
+                    val shapeKey = (w shl 16) or hSamples
+                    val scratch = chunkUpdateScratch.getOrPut(shapeKey) {
                         MeshFace(
                             0,
                             FloatArray(vertCount * 3),
                             FloatArray(vertCount * 3),
                             FloatArray(vertCount * 2),
-                            TerrainChunkGrid.EMPTY_INDICES,
+                            TerrainChunkGrid.buildChunkIndices(w, hSamples),
                         )
                     }
                     TerrainChunkGrid.fillChunkVertices(

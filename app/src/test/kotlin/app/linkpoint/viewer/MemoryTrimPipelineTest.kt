@@ -53,10 +53,14 @@ import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -185,10 +189,17 @@ class MemoryTrimPipelineTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun viewerHostInitDoesNotClearSharedRenderPoolOnInitialDisconnectedReplay() {
+    fun viewerHostInitDoesNotClearSharedRenderPoolOnInitialDisconnectedReplay() = runTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val freshHost = ViewerHost(app, Prefs(app, app.deviceTierDefaults), app.bugReporter)
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val freshHost = ViewerHost(
+            app = app,
+            prefs = Prefs(app, app.deviceTierDefaults),
+            bugReporter = app.bugReporter,
+            scopeDispatcher = dispatcher,
+        )
         try {
             val sample = TextureData(
                 width = 16,
@@ -197,8 +208,8 @@ class MemoryTrimPipelineTest {
                 levels = listOf(ByteArray(16 * 16 * 4) { 0x55 }),
             )
             freshHost.sharedRenderPool.putTexture(UUID.randomUUID(), sample)
-            // Wait briefly for ViewerHost.init's Dispatchers.Default session.state collector to run.
-            Thread.sleep(100L)
+            // Deterministically drain ViewerHost.init's session.state collector on the test dispatcher.
+            runCurrent()
             assertTrue(
                 "Initial DISCONNECTED replay in ViewerHost.init must not asynchronously clear sharedRenderPool",
                 freshHost.sharedRenderPool.textureCount >= 1,

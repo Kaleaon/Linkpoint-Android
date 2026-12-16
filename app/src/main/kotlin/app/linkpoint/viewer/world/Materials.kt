@@ -1215,9 +1215,9 @@ class Materials(
 
     /**
      * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
-     * `primLitBlend`, `prim`, `primBlend`, `terrain`, `sky`, `water`, `clouds`, and `primMirror`
-     * when loaded) in the background with [Material.CompilerPriorityQueue.HIGH] using each
-     * material's active variant mask so Vulkan PSOs are ready before the first draw call.
+     * `primLitBlend`, `prim`, `primMask`, `primBlend`, `terrain`, `sky`, `water`, `clouds`, and
+     * `primMirror` when loaded) in the background with [Material.CompilerPriorityQueue.HIGH] using
+     * each material's active variant mask so Vulkan PSOs are ready before the first draw call.
      *
      * Returns the number of materials scheduled for background variant compilation.
      */
