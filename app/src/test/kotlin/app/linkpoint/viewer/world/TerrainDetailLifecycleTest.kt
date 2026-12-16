@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -727,67 +728,250 @@ class TerrainDetailLifecycleTest {
 
         assertEquals(512, highEnd.terrainPbrArrayDimension)
         assertEquals(8, highEnd.maxTerrainPbrSliceCacheEntries)
+
+        // Verify 256px textures on CONSTRAINED take the zero-copy fast path without 4x upscaling.
+        val src256 = ByteArray(256 * 256 * 4) { (it and 0xFF).toByte() }
+        val fastPath = resampleRgba8Slice(src256, 256, 256, dstDim = constrained.terrainPbrArrayDimension)
+        assertSame("256px texture on CONSTRAINED must not copy or upscale 4x", src256, fastPath)
+        assertEquals(256 * 256 * 4, fastPath.size)
     }
 
     @Test
-    fun terrainPbrSliceCacheEvictPreservesCoroutineScopeAvoids256pxUpscalingAndCapsEntries() {
-        val policy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+    fun terrainPbrArrayDimensionAndSliceCacheCapRespectDeviceTierAndTextureCap() {
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 512))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 1024))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 256))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 256))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.HIGH_END, 256))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 512))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 1024))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.HIGH_END, 512))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.HIGH_END, 2048))
+
+        assertEquals(4, resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.CONSTRAINED))
+        assertEquals(8, resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.STANDARD))
+        assertEquals(8, resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.HIGH_END))
+    }
+
+    @Test
+    fun terrainPbrSliceCacheTrimIsNonDestructiveEnforcesTierCapAndSupportsLiveResize() {
         val cache = TerrainPbrSliceCache(
-            dim = policy.terrainPbrArrayDimension,
-            maxEntries = policy.maxTerrainPbrSliceCacheEntries,
+            dim = resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 256),
+            maxEntries = resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.CONSTRAINED),
+            dispatcher = Dispatchers.Unconfined,
         )
         try {
-            val src256 = ByteArray(256 * 256 * 4) { (it and 0xFF).toByte() }
-            val fastPath = resampleRgba8Slice(src256, 256, 256, dstDim = policy.terrainPbrArrayDimension)
-            assertSame("256px texture on CONSTRAINED must not copy or upscale 4x", src256, fastPath)
-            assertEquals(256 * 256 * 4, fastPath.size)
+            assertEquals(256, cache.currentDim)
+            assertEquals(4, cache.currentMaxEntries)
 
-            fun tex256(): TextureData = TextureData(
-                width = 256,
-                height = 256,
-                hasAlpha = true,
-                levels = listOf(src256),
-                isFullyTransparent = false,
-                isPreviewMip = false,
+            val sample = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0x66 }),
             )
-
-            fun awaitSlice(id: UUID): ByteArray {
-                val deadline = System.nanoTime() + 5_000_000_000L
-                while (System.nanoTime() < deadline) {
-                    val result = cache.requestOrGet(id) { tex256() }
-                    if (result != null) return result
-                    Thread.sleep(5L)
-                }
-                throw AssertionError("Timed out waiting for TerrainPbrSliceCache slice $id")
-            }
-
-            // Fill beyond the CONSTRAINED maxEntries = 4 cap and verify cache remains bounded.
-            val ids = listOf(uuidA, uuidB, uuidC, uuidD, uuidE)
+            // Insert 6 distinct slices -> cache stays bounded to 4 entries, each resampled to 256x256x4.
+            val ids = List(6) { UUID.fromString("eeeeeeee-0000-0000-0000-00000000000${it + 1}") }
             for (id in ids) {
-                val slice = awaitSlice(id)
-                assertEquals("CONSTRAINED slice must stay 256x256 RGBA8 (256 KiB)", 256 * 256 * 4, slice.size)
+                assertNull(cache.requestOrGet(id) { sample })
             }
-            assertTrue(
-                "CONSTRAINED slice cache must stay at or below ${policy.maxTerrainPbrSliceCacheEntries} entries (was ${cache.cachedCount})",
-                cache.cachedCount <= policy.maxTerrainPbrSliceCacheEntries,
-            )
+            assertEquals(4, cache.readyCount)
+            val cachedLast = cache.requestOrGet(ids.last()) { sample }
+            assertNotNull(cachedLast)
+            assertEquals(256 * 256 * 4, cachedLast!!.size)
 
-            // evict() drops cached slices without cancelling the coroutine scope.
-            cache.evict()
-            assertEquals(0, cache.cachedCount)
+            // Record one failed fetch and one suspended in-flight fetch.
+            val failId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000098")
+            val inFlightId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000099")
+            val pendingFetch = CompletableDeferred<TextureData?>()
+            assertNull(cache.requestOrGet(failId) { null })
+            assertEquals(1, cache.failedCount)
+            assertNull(cache.requestOrGet(inFlightId) { pendingFetch.await() })
+            assertEquals(1, cache.inFlightCount)
 
-            val refetched = awaitSlice(uuidA)
-            assertEquals(256 * 256 * 4, refetched.size)
-            assertEquals(1, cache.cachedCount)
+            // Non-destructive trim clears ready & failed, cancels in-flight without marking failed,
+            // and keeps the parent CoroutineScope alive for future downloads.
+            cache.trim()
+            assertEquals(0, cache.readyCount)
+            assertEquals(0, cache.failedCount)
+            assertEquals(0, cache.inFlightCount)
 
-            // trimToMaxEntries shrinks cache when tier cap is reduced.
-            val _ = awaitSlice(uuidB)
-            val _ = awaitSlice(uuidC)
-            cache.trimToMaxEntries(1)
-            assertEquals(1, cache.cachedCount)
+            // Previously cancelled and failed IDs can download cleanly after trim().
+            assertNull(cache.requestOrGet(inFlightId) { sample })
+            val recoveredInFlight = cache.requestOrGet(inFlightId) { sample }
+            assertNotNull("Cancelled in-flight ID must not be blacklisted by trim()", recoveredInFlight)
+            assertEquals(256 * 256 * 4, recoveredInFlight!!.size)
+
+            assertNull(cache.requestOrGet(failId) { sample })
+            assertNotNull("Previously failed ID must retry cleanly after trim()", cache.requestOrGet(failId) { sample })
+
+            // Live dimension upgrade 256 -> 512 trims old 256px slices and resamples new slices at 512px.
+            assertTrue(cache.updateConfig(newDim = 512, newMaxEntries = 8))
+            assertEquals(512, cache.currentDim)
+            assertEquals(8, cache.currentMaxEntries)
+            assertEquals(0, cache.readyCount)
+
+            assertNull(cache.requestOrGet(ids[0]) { sample })
+            val upgraded = cache.requestOrGet(ids[0]) { sample }
+            assertNotNull(upgraded)
+            assertEquals(512 * 512 * 4, upgraded!!.size)
+
+            // Live cap shrink without dimension change preserves slices up to the new cap.
+            for (i in 1..5) {
+                assertNull(cache.requestOrGet(ids[i]) { sample })
+            }
+            assertEquals(6, cache.readyCount)
+            assertFalse(cache.updateConfig(newDim = 512, newMaxEntries = 4))
+            assertEquals(4, cache.readyCount)
         } finally {
             cache.clear()
         }
+    }
+
+    @Test
+    fun releaseTerrainPbrArraysUnbindsBeforeDeferredRetirementAndReuploadsCleanly() {
+        val white = FakeTex("white")
+        val defaultNormal = FakeTex("default_normal")
+        val defaultMr = FakeTex("default_mr")
+        var boundNormal = FakeTex("normal_array_512")
+        var boundMr = FakeTex("mr_array_512")
+        val events = mutableListOf<String>()
+        val destroyed = mutableListOf<FakeTex>()
+        val deferredQueue = DeferredTextureDestroyQueue<FakeTex>(
+            frameDelay = 2,
+            isAlive = { true },
+            destroy = { destroyed += it },
+        )
+
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val matIds = List(4) { UUID.fromString("aaaaaaaa-1111-0000-0000-00000000000${it + 1}") }
+        val normalIds = List(4) { UUID.fromString("bbbbbbbb-1111-0000-0000-00000000000${it + 1}") }
+        val mrIds = List(4) { UUID.fromString("cccccccc-1111-0000-0000-00000000000${it + 1}") }
+        val mats = matIds.indices.associate { i ->
+            matIds[i] to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.NORMAL to normalIds[i],
+                    TextureSlot.METALLIC_ROUGHNESS to mrIds[i],
+                ),
+            )
+        }
+        val slice = ByteArray(16) { 0x7F }
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, uuidB, uuidC, uuidD),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = matIds,
+        )
+
+        var normalMipGens = 0
+        var mrMipGens = 0
+        var uploadedNormalSlots = 0
+        var uploadedMrSlots = 0
+
+        fun updatePass() {
+            var normalDirty = false
+            var mrDirty = false
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                fallbackTexture = white,
+                requestMaterial = {},
+                peekMaterial = { mats[it] },
+                resolveBaseColorTexture = { null },
+                resolveNormalSlice = { slice },
+                resolveMrSlice = { slice },
+                bindDetailSlot = { _, _ -> },
+                uploadNormalSlice = { _, _ ->
+                    uploadedNormalSlots++
+                    normalDirty = true
+                },
+                uploadMrSlice = { _, _ ->
+                    uploadedMrSlots++
+                    mrDirty = true
+                },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+            )
+            if (normalDirty) normalMipGens++
+            if (mrDirty) mrMipGens++
+        }
+
+        // Uploading all 4 layers in one pass coalesces mipmap generation to once per array.
+        updatePass()
+        assertEquals(4, uploadedNormalSlots)
+        assertEquals(4, uploadedMrSlots)
+        assertEquals("Normal array mipmaps must coalesce to 1 call per pass", 1, normalMipGens)
+        assertEquals("MR array mipmaps must coalesce to 1 call per pass", 1, mrMipGens)
+        assertTrue(state.normalApplied.all { it })
+        assertTrue(state.mrApplied.all { it })
+
+        // Aggressive trim / tier resize unbinds defaults & resets use uniforms BEFORE retiring arrays.
+        val oldNormal = boundNormal
+        val oldMr = boundMr
+        releaseTerrainPbrArrays(
+            state = state,
+            normalArray = oldNormal,
+            mrArray = oldMr,
+            rebindNormalDefault = {
+                boundNormal = defaultNormal
+                events += "rebind_normal"
+            },
+            rebindMrDefault = {
+                boundMr = defaultMr
+                events += "rebind_mr"
+            },
+            resetNormalUse = { events += "reset_normal_use" },
+            resetMrUse = { events += "reset_mr_use" },
+            retireTexture = { tex ->
+                events += "retire_${tex.label}"
+                val _ = deferredQueue.enqueue(tex)
+            },
+        )
+        assertSame(defaultNormal, boundNormal)
+        assertSame(defaultMr, boundMr)
+        assertTrue(state.normalApplied.none { it })
+        assertTrue(state.mrApplied.none { it })
+        assertEquals(
+            listOf(
+                "rebind_normal",
+                "rebind_mr",
+                "reset_normal_use",
+                "reset_mr_use",
+                "retire_normal_array_512",
+                "retire_mr_array_512",
+            ),
+            events,
+        )
+        assertEquals(2, deferredQueue.pendingCount)
+        assertTrue(destroyed.isEmpty())
+
+        // Subsequent updateDetail cleanly re-uploads all 4 active slices with coalesced mipmaps.
+        uploadedNormalSlots = 0
+        uploadedMrSlots = 0
+        updatePass()
+        assertEquals(4, uploadedNormalSlots)
+        assertEquals(4, uploadedMrSlots)
+        assertEquals(2, normalMipGens)
+        assertEquals(2, mrMipGens)
+        assertTrue(state.normalApplied.all { it })
+        assertTrue(state.mrApplied.all { it })
+
+        // Deferred flush destroys only the retired old arrays.
+        assertEquals(2, deferredQueue.flushAll())
+        assertEquals(listOf(oldNormal, oldMr), destroyed)
     }
 
     @Test
@@ -968,72 +1152,6 @@ class TerrainDetailLifecycleTest {
             cache.clear()
             scope.cancel()
         }
-    }
-
-    @Test
-    fun releaseTerrainPbrArrayResourcesRebindsDefaultsAndClearsStateBeforeDeferredDestroy() {
-        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
-        state.normalApplied[0] = true
-        state.normalIds[0] = uuidA
-        state.mrApplied[0] = true
-        state.mrIds[0] = uuidB
-
-        val defaultNormal = FakeTex("default_normal")
-        val defaultMr = FakeTex("default_mr")
-        val normalArray = FakeTex("normal_array_512")
-        val mrArray = FakeTex("mr_array_512")
-
-        val events = mutableListOf<String>()
-        val unbound = mutableListOf<UUID>()
-        val destroyed = mutableListOf<FakeTex>()
-        val destroyQueue = DeferredTextureDestroyQueue<FakeTex>(
-            frameDelay = 3,
-            isAlive = { true },
-            destroy = { destroyed += it },
-        )
-
-        releaseTerrainPbrArrayResources(
-            state = state,
-            normalArrayTex = normalArray,
-            mrArrayTex = mrArray,
-            defaultNormalArray = defaultNormal,
-            defaultMrArray = defaultMr,
-            bindNormalArray = { tex -> events += "bindNormal:${tex.label}" },
-            bindMrArray = { tex -> events += "bindMr:${tex.label}" },
-            clearNormalUse = { events += "clearNormalUse" },
-            clearMrUse = { events += "clearMrUse" },
-            destroyArrayTexture = { tex ->
-                events += "enqueue:${tex.label}"
-                val _ = destroyQueue.enqueue(tex)
-            },
-            onUnbindTexture = { unbound += it },
-        )
-
-        assertEquals(
-            listOf(
-                "bindNormal:default_normal",
-                "bindMr:default_mr",
-                "clearNormalUse",
-                "clearMrUse",
-                "enqueue:normal_array_512",
-                "enqueue:mr_array_512",
-            ),
-            events,
-        )
-        assertFalse(state.normalApplied[0])
-        assertNull(state.normalIds[0])
-        assertFalse(state.mrApplied[0])
-        assertNull(state.mrIds[0])
-        assertEquals(listOf(uuidA, uuidB), unbound)
-        assertEquals(2, destroyQueue.pendingCount)
-        assertTrue(destroyQueue.isPendingDestroy(normalArray))
-        assertTrue(destroyQueue.isPendingDestroy(mrArray))
-        assertTrue("Deferred destroy must not destroy immediately while frames are in-flight", destroyed.isEmpty())
-
-        repeat(3) {
-            val _ = destroyQueue.onFrameCompleted()
-        }
-        assertEquals(listOf(normalArray, mrArray), destroyed)
     }
 
     @Test

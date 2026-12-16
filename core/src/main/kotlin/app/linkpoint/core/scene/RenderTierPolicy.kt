@@ -52,6 +52,8 @@ data class RenderTierPolicy(
     val terrainPbrArrayDimension: Int = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
     /** Maximum cached CPU-side PBR terrain normal/MR slice `ByteArray` entries in `TerrainPbrSliceCache`. */
     val maxTerrainPbrSliceCacheEntries: Int = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+    /** Maximum active diagnostic category beacons permitted on this tier. */
+    val maxCategoryBeacons: Int = STANDARD_MAX_CATEGORY_BEACONS,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -88,6 +90,9 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES: Int = 4
         const val STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES: Int = 8
 
+        const val CONSTRAINED_MAX_CATEGORY_BEACONS: Int = 16
+        const val STANDARD_MAX_CATEGORY_BEACONS: Int = BeaconClassifier.DEFAULT_MAX_BEACONS
+
         val CONSTRAINED: RenderTierPolicy = RenderTierPolicy(
             tier = DeviceTier.CONSTRAINED,
             dynamicResMaxScale = CONSTRAINED_DYNAMIC_RES_MAX_SCALE,
@@ -108,6 +113,7 @@ data class RenderTierPolicy(
             maxLitBlendMaterialInstances = CONSTRAINED_MAX_LIT_BLEND_INSTANCES,
             terrainPbrArrayDimension = CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+            maxCategoryBeacons = CONSTRAINED_MAX_CATEGORY_BEACONS,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(
@@ -130,6 +136,7 @@ data class RenderTierPolicy(
             maxLitBlendMaterialInstances = STANDARD_MAX_LIT_BLEND_INSTANCES,
             terrainPbrArrayDimension = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+            maxCategoryBeacons = STANDARD_MAX_CATEGORY_BEACONS,
         )
 
         val HIGH_END: RenderTierPolicy = STANDARD.copy(tier = DeviceTier.HIGH_END)
