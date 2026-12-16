@@ -2863,7 +2863,8 @@ class BackgroundNotificationManager internal constructor(
                         it.status == NotificationStatus.UNREAD &&
                             it.kind != NotificationKind.MISSED_VOICE_CALL &&
                             it.kind != NotificationKind.GROUP_NOTICE &&
-                            it.kind != NotificationKind.FRIEND_PRESENCE
+                            it.kind != NotificationKind.FRIEND_PRESENCE &&
+                            it.kind != NotificationKind.OFFER
                     }
                     .associateBy { recordAlertKey(it) }
                 if (firstEmission) {

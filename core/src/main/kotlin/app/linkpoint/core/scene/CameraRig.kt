@@ -418,6 +418,11 @@ class CameraRig {
     val followCamParams: FollowCamParams?
         get() = followCam.activeParams
 
+    /** Active normalized simulator camera collide plane `(nx, ny, nz, d)`, or null when unconstrained. */
+    @Volatile
+    var cameraConstraintPlane: Vec4? = null
+        private set
+
     /** True while active scripted cameras (FollowCam or sit offsets) are temporarily suspended by manual user input. */
     var scriptedCameraSuspended: Boolean = false
         private set
@@ -502,8 +507,14 @@ class CameraRig {
 
     /** Apply simulator-supplied sit camera offsets and optional forced mouselook from `AvatarSitResponse`. */
     fun applySitCamera(eyeOffset: Vec3, atOffset: Vec3, forceMouselook: Boolean) {
-        if (isMouselookForced()) {
+        val hasSitOffsets = eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO
+        if (hasSitOffsets) {
+            sitEyeOffset = eyeOffset
+            sitAtOffset = atOffset
+        } else {
             clearSitCamera()
+        }
+        if (isMouselookForced()) {
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null
@@ -513,7 +524,6 @@ class CameraRig {
             return
         }
         if (forceMouselook) {
-            clearSitCamera()
             if (isMouselookAllowed()) {
                 mode = CameraMode.MOUSELOOK
                 lockedYawOffset = 0f
@@ -521,12 +531,16 @@ class CameraRig {
                 freeOffset = Vec3.ZERO
                 pitch = pitch.coerceIn(-1.2f, 1.2f)
             } else {
+                if (hasSitOffsets) {
+                    if (scriptedCameraSuspended) {
+                        followCam.resetIntegrator()
+                    }
+                    scriptedCameraSuspended = false
+                }
                 reconcileModeWithDistanceLimits()
                 clampDistance()
             }
-        } else if (eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO) {
-            sitEyeOffset = eyeOffset
-            sitAtOffset = atOffset
+        } else if (hasSitOffsets) {
             if (scriptedCameraSuspended) {
                 followCam.resetIntegrator()
             }
@@ -536,8 +550,6 @@ class CameraRig {
             freeOffset = Vec3.ZERO
             lockedYawOffset = 0f
             clampDistance()
-        } else {
-            clearSitCamera()
         }
     }
 
@@ -554,18 +566,40 @@ class CameraRig {
         if (params != null && params.active && params == followCam.activeParams) {
             return
         }
+        val wasActive = followCam.isActive
+        val prevSourceId = followCam.activeParams?.sourceObjectId
         followCam.applyParams(params)
         if (params != null && params.active) {
-            if (scriptedCameraSuspended) {
+            val activatedOrSourceChanged = !wasActive || prevSourceId != params.sourceObjectId
+            if (activatedOrSourceChanged) {
                 followCam.resetIntegrator()
+                scriptedCameraSuspended = false
             }
-            scriptedCameraSuspended = false
         }
     }
 
     /** Clear any active scripted follow-camera override so standard camera control resumes. */
     fun clearFollowCam() {
         followCam.clear()
+    }
+
+    /** Apply a simulator camera collide plane `(nx, ny, nz, d)`, normalizing by `normalLength()`, or clear when null/degenerate. */
+    fun applyCameraConstraint(plane: Vec4?) {
+        if (plane == null ||
+            !plane.x.isFinite() ||
+            !plane.y.isFinite() ||
+            !plane.z.isFinite() ||
+            !plane.w.isFinite()
+        ) {
+            cameraConstraintPlane = null
+            return
+        }
+        val len = plane.normalLength()
+        cameraConstraintPlane = if (len.isFinite() && len > 1e-6f) {
+            Vec4(plane.x / len, plane.y / len, plane.z / len, plane.w / len)
+        } else {
+            null
+        }
     }
 
     /**
@@ -620,14 +654,12 @@ class CameraRig {
     private fun reconcileModeWithDistanceLimits() {
         if (isMouselookForced()) {
             if (mode != CameraMode.MOUSELOOK) {
-                clearSitCamera()
                 mode = CameraMode.MOUSELOOK
                 lockedYawOffset = 0f
                 focusTarget = null
                 freeOffset = Vec3.ZERO
             }
         } else if (!isMouselookAllowed() && mode == CameraMode.MOUSELOOK) {
-            clearSitCamera()
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
@@ -663,6 +695,7 @@ class CameraRig {
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
         followCam.copyFrom(other.followCam)
+        cameraConstraintPlane = other.cameraConstraintPlane
         scriptedCameraSuspended = other.scriptedCameraSuspended
         gyroViewfinderActive = other.gyroViewfinderActive
         gyroAnchorYaw = other.gyroAnchorYaw
@@ -696,7 +729,7 @@ class CameraRig {
     fun applyGyroDelta(deltaYaw: Float, deltaPitch: Float) {
         if (gyroViewfinderActive) return
         if (!scriptedCameraSuspended) {
-            if (sitEyeOffset != null || sitAtOffset != null) return
+            if (mode == CameraMode.ORBIT && (sitEyeOffset != null || sitAtOffset != null)) return
             if (followCam.isActive && mode == CameraMode.ORBIT) return
         }
         if (!deltaYaw.isFinite() || !deltaPitch.isFinite()) return
@@ -725,7 +758,7 @@ class CameraRig {
     fun recenterGyro(avatarYaw: Float) {
         if (gyroViewfinderActive) return
         if (!scriptedCameraSuspended) {
-            if (sitEyeOffset != null || sitAtOffset != null) return
+            if (mode == CameraMode.ORBIT && (sitEyeOffset != null || sitAtOffset != null)) return
             if (followCam.isActive && mode == CameraMode.ORBIT) return
         }
         yaw = wrapAngle(avatarYaw)
@@ -898,7 +931,7 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         if (mode == CameraMode.MOUSELOOK) {
             if (isMouselookForced()) return
-            clearSitCamera()
+            suspendScriptedCamera()
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
@@ -907,7 +940,7 @@ class CameraRig {
             clampDistance()
         } else {
             if (!isMouselookAllowed()) return
-            clearSitCamera()
+            suspendScriptedCamera()
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null
@@ -1129,7 +1162,30 @@ class CameraRig {
                 }
             }
         }
-        return pose.withRoll(rollDegrees)
+        return clampPoseToConstraint(pose).withRoll(rollDegrees)
+    }
+
+    /**
+     * Project [pose.eye] onto the permitted half-space `n · p + d >= 0` of [cameraConstraintPlane].
+     * Preserves the original unit forward look vector when clamping moves the eye within `1e-4f` meters
+     * of [pose.center] so renderer `lookAt` matrices never become degenerate.
+     */
+    private fun clampPoseToConstraint(pose: CameraPose): CameraPose {
+        val plane = cameraConstraintPlane ?: return pose
+        val dist = plane.x * pose.eye.x + plane.y * pose.eye.y + plane.z * pose.eye.z + plane.w
+        if (!dist.isFinite() || dist >= 0f) return pose
+        val origFwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val clampedEye = Vec3(
+            pose.eye.x - dist * plane.x,
+            pose.eye.y - dist * plane.y,
+            pose.eye.z - dist * plane.z,
+        )
+        val newCenter = if ((pose.center - clampedEye).length() < 1e-4f) {
+            clampedEye + origFwd
+        } else {
+            pose.center
+        }
+        return pose.copy(eye = clampedEye, center = newCenter)
     }
 
     /** Rotate the pose up vector around its forward axis by [roll] degrees. */
@@ -1216,8 +1272,8 @@ class CameraRig {
         val convergence = if (mode == CameraMode.MOUSELOOK) 10f else distance.coerceAtLeast(2f)
         val leftCenter = leftEye + rotatedFwd * convergence
         val rightCenter = rightEye + rotatedFwd * convergence
-        return CameraPose(leftEye, leftCenter, rotatedUp, mono.fovYDegrees) to
-            CameraPose(rightEye, rightCenter, rotatedUp, mono.fovYDegrees)
+        return clampPoseToConstraint(CameraPose(leftEye, leftCenter, rotatedUp, mono.fovYDegrees)) to
+            clampPoseToConstraint(CameraPose(rightEye, rightCenter, rotatedUp, mono.fovYDegrees))
     }
 
     /**
