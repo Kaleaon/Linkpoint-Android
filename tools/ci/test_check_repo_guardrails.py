@@ -852,6 +852,87 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_sync_branches_ruleset_omits_required_ref(self) -> None:
+        for required_ref in ("refs/heads/import-build", "refs/heads/tests-only"):
+            with self.subTest(required_ref=required_ref):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                data["conditions"]["ref_name"]["include"] = [
+                    ref for ref in data["conditions"]["ref_name"]["include"] if ref != required_ref
+                ]
+                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sync-branches-protection.json: ref_name.include missing "{required_ref}"',
+                    result.stderr,
+                )
+
+    def test_fails_when_sync_branches_ruleset_omits_deletion_rule(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        data["rules"] = []
+        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'sync-branches-protection.json: missing required rule "deletion"',
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_ruleset_has_non_empty_bypass_actors(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        data["bypass_actors"] = [
+            {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+        ]
+        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches-protection.json: bypass_actors must be empty",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_ruleset_includes_pull_request_or_non_fast_forward(self) -> None:
+        for forbidden_rule in ("pull_request", "non_fast_forward"):
+            with self.subTest(forbidden_rule=forbidden_rule):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                data["rules"].append({"type": forbidden_rule})
+                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sync-branches-protection.json: must exclude rule "{forbidden_rule}"',
+                    result.stderr,
+                )
+
+    def test_fails_when_prune_script_omits_sync_branch_from_base_protected(self) -> None:
+        for branch_name in ("import-build", "tests-only"):
+            with self.subTest(branch_name=branch_name):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                prune_path = fixture / "tools/ci/prune_merged_branches.py"
+                content = prune_path.read_text(encoding="utf-8")
+                target = f'        "{branch_name}",\n'
+                self.assertIn(target, content)
+                prune_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'tools/ci/prune_merged_branches.py: BASE_PROTECTED_BRANCHES missing "{branch_name}"',
+                    result.stderr,
+                )
+
     def test_fails_when_coderabbit_disables_request_changes_workflow(self) -> None:
         fixture = self._create_repo_fixture()
         config_path = fixture / ".coderabbit.yaml"

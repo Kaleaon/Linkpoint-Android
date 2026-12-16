@@ -11,8 +11,11 @@
 #   5. Validates .github/rulesets/main-protection.json (including pull_request
 #      review thread resolution and stale review dismissal),
 #      .github/rulesets/shared-branches-protection.json (non_fast_forward on shared
-#      branches without deletion or pull_request rules), .coderabbit.yaml
-#      request_changes_workflow, and .githooks/pre-push ancestry checks.
+#      branches without deletion or pull_request rules),
+#      .github/rulesets/sync-branches-protection.json (deletion protection on
+#      import-build and tests-only without pull_request or non_fast_forward rules,
+#      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
+#      .coderabbit.yaml request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
@@ -604,6 +607,57 @@ else
   %w[deletion pull_request].each do |forbidden_type|
     if shared_rule_types.include?(forbidden_type)
       errors << "shared-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
+    end
+  end
+end
+
+# 2b2. Validate .github/rulesets/sync-branches-protection.json and prune allowlist parity
+sync_branch_refs = %w[
+  refs/heads/import-build
+  refs/heads/tests-only
+]
+sync_ruleset_path = File.join(repo_root, ".github", "rulesets", "sync-branches-protection.json")
+if !File.exist?(sync_ruleset_path)
+  errors << "sync-branches-protection.json: file not found"
+else
+  sync_ruleset = JSON.parse(File.read(sync_ruleset_path))
+  errors << "sync-branches-protection.json: target must be branch" unless sync_ruleset["target"] == "branch"
+  errors << "sync-branches-protection.json: enforcement must be active" unless sync_ruleset["enforcement"] == "active"
+  errors << "sync-branches-protection.json: bypass_actors must be empty" unless sync_ruleset["bypass_actors"] == []
+
+  sync_includes = sync_ruleset.dig("conditions", "ref_name", "include") || []
+  sync_branch_refs.each do |ref|
+    unless sync_includes.include?(ref)
+      errors << "sync-branches-protection.json: ref_name.include missing #{ref.inspect}"
+    end
+  end
+
+  sync_rules = sync_ruleset["rules"] || []
+  sync_rule_types = sync_rules.map { |r| r["type"] }
+  unless sync_rule_types.include?("deletion")
+    errors << "sync-branches-protection.json: missing required rule \"deletion\""
+  end
+  %w[pull_request non_fast_forward].each do |forbidden_type|
+    if sync_rule_types.include?(forbidden_type)
+      errors << "sync-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
+    end
+  end
+end
+
+prune_py_path = File.join(repo_root, "tools", "ci", "prune_merged_branches.py")
+if !File.exist?(prune_py_path)
+  errors << "tools/ci/prune_merged_branches.py: file not found"
+else
+  prune_py_text = File.read(prune_py_path, encoding: "UTF-8")
+  base_protected_match = prune_py_text.match(/BASE_PROTECTED_BRANCHES[^=]*=\s*frozenset\(\s*\{(.*?)\}\s*\)/m)
+  if !base_protected_match
+    errors << "tools/ci/prune_merged_branches.py: missing BASE_PROTECTED_BRANCHES frozenset definition"
+  else
+    protected_entries = base_protected_match[1].gsub(/#.*$/, "").scan(/["\x27]([^"\x27]*)["\x27]/).flatten
+    %w[import-build tests-only].each do |branch_name|
+      unless protected_entries.include?(branch_name)
+        errors << "tools/ci/prune_merged_branches.py: BASE_PROTECTED_BRANCHES missing #{branch_name.inspect}"
+      end
     end
   end
 end

@@ -17,6 +17,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RULESET_FILE = REPO_ROOT / ".github/rulesets/main-protection.json"
 SHARED_RULESET_FILE = REPO_ROOT / ".github/rulesets/shared-branches-protection.json"
+SYNC_RULESET_FILE = REPO_ROOT / ".github/rulesets/sync-branches-protection.json"
 APPLY_SCRIPT = REPO_ROOT / "tools/ci/apply_main_ruleset.sh"
 MERGE_CHECK_SCRIPT = REPO_ROOT / "tools/ci/check_main_merge_commit.sh"
 
@@ -25,6 +26,7 @@ class RulesetAndMainGuardrailTest(unittest.TestCase):
     def _run_verify_with_stub_gh(self, live_ruleset: dict) -> subprocess.CompletedProcess[str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
+        sync_ruleset = json.loads(SYNC_RULESET_FILE.read_text(encoding="utf-8"))
         list_payload = json.dumps(
             [
                 {
@@ -39,14 +41,22 @@ class RulesetAndMainGuardrailTest(unittest.TestCase):
                     "target": shared_ruleset["target"],
                     "enforcement": shared_ruleset["enforcement"],
                 },
+                {
+                    "id": 4244,
+                    "name": sync_ruleset["name"],
+                    "target": sync_ruleset["target"],
+                    "enforcement": sync_ruleset["enforcement"],
+                },
             ]
         )
         detail_payload = json.dumps({**live_ruleset, "id": 4242})
         shared_detail_payload = json.dumps({**shared_ruleset, "id": 4243})
+        sync_detail_payload = json.dumps({**sync_ruleset, "id": 4244})
         repo_payload = json.dumps({"delete_branch_on_merge": True})
         (tmpdir / "list.json").write_text(list_payload, encoding="utf-8")
         (tmpdir / "detail.json").write_text(detail_payload, encoding="utf-8")
         (tmpdir / "shared_detail.json").write_text(shared_detail_payload, encoding="utf-8")
+        (tmpdir / "sync_detail.json").write_text(sync_detail_payload, encoding="utf-8")
         (tmpdir / "repo.json").write_text(repo_payload, encoding="utf-8")
 
         stub_gh = tmpdir / "gh"
@@ -65,6 +75,10 @@ for arg in "$@"; do
       ;;
     /repos/*/rulesets/4243)
       cat "{tmpdir}/shared_detail.json"
+      exit 0
+      ;;
+    /repos/*/rulesets/4244)
+      cat "{tmpdir}/sync_detail.json"
       exit 0
       ;;
     /repos/Kaleaon/Linkpoint-Android)
@@ -100,6 +114,8 @@ exit 2
             msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
         self.assertIn("Verified active ruleset #4242 (Protect main)", result.stdout)
+        self.assertIn("Verified active ruleset #4243 (Protect shared branches)", result.stdout)
+        self.assertIn("Verified active ruleset #4244 (Protect sync branches)", result.stdout)
 
     def test_apply_main_ruleset_verify_fails_when_pull_request_rule_missing(self) -> None:
         drifted = copy.deepcopy(json.loads(RULESET_FILE.read_text(encoding="utf-8")))
