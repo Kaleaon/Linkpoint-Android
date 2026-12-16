@@ -36,6 +36,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -71,6 +72,7 @@ fun QuickPrefsDrawer(
     val cs = MaterialTheme.colorScheme
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
@@ -326,6 +328,27 @@ fun QuickPrefsDrawer(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_joystick_horizontal_${mode.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (action in DoubleTapLandAction.entries) {
+                    ThemedChip(
+                        selected = doubleTapLandAction == action,
+                        onClick = { host.setDoubleTapLandAction(action) },
+                        label = { Text(action.label) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_double_tap_land_${action.name.lowercase()}"),
                     )
                 }
             }

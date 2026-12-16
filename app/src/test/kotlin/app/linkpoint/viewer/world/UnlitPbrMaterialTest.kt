@@ -135,12 +135,17 @@ class UnlitPbrMaterialTest {
         assertEquals(atlasKhr, khrKey.khrBase)
         assertNotEquals(UnlitMaterialKey.of(face, textureNative = 7L, blend = false, pbr = tintedPbr), khrKey)
 
-        val maskedDefault = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, masked = true, cutoff = 0.5f)
-        val maskedAltCutoff = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, masked = true, cutoff = 0.25f)
-        assertTrue(maskedDefault.masked)
-        assertEquals(0.5f, maskedDefault.cutoff)
-        assertNotEquals(defaultKey, maskedDefault)
-        assertNotEquals(maskedDefault, maskedAltCutoff)
-        assertEquals(defaultKey, UnlitMaterialKey.of(face, textureNative = 7L, blend = false, masked = false, cutoff = 0.75f))
+        // Masked unlit keys differentiate by masked flag and cutoff, while non-masked keys normalize cutoff to 0f.
+        val maskKey42 = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, masked = true, cutoff = 0.42f)
+        val maskKey75 = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, masked = true, cutoff = 0.75f)
+        assertTrue(maskKey42.masked)
+        assertFalse(maskKey42.blend)
+        assertEquals(0.42f, maskKey42.cutoff)
+        assertNotEquals(defaultKey, maskKey42)
+        assertNotEquals(maskKey42, maskKey75)
+        assertEquals(
+            defaultKey,
+            UnlitMaterialKey.of(face, textureNative = 7L, blend = false, masked = false, cutoff = 0.75f),
+        )
     }
 }

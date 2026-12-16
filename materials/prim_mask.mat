@@ -1,7 +1,8 @@
-// Second Life prim and mesh faces. Unlit alpha-masked shading in linear scene-referred space
-// (with optional sRGB OETF via uOutputLinear = 0.0 for the post-processing-off HUD view).
-// Supports per-instance maskThreshold discard with depth writes enabled for fullbright
-// world masks and masked HUD attachments.
+// Second Life prim and mesh faces, UNLIT MASKED. Unlit shading in linear scene-referred space
+// (with optional sRGB OETF via uOutputLinear = 0.0 for the post-processing-off HUD view) and
+// per-instance alpha cutout via maskThreshold with depth writes enabled for fullbright world
+// masks and masked HUD attachments.
+// The face colour and optional texture come from the object's TextureEntry.
 material {
     name : prim_mask,
     shadingModel : unlit,
