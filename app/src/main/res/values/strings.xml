@@ -847,6 +847,7 @@
         <item quantity="one">Restored %1$d setting</item>
         <item quantity="other">Restored %1$d settings</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">Backup file is too large (maximum %1$d MB).</string>
     <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, and ToS flags are never exported, overwritten, or reset.</string>
     <string name="settings_backup_select_all">Select All</string>
     <string name="settings_backup_select_none">Select None</string>

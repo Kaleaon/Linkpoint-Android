@@ -809,6 +809,7 @@
     <plurals name="settings_backup_restore_success_undo">
         <item quantity="other">已恢复 %1$d 项设置</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">备份文件过大（最大 %1$d MB）。</string>
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID 和服务条款标记绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>

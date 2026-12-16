@@ -929,6 +929,7 @@
         <item quantity="many">تمت استعادة %1$d إعدادًا</item>
         <item quantity="other">تمت استعادة %1$d إعداد</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">ملف النسخ الاحتياطي كبير جدًا (الحد الأقصى %1$d ميجابايت).</string>
     <string name="settings_backup_security_note">لا يتم أبدًا تصدير كلمات المرور المحفوظة أو بصمات أجهزة المصادقة متعددة العوامل أو رموز MCP أو معرفات الجهاز أو علامات شروط الخدمة أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>

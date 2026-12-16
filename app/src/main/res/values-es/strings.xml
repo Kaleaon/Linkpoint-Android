@@ -857,6 +857,7 @@
         <item quantity="many">Se restauraron %1$d ajustes</item>
         <item quantity="other">Se restauraron %1$d ajustes</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">El archivo de copia de seguridad es demasiado grande (máximo %1$d MB).</string>
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo y los indicadores de TdS nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
