@@ -183,15 +183,7 @@ class LocalProbeCapturePass(
 
     private fun selectColorFormat(): Texture.InternalFormat {
         resolvedColorFormat?.let { return it }
-        val hdrMipmappable = runCatching {
-            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F) &&
-                Texture.isTextureFormatMipmappable(engine, Texture.InternalFormat.R11F_G11F_B10F)
-        }.getOrDefault(false)
-        val format = if (hdrMipmappable) {
-            Texture.InternalFormat.R11F_G11F_B10F
-        } else {
-            Texture.InternalFormat.RGBA8
-        }
+        val format = selectOffscreenHdrColorFormat(engine)
         resolvedColorFormat = format
         return format
     }
