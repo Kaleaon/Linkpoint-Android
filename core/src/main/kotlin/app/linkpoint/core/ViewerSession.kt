@@ -27439,6 +27439,12 @@ class ViewerSession(
                         ),
                     )
                 } else {
+                    // Avatar inventory offers are pre-placed in the recipient's inventory by the simulator;
+                    // move refused non-system personal items/folders to Trash when newly delivered in this
+                    // session, when already present from an offline offer, or once the delivery packet arrives.
+                    // Record pending declined state before sending INVENTORY_DECLINED so any subsequent
+                    // delivery or clock advance observes the decline timestamp.
+                    trashDeclinedAvatarOffer(offer.assetType, offer.objectId, isOffline = offer.isOffline)
                     circuit!!.send(
                         Messages.instantMessage(
                             agentId = agentId,
@@ -27450,10 +27456,6 @@ class ViewerSession(
                             sessionIdForIm = offer.id,
                         ),
                     )
-                    // Avatar inventory offers are pre-placed in the recipient's inventory by the simulator;
-                    // move refused non-system personal items/folders to Trash when newly delivered in this
-                    // session, when already present from an offline offer, or once the delivery packet arrives.
-                    trashDeclinedAvatarOffer(offer.assetType, offer.objectId, isOffline = offer.isOffline)
                 }
             }
 
@@ -27491,9 +27493,14 @@ class ViewerSession(
 
     private fun autoDeclineInventoryOffer(m: Incoming.InstantMessage, replyText: String = "") {
         if (_state.value != ConnectionState.CONNECTED) return
+        val activeCircuit = circuit ?: return
         val isTask = m.dialog == ImDialog.TASK_INVENTORY_OFFERED
+        if (!isTask) {
+            val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
+            trashDeclinedAvatarOffer(parsed.assetType, parsed.objectId, isOffline = m.offline != 0)
+        }
         val replyDialog = if (isTask) ImDialog.TASK_INVENTORY_DECLINED else ImDialog.INVENTORY_DECLINED
-        circuit?.send(
+        activeCircuit.send(
             Messages.instantMessage(
                 agentId = agentId,
                 sessionId = sessionId,
@@ -27504,10 +27511,6 @@ class ViewerSession(
                 sessionIdForIm = m.sessionId,
             ),
         )
-        if (!isTask) {
-            val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
-            trashDeclinedAvatarOffer(parsed.assetType, parsed.objectId, isOffline = m.offline != 0)
-        }
     }
 
     private fun trashDeclinedAvatarOffer(
