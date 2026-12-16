@@ -507,6 +507,32 @@ class BoundedRenderCachesTest {
         assertFalse(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true))
     }
 
+    @Test
+    fun `texture-only GPU cache flush requests preserve flushGeometry false across coalescing and backends`() {
+        val signal = PendingGpuCacheFlushSignal()
+        signal.request(flushTextures = true, flushGeometry = false)
+        signal.request(flushTextures = true, flushGeometry = false)
+        assertEquals(
+            PendingGpuCacheFlushSignal.Request(flushTextures = true, flushGeometry = false),
+            signal.consume(),
+        )
+        assertFalse(signal.isPending)
+
+        val registry = ActiveRenderEngineRegistry()
+        val filamentEngine = RecordingRenderEngine(RenderEngineBackend.FILAMENT)
+        val glesEngine = RecordingRenderEngine(RenderEngineBackend.OPENGL_ES)
+
+        registry.register(filamentEngine)
+        assertTrue(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false))
+        assertEquals(listOf(true to false), filamentEngine.flushCalls)
+
+        registry.register(glesEngine)
+        registry.unregister(filamentEngine)
+        assertTrue(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false))
+        assertEquals(listOf(true to false), glesEngine.flushCalls)
+        assertEquals(1, filamentEngine.flushCalls.size)
+    }
+
     // ---- 4. Before-and-after 5,000-entry multi-region benchmark --------------------------------
 
     @Test

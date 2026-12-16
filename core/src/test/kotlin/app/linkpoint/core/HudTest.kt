@@ -275,9 +275,9 @@ class HudTest {
         assertEquals(0.5f, portraitTopLeftAnchor.y, 1e-6f)
         assertEquals(0.5f, portraitTopLeftAnchor.z, 1e-6f)
         // Pixel (100, 200) is 100px = 0.125*h right and 200px = 0.25*h below the Top Left anchor.
-        val portraitTopLeftOffset = HudLayout.touchPosition(topLeft, 100f, 200f, viewportWidth = 400f, viewportHeight = 800f)
-        assertEquals(0.375f, portraitTopLeftOffset.y, 1e-6f)
-        assertEquals(0.25f, portraitTopLeftOffset.z, 1e-6f)
+        val portraitTopLeftInset = HudLayout.touchPosition(topLeft, 100f, 200f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0.375f, portraitTopLeftInset.y, 1e-6f)
+        assertEquals(0.25f, portraitTopLeftInset.z, 1e-6f)
 
         // Landscape 1600x900 (aspect = 16/9): horizontal offset normalizes by viewportHeight (900), not width (1600).
         val landscapeHalfHeightLeft = HudLayout.touchPosition(center, 350f, 450f, viewportWidth = 1600f, viewportHeight = 900f)

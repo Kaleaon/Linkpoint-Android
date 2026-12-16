@@ -98,6 +98,7 @@ import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.Contact
@@ -2397,7 +2398,14 @@ fun RadarScreen(host: ViewerHost) {
                                                         displayName,
                                                         "object",
                                                     ),
-                                                    onClick = { host.focusCameraTarget.value = obj.worldPos },
+                                                    onClick = {
+                                                        host.focusCameraTarget.value = CameraFocusTarget(
+                                                            fallbackPosition = obj.worldPos,
+                                                            localId = obj.localId,
+                                                            fullId = obj.fullId,
+                                                            displayName = displayName,
+                                                        )
+                                                    },
                                                     modifier = Modifier.testTag("radar_object_focus_${obj.localId}"),
                                                 )
                                                 val modToggleLabel = stringResource(R.string.radar_action_moderation)
@@ -2841,13 +2849,18 @@ fun RadarScreen(host: ViewerHost) {
                                                     "resident",
                                                 ),
                                                 onClick = {
-                                                    val scenePos = host.session.scene.findByFullId(a.id)?.position
-                                                    val lookPos = scenePos ?: Vec3(
+                                                    val sceneObj = host.session.scene.findByFullId(a.id)
+                                                    val lookPos = sceneObj?.position ?: Vec3(
                                                         a.x.toFloat(),
                                                         a.y.toFloat(),
                                                         a.z.toFloat(),
                                                     )
-                                                    host.focusCameraTarget.value = lookPos
+                                                    host.focusCameraTarget.value = CameraFocusTarget(
+                                                        fallbackPosition = lookPos,
+                                                        localId = sceneObj?.localId,
+                                                        fullId = a.id,
+                                                        displayName = residentDisplayName,
+                                                    )
                                                 },
                                                 modifier = Modifier.testTag("radar_action_lookat"),
                                             )

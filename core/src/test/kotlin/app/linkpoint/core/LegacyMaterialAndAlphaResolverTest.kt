@@ -407,7 +407,7 @@ class LegacyMaterialAndAlphaResolverTest {
     }
 
     @Test
-    fun `LegacyMaterialFetcher tracks completionVersion and pending across success, HTTP failure, null capability, and clear`() = runBlocking {
+    fun `LegacyMaterialFetcher tracks completionVersion and pending across success, HTTP failure, null capability, and clear`() = kotlinx.coroutines.test.runTest {
         val idOk1 = UUID.fromString("50000000-0000-0000-0000-000000000001")
         val idOk2 = UUID.fromString("50000000-0000-0000-0000-000000000002")
         val idFail = UUID.fromString("50000000-0000-0000-0000-000000000003")
@@ -435,63 +435,55 @@ class LegacyMaterialAndAlphaResolverTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val fetcher = LegacyMaterialFetcher(
-                http = http,
-                scope = scope,
-                capability = { capUrl },
-                batchDelayMs = 10L,
-            )
+        val fetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = this,
+            capability = { capUrl },
+            batchDelayMs = 10L,
+        )
 
-            assertEquals(0L, fetcher.completionVersion)
-            assertEquals(0, fetcher.pending)
+        assertEquals(0L, fetcher.completionVersion)
+        assertEquals(0, fetcher.pending)
 
-            // Queue two materials in one batch; pending reflects both while queued/in-flight.
-            fetcher.request(idOk1)
-            fetcher.request(idOk2)
-            assertEquals(2, fetcher.pending)
-            assertEquals(0L, fetcher.completionVersion)
+        // Queue two materials in one batch; pending reflects both while queued/in-flight.
+        fetcher.request(idOk1)
+        fetcher.request(idOk2)
+        assertEquals(2, fetcher.pending)
+        assertEquals(0L, fetcher.completionVersion)
 
-            withTimeout(5_000L) { firstBatchStarted.await() }
-            assertEquals(2, fetcher.pending)
-            assertEquals(0L, fetcher.completionVersion)
+        testScheduler.advanceUntilIdle()
+        assertTrue(firstBatchStarted.isCompleted)
+        assertEquals(2, fetcher.pending)
+        assertEquals(0L, fetcher.completionVersion)
 
-            releaseFirstBatch.complete(Unit)
-            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "completionVersion == 1") {
-                it == 1L && fetcher.pending == 0
-            }
-            assertEquals(1L, fetcher.completionVersion)
-            assertEquals(0, fetcher.pending)
-            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 80), fetcher.peek(idOk1))
-            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 80), fetcher.peek(idOk2))
+        releaseFirstBatch.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1L, fetcher.completionVersion)
+        assertEquals(0, fetcher.pending)
+        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 80), fetcher.peek(idOk1))
+        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 80), fetcher.peek(idOk2))
 
-            // Negative-cached HTTP failure still increments completionVersion and clears pending.
-            failNext = true
-            fetcher.request(idFail)
-            assertEquals(1, fetcher.pending)
-            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "completionVersion == 2") {
-                it == 2L && fetcher.pending == 0
-            }
-            assertEquals(2L, fetcher.completionVersion)
-            assertEquals(0, fetcher.pending)
-            assertNull(fetcher.peek(idFail))
-            assertFalse(fetcher.isPending(idFail))
+        // Negative-cached HTTP failure still increments completionVersion and clears pending.
+        failNext = true
+        fetcher.request(idFail)
+        assertEquals(1, fetcher.pending)
+        testScheduler.advanceUntilIdle()
+        assertEquals(2L, fetcher.completionVersion)
+        assertEquals(0, fetcher.pending)
+        assertNull(fetcher.peek(idFail))
+        assertFalse(fetcher.isPending(idFail))
 
-            // Null capability URL produces no extra pending entries or completionVersion bumps.
-            capUrl = null
-            fetcher.request(idNullCap)
-            assertEquals(0, fetcher.pending)
-            assertEquals(2L, fetcher.completionVersion)
+        // Null capability URL produces no extra pending entries or completionVersion bumps.
+        capUrl = null
+        fetcher.request(idNullCap)
+        assertEquals(0, fetcher.pending)
+        assertEquals(2L, fetcher.completionVersion)
 
-            // clear() increments completionVersion and resets pending/cache.
-            fetcher.clear()
-            assertEquals(3L, fetcher.completionVersion)
-            assertEquals(0, fetcher.pending)
-            assertEquals(0, fetcher.cachedCount)
-        } finally {
-            scope.cancel()
-        }
+        // clear() increments completionVersion and resets pending/cache.
+        fetcher.clear()
+        assertEquals(3L, fetcher.completionVersion)
+        assertEquals(0, fetcher.pending)
+        assertEquals(0, fetcher.cachedCount)
     }
 
     @Test
