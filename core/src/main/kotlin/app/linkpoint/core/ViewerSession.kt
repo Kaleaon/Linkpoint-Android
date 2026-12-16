@@ -25982,31 +25982,41 @@ class ViewerSession(
             }
         }
 
-        val knownLibraryIds = missingIds.filter { id -> inv.findItem(id)?.let { inv.isLibraryItem(it) } == true }
-        val knownPersonalOrUnknownIds = missingIds.filterNot { it in knownLibraryIds }
+        val (knownLibraryIds, knownPersonalOrUnknownIds) = missingIds.partition { id ->
+            inv.findItem(id)?.let { inv.isLibraryItem(it) } == true
+        }
         val fetchCap = _capabilities.value["FetchInventory2"]?.takeIf { it.isNotBlank() }
         val fetchLibCap = _capabilities.value["FetchLib2"]?.takeIf { it.isNotBlank() }
         val libraryOwner = inv.libraryOwnerId
+        val semaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
 
-        if (knownLibraryIds.isNotEmpty() && libraryOwner != null) {
-            val libCap = fetchLibCap ?: fetchCap
-            if (libCap != null) {
-                for (batch in knownLibraryIds.chunked(50)) {
-                    val (batchItems, succeeded) = postItemFetchBatch(libCap, batch, libraryOwner)
-                    if (succeeded) {
-                        queriedAuthoritatively.addAll(batch)
-                    }
-                    for (item in batchItems) {
-                        fetched += item
-                        remaining.remove(item.id)
+        val initialBatches = buildList {
+            if (knownLibraryIds.isNotEmpty() && libraryOwner != null) {
+                val libCap = fetchLibCap ?: fetchCap
+                if (libCap != null) {
+                    for (batch in knownLibraryIds.chunked(50)) {
+                        this += Triple(libCap, batch, libraryOwner)
                     }
                 }
             }
+            if (fetchCap != null && knownPersonalOrUnknownIds.isNotEmpty()) {
+                for (batch in knownPersonalOrUnknownIds.chunked(50)) {
+                    this += Triple(fetchCap, batch, agentId)
+                }
+            }
         }
-
-        if (fetchCap != null && knownPersonalOrUnknownIds.isNotEmpty()) {
-            for (batch in knownPersonalOrUnknownIds.chunked(50)) {
-                val (batchItems, succeeded) = postItemFetchBatch(fetchCap, batch, agentId)
+        if (initialBatches.isNotEmpty()) {
+            val initialResults = coroutineScope {
+                initialBatches.map { (capUrl, batch, ownerId) ->
+                    async {
+                        semaphore.withPermit {
+                            batch to postItemFetchBatch(capUrl, batch, ownerId)
+                        }
+                    }
+                }.awaitAll()
+            }
+            for ((batch, result) in initialResults) {
+                val (batchItems, succeeded) = result
                 if (succeeded) {
                     queriedAuthoritatively.addAll(batch)
                 }
@@ -26020,8 +26030,17 @@ class ViewerSession(
         if (remaining.isNotEmpty() && libraryOwner != null) {
             val libCap = fetchLibCap ?: fetchCap
             if (libCap != null) {
-                for (batch in remaining.toList().chunked(50)) {
-                    val (batchItems, succeeded) = postItemFetchBatch(libCap, batch, libraryOwner)
+                val retryResults = coroutineScope {
+                    remaining.toList().chunked(50).map { batch ->
+                        async {
+                            semaphore.withPermit {
+                                batch to postItemFetchBatch(libCap, batch, libraryOwner)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                for ((batch, result) in retryResults) {
+                    val (batchItems, succeeded) = result
                     if (succeeded) {
                         queriedAuthoritatively.addAll(batch)
                     }
@@ -26037,22 +26056,32 @@ class ViewerSession(
             val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
             if (aisUrl != null) {
                 val aisClient = AisClient(HttpAisTransport(http), aisUrl)
-                for (id in remaining.toList()) {
-                    val body = try {
-                        aisClient.getItem(id.toString())
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: AisHttpException) {
-                        if (e.statusCode == 404 || e.statusCode == 410) {
-                            queriedAuthoritatively.add(id)
+                val aisResults = coroutineScope {
+                    remaining.toList().map { id ->
+                        async {
+                            semaphore.withPermit {
+                                try {
+                                    val body = aisClient.getItem(id.toString())
+                                    Triple(id, parseAisItemResponse(body, id), false)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: AisHttpException) {
+                                    Triple(id, null, e.statusCode == 404 || e.statusCode == 410)
+                                } catch (_: Exception) {
+                                    Triple(id, null, false)
+                                }
+                            }
                         }
-                        null
-                    } catch (_: Exception) {
-                        null
-                    } ?: continue
-                    val parsed = parseAisItemResponse(body, id) ?: continue
-                    fetched += parsed
-                    remaining.remove(id)
+                    }.awaitAll()
+                }
+                for ((id, parsed, authoritativeMissing) in aisResults) {
+                    if (authoritativeMissing) {
+                        queriedAuthoritatively.add(id)
+                    }
+                    if (parsed != null) {
+                        fetched += parsed
+                        remaining.remove(id)
+                    }
                 }
             }
         }
@@ -30652,7 +30681,7 @@ class ViewerSession(
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12
 
-        /** Maximum concurrent `FetchInventoryDescendents2` / `FetchLibDescendents2` HTTP POSTs for multi-folder fetches. */
+        /** Maximum concurrent HTTP requests for multi-folder (`FetchInventoryDescendents2` / `FetchLibDescendents2`) and multi-item (`FetchInventory2` / `FetchLib2` / AISv3) fetches. */
         internal const val INVENTORY_FETCH_CONCURRENCY = 4
 
         /** Maximum per-folder crawl attempts before giving up on a persistently omitted/failing folder. */
