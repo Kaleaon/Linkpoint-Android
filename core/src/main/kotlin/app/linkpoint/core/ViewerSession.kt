@@ -672,6 +672,11 @@ class ViewerSession(
      */
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
     private val landmarkAssetCache = SynchronizedLruMap<UUID, ParsedLandmarkAsset>(MAX_LANDMARK_ASSET_CACHE_ENTRIES)
+
+    /** Clears the in-memory parsed landmark asset cache. */
+    fun clearLandmarkAssetCache() {
+        landmarkAssetCache.clear()
+    }
     private val landmarkHttpSemaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
     private val inFlightLandmarkFetches = ConcurrentHashMap<UUID, CompletableDeferred<ByteArray>>()
     private var favoriteResolutionJob: Job? = null
@@ -2060,6 +2065,23 @@ class ViewerSession(
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
+        resetMediaWaterAndCollisionState()
+    }
+
+    private fun resetMediaWaterAndCollisionState() {
+        val jobsToCancel = mediaFetchJobs.values.toList()
+        mediaFetchJobs.clear()
+        jobsToCancel.forEach { it.cancel() }
+        lastFetchedMediaVersion.clear()
+        mediaFetchCooldownUntil.clear()
+        _parcelMedia.value = null
+        _mediaPlayback.value = MediaPlayback()
+        mediaImpls.clear()
+        mediaFrameQueue.clear()
+        waterPrimTracker.clear()
+        _waterPrims.value = emptyMap()
+        _meanCollisions.value = emptyList()
+        meanCollisionCooldowns.clear()
     }
 
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
@@ -27728,7 +27750,7 @@ class ViewerSession(
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
-        landmarkAssetCache.clear()
+        clearLandmarkAssetCache()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
         mapItemsBacking.clear()

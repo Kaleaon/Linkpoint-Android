@@ -4543,6 +4543,7 @@ class ViewerHost(
         animations.clear()
         sounds.clear()
         session.settingsAssets.clear()
+        session.clearLandmarkAssetCache()
         sharedRenderPool.clear()
         activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
@@ -4661,6 +4662,7 @@ class ViewerHost(
                             sculpts.clear()
                             animations.clear()
                             session.settingsAssets.clear()
+                            session.clearLandmarkAssetCache()
                             sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                         }
@@ -5151,11 +5153,14 @@ class ViewerHost(
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
         activeBeacon.value = null
+        focusCameraTarget.value = null
         clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
+        imTarget.value = null
         inventoryShareTarget.value = null
         inventoryShareFeedback.value = null
+        pendingInventoryReveal.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -5164,6 +5169,9 @@ class ViewerHost(
         pendingTeleportPrompt.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
+        pendingEepEditorSettingsItem.value = null
+        pendingOpenEepEditor.value = false
+        lastCapturedSnapshot.value = null
         groupInspectorJob?.cancel()
         groupInspectorState.value = null
         parcelInspectorJob?.cancel()
