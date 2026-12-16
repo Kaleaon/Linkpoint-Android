@@ -590,6 +590,8 @@ class ViewerSession(
 
     /** Session-scoped Teleport Back / Forward navigation stack. */
     val teleportHistory: StateFlow<TeleportHistoryState> = _teleportHistory
+
+    // Lock order: sitStateLock -> autoPilotLock. Never call stepAutoPilot() while holding autoPilotLock.
     private val autoPilotLock = Any()
     private val _autoPilot = MutableStateFlow<AutoPilotState>(AutoPilotState.Idle)
 
@@ -11702,8 +11704,14 @@ class ViewerSession(
                 emptyMap()
             }
 
+            val skirtUniversalPresence = hasValidTextureForLayer(
+                BakedTextureLayer.SKIRT,
+                WearableType.UNIVERSAL,
+                wearablesSnapshot,
+                parsedUniversalByAsset,
+            )
             hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
-                hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedUniversalByAsset)
+                skirtUniversalPresence != LayerTexturePresence.NO_TEXTURE
 
             val missingLayers = ArrayList<PendingLegacyBakeLayer>()
             for ((bakeIdx, hashId) in hashes) {
@@ -11712,7 +11720,14 @@ class ViewerSession(
                     preResolvedByIndex[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                     continue
                 }
-                if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, parsedUniversalByAsset)) {
+                if (layer.isBomOnly &&
+                    hasValidTextureForLayer(
+                        layer,
+                        WearableType.UNIVERSAL,
+                        wearablesSnapshot,
+                        parsedUniversalByAsset,
+                    ) == LayerTexturePresence.NO_TEXTURE
+                ) {
                     preResolvedByIndex[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                     continue
                 }
@@ -11923,29 +11938,41 @@ class ViewerSession(
             get() = missingWearables > 0 || failedTextureFetches > 0 || decodeFailures > 0
     }
 
+    private enum class LayerTexturePresence {
+        HAS_TEXTURE,
+        NO_TEXTURE,
+        FETCH_FAILED,
+    }
+
     private fun hasValidTextureForLayer(
         layer: BakedTextureLayer,
         wearableType: WearableType,
         wearables: Map<WearableType, List<WornWearable>>,
         parsedCache: Map<UUID, LLWearable?>,
-    ): Boolean {
+    ): LayerTexturePresence {
         val wornList = wearables[wearableType].orEmpty()
-        if (wornList.isEmpty()) return false
+        if (wornList.isEmpty()) return LayerTexturePresence.NO_TEXTURE
         val slots = layer.textureSlotsFor(wearableType)
-        if (slots.isEmpty()) return false
+        if (slots.isEmpty()) return LayerTexturePresence.NO_TEXTURE
+        var hasFetchFailure = false
         for (worn in wornList) {
             val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-            val textures = parsedCache[cacheKey]?.textures ?: continue
+            val parsed = parsedCache[cacheKey]
+            if (parsed == null) {
+                hasFetchFailure = true
+                continue
+            }
+            val textures = parsed.textures
             for (slotEntry in slots) {
                 val texId = textures[slotEntry.teIndex] ?: continue
                 if (!AvatarTextureSlots.isUnsetTexture(texId) &&
                     !AvatarTextureSlots.isInvisibleTexture(texId)
                 ) {
-                    return true
+                    return LayerTexturePresence.HAS_TEXTURE
                 }
             }
         }
-        return false
+        return if (hasFetchFailure) LayerTexturePresence.FETCH_FAILED else LayerTexturePresence.NO_TEXTURE
     }
 
     private fun assembleWearableLayerInputs(
@@ -13465,6 +13492,7 @@ class ViewerSession(
                     itemId = detachTargetId,
                     attachmentPointName = pointName,
                     syncCof = false,
+                    recordOptimisticCofRemoval = cofId != null,
                 )
                 if (detachResult.isSuccess) {
                     detachedAttachmentTargetIds += detachTargetId
@@ -13984,12 +14012,22 @@ class ViewerSession(
     private suspend fun syncWearableCofLinks(
         newItem: InventoryItem,
         replacedIds: Set<UUID>,
+        wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
+        wearableSlot: WearableType? = null,
+        orderedSlotTargetIds: List<UUID> = emptyList(),
     ) {
         val cofSynced = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-            cofCoordinator.syncAddItems(
+            val linksSynced = cofCoordinator.syncAddItems(
                 itemsToLink = listOf(newItem),
                 replacedItemIds = replacedIds,
+                wearableOrderDescriptions = wearableOrderDescriptions,
             )
+            val orderSynced = if (linksSynced && wearableSlot != null && wearableSlot.allowsMultipleLayers && orderedSlotTargetIds.isNotEmpty()) {
+                cofCoordinator.syncWearableLayerOrder(wearableSlot, orderedSlotTargetIds)
+            } else {
+                true
+            }
+            linksSynced && orderSynced
         }
         if (!cofSynced) {
             throw java.io.IOException(
@@ -14809,23 +14847,42 @@ class ViewerSession(
         )
 
         val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
-        syncWearableCofLinks(newItem, replacedIds)
-
         val newWorn = WornWearable(
             wearableType = wearableType,
             itemId = newItem.id,
             assetId = uploadedAssetId,
             name = cleanName,
         )
-        val updatedWearables = LinkedHashMap(_wornWearables.value)
-        val latestLayers = updatedWearables[wearableType].orEmpty()
-        updatedWearables[wearableType] = if (!wearableType.allowsMultipleLayers || latestLayers.isEmpty()) {
+        val latestLayers = _wornWearables.value[wearableType].orEmpty()
+        val targetSlotLayers = if (!wearableType.allowsMultipleLayers || latestLayers.isEmpty()) {
             listOf(newWorn)
         } else if (existingInSlot != null && latestLayers.any { it.itemId == existingInSlot.itemId }) {
             latestLayers.map { if (it.itemId == existingInSlot.itemId) newWorn else it }
         } else {
             latestLayers.filterNot { it.itemId == newWorn.itemId } + newWorn
         }
+        val slotOrderDescriptions = if (wearableType.allowsMultipleLayers) {
+            targetSlotLayers.mapIndexedNotNull { idx, worn ->
+                app.linkpoint.core.model.WearableLayerOrderCodec.format(wearableType, idx)?.let { desc -> worn.itemId to desc }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
+        val orderedSlotTargetIds = if (wearableType.allowsMultipleLayers) {
+            targetSlotLayers.map { it.itemId }
+        } else {
+            emptyList()
+        }
+        syncWearableCofLinks(
+            newItem = newItem,
+            replacedIds = replacedIds,
+            wearableOrderDescriptions = slotOrderDescriptions,
+            wearableSlot = wearableType,
+            orderedSlotTargetIds = orderedSlotTargetIds,
+        )
+
+        val updatedWearables = LinkedHashMap(_wornWearables.value)
+        updatedWearables[wearableType] = targetSlotLayers
         _wornWearables.value = updatedWearables
         transmitWornWearables(updatedWearables)
 
@@ -15433,6 +15490,7 @@ class ViewerSession(
         itemId: UUID,
         attachmentPointName: String,
         syncCof: Boolean,
+        recordOptimisticCofRemoval: Boolean = syncCof,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
@@ -15467,7 +15525,7 @@ class ViewerSession(
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         val idsToClear = expandAttachmentItemIds(setOf(itemId, targetId))
-        attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = syncCof)
+        attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = recordOptimisticCofRemoval)
         attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
         if (rlva.enabled) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
@@ -23439,8 +23497,8 @@ class ViewerSession(
                 targetName = resolvedName,
                 distanceMeters = dist,
             )
-            stepAutoPilot()
         }
+        stepAutoPilot()
         system("Following $resolvedName")
         return true
     }
@@ -23467,7 +23525,7 @@ class ViewerSession(
         val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
-        val shouldAnnounce = synchronized(autoPilotLock) {
+        synchronized(autoPilotLock) {
             autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
             _autoPilot.value = AutoPilotState.WalkingTo(
                 label = destLabel,
@@ -23476,10 +23534,9 @@ class ViewerSession(
                 targetZ = tz,
                 distanceMeters = dist,
             )
-            stepAutoPilot()
-            announce && _autoPilot.value !is AutoPilotState.Idle
         }
-        if (shouldAnnounce) {
+        stepAutoPilot()
+        if (announce && _autoPilot.value !is AutoPilotState.Idle) {
             system("Auto-Pilot walking to $destLabel")
         }
         return true
@@ -23956,6 +24013,7 @@ class ViewerSession(
         OBJECT,
     }
 
+    // Lock order: sitStateLock -> autoPilotLock. Never call stepAutoPilot() while holding autoPilotLock.
     private val sitStateLock = Any()
 
     @Volatile private var pendingSitTarget: PendingSitTarget? = null
@@ -24069,7 +24127,7 @@ class ViewerSession(
         }
         controlFlags = f
         _locomotion.update { cur ->
-            AoLocomotionState(
+            cur.copy(
                 forward = 0,
                 strafe = 0,
                 up = 0,
@@ -24079,9 +24137,14 @@ class ViewerSession(
                 isSeated = seated,
                 isGroundSitting = groundSitting,
                 isFalling = if (clearPosture) false else cur.isFalling,
+                isPreJumping = if (clearPosture) false else cur.isPreJumping,
                 isJumping = if (clearPosture) false else cur.isJumping,
+                isLanding = if (clearPosture) false else cur.isLanding,
+                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                isFlyingSlow = if (flying) cur.isFlyingSlow else false,
                 isCrouching = if (clearPosture) false else cur.isCrouching,
                 isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
             )
         }
         if (connected) {
@@ -24396,7 +24459,7 @@ class ViewerSession(
         val groundSitting = _isGroundSitting.value
         val clearPosture = effectiveFly || seated || groundSitting
         _locomotion.update { cur ->
-            AoLocomotionState(
+            cur.copy(
                 forward = localForward,
                 strafe = localStrafe,
                 up = localUp,
@@ -24406,9 +24469,14 @@ class ViewerSession(
                 isSeated = seated,
                 isGroundSitting = groundSitting,
                 isFalling = if (clearPosture) false else cur.isFalling,
+                isPreJumping = if (clearPosture) false else cur.isPreJumping,
                 isJumping = if (clearPosture) false else cur.isJumping,
+                isLanding = if (clearPosture) false else cur.isLanding,
+                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                isFlyingSlow = if (effectiveFly) cur.isFlyingSlow else false,
                 isCrouching = if (clearPosture) false else cur.isCrouching,
                 isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
             )
         }
         if (_state.value == ConnectionState.CONNECTED) {

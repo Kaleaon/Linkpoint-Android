@@ -2887,4 +2887,523 @@ class AppearanceBakingPipelineTest {
             }
         }
     }
+
+    private fun solidRgbaJ2k(r: Int, g: Int, b: Int, a: Int): ByteArray = J2kEncoder.encode(
+        width = 16,
+        height = 16,
+        components = 4,
+        pixels = ByteArray(16 * 16 * 4) { idx ->
+            when (idx % 4) {
+                0 -> r.toByte()
+                1 -> g.toByte()
+                2 -> b.toByte()
+                else -> a.toByte()
+            }
+        },
+    ).bytes
+
+    private fun llWearableBytes(name: String, type: WearableType, textures: Map<Int, UUID>): ByteArray = buildString {
+        append("LLWearable version 22\n")
+        append(name).append('\n')
+        append("type ").append(type.code).append('\n')
+        append("parameters 0\n")
+        append("textures ").append(textures.size).append('\n')
+        for ((slot, id) in textures) {
+            append(slot).append(' ').append(id).append('\n')
+        }
+    }.toByteArray()
+
+    @Test
+    fun transientUniversalFetchFailurePreservesPriorBomAndSkirtTexturesAndSetsRetryableFailure() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val universalAssetId = UUID.randomUUID()
+        val leftArmUniTexId = UUID.randomUUID()
+        val aux2UniTexId = UUID.randomUUID()
+        val skirtUniTexId = UUID.randomUUID()
+
+        val universalBytes = llWearableBytes(
+            "BoM Universal",
+            WearableType.UNIVERSAL,
+            mapOf(
+                AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO to leftArmUniTexId,
+                AvatarTextureSlots.AUX2_UNIVERSAL_TATTOO to aux2UniTexId,
+                AvatarTextureSlots.SKIRT_UNIVERSAL_TATTOO to skirtUniTexId,
+            ),
+        )
+        val textureAssets = mapOf(
+            leftArmUniTexId to solidRgbaJ2k(210, 120, 15, 255),
+            aux2UniTexId to solidRgbaJ2k(125, 20, 205, 255),
+            skirtUniTexId to solidRgbaJ2k(40, 180, 90, 255),
+        )
+
+        val failUniversalFetch = java.util.concurrent.atomic.AtomicBoolean(false)
+        val uploadedById = java.util.concurrent.ConcurrentHashMap<UUID, J2kImage>()
+        val uploadCount = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                if (url.contains("clothing_id=$universalAssetId")) {
+                    return if (failUniversalFetch.get()) {
+                        HttpResponse(503, ByteArray(0))
+                    } else {
+                        HttpResponse(200, universalBytes)
+                    }
+                }
+                for ((texId, bytes) in textureAssets) {
+                    if (url.contains("texture_id=$texId")) return HttpResponse(200, bytes)
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    val dec = J2kDecoder.decode(body)
+                    val newAsset = UUID.randomUUID()
+                    uploadedById[newAsset] = dec
+                    uploadCount.incrementAndGet()
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+            onTransferRequest = { sim, transferId, _, _ ->
+                sim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val universalItem = InventoryItem(
+                    UUID.randomUUID(),
+                    rootId,
+                    "BoM Universal",
+                    5,
+                    18,
+                    "",
+                    universalAssetId,
+                    flags = WearableType.UNIVERSAL.code,
+                )
+                assertTrue(session.wearItem(universalItem))
+
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "initial BoM Succeeded") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Succeeded
+                }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial BoM AgentSetAppearance") {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
+                    val te = TextureEntry.parse(last.textureEntry) ?: return@awaitCondition false
+                    uploadedById.containsKey(te.face(AvatarTextureSlots.LEFTARM_BAKED).textureId) &&
+                        uploadedById.containsKey(te.face(AvatarTextureSlots.AUX2_BAKED).textureId) &&
+                        uploadedById.containsKey(te.face(AvatarTextureSlots.SKIRT_BAKED).textureId)
+                }
+
+                val initialTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                val priorLeftArmId = initialTe.face(AvatarTextureSlots.LEFTARM_BAKED).textureId
+                val priorAux2Id = initialTe.face(AvatarTextureSlots.AUX2_BAKED).textureId
+                val priorSkirtId = initialTe.face(AvatarTextureSlots.SKIRT_BAKED).textureId
+                assertEquals(3, uploadCount.get())
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, initialTe.face(AvatarTextureSlots.LEFTLEG_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, initialTe.face(AvatarTextureSlots.AUX1_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, initialTe.face(AvatarTextureSlots.AUX3_BAKED).textureId)
+
+                // Simulate a transient UNIVERSAL fetch failure and trigger a rebake.
+                failUniversalFetch.set(true)
+                val priorAppearanceCount = sim.appearancePackets.size
+                val priorUploads = uploadCount.get()
+                sim.inject(Messages.rebakeAvatarTextures(priorLeftArmId))
+
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "retryable Failed on universal fetch error") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Failed
+                }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "post-failure AgentSetAppearance") {
+                    sim.appearancePackets.size > priorAppearanceCount
+                }
+
+                val syncState = session.appearanceSyncState.value
+                assertTrue(
+                    "Expected retryable Failed state on transient UNIVERSAL fetch error, got $syncState",
+                    syncState is app.linkpoint.core.model.AppearanceSyncState.Failed && syncState.retryable,
+                )
+                assertEquals("Failed universal fetch must not upload replacement textures", priorUploads, uploadCount.get())
+
+                val postFailureTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                assertEquals("LEFTARM prior baked texture must be preserved", priorLeftArmId, postFailureTe.face(AvatarTextureSlots.LEFTARM_BAKED).textureId)
+                assertEquals("AUX2 prior baked texture must be preserved", priorAux2Id, postFailureTe.face(AvatarTextureSlots.AUX2_BAKED).textureId)
+                assertEquals("SKIRT prior baked texture must be preserved", priorSkirtId, postFailureTe.face(AvatarTextureSlots.SKIRT_BAKED).textureId)
+
+                val lastBakedField = ViewerSession::class.java.getDeclaredField("lastBakedTextures")
+                lastBakedField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val lastBakedMap = lastBakedField.get(session) as java.util.concurrent.ConcurrentHashMap<Int, UUID>
+                assertEquals(priorLeftArmId, lastBakedMap[BakedTextureLayer.LEFTARM.bakeIndex])
+                assertEquals(priorAux2Id, lastBakedMap[BakedTextureLayer.AUX2.bakeIndex])
+                assertEquals(priorSkirtId, lastBakedMap[BakedTextureLayer.SKIRT.bakeIndex])
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun universalNullAssetIdAndPartialMultiUniversalFailureLeaveUncachedAndFailRetryably() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val goodUniversalAssetId = UUID.randomUUID()
+        val badUniversalAssetId = UUID.randomUUID()
+        val leftArmUniTexId = UUID.randomUUID()
+
+        val goodUniversalBytes = llWearableBytes(
+            "Good BoM Universal",
+            WearableType.UNIVERSAL,
+            mapOf(AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO to leftArmUniTexId),
+        )
+        val leftArmJ2k = solidRgbaJ2k(180, 90, 45, 255)
+        val uploadCount = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$goodUniversalAssetId") -> HttpResponse(200, goodUniversalBytes)
+                url.contains("clothing_id=$badUniversalAssetId") -> HttpResponse(503, ByteArray(0))
+                url.contains("texture_id=$leftArmUniTexId") -> HttpResponse(200, leftArmJ2k)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    uploadCount.incrementAndGet()
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to UUID.randomUUID())).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        // Case 1: UNIVERSAL wearable with assetId == NULL_UUID and no prior baked textures.
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+            onTransferRequest = { sim, transferId, _, _ ->
+                sim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val nullAssetItemId = UUID.randomUUID()
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(sim.sessionId)
+                            .u32(2L)
+                            .u8(1)
+                            .uuid(nullAssetItemId)
+                            .uuid(Messages.NULL_UUID)
+                            .u8(WearableType.UNIVERSAL.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Failed on NULL_UUID universal") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Failed
+                }
+                val syncState = session.appearanceSyncState.value
+                assertTrue(
+                    "Expected retryable Failed state for NULL_UUID universal, got $syncState",
+                    syncState is app.linkpoint.core.model.AppearanceSyncState.Failed && syncState.retryable,
+                )
+                assertEquals(0, uploadCount.get())
+
+                val lastBakedField = ViewerSession::class.java.getDeclaredField("lastBakedTextures")
+                lastBakedField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val lastBakedMap = lastBakedField.get(session) as java.util.concurrent.ConcurrentHashMap<Int, UUID>
+
+                val lastHashesField = ViewerSession::class.java.getDeclaredField("lastBakeCacheHashes")
+                lastHashesField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val lastHashesMap = lastHashesField.get(session) as java.util.concurrent.ConcurrentHashMap<Int, UUID>
+
+                for (layer in listOf(
+                    BakedTextureLayer.SKIRT,
+                    BakedTextureLayer.LEFTARM,
+                    BakedTextureLayer.LEFTLEG,
+                    BakedTextureLayer.AUX1,
+                    BakedTextureLayer.AUX2,
+                    BakedTextureLayer.AUX3,
+                )) {
+                    assertFalse(
+                        "lastBakedTextures must remain uncached for failed ${layer.name}",
+                        lastBakedMap.containsKey(layer.bakeIndex),
+                    )
+                    assertFalse(
+                        "lastBakeCacheHashes must remain uncached for failed ${layer.name}",
+                        lastHashesMap.containsKey(layer.bakeIndex),
+                    )
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // Case 2: Two worn UNIVERSAL wearables where one succeeds and one fails.
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+            onTransferRequest = { sim, transferId, _, _ ->
+                sim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val goodUniversal = InventoryItem(
+                    UUID.randomUUID(),
+                    rootId,
+                    "Good BoM Universal",
+                    5,
+                    18,
+                    "",
+                    goodUniversalAssetId,
+                    flags = WearableType.UNIVERSAL.code,
+                )
+                val badUniversal = InventoryItem(
+                    UUID.randomUUID(),
+                    rootId,
+                    "Bad BoM Universal",
+                    5,
+                    18,
+                    "",
+                    badUniversalAssetId,
+                    flags = WearableType.UNIVERSAL.code,
+                )
+                assertTrue(session.wearItem(goodUniversal, replace = false))
+                assertTrue(session.wearItem(badUniversal, replace = false))
+
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Failed on partial universal fetch failure") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Failed
+                }
+                val syncState = session.appearanceSyncState.value
+                assertTrue(
+                    "Expected retryable Failed state when one of multiple UNIVERSAL wearables fails, got $syncState",
+                    syncState is app.linkpoint.core.model.AppearanceSyncState.Failed && syncState.retryable,
+                )
+                assertEquals(0, uploadCount.get())
+
+                val lastBakedField = ViewerSession::class.java.getDeclaredField("lastBakedTextures")
+                lastBakedField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val lastBakedMap = lastBakedField.get(session) as java.util.concurrent.ConcurrentHashMap<Int, UUID>
+
+                val lastHashesField = ViewerSession::class.java.getDeclaredField("lastBakeCacheHashes")
+                lastHashesField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val lastHashesMap = lastHashesField.get(session) as java.util.concurrent.ConcurrentHashMap<Int, UUID>
+
+                for (layer in listOf(
+                    BakedTextureLayer.SKIRT,
+                    BakedTextureLayer.LEFTARM,
+                    BakedTextureLayer.AUX1,
+                )) {
+                    assertFalse(
+                        "lastBakedTextures must remain uncached for failed ${layer.name}",
+                        lastBakedMap.containsKey(layer.bakeIndex),
+                    )
+                    assertFalse(
+                        "lastBakeCacheHashes must remain uncached for failed ${layer.name}",
+                        lastHashesMap.containsKey(layer.bakeIndex),
+                    )
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun parsedUniversalWithUnsetBomSlotsResolvesToInvisibleWithZeroUploads() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val universalAssetId = UUID.randomUUID()
+
+        val emptyUniversalBytes = llWearableBytes(
+            "Empty BoM Universal",
+            WearableType.UNIVERSAL,
+            emptyMap(),
+        )
+        val uploadCount = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$universalAssetId") -> HttpResponse(200, emptyUniversalBytes)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    uploadCount.incrementAndGet()
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to UUID.randomUUID())).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val universalItem = InventoryItem(
+                    UUID.randomUUID(),
+                    rootId,
+                    "Empty BoM Universal",
+                    5,
+                    18,
+                    "",
+                    universalAssetId,
+                    flags = WearableType.UNIVERSAL.code,
+                )
+                assertTrue(session.wearItem(universalItem))
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentCachedTexture query for unset BoM universal") {
+                    sim.cachedTextureQueries.isNotEmpty()
+                }
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Succeeded for unset BoM universal") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Succeeded
+                }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance for unset BoM universal") {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
+                    last.wearableData.size == 11
+                }
+
+                assertEquals("Legitimately unset BoM channels must require zero uploads", 0, uploadCount.get())
+                val te = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.SKIRT_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.LEFTARM_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.LEFTLEG_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX1_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX2_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX3_BAKED).textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

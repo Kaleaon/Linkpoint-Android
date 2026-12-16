@@ -81,8 +81,10 @@ class BackgroundAssetCacheEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sweepIntervalMs: Long = DEFAULT_SWEEP_INTERVAL_MS,
     private val writePurgeThresholdBytes: Long = DEFAULT_WRITE_PURGE_THRESHOLD_BYTES,
+    private val maxPendingWriteBytes: Long = MAX_PENDING_WRITE_BYTES,
     private val onOverviewChanged: ((CacheOverview) -> Unit)? = null,
 ) {
+    private val effectiveMaxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
     private data class PendingKey(val generation: Long, val bucket: CacheBucket, val key: String)
 
     private data class WriteRequest(
@@ -201,7 +203,9 @@ class BackgroundAssetCacheEngine(
         hooks: AvatarPrefetchHooks,
         pollIntervalMs: Long = DEFAULT_PREFETCH_POLL_MS,
         enabled: StateFlow<Boolean> = ALWAYS_ENABLED,
+        maxAvatars: Int = DEFAULT_PREFETCH_MAX_AVATARS,
     ) {
+        val safeMaxAvatars = maxAvatars.coerceAtLeast(0)
         prefetchJob?.cancel()
         prefetchJob = scope.launch(ioDispatcher) {
             var lastVersion = -1L
@@ -215,7 +219,12 @@ class BackgroundAssetCacheEngine(
                     val v = scene.structuralVersion
                     if (v != lastVersion) {
                         lastVersion = v
-                        val _ = prefetchAvatarAssets(scene, selfIdProvider(), hooks)
+                        val _ = prefetchAvatarAssets(
+                            scene = scene,
+                            selfId = selfIdProvider(),
+                            hooks = hooks,
+                            maxAvatars = safeMaxAvatars,
+                        )
                     }
                 }
                 if (enabled.value) {
@@ -400,6 +409,26 @@ class BackgroundAssetCacheEngine(
         publishTelemetry()
     }
 
+    /**
+     * Release queued write-behind heap copies under Android memory pressure.
+     *
+     * On [aggressive] trims, invalidates pending write-behind entries and drains buffered
+     * [WriteRequest] payloads from [writeQueue] so their `ByteArray` copies can be garbage-collected
+     * immediately without waiting for the writer coroutine to dequeue them.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        if (!aggressive) return
+        resetPendingWrites()
+        while (true) {
+            val req = writeQueue.tryReceive().getOrNull() ?: break
+            val pk = PendingKey(req.generation, req.bucket, req.key)
+            if (pendingWrites.remove(pk, req.data)) {
+                pendingWriteBytes.addAndGet(-req.data.size.toLong())
+            }
+        }
+        publishTelemetry()
+    }
+
     /** Detach hooks and cancel background coroutines cleanly. */
     fun stop() {
         detachCacheHooks()
@@ -455,7 +484,7 @@ class BackgroundAssetCacheEngine(
         val limit = cache.maxBytes()
         val payloadSize = data.size.toLong()
         if (limit <= 0L || payloadSize > limit) return false
-        if (pendingWriteBytes.get() + payloadSize > MAX_PENDING_WRITE_BYTES) return false
+        if (pendingWriteBytes.get() + payloadSize > effectiveMaxPendingWriteBytes) return false
         val copy = data.copyOf()
         val generation = cacheGeneration.get()
         val dirGeneration = expectedDirGeneration ?: currentDirGen
@@ -516,6 +545,7 @@ class BackgroundAssetCacheEngine(
         const val MAX_PENDING_WRITE_QUEUE: Int = 128
         const val MAX_PENDING_WRITE_BYTES: Long = 12L * 1024L * 1024L
         const val DEFAULT_PREFETCH_MAX_AVATARS: Int = 24
+        const val CONSTRAINED_PREFETCH_MAX_AVATARS: Int = 8
         private val ALWAYS_ENABLED: StateFlow<Boolean> = MutableStateFlow(true)
 
         private val BAKED_SLOTS_TO_PREFETCH = intArrayOf(
