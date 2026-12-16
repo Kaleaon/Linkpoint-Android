@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpCatalog
@@ -225,14 +226,6 @@ class McpInternetAndBridgeTest {
         assertEquals("192.168.4.15", pickedWifi)
     }
 
-    private fun awaitCondition(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!predicate() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10L)
-        }
-        assertTrue("Condition was not met within ${timeoutMs}ms", predicate())
-    }
-
     @Test
     fun `ViewerHost startup performs zero main-thread Keystore or sp_all operations when mcpEnabled is false`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -273,7 +266,9 @@ class McpInternetAndBridgeTest {
         assertEquals("", host.mcpRelayToken.value)
 
         // savedPasswordCount hydrates asynchronously on Dispatchers.IO without touching the main thread.
-        awaitCondition { host.savedPasswordCount.value == 2 }
+        val _ = runBlocking {
+            host.savedPasswordCount.awaitState(timeoutMs = 5_000L, what = "savedPasswordCount hydration") { it == 2 }
+        }
         assertEquals(0, rawPrefs.mainThreadGetAllCalls.get())
         assertTrue(rawPrefs.getAllCalls.get() >= 1)
         assertEquals("Keystore must remain untouched while mcpEnabled is false", 0, keyLoads.get())
@@ -289,11 +284,17 @@ class McpInternetAndBridgeTest {
 
         // Token rotation runs off the main thread and is not overwritten by subsequent ensureMcpTokensLoaded().
         host.rotateMcpBearerToken()
-        awaitCondition { host.mcpBearerToken.value.isNotEmpty() && host.mcpBearerToken.value != seededBearer }
-        val rotatedBearer = host.mcpBearerToken.value
+        val rotatedBearer = runBlocking {
+            host.mcpBearerToken.awaitState(timeoutMs = 5_000L, what = "rotated MCP bearer token") {
+                it.isNotEmpty() && it != seededBearer
+            }
+        }
         host.rotateMcpRelayToken()
-        awaitCondition { host.mcpRelayToken.value.isNotEmpty() && host.mcpRelayToken.value != seededRelay }
-        val rotatedRelay = host.mcpRelayToken.value
+        val rotatedRelay = runBlocking {
+            host.mcpRelayToken.awaitState(timeoutMs = 5_000L, what = "rotated MCP relay token") {
+                it.isNotEmpty() && it != seededRelay
+            }
+        }
         assertNotEquals(rotatedBearer, rotatedRelay)
 
         runBlocking { host.ensureMcpTokensLoaded() }
@@ -323,7 +324,10 @@ class McpInternetAndBridgeTest {
         val host = ViewerHost(app, prefs)
         assertEquals(0, mainThreadKeyLoads.get())
 
-        awaitCondition { host.mcpBearerToken.value.length >= 22 && host.mcpRelayToken.value.length >= 22 }
+        runBlocking {
+            val _ = host.mcpBearerToken.awaitState(timeoutMs = 5_000L, what = "MCP bearer token hydration") { it.length >= 22 }
+            val _ = host.mcpRelayToken.awaitState(timeoutMs = 5_000L, what = "MCP relay token hydration") { it.length >= 22 }
+        }
         assertNotEquals(host.mcpBearerToken.value, host.mcpRelayToken.value)
         assertEquals(0, mainThreadKeyLoads.get())
         assertEquals(1, keyLoads.get())

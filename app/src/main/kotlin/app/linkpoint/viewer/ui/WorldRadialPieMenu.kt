@@ -779,7 +779,6 @@ internal fun WorldRadialPieMenuContent(
                     Text(
                         text = slice.label,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.4.sp,
                         ),
@@ -824,8 +823,6 @@ internal fun WorldRadialPieMenuContent(
                     Text(
                         text = targetName,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = cs.onSurface,
@@ -837,7 +834,6 @@ internal fun WorldRadialPieMenuContent(
                     Text(
                         text = cancelLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.sp,
                             letterSpacing = 0.5.sp,
                             fontWeight = FontWeight.Medium,
                         ),

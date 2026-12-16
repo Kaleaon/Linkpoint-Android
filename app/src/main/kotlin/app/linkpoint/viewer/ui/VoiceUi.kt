@@ -104,6 +104,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.HeadTrackingStatus
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -630,12 +631,11 @@ fun VoiceControlsSheet(
             val content = captionState.formatTranscript()
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
-                    runCatching {
-                        ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(content.toByteArray(Charsets.UTF_8))
-                            out.flush()
-                        } != null
-                    }.getOrDefault(false)
+                    SafDocumentWriter.writeText(
+                        context = ctx,
+                        uri = uri,
+                        content = content,
+                    ).isSuccess
                 }
                 captionFeedback = if (saved) savedNotice else saveFailedNotice
             }
@@ -2111,12 +2111,11 @@ fun VoiceLiveCaptionOverlay(
             val content = captionState.formatTranscript()
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
-                    runCatching {
-                        ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(content.toByteArray(Charsets.UTF_8))
-                            out.flush()
-                        } != null
-                    }.getOrDefault(false)
+                    SafDocumentWriter.writeText(
+                        context = ctx,
+                        uri = uri,
+                        content = content,
+                    ).isSuccess
                 }
                 feedbackMessage = if (saved) savedNotice else saveFailedNotice
             }

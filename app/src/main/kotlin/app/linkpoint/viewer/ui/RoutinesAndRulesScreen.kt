@@ -629,8 +629,8 @@ private fun AutomationRuleCard(
                     onCheckedChange = onToggle,
                     enabled = enabled,
                     modifier = Modifier
-                        .semantics { contentDescription = rule.name }
-                        .testTag("automation_rule_toggle_${rule.id}"),
+                        .testTag("automation_rule_toggle_${rule.id}")
+                        .semantics { contentDescription = rule.name },
                 )
             }
             Text(

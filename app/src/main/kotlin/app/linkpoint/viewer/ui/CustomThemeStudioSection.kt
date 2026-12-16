@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,7 +52,9 @@ import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -104,7 +105,7 @@ internal fun CustomThemeStudioTabContent(
     ) {
         if (!errorMessage.isNullOrBlank()) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 color = cs.errorContainer,
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
                 modifier = Modifier
@@ -148,7 +149,7 @@ internal fun CustomThemeStudioTabContent(
 
         if (!statusMessage.isNullOrBlank()) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 color = lp.ok.copy(alpha = 0.14f),
                 border = BorderStroke(1.dp, lp.ok.copy(alpha = 0.45f)),
                 modifier = Modifier
@@ -179,7 +180,7 @@ internal fun CustomThemeStudioTabContent(
 
         if (contrastWarnings.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 color = lp.warn.copy(alpha = 0.12f),
                 border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.40f)),
                 modifier = Modifier
@@ -214,7 +215,7 @@ internal fun CustomThemeStudioTabContent(
                         )
                         Text(
                             text = contrastWarnings.joinToString(" · ") { warning ->
-                                "${warning.label}: ${String.format(Locale.US, "%.1f", warning.ratio)}:1"
+                                "${warning.label}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = cs.onSurfaceVariant,
@@ -268,7 +269,7 @@ internal fun CustomThemeStudioTabContent(
                                 ?: fallbackColors[token.key]
                                 ?: draftTheme.colors["ink"]
                                 ?: "#FFFFFF"
-                            ).uppercase(Locale.US)
+                            ).uppercase(Locale.ROOT)
                         val swatchColor = CustomThemeCodec.parseHexToColor(resolvedHex) ?: cs.primary
                         TokenSwatchTile(
                             token = token,
@@ -299,7 +300,7 @@ private fun TokenSwatchTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
+    val shape = MaterialTheme.shapes.small
 
     Surface(
         shape = shape,
@@ -360,7 +361,7 @@ internal fun CustomThemeStudioFooter(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
-    val buttonShape = RoundedCornerShape(8.dp)
+    val buttonShape = MaterialTheme.shapes.small
 
     Surface(
         color = cs.surfaceContainerLow,
@@ -451,7 +452,7 @@ private fun StudioSecondaryFooterButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
+    val shape = MaterialTheme.shapes.small
 
     Surface(
         shape = shape,
@@ -489,8 +490,9 @@ internal fun TokenColorPickerDialog(
     onColorChange: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialColor = remember(initialHex) {
-        CustomThemeCodec.parseHexToColor(initialHex) ?: Color.White
+    val cs = MaterialTheme.colorScheme
+    val initialColor = remember(initialHex, cs.surface) {
+        CustomThemeCodec.parseHexToColor(initialHex) ?: cs.surface
     }
     val initialHsv = remember(initialColor) { colorToHsv(initialColor) }
     var hue by remember(token.key) { mutableFloatStateOf(initialHsv[0]) }
@@ -500,7 +502,6 @@ internal fun TokenColorPickerDialog(
     var hexError by remember(token.key) { mutableStateOf<String?>(null) }
 
     val currentColor = hsvToColor(hue, saturation, value)
-    val cs = MaterialTheme.colorScheme
 
     fun applyHsv(nextH: Float, nextS: Float, nextV: Float) {
         hue = nextH
@@ -512,7 +513,7 @@ internal fun TokenColorPickerDialog(
         onColorChange(nextHex)
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(
@@ -598,14 +599,15 @@ internal fun TokenColorPickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (presetHex in QUICK_PICKER_SWATCHES) {
-                        val presetColor = CustomThemeCodec.parseHexToColor(presetHex) ?: Color.White
+                        val presetColor = CustomThemeCodec.parseHexToColor(presetHex) ?: cs.surface
+                        val swatchShape = MaterialTheme.shapes.extraSmall
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(swatchShape)
                                 .background(presetColor)
-                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(6.dp))
+                                .border(1.dp, cs.outlineVariant, swatchShape)
                                 .clickable(role = Role.Button) {
                                     val hsv = colorToHsv(presetColor)
                                     applyHsv(hsv[0], hsv[1], hsv[2])
@@ -660,7 +662,10 @@ private fun ColorChannelSlider(
             valueRange = valueRange,
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = label },
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueText
+                },
         )
     }
 }

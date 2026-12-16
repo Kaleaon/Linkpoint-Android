@@ -849,8 +849,9 @@ class VoiceController(
             s.state.collect {
                 synchronized(sessionStateLock) {
                     if (session !== s) return@synchronized
-                    _state.value = it
-                    if (!continuityTerminated && (it == VoiceSessionState.CONNECTING || it == VoiceSessionState.CONNECTED)) {
+                    val latestState = s.state.value
+                    _state.value = latestState
+                    if (!continuityTerminated && (latestState == VoiceSessionState.CONNECTING || latestState == VoiceSessionState.CONNECTED)) {
                         _voiceContinuityActive.value = true
                     }
                 }
@@ -858,8 +859,10 @@ class VoiceController(
         }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.failure.collect {
-                if (session !== s) return@collect
-                _failure.value = it
+                synchronized(sessionStateLock) {
+                    if (session !== s) return@synchronized
+                    _failure.value = s.failure.value
+                }
             }
         }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1023,9 +1026,11 @@ class VoiceController(
             // The session object stays reachable through the flows so the
             // app can read the failure; a later join replaces it.
             // Recovery-driven joins defer continuity decisions to launchRecovery().
-            if (!isRecovery) {
-                synchronized(sessionStateLock) {
-                    if (session === s) {
+            synchronized(sessionStateLock) {
+                if (session === s) {
+                    _failure.value = s.failure.value
+                    _state.value = s.state.value
+                    if (!isRecovery) {
                         val hasPendingOffline = synchronized(offlineRecoveryLock) { pendingOfflineRecovery != null }
                         if (!hasPendingOffline && iceRetryJob?.isActive != true) {
                             continuityTerminated = true

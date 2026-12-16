@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,7 +48,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value), layout = LayoutPacks.DEFAULT) {
+            val paletteKey by app.host.palette.collectAsState()
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = LayoutPacks.DEFAULT) {
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
             }
         }
@@ -93,10 +96,12 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val customTheme by app.host.customTheme.collectAsState()
             LinkpointTheme(
-                palette = Palettes.byKey(app.host.palette.value),
+                palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
-                customTheme = app.host.customTheme.value,
+                customTheme = customTheme,
             ) {
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
             }
