@@ -9789,22 +9789,34 @@ class ViewerSession(
     /**
      * Update an inventory item's description, permissions, and/or sale settings via AISv3
      * `PATCH /item/{itemId}` with automatic UDP `UpdateInventoryItem` fallback.
-     * Enforces [InventoryItem.effectiveAllowedMask] clamping so disallowed permission bits
-     * are never sent to the grid.
+     * Rejects read-only targets (Library, links, Trash, Current Outfit), enforces
+     * [InventoryItem.effectiveAllowedMask] clamping, and enforces Second Life's Next-Owner
+     * Copy-or-Transfer invariant so invalid permission masks are never sent to the grid.
      */
     suspend fun updateInventoryItemPropertiesAsync(
         itemId: UUID,
         update: InventoryItemPropertiesUpdate,
     ): InventoryItem {
         requireConnected()
-        val currentItem = _inventory.value.findItem(itemId)
+        val state = _inventory.value
+        val currentItem = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
         requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
+        require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before editing its properties." }
+        require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
         val allowed = currentItem.effectiveAllowedMask()
         val cleanName = update.name?.trim()?.take(63)?.takeIf { it.isNotEmpty() }
         val cleanDescription = update.description?.take(127)
         val clampedNextOwner = update.nextOwnerMask?.let { requested ->
-            (requested and allowed) or (currentItem.nextOwnerMask and InventoryPermissions.PERM_CMT.inv())
+            val clamped = (requested and allowed) or (currentItem.nextOwnerMask and InventoryPermissions.PERM_CMT.inv())
+            val allowedCopyOrTransfer = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER
+            if ((allowed and allowedCopyOrTransfer) != 0L) {
+                require((clamped and allowedCopyOrTransfer) != 0L) {
+                    "Next-owner permissions must keep either Copy or Transfer enabled."
+                }
+            }
+            clamped
         }
         val clampedGroup = update.groupMask?.let { requested ->
             (requested and allowed) or (currentItem.groupMask and InventoryPermissions.PERM_CMT.inv())
