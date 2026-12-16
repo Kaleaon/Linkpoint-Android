@@ -98,6 +98,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -122,6 +123,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -165,9 +167,6 @@ internal data class TopRecipientTotal(
 
 internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
-
-    private val receiptTimeFmt: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -300,10 +299,17 @@ internal object TransactionsLogic {
         return "linkpoint-linden-ledger-$dateStr.csv"
     }
 
-    fun formatReceiptText(notice: PaymentNotice): String {
-        val timeText = Instant.ofEpochMilli(notice.timestampMs)
-            .atZone(ZoneId.systemDefault())
-            .format(receiptTimeFmt)
+    fun formatReceiptText(
+        notice: PaymentNotice,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val timeText = LocaleFormatters.formatLocalizedDateTime(
+            timestampMs = notice.timestampMs,
+            timeStyle = FormatStyle.MEDIUM,
+            zoneId = zoneId,
+            locale = locale,
+        )
         val signedAmount = when (notice.direction) {
             PaymentDirection.OUTGOING -> "-L$ ${notice.amount}"
             PaymentDirection.INCOMING -> "+L$ ${notice.amount}"
@@ -946,7 +952,10 @@ fun TransactionsScreen(
     }
 
     selectedReceipt?.let { receipt ->
-        val formattedReceipt = remember(receipt) { TransactionsLogic.formatReceiptText(receipt) }
+        val locale = Locale.getDefault()
+        val formattedReceipt = remember(receipt, locale) {
+            TransactionsLogic.formatReceiptText(receipt, locale = locale)
+        }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             shape = MaterialTheme.shapes.large,
