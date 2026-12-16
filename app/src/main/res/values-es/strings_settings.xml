@@ -585,6 +585,13 @@
     <string name="settings_mcp_hud_kill_switch">Interruptor de matar</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">El nombre del cliente suministrado por relé no es verificado — confirma la acción y los argumentos cuidadosamente.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s quiere ejecutar %2$s (%3$s)</string>
+    <string name="settings_mouselook_self_visibility_hide_all">Ocultar todo</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">Ocultar solo la cabeza</string>
+    <string name="settings_mouselook_self_visibility_show_all">Mostrar todo</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">Oculta el cuerpo de tu avatar y todos los anexos corporales en primera persona.</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">Oculta la cabeza, los ojos y los anexos de la cabeza mientras mantiene visibles el cuerpo y los objetos en mano.</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">Muestra todo el cuerpo de tu avatar y todos sus anexos durante la vista subjetiva.</string>
+    <string name="settings_mouselook_self_visibility_title">Visibilidad propia en vista subjetiva</string>
     <string name="settings_notification_channel_shortcut">Ajustes del canal de Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Ajustes de notificación</string>
     <string name="settings_notifications_allow_button">Permitir notificaciones</string>

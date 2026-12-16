@@ -576,6 +576,13 @@
     <string name="settings_mcp_hud_kill_switch">Kill Switch</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">Relay-supplied client name is unverified — confirm the action and arguments carefully.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s wants to run %2$s (%3$s)</string>
+    <string name="settings_mouselook_self_visibility_hide_all">Hide All</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">Hide Head Only</string>
+    <string name="settings_mouselook_self_visibility_show_all">Show All</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">Hides your avatar body and all body attachments while in first-person Mouselook.</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">Hides your classic head, eyes, and head-region attachments while keeping body and held attachments visible in Mouselook.</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">Renders your full avatar body and all body attachments during Mouselook.</string>
+    <string name="settings_mouselook_self_visibility_title">Mouselook Self Visibility</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_notifications_allow_button">Allow Notifications</string>

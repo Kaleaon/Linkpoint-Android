@@ -557,6 +557,13 @@
     <string name="settings_mcp_hud_kill_switch">キルスイッチ</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">クライアント名が変更されていないため、アクションと引数を慎重に確認します。</string>
     <string name="settings_mcp_hud_wants_to_run">%1$sは%2$s(%3$s)を実行したい</string>
+    <string name="settings_mouselook_self_visibility_hide_all">すべて非表示</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">頭部のみ非表示</string>
+    <string name="settings_mouselook_self_visibility_show_all">すべて表示</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">一人称マウスルック中にアバター本体とすべての装着物を非表示にします。</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">マウスルック中に頭部・目・頭部装着物を非表示にし、体や手に持った装着物は表示したままにします。</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">マウスルック中にアバター本体とすべての装着物を表示します。</string>
+    <string name="settings_mouselook_self_visibility_title">マウスルック時の自分の表示</string>
     <string name="settings_notification_channel_shortcut">Android チャンネル設定 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">通知設定</string>
     <string name="settings_notifications_allow_button">通知を許可</string>

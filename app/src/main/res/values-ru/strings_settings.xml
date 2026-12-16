@@ -599,6 +599,13 @@
     <string name="settings_mcp_hud_kill_switch">Аварийный стоп</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">Имя клиента от ретранслятора не проверено — внимательно проверьте действие и параметры.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s хочет выполнить %2$s (%3$s)</string>
+    <string name="settings_mouselook_self_visibility_hide_all">Скрыть всё</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">Скрыть только голову</string>
+    <string name="settings_mouselook_self_visibility_show_all">Показать всё</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">Скрывает тело аватара и все прикрепления в режиме от первого лица.</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">Скрывает голову, глаза и прикрепления области головы, оставляя тело и предметы в руках видимыми.</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">Отображает всё тело аватара и все прикрепления в режиме от первого лица.</string>
+    <string name="settings_mouselook_self_visibility_title">Видимость аватара от первого лица</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
     <string name="settings_notifications_allow_button">Разрешить уведомления</string>

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.mcp.McpAccessScope
@@ -141,7 +142,12 @@ internal class ViewerHostSettingsBackupController(
             host.worldHaptics.cancelAll()
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
-        host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
+        val reloadedMouselookVis = prefs.mouselookSelfVisibility
+        host.mouselookSelfVisibility.value = reloadedMouselookVis
+        host.hideSelfInMouselook.value = reloadedMouselookVis != MouselookSelfVisibility.SHOW_ALL
+        host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
+            mouselookSelfVisibility = reloadedMouselookVis,
+        )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host.audioSettings.value = AudioSettings.load(prefs)
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())

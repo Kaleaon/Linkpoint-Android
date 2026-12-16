@@ -35,6 +35,7 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
@@ -2370,7 +2371,10 @@ class ViewerHost(
     /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
     val showRenderStats = MutableStateFlow(prefs.showRenderStats)
 
-    /** Hide own avatar & worn body attachments automatically when camera is in Mouselook. */
+    /** Controls self avatar & attachment visibility while camera is in Mouselook. */
+    val mouselookSelfVisibility = MutableStateFlow(prefs.mouselookSelfVisibility)
+
+    /** Backward-compatible boolean flow; prefer [mouselookSelfVisibility]. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
 
     /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
@@ -2418,7 +2422,9 @@ class ViewerHost(
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
 
     /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
-    val renderDebugFilter = MutableStateFlow(RenderDebugFilter(hideSelfInMouselook = prefs.hideSelfInMouselook))
+    val renderDebugFilter = MutableStateFlow(
+        RenderDebugFilter(mouselookSelfVisibility = prefs.mouselookSelfVisibility),
+    )
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
@@ -7599,10 +7605,17 @@ class ViewerHost(
         bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
     }
 
+    fun setMouselookSelfVisibility(mode: MouselookSelfVisibility) {
+        prefs.mouselookSelfVisibility = mode
+        mouselookSelfVisibility.value = mode
+        hideSelfInMouselook.value = mode != MouselookSelfVisibility.SHOW_ALL
+        renderDebugFilter.value = renderDebugFilter.value.copy(mouselookSelfVisibility = mode)
+    }
+
     fun setHideSelfInMouselook(enabled: Boolean) {
-        prefs.hideSelfInMouselook = enabled
-        hideSelfInMouselook.value = enabled
-        renderDebugFilter.value = renderDebugFilter.value.copy(hideSelfInMouselook = enabled)
+        setMouselookSelfVisibility(
+            if (enabled) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL,
+        )
     }
 
     /**
@@ -7959,7 +7972,7 @@ class ViewerHost(
             fovDegrees = 60f,
             drawDistanceMeters = drawDistanceMeters.value,
             waterHeight = region?.waterHeight ?: 20f,
-            filter = RenderDebugFilter(hideSelfInMouselook = hideSelfInMouselook.value),
+            filter = RenderDebugFilter(mouselookSelfVisibility = mouselookSelfVisibility.value),
             drawnCount = 0,
             inSightTotalCount = diagObjects.size,
             regionObjectCount = allObjects.size,

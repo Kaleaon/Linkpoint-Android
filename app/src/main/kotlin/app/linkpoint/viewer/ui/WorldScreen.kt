@@ -674,7 +674,7 @@ fun WorldScreen(
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val showRenderStats by host.showRenderStats.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     val performHaptic = rememberHapticPerformer()
@@ -850,7 +850,6 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
-    val deviceTier by host.deviceTierState.collectAsState()
     var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     var phototoolsCaptureMode by rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
@@ -1174,10 +1173,10 @@ fun WorldScreen(
         }
     }
 
-    LaunchedEffect(renderer, hideSelfMouselook, renderDebugFilter) {
+    LaunchedEffect(renderer, mouselookSelfVisibility, renderDebugFilter) {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
-                hideSelfInMouselook = hideSelfMouselook,
+                mouselookSelfVisibility = mouselookSelfVisibility,
                 showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
                 showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
                 showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,

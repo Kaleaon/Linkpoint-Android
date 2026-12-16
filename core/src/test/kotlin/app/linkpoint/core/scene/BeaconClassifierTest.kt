@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -172,9 +173,12 @@ class BeaconClassifierTest {
         assertFalse(withHighlight.hasActiveCategoryBeacons)
         assertTrue(withHighlight.hasActiveDiagnosticOverlays)
 
-        val cleared = withSound.copy(highlightTransparent = true, hideSelfInMouselook = false).clearDiagnosticOverlays()
+        val cleared = withSound
+            .copy(highlightTransparent = true, mouselookSelfVisibility = MouselookSelfVisibility.SHOW_ALL)
+            .clearDiagnosticOverlays()
         assertFalse(cleared.hasActiveCategoryBeacons)
         assertFalse(cleared.hasActiveDiagnosticOverlays)
+        assertEquals(MouselookSelfVisibility.SHOW_ALL, cleared.mouselookSelfVisibility)
         assertFalse(cleared.hideSelfInMouselook)
     }
 }

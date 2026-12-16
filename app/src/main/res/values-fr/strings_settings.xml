@@ -585,6 +585,13 @@
     <string name="settings_mcp_hud_kill_switch">Tuer l\'interrupteur</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">Le nom du client fourni par relais n\'est pas vérifié — confirmez soigneusement l\'action et les arguments.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s veut exécuter %2$s (%3$s)</string>
+    <string name="settings_mouselook_self_visibility_hide_all">Tout masquer</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">Masquer la tête uniquement</string>
+    <string name="settings_mouselook_self_visibility_show_all">Tout afficher</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">Masque le corps de votre avatar et tous ses attachements en vue subjective.</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">Masque la tête, les yeux et les attachements de la tête tout en gardant le corps et les objets tenus visibles.</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">Affiche l’intégralité du corps de votre avatar et tous ses attachements en vue subjective.</string>
+    <string name="settings_mouselook_self_visibility_title">Visibilité de soi en vue subjective</string>
     <string name="settings_notification_channel_shortcut">Paramètres du canal Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Paramètres de notification</string>
     <string name="settings_notifications_allow_button">Autoriser les notifications</string>

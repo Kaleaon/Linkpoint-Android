@@ -1385,6 +1385,7 @@ object WorldRenderOptimization {
         ownerJellyDolled: Boolean,
         distSq: Float,
         maxDistanceMeters: Float,
+        attachmentPoint: Int = 0,
     ): Boolean {
         val isolated = filter.isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -1401,6 +1402,7 @@ object WorldRenderOptimization {
             isSculpt = isSculpt,
             isPrim = isPrim,
             isMouselook = isMouselook,
+            attachmentPoint = attachmentPoint,
         )
     }
 }
