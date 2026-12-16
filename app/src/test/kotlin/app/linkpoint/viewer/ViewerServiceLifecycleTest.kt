@@ -46,6 +46,7 @@ class ViewerServiceLifecycleTest {
         var fakeSdkInt: Int = Build.VERSION_CODES.VANILLA_ICE_CREAM,
         var fakeHasMicPerm: Boolean = true,
         var fakeHasLiveHost: Boolean = false,
+        var fakeHostEffectiveState: ConnectionState? = null,
     ) : ViewerService() {
         val events = mutableListOf<String>()
         val startedForegroundTypes = mutableListOf<Int>()
@@ -163,6 +164,8 @@ class ViewerServiceLifecycleTest {
         override fun syncWifiLock() {
             syncWifiLockCount++
         }
+
+        override fun resolveHostEffectiveConnectionState(): ConnectionState? = fakeHostEffectiveState
     }
 
     @Before
@@ -692,6 +695,72 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `resolveForegroundServiceConnectionState maps DISCONNECTED to RECONNECTING during active auto-reconnect`() {
+        val resolvedDuringBackoff = resolveForegroundServiceConnectionState(
+            connectionState = ConnectionState.DISCONNECTED,
+            loginInProgress = false,
+            autoReconnectActive = true,
+        )
+        assertEquals(ConnectionState.RECONNECTING, resolvedDuringBackoff)
+
+        // When both autoReconnectActive and loginInProgress are true (Attempting + LoginUi.Working),
+        // RECONNECTING takes precedence so the notification title remains reconnecting.
+        val resolvedDuringAttempt = resolveForegroundServiceConnectionState(
+            connectionState = ConnectionState.DISCONNECTED,
+            loginInProgress = true,
+            autoReconnectActive = true,
+        )
+        assertEquals(ConnectionState.RECONNECTING, resolvedDuringAttempt)
+
+        // LOGGING_OUT must never be remapped to RECONNECTING.
+        assertEquals(
+            ConnectionState.LOGGING_OUT,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.LOGGING_OUT,
+                loginInProgress = true,
+                autoReconnectActive = true,
+            ),
+        )
+
+        val notificationInfo = ConnectionNotificationInfo(
+            connectionState = resolvedDuringBackoff,
+            gridName = "Second Life",
+            statusOverride = "Waiting for network…",
+        )
+        assertEquals("Linkpoint · Reconnecting (Second Life)", notificationInfo.formatTitle())
+        assertEquals("Waiting for network…", notificationInfo.formatContentText())
+    }
+
+    @Test
+    fun `reconcileForegroundServiceOnForegroundReturn recovers service when autoReconnectActive is true`() {
+        val startOrder = mutableListOf<String>()
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = false,
+                loginInProgress = false,
+                autoReconnectActive = true,
+                onStartService = { status -> startOrder += "start:$status" },
+                onSync = { status -> startOrder += "sync:$status" },
+            ),
+        )
+        assertEquals(listOf("start:Reconnecting…", "sync:Reconnecting…"), startOrder)
+
+        val runningOrder = mutableListOf<String>()
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = true,
+                loginInProgress = true,
+                autoReconnectActive = true,
+                onStartService = { status -> runningOrder += "start:$status" },
+                onSync = { status -> runningOrder += "sync:$status" },
+            ),
+        )
+        assertEquals(listOf("sync:Reconnecting…"), runningOrder)
+    }
+
+    @Test
     fun `reconcileForegroundServiceOnForegroundReturn recovers service when loginInProgress is true`() {
         val startOrder = mutableListOf<String>()
         assertTrue(
@@ -1165,6 +1234,139 @@ class ViewerServiceLifecycleTest {
         assertTrue(updated)
         assertEquals(1, service.startedForegroundTypes.size)
         assertEquals(listOf("Reconnecting…"), service.inPlaceNotifications)
+    }
+
+    @Test
+    fun `updateNotification syncs Wi-Fi lock after updating lastConnectionState and keeps session active while RECONNECTING`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM)
+        val startIntent = FakeIntent(
+            booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+            strings = mapOf(
+                ViewerService.EXTRA_STATE to ConnectionState.CONNECTED.name,
+                ViewerService.EXTRA_GRID_NAME to "Second Life",
+                ViewerService.EXTRA_STATUS to "Connected",
+            ),
+        )
+        service.onStartCommand(startIntent, 0, 90)
+        assertEquals(1, service.syncWifiLockCount)
+        assertTrue(service.isSessionActive())
+
+        val waitingUpdated = ViewerService.updateNotification(
+            context = service,
+            statusText = "Waiting for network…",
+            connectionState = ConnectionState.RECONNECTING,
+            gridName = "Second Life",
+        )
+        assertTrue(waitingUpdated)
+        assertEquals(ConnectionState.RECONNECTING, service.lastConnectionState)
+        assertTrue("RECONNECTING must keep ViewerService.isSessionActive() true", service.isSessionActive())
+        assertEquals(2, service.syncWifiLockCount)
+        val title = ConnectionNotificationInfo(
+            connectionState = service.lastConnectionState,
+            gridName = service.lastGridName,
+            statusOverride = service.lastStatusText,
+        ).formatTitle()
+        assertEquals("Linkpoint · Reconnecting (Second Life)", title)
+
+        val disconnectedUpdated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.DISCONNECTED,
+        )
+        assertTrue(disconnectedUpdated)
+        assertEquals(ConnectionState.DISCONNECTED, service.lastConnectionState)
+        assertFalse("DISCONNECTED must mark ViewerService.isSessionActive() false", service.isSessionActive())
+        assertEquals(3, service.syncWifiLockCount)
+    }
+
+    @Test
+    fun `ACTION_TOGGLE_MASTER_MUTE and onStartCommand fallback preserve resolved RECONNECTING state`() {
+        val service = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHostEffectiveState = ConnectionState.RECONNECTING,
+        )
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+                strings = mapOf(
+                    ViewerService.EXTRA_STATE to ConnectionState.RECONNECTING.name,
+                    ViewerService.EXTRA_GRID_NAME to "Second Life",
+                    ViewerService.EXTRA_STATUS to "Reconnecting (2/10)…",
+                ),
+            ),
+            0,
+            91,
+        )
+        assertEquals(ConnectionState.RECONNECTING, service.lastConnectionState)
+        assertTrue(service.isSessionActive())
+
+        // Toggling master mute while host reports RECONNECTING preserves RECONNECTING.
+        val muteRes1 = service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_TOGGLE_MASTER_MUTE),
+            0,
+            92,
+        )
+        assertEquals(Service.START_NOT_STICKY, muteRes1)
+        assertEquals(ConnectionState.RECONNECTING, service.lastConnectionState)
+        assertTrue(service.isSessionActive())
+        assertTrue(service.lastMasterMuted)
+
+        // Even if host transiently reports raw DISCONNECTED, ACTION_TOGGLE_MASTER_MUTE preserves RECONNECTING.
+        service.fakeHostEffectiveState = ConnectionState.DISCONNECTED
+        val muteRes2 = service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_TOGGLE_MASTER_MUTE),
+            0,
+            93,
+        )
+        assertEquals(Service.START_NOT_STICKY, muteRes2)
+        assertEquals(ConnectionState.RECONNECTING, service.lastConnectionState)
+        assertTrue(service.isSessionActive())
+        assertFalse(service.lastMasterMuted)
+
+        // onStartCommand without EXTRA_STATE falls back to resolved host state or preserves running state.
+        service.fakeHostEffectiveState = ConnectionState.RECONNECTING
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Reconnecting (3/10)…"),
+            ),
+            0,
+            94,
+        )
+        assertEquals(ConnectionState.RECONNECTING, service.lastConnectionState)
+
+        service.fakeHostEffectiveState = ConnectionState.DISCONNECTED
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Reconnecting (4/10)…"),
+            ),
+            0,
+            95,
+        )
+        assertEquals(ConnectionState.RECONNECTING, service.lastConnectionState)
+
+        // Pure helper unit assertions.
+        assertEquals(
+            ConnectionState.RECONNECTING,
+            resolveActionToggleMuteConnectionState(ConnectionState.DISCONNECTED, ConnectionState.RECONNECTING),
+        )
+        assertEquals(
+            ConnectionState.CONNECTED,
+            resolveActionToggleMuteConnectionState(ConnectionState.CONNECTED, ConnectionState.RECONNECTING),
+        )
+        assertEquals(
+            ConnectionState.RECONNECTING,
+            resolveServiceStartConnectionState(null, ConnectionState.RECONNECTING, ConnectionState.CONNECTED),
+        )
+        assertEquals(
+            ConnectionState.RECONNECTING,
+            resolveServiceStartConnectionState(null, ConnectionState.DISCONNECTED, ConnectionState.RECONNECTING),
+        )
+        assertEquals(
+            ConnectionState.CONNECTING,
+            resolveServiceStartConnectionState(ConnectionState.CONNECTING.name, ConnectionState.DISCONNECTED, ConnectionState.CONNECTED),
+        )
     }
 
     @Test
