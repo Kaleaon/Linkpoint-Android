@@ -348,6 +348,12 @@ class GpuTextures(
     /** Inspect any already-uploaded GPU texture variant (media, SRGB, LINEAR, or TANGENT_NORMAL) without triggering a fetch. */
     fun peekAnyResident(id: UUID): GpuTexture? = coordinator.peekAnyResident(id)
 
+    /**
+     * Return a resident media texture for [id] without triggering asset fetches or priority
+     * queueing when no media frame has arrived yet. Refreshes media last-used timestamp on hit.
+     */
+    fun getResidentMedia(id: UUID): GpuTexture? = coordinator.getResidentMedia(id)
+
     /** True when this texture is already resident on the GPU at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
 

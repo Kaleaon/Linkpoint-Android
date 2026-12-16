@@ -424,6 +424,15 @@ class SharedTextureCacheCoordinator<T : Any>(
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): T? = mediaTextures[id] ?: textures[TextureCacheKey(id, normalizeColorSpace(colorSpace), usage)]
 
+    /**
+     * Return a resident media texture for [id] without touching [textures], [sharedPool], or
+     * [fetcher] on a miss. Refreshes [mediaLastUsed] on hit so active media textures are not
+     * pruned while bound.
+     */
+    fun getResidentMedia(id: UUID): T? = mediaTextures[id]?.also {
+        mediaLastUsed[id] = clockMs()
+    }
+
     /** Inspect any resident variant of [id] (media, SRGB, LINEAR, or TANGENT_NORMAL) without triggering a fetch. */
     fun peekAnyResident(id: UUID): T? = mediaTextures[id]
         ?: textures[TextureCacheKey(id, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR)]

@@ -440,11 +440,7 @@ internal class GlesTextureCache(
      * Return a resident media texture for [id] without triggering asset fetches or priority
      * queueing when no media frame has arrived yet. Refreshes media last-used timestamp on hit.
      */
-    fun getResidentMedia(id: UUID): GlesTexture? = if (peekResident(id) != null) {
-        get(id, highPriority = false)
-    } else {
-        null
-    }
+    fun getResidentMedia(id: UUID): GlesTexture? = coordinator.getResidentMedia(id)
 
     fun updateMediaFrame(
         id: UUID,
