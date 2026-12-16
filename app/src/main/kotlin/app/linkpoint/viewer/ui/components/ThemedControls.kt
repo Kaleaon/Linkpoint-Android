@@ -307,6 +307,14 @@ fun ThemedButton(
  * When [errorMessage] is non-blank, sets `isError`, attaches TalkBack `SemanticsProperties.Error`
  * via [Modifier.linkpointFieldError], and renders a polite live-region `supportingText` if the
  * caller did not provide custom [supportingText].
+ *
+ * When [accessibilityLabel] is non-blank, attaches `SemanticsProperties.ContentDescription` via
+ * [Modifier.linkpointFieldLabel] so TalkBack announces a persistent accessible name even when
+ * [label] is omitted (for example, compact single-row inputs paired with an adjacent button or an
+ * external header label). On `OutlinedTextField`, setting `contentDescription` can override merged
+ * [label] text in some TalkBack versions; prefer [label] for standard form inputs and supply
+ * [accessibilityLabel] only when [label] is `null` or when intentionally overriding the spoken
+ * name.
  */
 @Composable
 fun ThemedTextField(
@@ -330,6 +338,7 @@ fun ThemedTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     shape: Shape? = null,
+    accessibilityLabel: String? = null,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -349,7 +358,9 @@ fun ThemedTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.linkpointFieldError(errorMessage),
+        modifier = modifier
+            .linkpointFieldLabel(accessibilityLabel)
+            .linkpointFieldError(errorMessage),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
