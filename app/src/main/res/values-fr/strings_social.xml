@@ -399,6 +399,14 @@
     <string name="social_info_wear_replace_desc">Remplacer la pièce jointe existante sur le point par défaut</string>
     <string name="social_info_you_will_forfeit_your_group">Vous perdrez votre rôle et votre titre de groupe à moins d\'être réinvité.</string>
     <string name="social_outfit_attach_item_title">Joindre %1$s</string>
+    <string name="social_people_friends_search_clear">Effacer la recherche d\'amis</string>
+    <string name="social_people_friends_search_empty">Aucun ami ne correspond à votre recherche.</string>
+    <string name="social_people_friends_search_label">Rechercher des amis</string>
+    <string name="social_people_friends_search_placeholder">Filtrer par nom ou UUID</string>
+    <string name="social_people_friends_sort_button">Trier : %1$s</string>
+    <string name="social_people_friends_sort_name_asc">Nom (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">Nom (Z–A)</string>
+    <string name="social_people_friends_sort_status">Statut en ligne</string>
     <string name="social_people_hub_tab_contacts">Contacts</string>
     <string name="social_people_hub_tab_friends">Amis</string>
     <string name="social_people_hub_tab_groups">Groupes</string>

@@ -441,6 +441,14 @@
     <string name="social_info_wear_replace_desc">يستعاض عن الملحق الحالي بنقطة التقصير</string>
     <string name="social_info_you_will_forfeit_your_group">ستخسرين دوركِ الجماعي و عنوانكِ ما لم تُعاد دعوتكِ</string>
     <string name="social_outfit_attach_item_title">إرفاق %1$s</string>
+    <string name="social_people_friends_search_clear">مسح بحث الأصدقاء</string>
+    <string name="social_people_friends_search_empty">لا يوجد أصدقاء يطابقون بحثك.</string>
+    <string name="social_people_friends_search_label">البحث في الأصدقاء</string>
+    <string name="social_people_friends_search_placeholder">تصفية حسب الاسم أو UUID</string>
+    <string name="social_people_friends_sort_button">الترتيب: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">الاسم (أ–ي)</string>
+    <string name="social_people_friends_sort_name_desc">الاسم (ي–أ)</string>
+    <string name="social_people_friends_sort_status">حالة الاتصال</string>
     <string name="social_people_hub_tab_contacts">جهات الاتصال</string>
     <string name="social_people_hub_tab_friends">الأصدقاء</string>
     <string name="social_people_hub_tab_groups">المجموعات</string>

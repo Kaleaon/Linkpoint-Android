@@ -413,6 +413,14 @@
     <string name="social_info_wear_replace_desc">Заменить существующее вложение в точке по умолчанию</string>
     <string name="social_info_you_will_forfeit_your_group">Вы потеряете свою роль и титул в группе, пока вас не пригласят снова.</string>
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
+    <string name="social_people_friends_search_clear">Очистить поиск друзей</string>
+    <string name="social_people_friends_search_empty">Нет друзей, соответствующих запросу.</string>
+    <string name="social_people_friends_search_label">Поиск друзей</string>
+    <string name="social_people_friends_search_placeholder">Фильтр по имени или UUID</string>
+    <string name="social_people_friends_sort_button">Сортировка: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">По имени (А–Я / A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">По имени (Я–А / Z–A)</string>
+    <string name="social_people_friends_sort_status">Статус в сети</string>
     <string name="social_people_hub_tab_contacts">Контакты</string>
     <string name="social_people_hub_tab_friends">Друзья</string>
     <string name="social_people_hub_tab_groups">Группы</string>

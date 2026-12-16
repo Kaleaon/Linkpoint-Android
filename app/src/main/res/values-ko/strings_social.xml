@@ -371,6 +371,14 @@
     <string name="social_info_wear_replace_desc">default point에 기존 첨부 파일을 대체하십시오.</string>
     <string name="social_info_you_will_forfeit_your_group">다시 초대하지 않는 한 그룹 역할과 제목을 금지합니다.</string>
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
+    <string name="social_people_friends_search_clear">친구 검색 지우기</string>
+    <string name="social_people_friends_search_empty">검색과 일치하는 친구가 없습니다.</string>
+    <string name="social_people_friends_search_label">친구 검색</string>
+    <string name="social_people_friends_search_placeholder">이름 또는 UUID로 필터</string>
+    <string name="social_people_friends_sort_button">정렬: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">이름 (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">이름 (Z–A)</string>
+    <string name="social_people_friends_sort_status">온라인 상태</string>
     <string name="social_people_hub_tab_contacts">연락처</string>
     <string name="social_people_hub_tab_friends">친구</string>
     <string name="social_people_hub_tab_groups">그룹</string>

@@ -385,6 +385,14 @@
     <string name="social_info_wear_replace_desc">Replace existing attachment on the default point</string>
     <string name="social_info_you_will_forfeit_your_group">You will forfeit your group role and title unless re-invited.</string>
     <string name="social_outfit_attach_item_title">Attach %1$s</string>
+    <string name="social_people_friends_search_clear">Clear friend search</string>
+    <string name="social_people_friends_search_empty">No friends match your search.</string>
+    <string name="social_people_friends_search_label">Search friends</string>
+    <string name="social_people_friends_search_placeholder">Filter by name or UUID</string>
+    <string name="social_people_friends_sort_button">Sort: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">Name (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">Name (Z–A)</string>
+    <string name="social_people_friends_sort_status">Online status</string>
     <string name="social_people_hub_tab_contacts">Contacts</string>
     <string name="social_people_hub_tab_friends">Friends</string>
     <string name="social_people_hub_tab_groups">Groups</string>

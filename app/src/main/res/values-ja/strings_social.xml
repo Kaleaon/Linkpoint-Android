@@ -371,6 +371,14 @@
     <string name="social_info_wear_replace_desc">デフォルトポイントに既存の添付ファイルを置き換える</string>
     <string name="social_info_you_will_forfeit_your_group">グループの役割とタイトルをリ招待しない限り、あなたのグループの役割を認めます。</string>
     <string name="social_outfit_attach_item_title">添付ファイル %1$s</string>
+    <string name="social_people_friends_search_clear">フレンド検索をクリア</string>
+    <string name="social_people_friends_search_empty">検索に一致するフレンドがいません。</string>
+    <string name="social_people_friends_search_label">フレンドを検索</string>
+    <string name="social_people_friends_search_placeholder">名前またはUUIDで絞り込み</string>
+    <string name="social_people_friends_sort_button">並び替え: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">名前 (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">名前 (Z–A)</string>
+    <string name="social_people_friends_sort_status">オンライン状態</string>
     <string name="social_people_hub_tab_contacts">連絡先</string>
     <string name="social_people_hub_tab_friends">フレンド</string>
     <string name="social_people_hub_tab_groups">グループ</string>
