@@ -80,7 +80,32 @@ internal class AppearanceDraftController(
         }
     }
 
-    fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState = updateAndReturnLocked { it.onSliderChanged(spec, normalized) }
+    fun onSliderChanged(
+        spec: ShapeSliderSpec,
+        normalized: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onSliderChanged(spec, normalized, itemId) }
+
+    fun onSliderDragFinished() {
+        updateLocked { it.onSliderDragFinished() }
+    }
+
+    fun onSliderCommitted(
+        spec: ShapeSliderSpec,
+        normalized: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onSliderCommitted(spec, normalized, itemId) }
+
+    fun onResetSliderToBaseline(
+        spec: ShapeSliderSpec,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onResetSliderToBaseline(spec, itemId) }
+
+    fun onUndo(): BodyShapeEditorState = updateAndReturnLocked { it.onUndo() }
+
+    fun onRedo(): BodyShapeEditorState = updateAndReturnLocked { it.onRedo() }
+
+    fun onToggleCompareBaseline(): BodyShapeEditorState = updateAndReturnLocked { it.onToggleCompareBaseline() }
 
     fun onRevert(): BodyShapeEditorState = updateAndReturnLocked { it.onRevert() }
 

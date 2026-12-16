@@ -18,6 +18,33 @@ internal sealed interface WearableLoadState {
 }
 
 /**
+ * Immutable history snapshot of editable shape/appearance state for step-level Undo/Redo.
+ */
+internal data class ShapeHistorySnapshot(
+    val params: ByteArray,
+    val draftWearables: Map<Pair<WearableType, UUID?>, LLWearable>,
+    val dirtySlots: Set<Pair<WearableType, UUID?>>,
+    val dirty: Boolean,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ShapeHistorySnapshot) return false
+        return dirty == other.dirty &&
+            params.contentEquals(other.params) &&
+            draftWearables == other.draftWearables &&
+            dirtySlots == other.dirtySlots
+    }
+
+    override fun hashCode(): Int {
+        var result = params.contentHashCode()
+        result = 31 * result + draftWearables.hashCode()
+        result = 31 * result + dirtySlots.hashCode()
+        result = 31 * result + dirty.hashCode()
+        return result
+    }
+}
+
+/**
  * Shared pure state machine for all three shape/appearance editors
  * (`BodyShapeStudioContent`, `BodyShapeSlidersTab`, and `AppearanceEditorTab`).
  *
@@ -38,9 +65,26 @@ internal data class BodyShapeEditorState(
     val draftWearables: Map<Pair<WearableType, UUID?>, LLWearable> = emptyMap(),
     val dirtySlots: Set<Pair<WearableType, UUID?>> = emptySet(),
     val syncPending: Boolean = false,
+    val undoStack: List<ShapeHistorySnapshot> = emptyList(),
+    val redoStack: List<ShapeHistorySnapshot> = emptyList(),
+    val dragStartSnapshot: ShapeHistorySnapshot? = null,
+    val comparingBaseline: Boolean = false,
 ) {
     val canRevert: Boolean
         get() = hydrated && baselineParams != null && !params.contentEquals(baselineParams)
+
+    val canUndo: Boolean
+        get() = hydrated && (undoStack.isNotEmpty() || dragStartSnapshot != null)
+
+    val canRedo: Boolean
+        get() = hydrated && redoStack.isNotEmpty()
+
+    val canCompare: Boolean
+        get() = hydrated && baselineParams != null && (comparingBaseline || !params.contentEquals(baselineParams))
+
+    /** VisualParams to render in the live 3D scene (shows [baselineParams] while [comparingBaseline] is active). */
+    val previewParams: ByteArray
+        get() = if (comparingBaseline && baselineParams != null) baselineParams else params
 
     /** True when the current [params] represent a male avatar (`IDX_MALE`, id=80 >= 0.5). */
     val isMale: Boolean
@@ -49,6 +93,29 @@ internal data class BodyShapeEditorState(
     /** True when any wearable slot or shape slider has unsaved edits. */
     val hasAnyDirty: Boolean
         get() = dirty || dirtySlots.isNotEmpty()
+
+    fun isSliderModifiedFromBaseline(spec: ShapeSliderSpec): Boolean {
+        val base = baselineParams ?: return false
+        if (!hydrated) return false
+        val idx = spec.paramIndex
+        if (idx !in params.indices || idx !in base.indices) return false
+        return params[idx] != base[idx]
+    }
+
+    private fun currentHistorySnapshot(): ShapeHistorySnapshot = ShapeHistorySnapshot(
+        params = params.copyOf(),
+        draftWearables = draftWearables.toMap(),
+        dirtySlots = dirtySlots.toSet(),
+        dirty = dirty,
+    )
+
+    private fun pushHistory(
+        stack: List<ShapeHistorySnapshot>,
+        snapshot: ShapeHistorySnapshot,
+    ): List<ShapeHistorySnapshot> {
+        val next = stack + snapshot
+        return if (next.size > MAX_HISTORY_STEPS) next.takeLast(MAX_HISTORY_STEPS) else next
+    }
 
     fun loadStateFor(slot: WearableType, itemId: UUID? = null): WearableLoadState? = wearableLoadStates[slot to itemId]
 
@@ -70,6 +137,10 @@ internal data class BodyShapeEditorState(
                 baselineParams = incoming,
                 params = incoming.copyOf(),
                 lastAppearanceRevision = appearance.revision,
+                undoStack = emptyList(),
+                redoStack = emptyList(),
+                dragStartSnapshot = null,
+                comparingBaseline = false,
             )
         }
         if (!hasAnyDirty && appearance.revision != lastAppearanceRevision) {
@@ -78,6 +149,7 @@ internal data class BodyShapeEditorState(
                 baselineParams = incoming,
                 params = incoming.copyOf(),
                 lastAppearanceRevision = appearance.revision,
+                comparingBaseline = false,
             )
         }
         return this
@@ -92,19 +164,171 @@ internal data class BodyShapeEditorState(
             ?: (slot to null)
     }
 
-    fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState {
+    /**
+     * Apply a continuous slider drag update. Captures [dragStartSnapshot] on the first drag tick
+     * and clears [redoStack] / [comparingBaseline]; call [onSliderDragFinished] on pointer release
+     * to coalesce the entire drag into a single undo step.
+     */
+    fun onSliderChanged(
+        spec: ShapeSliderSpec,
+        normalized: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
         val next = VisualParams.writeSlider(params, spec, normalized)
         val slot = spec.wearableType
-        val key = activeKeyFor(slot)
+        val key = activeKeyFor(slot, itemId)
         val nextDraftWearables = activeWearableFor(slot, key.second)?.let { wearable ->
             draftWearables + (key to wearable.withSliderNormalized(spec, normalized))
         } ?: draftWearables
+        val dragAnchor = dragStartSnapshot ?: currentHistorySnapshot()
         return copy(
             params = next,
             dirty = true,
             dirtySlots = dirtySlots + key,
             draftWearables = nextDraftWearables,
+            redoStack = emptyList(),
+            dragStartSnapshot = dragAnchor,
+            comparingBaseline = false,
         )
+    }
+
+    /**
+     * Commit the in-progress drag captured by [onSliderChanged] as a single bounded undo step.
+     */
+    fun onSliderDragFinished(): BodyShapeEditorState {
+        val anchor = dragStartSnapshot ?: return this
+        val changed = !anchor.params.contentEquals(params) || anchor.draftWearables != draftWearables
+        return copy(
+            undoStack = if (changed) pushHistory(undoStack, anchor) else undoStack,
+            dragStartSnapshot = null,
+        )
+    }
+
+    /**
+     * Apply a discrete slider edit (such as inline numeric entry) and immediately record one
+     * bounded undo step, clearing [redoStack] and exiting [comparingBaseline].
+     */
+    fun onSliderCommitted(
+        spec: ShapeSliderSpec,
+        normalized: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
+        val settled = onSliderDragFinished()
+        val next = VisualParams.writeSlider(settled.params, spec, normalized)
+        val slot = spec.wearableType
+        val key = settled.activeKeyFor(slot, itemId)
+        val nextDraftWearables = settled.activeWearableFor(slot, key.second)?.let { wearable ->
+            settled.draftWearables + (key to wearable.withSliderNormalized(spec, normalized))
+        } ?: settled.draftWearables
+        if (next.contentEquals(settled.params) && nextDraftWearables == settled.draftWearables) {
+            return settled.copy(comparingBaseline = false)
+        }
+        val prevSnapshot = settled.currentHistorySnapshot()
+        return settled.copy(
+            params = next,
+            dirty = true,
+            dirtySlots = settled.dirtySlots + key,
+            draftWearables = nextDraftWearables,
+            undoStack = pushHistory(settled.undoStack, prevSnapshot),
+            redoStack = emptyList(),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
+        )
+    }
+
+    /**
+     * Restore a single slider parameter to its [baselineParams] value and record one undo step.
+     */
+    fun onResetSliderToBaseline(
+        spec: ShapeSliderSpec,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
+        val settled = onSliderDragFinished()
+        val base = settled.baselineParams ?: return settled
+        val idx = spec.paramIndex
+        if (idx !in settled.params.indices || idx !in base.indices) return settled
+        if (settled.params[idx] == base[idx]) return settled.copy(comparingBaseline = false)
+
+        val prevSnapshot = settled.currentHistorySnapshot()
+        val nextParams = settled.params.copyOf().also { it[idx] = base[idx] }
+        val baseNormalized = VisualParams.readSlider(base, spec)
+        val slot = spec.wearableType
+        val key = settled.activeKeyFor(slot, itemId)
+        val nextDraftWearables = settled.activeWearableFor(slot, key.second)?.let { wearable ->
+            settled.draftWearables + (key to wearable.withSliderNormalized(spec, baseNormalized))
+        } ?: settled.draftWearables
+        val slotStillDirty = !slotBytesEqual(nextParams, base, slot)
+        val nextDirtySlots = if (slotStillDirty) settled.dirtySlots + key else settled.dirtySlots - key
+        return settled.copy(
+            params = nextParams,
+            dirty = nextDirtySlots.isNotEmpty(),
+            dirtySlots = nextDirtySlots,
+            draftWearables = nextDraftWearables,
+            undoStack = pushHistory(settled.undoStack, prevSnapshot),
+            redoStack = emptyList(),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
+        )
+    }
+
+    /** Revert the most recent history step and push the current state onto [redoStack]. */
+    fun onUndo(): BodyShapeEditorState {
+        if (!hydrated) return this
+        val target: ShapeHistorySnapshot
+        val nextUndo: List<ShapeHistorySnapshot>
+        if (dragStartSnapshot != null) {
+            target = dragStartSnapshot
+            nextUndo = undoStack
+        } else if (undoStack.isNotEmpty()) {
+            target = undoStack.last()
+            nextUndo = undoStack.dropLast(1)
+        } else {
+            return this
+        }
+        val current = currentHistorySnapshot()
+        return copy(
+            params = target.params.copyOf(),
+            draftWearables = target.draftWearables.toMap(),
+            dirtySlots = target.dirtySlots.toSet(),
+            dirty = target.dirty,
+            undoStack = nextUndo,
+            redoStack = pushHistory(redoStack, current),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
+        )
+    }
+
+    /** Re-apply the most recently undone history step and push the current state onto [undoStack]. */
+    fun onRedo(): BodyShapeEditorState {
+        if (!hydrated || redoStack.isEmpty()) return this
+        val target = redoStack.last()
+        val current = currentHistorySnapshot()
+        return copy(
+            params = target.params.copyOf(),
+            draftWearables = target.draftWearables.toMap(),
+            dirtySlots = target.dirtySlots.toSet(),
+            dirty = target.dirty,
+            undoStack = pushHistory(undoStack, current),
+            redoStack = redoStack.dropLast(1),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
+        )
+    }
+
+    /**
+     * Toggle transient baseline comparison mode without modifying [params], [dirtySlots], or history.
+     */
+    fun onToggleCompareBaseline(): BodyShapeEditorState {
+        if (!hydrated || baselineParams == null) return this
+        val nextComparing = !comparingBaseline
+        if (nextComparing && params.contentEquals(baselineParams)) return this
+        return copy(comparingBaseline = nextComparing)
+    }
+
+    fun setComparingBaseline(comparing: Boolean): BodyShapeEditorState {
+        if (!comparing) return copy(comparingBaseline = false)
+        if (!hydrated || baselineParams == null || params.contentEquals(baselineParams)) return this
+        return copy(comparingBaseline = true)
     }
 
     fun snapshot(): BodyShapeEditorState = copy(
@@ -113,26 +337,33 @@ internal data class BodyShapeEditorState(
     )
 
     fun onRevert(): BodyShapeEditorState {
-        val base = padVisualParams(baselineParams ?: VisualParams.defaultParams())
-        val remainingDirty = dirtySlots.filterNot { it.first == WearableType.SHAPE }.toSet()
+        val settled = onSliderDragFinished()
+        val base = padVisualParams(settled.baselineParams ?: VisualParams.defaultParams())
+        val remainingDirty = settled.dirtySlots.filterNot { it.first == WearableType.SHAPE }.toSet()
         val restored = if (remainingDirty.isEmpty()) {
             base
         } else {
-            copySlotParamBytes(from = base, into = padVisualParams(params), slot = WearableType.SHAPE)
+            copySlotParamBytes(from = base, into = padVisualParams(settled.params), slot = WearableType.SHAPE)
         }
-        val shapeKey = activeKeyFor(WearableType.SHAPE)
-        val savedShape = savedWearables[shapeKey]
+        val shapeKey = settled.activeKeyFor(WearableType.SHAPE)
+        val savedShape = settled.savedWearables[shapeKey]
         val nextDraftWearables = if (savedShape != null) {
-            draftWearables + (shapeKey to savedShape)
+            settled.draftWearables + (shapeKey to savedShape)
         } else {
-            draftWearables.filterKeys { it.first != WearableType.SHAPE }
+            settled.draftWearables.filterKeys { it.first != WearableType.SHAPE }
         }
-        return copy(
+        val changed = !restored.contentEquals(settled.params) || nextDraftWearables != settled.draftWearables
+        val nextUndo = if (changed) pushHistory(settled.undoStack, settled.currentHistorySnapshot()) else settled.undoStack
+        return settled.copy(
             params = restored,
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             draftWearables = nextDraftWearables,
             syncPending = false,
+            undoStack = nextUndo,
+            redoStack = if (changed) emptyList() else settled.redoStack,
+            dragStartSnapshot = null,
+            comparingBaseline = false,
         )
     }
 
@@ -144,32 +375,43 @@ internal data class BodyShapeEditorState(
             dirtySlots = emptySet(),
             draftWearables = savedWearables.toMap(),
             syncPending = false,
+            undoStack = emptyList(),
+            redoStack = emptyList(),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
         )
     }
 
     fun onResetNeutral(): BodyShapeEditorState {
+        val settled = onSliderDragFinished()
         val neutralAll = VisualParams.defaultParams()
-        val otherDirty = dirtySlots.filterNot { it.first == WearableType.SHAPE }.toSet()
+        val otherDirty = settled.dirtySlots.filterNot { it.first == WearableType.SHAPE }.toSet()
         val nextParams = if (otherDirty.isEmpty()) {
             neutralAll
         } else {
-            copySlotParamBytes(from = neutralAll, into = padVisualParams(params), slot = WearableType.SHAPE)
+            copySlotParamBytes(from = neutralAll, into = padVisualParams(settled.params), slot = WearableType.SHAPE)
         }
-        val shapeKey = activeKeyFor(WearableType.SHAPE)
-        val shapeDiffersFromBaseline = baselineParams != null && !slotBytesEqual(nextParams, baselineParams, WearableType.SHAPE)
+        val shapeKey = settled.activeKeyFor(WearableType.SHAPE)
+        val shapeDiffersFromBaseline = settled.baselineParams != null && !slotBytesEqual(nextParams, settled.baselineParams, WearableType.SHAPE)
         val nextDirtySlots = if (shapeDiffersFromBaseline) otherDirty + shapeKey else otherDirty
-        val nextDraftWearables = activeWearableFor(WearableType.SHAPE, shapeKey.second)?.let { baseWearable ->
+        val nextDraftWearables = settled.activeWearableFor(WearableType.SHAPE, shapeKey.second)?.let { baseWearable ->
             var updated = baseWearable
             for (spec in VisualParams.EDITABLE_SLIDERS) {
                 updated = updated.withSliderNormalized(spec, spec.defaultNormalized)
             }
-            draftWearables + (shapeKey to updated)
-        } ?: draftWearables
-        return copy(
+            settled.draftWearables + (shapeKey to updated)
+        } ?: settled.draftWearables
+        val changed = !nextParams.contentEquals(settled.params) || nextDraftWearables != settled.draftWearables
+        val nextUndo = if (changed) pushHistory(settled.undoStack, settled.currentHistorySnapshot()) else settled.undoStack
+        return settled.copy(
             params = nextParams,
             dirty = nextDirtySlots.isNotEmpty(),
             dirtySlots = nextDirtySlots,
             draftWearables = nextDraftWearables,
+            undoStack = nextUndo,
+            redoStack = if (changed) emptyList() else settled.redoStack,
+            dragStartSnapshot = null,
+            comparingBaseline = false,
         )
     }
 
@@ -191,6 +433,10 @@ internal data class BodyShapeEditorState(
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             syncPending = false,
+            undoStack = emptyList(),
+            redoStack = emptyList(),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
             wearableLoadStates = if (activeShape != null) {
                 wearableLoadStates + (shapeKey to WearableLoadState.Loaded(activeShape))
             } else {
@@ -262,6 +508,8 @@ internal data class BodyShapeEditorState(
             dirty = true,
             dirtySlots = dirtySlots + key,
             draftWearables = if (nextWearable != null) draftWearables + (key to nextWearable) else draftWearables,
+            redoStack = emptyList(),
+            comparingBaseline = false,
         )
     }
 
@@ -293,11 +541,16 @@ internal data class BodyShapeEditorState(
         } else {
             draftWearables
         }
+        val clearHistory = slot == WearableType.SHAPE || remainingDirty.isEmpty()
         return copy(
             baselineParams = nextBaseline,
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             syncPending = if (slot == WearableType.SHAPE) false else syncPending,
+            undoStack = if (clearHistory) emptyList() else undoStack,
+            redoStack = if (clearHistory) emptyList() else redoStack,
+            dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
+            comparingBaseline = if (clearHistory) false else comparingBaseline,
             wearableLoadStates = nextLoadStates,
             savedWearables = nextSaved,
             draftWearables = nextDrafts,
@@ -311,11 +564,16 @@ internal data class BodyShapeEditorState(
         val restoredSlotParams = copySlotParamBytes(from = baseParams, into = padVisualParams(params), slot = slot)
         val restoredParams = saved?.applyToVisualParams(restoredSlotParams) ?: restoredSlotParams
         val remainingDirty = dirtySlots - key
+        val clearHistory = slot == WearableType.SHAPE || remainingDirty.isEmpty()
         return copy(
             params = restoredParams,
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             draftWearables = if (saved != null) draftWearables + (key to saved) else draftWearables - key,
+            undoStack = if (clearHistory) emptyList() else undoStack,
+            redoStack = if (clearHistory) emptyList() else redoStack,
+            dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
+            comparingBaseline = if (clearHistory) false else comparingBaseline,
         )
     }
 
@@ -337,6 +595,7 @@ internal data class BodyShapeEditorState(
             } else {
                 draftWearables - key
             },
+            comparingBaseline = false,
         )
     }
 
@@ -352,7 +611,11 @@ internal data class BodyShapeEditorState(
             savedWearables == other.savedWearables &&
             draftWearables == other.draftWearables &&
             dirtySlots == other.dirtySlots &&
-            syncPending == other.syncPending
+            syncPending == other.syncPending &&
+            undoStack == other.undoStack &&
+            redoStack == other.redoStack &&
+            dragStartSnapshot == other.dragStartSnapshot &&
+            comparingBaseline == other.comparingBaseline
     }
 
     override fun hashCode(): Int {
@@ -366,10 +629,16 @@ internal data class BodyShapeEditorState(
         result = 31 * result + draftWearables.hashCode()
         result = 31 * result + dirtySlots.hashCode()
         result = 31 * result + syncPending.hashCode()
+        result = 31 * result + undoStack.hashCode()
+        result = 31 * result + redoStack.hashCode()
+        result = 31 * result + (dragStartSnapshot?.hashCode() ?: 0)
+        result = 31 * result + comparingBaseline.hashCode()
         return result
     }
 
     companion object {
+        const val MAX_HISTORY_STEPS: Int = 50
+
         fun initial(appearance: AvatarAppearanceState?): BodyShapeEditorState = BodyShapeEditorState().onAppearanceUpdate(appearance)
 
         internal fun paramIndicesFor(slot: WearableType): Set<Int> = VisualParams.slidersFor(slot)

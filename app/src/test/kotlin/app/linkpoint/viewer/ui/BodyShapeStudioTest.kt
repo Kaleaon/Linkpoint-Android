@@ -1,5 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
@@ -14,15 +29,28 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.parseOverridePayload
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
 class BodyShapeStudioTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private fun readAppSource(relativePath: String): String {
         val direct = File(relativePath)
@@ -734,5 +762,163 @@ class BodyShapeStudioTest {
         assertFalse("AppearanceEditorTab must not call setAppearanceEditingDirty directly", outfitsSrc.contains("setAppearanceEditingDirty("))
         assertTrue("BodyShapeStudioContent must use host.appearanceDraft", studioSrc.contains("host.appearanceDraft.state.collectAsState()"))
         assertFalse("BodyShapeStudioContent must not own local BodyShapeEditorState", studioSrc.contains("BodyShapeEditorState.initial("))
+    }
+
+    @Test
+    fun composeInlineNumericEntryCommitsValueOnImeDoneAndTogglesWorldInputFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        var showStudio by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showStudio) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertFalse("worldInput.textInputFocused must start false", host.worldInput.textInputFocused)
+
+        // Tap value chip for Height -> inline numeric field appears and focuses.
+        val valueChipTag = "shape_value_chip_${heightSpec.id}"
+        val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+        val valueChip = composeRule.onNodeWithTag(valueChipTag)
+        val _ = valueChip.assertHeightIsAtLeast(48.dp)
+        val _ = valueChip.assertWidthIsAtLeast(48.dp)
+        val _ = valueChip.performClick()
+        composeRule.waitForIdle()
+
+        val numericField = composeRule.onNodeWithTag("shape_numeric_input_${heightSpec.id}")
+        val _ = numericField.assertIsDisplayed()
+        val _ = numericField.assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "Focusing inline numeric field must set worldInput.textInputFocused = true",
+            host.worldInput.textInputFocused,
+        )
+
+        // Enter 75 and commit with IME Done -> params updates and focus clears.
+        numericField.performTextReplacement("75")
+        numericField.performImeAction()
+        composeRule.waitForIdle()
+
+        val expectedByte = (0.75f * 255f).roundToInt().toByte()
+        assertEquals(expectedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+        assertFalse(
+            "Dismissing inline numeric field on IME Done must clear worldInput.textInputFocused",
+            host.worldInput.textInputFocused,
+        )
+
+        // Re-open inline numeric field, then dispose the whole composable -> focus clears on dispose.
+        val _ = composeRule.onNodeWithTag("shape_value_chip_${heightSpec.id}").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.worldInput.textInputFocused)
+
+        composeRule.runOnUiThread {
+            showStudio = false
+        }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Disposing focused inline numeric field must clear worldInput.textInputFocused",
+            host.worldInput.textInputFocused,
+        )
+    }
+
+    @Test
+    fun composeHistoryAndPerSliderResetButtonsExistWith48dpTargetsInBodyShapeStudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+        // Commit an edit so Undo, Compare, and per-slider reset are active.
+        val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BodyShapeStudioContent(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("shape_undo", "shape_redo", "shape_compare")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertExists()
+            val _ = node.assertHeightIsAtLeast(48.dp)
+            val _ = node.assertWidthIsAtLeast(48.dp)
+        }
+
+        val resetTag = "shape_slider_reset_${heightSpec.id}"
+        val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(resetTag))
+        val resetBtn = composeRule.onNodeWithTag(resetTag)
+        val _ = resetBtn.assertHeightIsAtLeast(48.dp)
+        val _ = resetBtn.assertWidthIsAtLeast(48.dp)
+        val _ = resetBtn.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(100.toByte(), host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+    }
+
+    @Test
+    fun composeHistoryAndPerSliderResetButtonsExistWith48dpTargetsInAppearanceEditorTab() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+        val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceEditorTab(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val listNode = composeRule.onNodeWithTag("appearance_editor_list")
+        val _ = listNode.performScrollToNode(hasTestTag("shape_history_bar"))
+        for (tag in listOf("shape_undo", "shape_redo", "shape_compare")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertExists()
+            val _ = node.assertHeightIsAtLeast(48.dp)
+            val _ = node.assertWidthIsAtLeast(48.dp)
+        }
+
+        val resetTag = "appearance_slider_reset_${heightSpec.id}"
+        val _ = listNode.performScrollToNode(hasTestTag(resetTag))
+        val resetBtn = composeRule.onNodeWithTag(resetTag)
+        val _ = resetBtn.assertHeightIsAtLeast(48.dp)
+        val _ = resetBtn.assertWidthIsAtLeast(48.dp)
+        val _ = resetBtn.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(100.toByte(), host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
     }
 }

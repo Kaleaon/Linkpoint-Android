@@ -32,14 +32,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -86,6 +90,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -104,6 +109,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -114,6 +122,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -138,6 +147,26 @@ enum class SliderValueUnit {
     MULTIPLIER,
     INTEGER,
 }
+
+/**
+ * Numeric input parsing mode for [ThemedLabeledSlider]'s optional inline value entry field.
+ */
+enum class SliderNumericInputMode {
+    /** 0..100 integer mapped linearly to `0f..1f` normalized slider value. */
+    INTEGER_0_TO_100,
+
+    /** Signed meters in `-2.0..+2.0` mapped linearly to `0f..1f` normalized slider value (`PARAM_ID_HOVER`). */
+    SIGNED_METERS_2M,
+}
+
+/**
+ * Configuration enabling inline numeric entry on [ThemedLabeledSlider].
+ */
+data class SliderNumericInputConfig(
+    val mode: SliderNumericInputMode = SliderNumericInputMode.INTEGER_0_TO_100,
+    val worldInput: WorldInputController? = null,
+    val onNumericCommit: (Float) -> Unit,
+)
 
 /**
  * Contrast-verified container, icon, and border colors for [MasterAudioMuteButton].
@@ -224,6 +253,33 @@ object AccessibleControlsDefaults {
         SliderValueUnit.METERS -> formatMeters(value)
         SliderValueUnit.MULTIPLIER -> formatMultiplier(value)
         SliderValueUnit.INTEGER -> formatInteger(value)
+    }
+
+    /** Format a normalized `0f..1f` value as an editable inline numeric string for [mode]. */
+    fun formatSliderNumericInput(normalizedValue: Float, mode: SliderNumericInputMode): String = when (mode) {
+        SliderNumericInputMode.INTEGER_0_TO_100 -> "${(normalizedValue.coerceIn(0f, 1f) * 100f).roundToInt()}"
+
+        SliderNumericInputMode.SIGNED_METERS_2M -> {
+            val meters = (-2.0f + normalizedValue.coerceIn(0f, 1f) * 4.0f).let {
+                if (kotlin.math.abs(it) < 0.016f) 0f else it
+            }
+            String.format(java.util.Locale.ROOT, "%.2f", meters)
+        }
+    }
+
+    /**
+     * Parse and clamp a user-entered string for [mode] into a normalized `0f..1f` float.
+     * Returns `null` when [raw] is blank or cannot be parsed as a finite number.
+     */
+    fun parseSliderNumericInput(raw: String, mode: SliderNumericInputMode): Float? {
+        val trimmed = raw.trim().replace(',', '.')
+        if (trimmed.isEmpty()) return null
+        val parsed = trimmed.toFloatOrNull() ?: return null
+        if (!parsed.isFinite()) return null
+        return when (mode) {
+            SliderNumericInputMode.INTEGER_0_TO_100 -> parsed.roundToInt().coerceIn(0, 100) / 100f
+            SliderNumericInputMode.SIGNED_METERS_2M -> ((parsed.coerceIn(-2.0f, 2.0f) + 2.0f) / 4.0f).coerceIn(0f, 1f)
+        }
     }
 
     fun buildSliderSemantics(
@@ -1772,6 +1828,11 @@ fun ThemedLabeledSlider(
     summary: String? = null,
     showHeader: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
+    numericInputConfig: SliderNumericInputConfig? = null,
+    onResetToBaseline: (() -> Unit)? = null,
+    valueChipTestTag: String? = null,
+    numericFieldTestTag: String? = null,
+    resetButtonTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -1785,59 +1846,272 @@ fun ThemedLabeledSlider(
     val formattedValue = valueFormatter?.invoke(value)
         ?: AccessibleControlsDefaults.formatSliderValue(value, unit)
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    if (numericInputConfig == null && onResetToBaseline == null) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (showHeader) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = formattedValue,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                    )
+                }
+            }
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            SkinSlider(
+                value = value,
+                onValueChange = { next ->
+                    if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                        performHaptic(HapticEffect.SLIDER_STEP)
+                        performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                    }
+                    onValueChange(next)
+                },
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                onValueChangeFinished = onValueChangeFinished,
+                modifier = sliderModifier
+                    .fillMaxWidth()
+                    .semantics(
+                        properties = AccessibleControlsDefaults.buildSliderSemantics(
+                            label = label,
+                            formattedState = formattedValue,
+                        ),
+                    ),
+            )
+        }
+        return
+    }
+
+    var editing by remember { mutableStateOf(false) }
+    var draftText by remember { mutableStateOf("") }
+    var hadFocus by remember(editing) { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(editing) {
+        if (editing) {
+            focusRequester.requestFocus()
+        }
+    }
+
+    fun commitNumericDraft() {
+        if (!editing) return
+        val config = numericInputConfig ?: return
+        val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
+        editing = false
+        if (parsed != null) {
+            config.onNumericCommit(parsed)
+        }
+    }
+
+    val chipDisplayText = if (numericInputConfig != null && numericInputConfig.mode == SliderNumericInputMode.INTEGER_0_TO_100) {
+        AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
+    } else {
+        formattedValue
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (showHeader) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (showHeader) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = formattedValue,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        if (!summary.isNullOrBlank()) {
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            SkinSlider(
+                value = value,
+                onValueChange = { next ->
+                    if (editing) {
+                        editing = false
+                    }
+                    if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                        performHaptic(HapticEffect.SLIDER_STEP)
+                        performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                    }
+                    onValueChange(next)
+                },
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                onValueChangeFinished = onValueChangeFinished,
+                modifier = sliderModifier
+                    .fillMaxWidth()
+                    .semantics(
+                        properties = AccessibleControlsDefaults.buildSliderSemantics(
+                            label = label,
+                            formattedState = formattedValue,
+                        ),
+                    ),
             )
         }
-        SkinSlider(
-            value = value,
-            onValueChange = { next ->
-                if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
-                    performHaptic(HapticEffect.SLIDER_STEP)
-                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                }
-                onValueChange(next)
-            },
-            valueRange = valueRange,
-            steps = steps,
-            enabled = enabled,
-            onValueChangeFinished = onValueChangeFinished,
-            modifier = sliderModifier
-                .fillMaxWidth()
-                .semantics(
-                    properties = AccessibleControlsDefaults.buildSliderSemantics(
-                        label = label,
-                        formattedState = formattedValue,
+
+        if (numericInputConfig != null) {
+            if (editing && enabled) {
+                val inputCd = stringResource(R.string.settings_outfits_appearance_slider_numeric_input_cd, label)
+                val baseFieldModifier = Modifier
+                    .widthIn(
+                        min = if (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M) 84.dp else 68.dp,
+                        max = if (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M) 104.dp else 84.dp,
+                    )
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .focusRequester(focusRequester)
+                    .then(
+                        if (numericInputConfig.worldInput != null) {
+                            Modifier.worldTextInputFocus(numericInputConfig.worldInput)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .onFocusChanged { focusState ->
+                        if (focusState.isFocused) {
+                            hadFocus = true
+                        } else if (hadFocus) {
+                            commitNumericDraft()
+                        }
+                    }
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                            editing = false
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    .semantics {
+                        contentDescription = inputCd
+                    }
+                    .then(numericFieldTestTag?.let { Modifier.testTag(it) } ?: Modifier)
+
+                ThemedTextField(
+                    value = draftText,
+                    onValueChange = { next ->
+                        val maxLen = if (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M) 7 else 5
+                        val filtered = next.filter { ch ->
+                            ch.isDigit() || ch == '-' ||
+                                (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M && (ch == '+' || ch == '.' || ch == ','))
+                        }.take(maxLen)
+                        draftText = filtered
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.labelMedium.copy(
+                        textAlign = TextAlign.Center,
+                        fontFeatureSettings = "tnum",
                     ),
-                ),
-        )
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M) {
+                            KeyboardType.Decimal
+                        } else {
+                            KeyboardType.Number
+                        },
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { commitNumericDraft() },
+                    ),
+                    modifier = baseFieldModifier,
+                )
+            } else {
+                val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
+                Surface(
+                    onClick = {
+                        if (enabled) {
+                            draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
+                            editing = true
+                        }
+                    },
+                    enabled = enabled,
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        )
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = editCd
+                            stateDescription = formattedValue
+                        }
+                        .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = chipDisplayText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (onResetToBaseline != null) {
+            ThemedEntityIconButton(
+                icon = Icons.Filled.RestartAlt,
+                actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
+                entityName = label,
+                onClick = {
+                    editing = false
+                    onResetToBaseline()
+                },
+                enabled = enabled,
+                tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                modifier = Modifier
+                    .border(BorderStroke(1.dp, cs.outlineVariant), CircleShape)
+                    .background(cs.surfaceContainerHigh, CircleShape)
+                    .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+            )
+        } else if (numericInputConfig != null) {
+            Spacer(Modifier.size(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT))
+        }
     }
 }
 
