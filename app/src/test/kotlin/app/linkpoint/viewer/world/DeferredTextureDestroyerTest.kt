@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -241,5 +243,137 @@ class DeferredTextureDestroyerTest {
     @Test(expected = IllegalArgumentException::class)
     fun `negative frameDelay throws IllegalArgumentException`() {
         val _ = newQueue(frameDelay = -1)
+    }
+
+    @Test
+    fun `local probe retirement and GGX source cubemap defer destruction by 3 frames`() {
+        val destroyed = mutableListOf<FakeTexture>()
+        val queue = newQueue(frameDelay = 3, destroyedOrder = destroyed)
+        val scheduler = LocalProbeCaptureScheduler<FakeTexture>(maxCachedStaticProbes = 4)
+
+        fun captureProbe(
+            localId: Long,
+            structuralVersion: Long,
+            source: FakeTexture,
+            prefiltered: FakeTexture?,
+        ): FakeTexture {
+            var promoted: FakeTexture? = null
+            for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+                val action = scheduler.step(
+                    probeLocalId = localId,
+                    isDynamic = false,
+                    structuralVersion = structuralVersion,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                assertTrue(action is LocalProbeCaptureScheduler.StepAction.CaptureFace)
+                if (face == LocalProbeCaptureScheduler.FACE_COUNT - 1) {
+                    val chosen = LocalProbeTextureLifecycle.promoteWithOptionalPrefilter(
+                        source = source,
+                        prefiltered = prefiltered,
+                        retireSource = { val _ = queue.enqueue(it) },
+                    )
+                    promoted = chosen
+                    val _ = scheduler.onFaceRendered(localId, face, promotedTexture = chosen)
+                } else {
+                    val _ = scheduler.onFaceRendered(localId, face, promotedTexture = null)
+                }
+            }
+            LocalProbeTextureLifecycle.retireAll(scheduler.drainRetired()) { val _ = queue.enqueue(it) }
+            return promoted!!
+        }
+
+        // Capture probe 1 with GGX prefilter -> prefiltered promoted, temporary source enqueued.
+        val source1 = FakeTexture(1001)
+        val prefiltered1 = FakeTexture(1002)
+        val promoted1 = captureProbe(1L, structuralVersion = 1L, source = source1, prefiltered = prefiltered1)
+        assertSame(prefiltered1, promoted1)
+        assertSame(prefiltered1, scheduler.readyTextureFor(1L))
+        assertTrue(queue.isPendingDestroy(source1))
+        assertFalse(queue.isPendingDestroy(prefiltered1))
+        assertEquals(0, source1.destroyCount)
+
+        // Recapture probe 1 with structuralVersion bump and prefilter unavailable -> fallback promotes source directly,
+        // while old prefiltered1 is enqueued for 3-frame deferred destruction.
+        val source2 = FakeTexture(1003)
+        val promoted2 = captureProbe(1L, structuralVersion = 2L, source = source2, prefiltered = null)
+        assertSame(source2, promoted2)
+        assertSame(source2, scheduler.readyTextureFor(1L))
+        assertFalse(queue.isPendingDestroy(source2))
+        assertTrue(queue.isPendingDestroy(prefiltered1))
+        assertEquals(2, queue.pendingCount)
+
+        // Frames 1 and 2 keep retired probe cubemaps alive for in-flight Filament commands.
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, source1.destroyCount)
+        assertEquals(0, prefiltered1.destroyCount)
+
+        // Frame 3 destroys both retired cubemaps once each while active probe remains alive.
+        assertEquals(2, queue.onFrameCompleted())
+        assertEquals(listOf(source1, prefiltered1), destroyed)
+        assertEquals(1, source1.destroyCount)
+        assertEquals(1, prefiltered1.destroyCount)
+        assertEquals(0, source2.destroyCount)
+        assertTrue(source2.nativeHandle != 0L)
+    }
+
+    @Test
+    fun `policy-triggered releaseTargets defers staging depth and cached probes while destroy frees immediately`() {
+        val destroyed = mutableListOf<FakeTexture>()
+        val queue = newQueue(frameDelay = 3, destroyedOrder = destroyed)
+        val scheduler = LocalProbeCaptureScheduler<FakeTexture>(maxCachedStaticProbes = 4)
+
+        val cached1 = FakeTexture(2001)
+        val cached2 = FakeTexture(2002)
+        for ((id, tex) in listOf(10L to cached1, 20L to cached2)) {
+            for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+                val _ = scheduler.step(id, isDynamic = false, structuralVersion = 1L, moderateLoad = false, allowCapture = true, allowDynamicRecapture = true)
+                val _ = scheduler.onFaceRendered(id, face, promotedTexture = if (face == 5) tex else null)
+            }
+        }
+        val staging = FakeTexture(2003)
+        val depth = FakeTexture(2004)
+
+        // Policy-triggered releaseTargets (e.g. battery saver / thermal / dynamicSkyIbl off)
+        // must defer-enqueue staging, depth, and all cached probe cubemaps.
+        LocalProbeTextureLifecycle.releaseTargets(
+            staging = staging,
+            depth = depth,
+            cached = scheduler.clearAll(),
+            retire = { val _ = queue.enqueue(it) },
+        )
+        assertEquals(0, scheduler.cachedCount)
+        assertEquals(4, queue.pendingCount)
+        assertTrue(queue.isPendingDestroy(staging))
+        assertTrue(queue.isPendingDestroy(depth))
+        assertTrue(queue.isPendingDestroy(cached1))
+        assertTrue(queue.isPendingDestroy(cached2))
+        assertEquals(0, destroyed.size)
+
+        // Still alive during frames 1 and 2; destroyed on frame 3.
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(4, queue.onFrameCompleted())
+        assertEquals(listOf(staging, depth, cached1, cached2), destroyed)
+
+        // Teardown destroyImmediatelyAll frees active targets immediately and deduplicates any queued entry.
+        val teardownStaging = FakeTexture(3001)
+        val teardownDepth = FakeTexture(3002)
+        val teardownCached = FakeTexture(3003)
+        assertTrue(queue.enqueue(teardownCached))
+        LocalProbeTextureLifecycle.destroyImmediatelyAll(
+            staging = teardownStaging,
+            depth = teardownDepth,
+            cached = listOf(teardownCached),
+            destroyImmediately = { val _ = queue.destroyImmediately(it) },
+        )
+        assertEquals(1, teardownStaging.destroyCount)
+        assertEquals(1, teardownDepth.destroyCount)
+        assertEquals(1, teardownCached.destroyCount)
+        assertEquals(0, queue.pendingCount)
+        repeat(4) { assertEquals(0, queue.onFrameCompleted()) }
+        assertEquals(1, teardownCached.destroyCount)
     }
 }
