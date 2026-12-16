@@ -220,6 +220,20 @@ class WorldHudCoordinatorTest {
             WorldHudBannerQueue.selectHighestPriority(
                 autopilotActive = true,
                 captureStatusVisible = true,
+                cameraDecoupled = true,
+            ),
+        )
+        assertEquals(
+            TopCenterBannerKind.CAPTURE_STATUS,
+            WorldHudBannerQueue.selectHighestPriority(
+                captureStatusVisible = true,
+                cameraDecoupled = true,
+            ),
+        )
+        assertEquals(
+            TopCenterBannerKind.CAMERA_RESET,
+            WorldHudBannerQueue.selectHighestPriority(
+                cameraDecoupled = true,
             ),
         )
 

@@ -59,6 +59,7 @@ class GpuTextures(
     private val sharedPool: SharedRenderResourcePool? = null,
     blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
     initialBudgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     /** Hardware-supported compressed texture target pair probed once from Filament at startup. */
     val compressionProfile: TextureCompressionProfile = probeCompressionProfile(engine)
@@ -156,26 +157,46 @@ class GpuTextures(
 
         override fun destroyPromotedPreview(id: UUID, oldTexture: GpuTexture, replacement: GpuTexture) {
             onBeforeDestroyTexture?.invoke(id, oldTexture.texture, replacement.texture)
-            engine.destroyTexture(oldTexture.texture)
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(oldTexture.texture)
+            } else {
+                engine.destroyTexture(oldTexture.texture)
+            }
         }
 
         override fun destroyReplacedMedia(id: UUID, oldTexture: GpuTexture, replacement: GpuTexture) {
             onBeforeDestroyTexture?.invoke(id, oldTexture.texture, replacement.texture)
-            engine.destroyTexture(oldTexture.texture)
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(oldTexture.texture)
+            } else {
+                engine.destroyTexture(oldTexture.texture)
+            }
         }
 
         override fun destroyPrunedMedia(id: UUID, oldTexture: GpuTexture) {
             onBeforeDestroyTexture?.invoke(id, oldTexture.texture, null)
-            engine.destroyTexture(oldTexture.texture)
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(oldTexture.texture)
+            } else {
+                engine.destroyTexture(oldTexture.texture)
+            }
         }
 
         override fun destroyEvictedTexture(id: UUID, oldTexture: GpuTexture) {
             onBeforeDestroyTexture?.invoke(id, oldTexture.texture, null)
-            engine.destroyTexture(oldTexture.texture)
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(oldTexture.texture)
+            } else {
+                engine.destroyTexture(oldTexture.texture)
+            }
         }
 
         override fun destroyOnTeardown(texture: GpuTexture) {
-            engine.destroyTexture(texture.texture)
+            if (textureDestroyer != null) {
+                textureDestroyer.destroyImmediately(texture.texture)
+            } else {
+                engine.destroyTexture(texture.texture)
+            }
         }
     }
 
