@@ -613,25 +613,31 @@ fun BuildStudioSheet(
                         }
                         var px by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.position.x)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.x, decimals = 3)) }
                         var py by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.position.y)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.y, decimals = 3)) }
                         var pz by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.position.z)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.z, decimals = 3)) }
                         var sx by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.scale.x)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.x, decimals = 3)) }
                         var sy by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.scale.y)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.y, decimals = 3)) }
                         var sz by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.scale.z)) }
-                        var rx by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.x)) }
-                        var ry by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.y)) }
-                        var rz by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.z)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.z, decimals = 3)) }
+                        var rx by remember(selectedObject.localId) {
+                            mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.x, decimals = 1))
+                        }
+                        var ry by remember(selectedObject.localId) {
+                            mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.y, decimals = 1))
+                        }
+                        var rz by remember(selectedObject.localId) {
+                            mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.z, decimals = 1))
+                        }
 
                         var physics by remember(selectedObject.localId) {
                             mutableStateOf((selectedObject.updateFlags and 0x00000001L) != 0L)
@@ -737,9 +743,9 @@ fun BuildStudioSheet(
                                 val targetRot =
                                     Quat
                                         .fromEulerDegrees(
-                                            xDeg = rx.toFloatOrNull() ?: initialEuler.x,
-                                            yDeg = ry.toFloatOrNull() ?: initialEuler.y,
-                                            zDeg = rz.toFloatOrNull() ?: initialEuler.z,
+                                            xDeg = LocaleFormatters.parseDecimalFloat(rx) ?: initialEuler.x,
+                                            yDeg = LocaleFormatters.parseDecimalFloat(ry) ?: initialEuler.y,
+                                            zDeg = LocaleFormatters.parseDecimalFloat(rz) ?: initialEuler.z,
                                         ).toPackedXyz()
                                 if (runConnectedSessionAction(
                                         session = session,
@@ -750,16 +756,16 @@ fun BuildStudioSheet(
                                             selectedObject.localId,
                                             position =
                                             Vec3(
-                                                px.toFloatOrNull() ?: selectedObject.position.x,
-                                                py.toFloatOrNull() ?: selectedObject.position.y,
-                                                pz.toFloatOrNull() ?: selectedObject.position.z,
+                                                LocaleFormatters.parseDecimalFloat(px) ?: selectedObject.position.x,
+                                                LocaleFormatters.parseDecimalFloat(py) ?: selectedObject.position.y,
+                                                LocaleFormatters.parseDecimalFloat(pz) ?: selectedObject.position.z,
                                             ),
                                             rotationXyz = targetRot,
                                             scale =
                                             Vec3(
-                                                (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
-                                                (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
-                                                (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
+                                                (LocaleFormatters.parseDecimalFloat(sx) ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
+                                                (LocaleFormatters.parseDecimalFloat(sy) ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
+                                                (LocaleFormatters.parseDecimalFloat(sz) ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
                                             ),
                                         )
                                     }
@@ -1320,11 +1326,11 @@ fun BuildStudioSheet(
                         var repU by remember(
                             faceIdx,
                             liveObject.localId,
-                        ) { mutableStateOf("%.2f".format(curFace.repeatU)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatU, decimals = 2)) }
                         var repV by remember(
                             faceIdx,
                             liveObject.localId,
-                        ) { mutableStateOf("%.2f".format(curFace.repeatV)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatV, decimals = 2)) }
                         var offU by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetU) }
                         var offV by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetV) }
                         var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation) {
@@ -1582,8 +1588,8 @@ fun BuildStudioSheet(
                                             curFace.copy(
                                                 textureId = parsedTex,
                                                 color = floatArrayOf(tintR, tintG, tintB, alpha),
-                                                repeatU = repU.toFloatOrNull() ?: curFace.repeatU,
-                                                repeatV = repV.toFloatOrNull() ?: curFace.repeatV,
+                                                repeatU = LocaleFormatters.parseDecimalFloat(repU) ?: curFace.repeatU,
+                                                repeatV = LocaleFormatters.parseDecimalFloat(repV) ?: curFace.repeatV,
                                                 glow = glow,
                                                 offsetU = offU,
                                                 offsetV = offV,
