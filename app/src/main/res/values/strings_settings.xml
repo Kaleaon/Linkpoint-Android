@@ -925,9 +925,11 @@
     <string name="theme_studio_action_reset">Reset</string>
     <string name="theme_studio_action_save">Save to device</string>
     <string name="theme_studio_action_share_link">Share link</string>
+    <string name="theme_studio_action_undo">Undo</string>
     <string name="theme_studio_clipboard_label">Linkpoint Theme</string>
     <string name="theme_studio_close_sheet_cd">Close appearance sheet</string>
     <string name="theme_studio_color_picker_brightness">Brightness</string>
+    <string name="theme_studio_color_picker_cancel">Cancel</string>
     <string name="theme_studio_color_picker_done">Done</string>
     <string name="theme_studio_color_picker_hex_error">Use #RGB or #RRGGBB</string>
     <string name="theme_studio_color_picker_hex_label">Hex color</string>
@@ -970,12 +972,24 @@
     <string name="theme_studio_low_contrast_title">Low contrast</string>
     <string name="theme_studio_name_label">Theme name</string>
     <string name="theme_studio_name_placeholder">My Linkpoint theme</string>
+    <string name="theme_studio_palette_switched_snackbar">Switched to %1$s</string>
+    <string name="theme_studio_reset_confirm_message">This clears your custom theme and restores the %1$s palette. You can undo right after.</string>
+    <string name="theme_studio_reset_confirm_title">Reset custom theme?</string>
     <string name="theme_studio_sheet_title">Theme Studio</string>
     <string name="theme_studio_status_exported">Exported theme JSON</string>
     <string name="theme_studio_status_imported">Imported \"%1$s\"</string>
     <string name="theme_studio_status_reset">Reset to %1$s</string>
     <string name="theme_studio_status_saved">Saved to device</string>
     <string name="theme_studio_status_share_copied">Share link copied</string>
+    <string name="theme_studio_swatch_amber">Amber</string>
+    <string name="theme_studio_swatch_cd">Select %1$s (%2$s)</string>
+    <string name="theme_studio_swatch_coral_red">Coral red</string>
+    <string name="theme_studio_swatch_emerald">Emerald</string>
+    <string name="theme_studio_swatch_neon_green">Neon green</string>
+    <string name="theme_studio_swatch_obsidian">Obsidian</string>
+    <string name="theme_studio_swatch_sky_blue">Sky blue</string>
+    <string name="theme_studio_swatch_soft_white">Soft white</string>
+    <string name="theme_studio_swatch_violet">Violet</string>
     <string name="theme_studio_tab_customize">Customize</string>
     <string name="theme_studio_tab_layouts">Layouts</string>
     <string name="theme_studio_tab_palettes">Palettes</string>
@@ -994,4 +1008,9 @@
     <string name="theme_studio_token_surf">Surface</string>
     <string name="theme_studio_token_surf2">Raised surface</string>
     <string name="theme_studio_token_warn">Warning</string>
+    <string name="theme_studio_unsaved_discard">Discard</string>
+    <string name="theme_studio_unsaved_keep_editing">Keep editing</string>
+    <string name="theme_studio_unsaved_message">Save your custom theme changes before closing, or discard them to restore the last saved theme.</string>
+    <string name="theme_studio_unsaved_save">Save</string>
+    <string name="theme_studio_unsaved_title">Unsaved theme changes</string>
 </resources>

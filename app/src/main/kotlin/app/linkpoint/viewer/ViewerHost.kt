@@ -6047,6 +6047,11 @@ class ViewerHost(
         )
     }
 
+    /** Reverts any unsaved in-memory custom theme preview back to the last persisted theme. */
+    fun discardCustomThemePreview() {
+        customTheme.value = CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson)
+    }
+
     /** Persists [theme] to [Prefs] as version 1 JSON and activates it immediately. */
     fun saveCustomTheme(theme: CustomTheme) {
         val normalized = theme.copy(

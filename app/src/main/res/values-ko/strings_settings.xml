@@ -903,9 +903,11 @@
     <string name="theme_studio_action_reset">초기화</string>
     <string name="theme_studio_action_save">기기에 저장</string>
     <string name="theme_studio_action_share_link">링크 공유</string>
+    <string name="theme_studio_action_undo">실행 취소</string>
     <string name="theme_studio_clipboard_label">Linkpoint 테마</string>
     <string name="theme_studio_close_sheet_cd">외관 시트 닫기</string>
     <string name="theme_studio_color_picker_brightness">명도</string>
+    <string name="theme_studio_color_picker_cancel">취소</string>
     <string name="theme_studio_color_picker_done">완료</string>
     <string name="theme_studio_color_picker_hex_error">#RGB 또는 #RRGGBB 형식을 사용하세요</string>
     <string name="theme_studio_color_picker_hex_label">16진수 색상</string>
@@ -948,12 +950,24 @@
     <string name="theme_studio_low_contrast_title">낮은 대비</string>
     <string name="theme_studio_name_label">테마 이름</string>
     <string name="theme_studio_name_placeholder">내 Linkpoint 테마</string>
+    <string name="theme_studio_palette_switched_snackbar">%1$s(으)로 전환됨</string>
+    <string name="theme_studio_reset_confirm_message">사용자 지정 테마를 지우고 %1$s 팔레트를 복원합니다. 바로 실행 취소할 수 있습니다.</string>
+    <string name="theme_studio_reset_confirm_title">사용자 지정 테마를 초기화할까요?</string>
     <string name="theme_studio_sheet_title">테마 스튜디오</string>
     <string name="theme_studio_status_exported">테마 JSON을 내보냈습니다</string>
     <string name="theme_studio_status_imported">\"%1$s\"을(를) 가져왔습니다</string>
     <string name="theme_studio_status_reset">%1$s(으)로 초기화했습니다</string>
     <string name="theme_studio_status_saved">기기에 저장되었습니다</string>
     <string name="theme_studio_status_share_copied">공유 링크를 복사했습니다</string>
+    <string name="theme_studio_swatch_amber">앰버</string>
+    <string name="theme_studio_swatch_cd">%1$s (%2$s) 선택</string>
+    <string name="theme_studio_swatch_coral_red">코럴 레드</string>
+    <string name="theme_studio_swatch_emerald">에메랄드</string>
+    <string name="theme_studio_swatch_neon_green">네온 그린</string>
+    <string name="theme_studio_swatch_obsidian">옵시디언</string>
+    <string name="theme_studio_swatch_sky_blue">스카이 블루</string>
+    <string name="theme_studio_swatch_soft_white">소프트 화이트</string>
+    <string name="theme_studio_swatch_violet">바이올렛</string>
     <string name="theme_studio_tab_customize">사용자 지정</string>
     <string name="theme_studio_tab_layouts">레이아웃</string>
     <string name="theme_studio_tab_palettes">팔레트</string>
@@ -972,4 +986,9 @@
     <string name="theme_studio_token_surf">표면</string>
     <string name="theme_studio_token_surf2">강조 표면</string>
     <string name="theme_studio_token_warn">경고</string>
+    <string name="theme_studio_unsaved_discard">버리기</string>
+    <string name="theme_studio_unsaved_keep_editing">계속 편집</string>
+    <string name="theme_studio_unsaved_message">닫기 전에 사용자 지정 테마 변경 사항을 저장하거나 버리고 마지막으로 저장한 테마를 복원하세요.</string>
+    <string name="theme_studio_unsaved_save">저장</string>
+    <string name="theme_studio_unsaved_title">저장되지 않은 테마 변경 사항</string>
 </resources>
