@@ -170,6 +170,7 @@ class InventoryLibraryUiTest {
         composeRule.waitForIdle()
 
         // Write controls and multi-select must be hidden in Library.
+        composeRule.onNodeWithTag("inventory_create_menu").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_new_folder").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_upload_asset").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_new_notecard").assertDoesNotExist()
@@ -215,13 +216,13 @@ class InventoryLibraryUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("This grid did not provide a Library.").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_new_folder").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_create_menu").assertDoesNotExist()
 
         // Switching back to personal inventory works normally.
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("My Builds").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_new_folder").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_create_menu").assertIsDisplayed()
     }
 
     @Test

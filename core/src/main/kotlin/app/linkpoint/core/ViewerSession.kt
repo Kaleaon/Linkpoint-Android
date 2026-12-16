@@ -9156,6 +9156,15 @@ class ViewerSession(
         }
     }
 
+    private fun requireNotTrashFolder(folderId: UUID, message: String) {
+        val state = _inventory.value
+        val trashId = state.trashFolderId()
+        if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+    }
+
     private fun requireNotLibraryItem(item: InventoryItem, message: String) {
         if (_inventory.value.isLibraryItem(item)) {
             _notices.tryEmit(ViewerNotice.Error(message))
@@ -10878,6 +10887,137 @@ class ViewerSession(
             }
         }
         return finalItem
+    }
+
+    /**
+     * Create a new LSL script in [folderId] via `CreateInventoryItem` (`assetType = 10`, `invType = 10`,
+     * `wearableType = 0`), awaiting the server push with a folder-refresh polling fallback.
+     */
+    suspend fun createScriptAsync(
+        folderId: UUID,
+        name: String = "New Script",
+        description: String = "",
+    ): InventoryItem {
+        requireConnected()
+        requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.")
+        requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.")
+        val cleanName = name.trim().ifBlank { "New Script" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
+        val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = txId,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
+        recordLocalInventoryTransaction(txId)
+        recordLocalInventoryIds(txId)
+        circuit!!.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                transactionId = txId,
+                callbackId = callbackId,
+                assetType = 10,
+                invType = 10,
+                wearableType = 0,
+                name = cleanName,
+                description = cleanDesc,
+            ),
+        )
+        var created: InventoryItem? = null
+        try {
+            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+            if (created == null) {
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    try {
+                        fetchInventoryFolder(folderId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Retry on the next polling attempt.
+                    }
+                    val candidates = _inventory.value.items[folderId].orEmpty()
+                        .filter { it.assetType == 10 && it.id !in beforeIds }
+                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (created != null) break
+                }
+            }
+        } finally {
+            pendingCreations.remove(pending)
+        }
+        val finalItem = created
+            ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
+            )
+        recordLocalInventoryIds(finalItem.id)
+        return finalItem
+    }
+
+    /**
+     * Create a new wearable item of [wearableType] in [folderId] (or the default Clothing / Body Parts folder
+     * when [folderId] is omitted) populated with a default v22 [LLWearable] asset. Does not auto-wear the item.
+     */
+    suspend fun createWearableAsync(
+        wearableType: WearableType,
+        folderId: UUID? = null,
+        name: String = "New ${wearableType.label}",
+        description: String = "",
+    ): InventoryItem {
+        requireConnected()
+        val targetFolder = resolveWearableTargetFolderId(
+            isBodyPart = wearableType.isBodyPart,
+            targetFolderId = folderId,
+        )
+        requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.")
+        requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.")
+        val cleanName = name.trim().ifBlank { "New ${wearableType.label}" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val wearable = LLWearable.createDefault(
+            wearableType = wearableType,
+            name = cleanName,
+            description = cleanDesc,
+            creatorId = agentId,
+            ownerId = agentId,
+        )
+        val (savedItem, _, _) = persistWearableCopyViaUdp(
+            wearableType = wearableType,
+            wearableTypeCode = wearableType.code,
+            isBodyPart = wearableType.isBodyPart,
+            wearable = wearable,
+            name = cleanName,
+            description = cleanDesc,
+            targetFolderId = targetFolder,
+        )
+        return savedItem
     }
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
