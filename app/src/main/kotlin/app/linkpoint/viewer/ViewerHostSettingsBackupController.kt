@@ -197,6 +197,14 @@ internal class ViewerHostSettingsBackupController(
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
 

@@ -3153,7 +3153,7 @@ class ViewerHost(
                 }
             }
         }
-        // Restore persisted Away/Busy auto-response messages into ViewerSession.
+        // Restore persisted Away/Busy, auto-away, and granular auto-response settings into ViewerSession.
         session.updatePresenceConfig(
             PresenceConfig(
                 status = PresenceStatus.ONLINE,
@@ -3161,6 +3161,14 @@ class ViewerHost(
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
@@ -7870,22 +7878,59 @@ class ViewerHost(
         session.setPresence(status)
     }
 
+    fun recordUserActivity() {
+        session.recordUserActivity()
+    }
+
+    fun setAutoResponseEnabled(enabled: Boolean) {
+        prefs.autoResponseEnabled = enabled
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                autoResponseEnabled = prefs.autoResponseEnabled,
+            ),
+        )
+    }
+
     fun updatePresenceSettings(
         awayMessage: String,
         busyMessage: String,
         busyAutoDeclineTp: Boolean,
         busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
+        autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSeconds,
+        autoAwayOnBackground: Boolean = prefs.autoAwayOnBackground,
+        autoResponseEnabled: Boolean = prefs.autoResponseEnabled,
+        autoResponseMessage: String = prefs.autoResponseMessage,
+        autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabled,
+        autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage,
+        autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled,
+        autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
         prefs.busyAutoDeclineTp = busyAutoDeclineTp
         prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
+        prefs.autoAwayTimeoutSeconds = autoAwayTimeoutSeconds
+        prefs.autoAwayOnBackground = autoAwayOnBackground
+        prefs.autoResponseEnabled = autoResponseEnabled
+        prefs.autoResponseMessage = autoResponseMessage
+        prefs.autoResponseNonFriendsEnabled = autoResponseNonFriendsEnabled
+        prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
+        prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
+        prefs.autoResponseMutedMessage = autoResponseMutedMessage
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
     }

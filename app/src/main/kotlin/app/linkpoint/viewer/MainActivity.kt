@@ -118,6 +118,13 @@ class MainActivity :
         super.onStop()
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::host.isInitialized) {
+            host.recordUserActivity()
+        }
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&

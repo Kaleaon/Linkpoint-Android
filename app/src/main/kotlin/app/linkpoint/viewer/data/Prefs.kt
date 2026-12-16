@@ -1982,6 +1982,63 @@ class Prefs(
         get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_inventory", v) }
 
+    /** Inactivity timeout in seconds before automatically entering Away (0 disables auto-away). */
+    var autoAwayTimeoutSeconds: Int
+        get() = sp.getInt(
+            "presence_auto_away_timeout_seconds",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
+        ).coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS)
+        set(v) = sp.edit {
+            putInt(
+                "presence_auto_away_timeout_seconds",
+                v.coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS),
+            )
+        }
+
+    /** Automatically enter Away when the app moves to the background while Online. */
+    var autoAwayOnBackground: Boolean
+        get() = sp.getBoolean("presence_auto_away_on_background", false)
+        set(v) = sp.edit { putBoolean("presence_auto_away_on_background", v) }
+
+    /** Send standalone IM auto-responses while remaining Online. */
+    var autoResponseEnabled: Boolean
+        get() = sp.getBoolean("presence_auto_response_enabled", false)
+        set(v) = sp.edit { putBoolean("presence_auto_response_enabled", v) }
+
+    /** Custom standalone IM auto-response text. */
+    var autoResponseMessage: String
+        get() = sp.getString(
+            "presence_auto_response_message",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE
+        set(v) = sp.edit { putString("presence_auto_response_message", v.take(500)) }
+
+    /** Send IM auto-responses to non-friends while Online. */
+    var autoResponseNonFriendsEnabled: Boolean
+        get() = sp.getBoolean("presence_auto_response_non_friends_enabled", false)
+        set(v) = sp.edit { putBoolean("presence_auto_response_non_friends_enabled", v) }
+
+    /** Custom non-friend IM auto-response text. */
+    var autoResponseNonFriendsMessage: String
+        get() = sp.getString(
+            "presence_auto_response_non_friends_message",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE
+        set(v) = sp.edit { putString("presence_auto_response_non_friends_message", v.take(500)) }
+
+    /** Send IM auto-responses to muted residents while keeping their messages suppressed. */
+    var autoResponseMutedEnabled: Boolean
+        get() = sp.getBoolean("presence_auto_response_muted_enabled", false)
+        set(v) = sp.edit { putBoolean("presence_auto_response_muted_enabled", v) }
+
+    /** Custom muted resident IM auto-response text. */
+    var autoResponseMutedMessage: String
+        get() = sp.getString(
+            "presence_auto_response_muted_message",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE
+        set(v) = sp.edit { putString("presence_auto_response_muted_message", v.take(500)) }
+
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(
         accountKey: String,
