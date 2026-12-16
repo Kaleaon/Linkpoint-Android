@@ -22445,11 +22445,21 @@ class ViewerSession(
         }
 
         if (!diff.isEmpty) {
-            updateInventoryState { st, index ->
-                st.items[targetFolderId]?.forEach { item ->
-                    if (index[item.id] == targetFolderId) index.remove(item.id)
+            try {
+                fetchInventoryFolders(listOf(targetFolderId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateInventoryState { st, _ ->
+                    st.copy(loaded = st.loaded - targetFolderId)
                 }
-                st.copy(items = st.items - targetFolderId, loaded = st.loaded - targetFolderId)
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: "could not refresh folder contents"
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Updated \"${targetFolder.name}\", but $reason.",
+                        transientRecovery = true,
+                    ),
+                )
             }
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {

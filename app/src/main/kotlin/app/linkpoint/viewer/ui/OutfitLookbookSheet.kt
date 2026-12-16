@@ -248,6 +248,7 @@ fun OutfitLookbookSheet(
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
@@ -268,6 +269,41 @@ fun OutfitLookbookSheet(
         )
         if (!fetchError.isNullOrBlank()) {
             status = OutfitStatusMessage(fetchError, isError = true)
+        }
+    }
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            failedOutfitIds = emptySet()
+        }
+    }
+
+    LaunchedEffect(isConnected, expandedOutfitIds, inv.loaded) {
+        val clearedFailed = failedOutfitIds.filter { it in inv.loaded || it !in expandedOutfitIds }
+        if (clearedFailed.isNotEmpty()) {
+            failedOutfitIds = failedOutfitIds - clearedFailed.toSet()
+        }
+        if (!isConnected) return@LaunchedEffect
+        val toReload = selectExpandedOutfitFoldersToReload(
+            expandedOutfitIds = expandedOutfitIds,
+            loadedFolders = inv.loaded,
+            loadingOutfitIds = loadingOutfitIds,
+            failedOutfitIds = failedOutfitIds,
+        )
+        if (toReload.isEmpty()) return@LaunchedEffect
+        loadingOutfitIds = loadingOutfitIds + toReload
+        scope.launch {
+            try {
+                val err = executeInventoryFolderFetch(loadContentsFailedMsg) {
+                    host.session.fetchInventoryFolders(toReload)
+                }
+                if (err != null) {
+                    failedOutfitIds = failedOutfitIds + toReload
+                    status = OutfitStatusMessage(err, isError = true)
+                }
+            } finally {
+                loadingOutfitIds = loadingOutfitIds - toReload.toSet()
+            }
         }
     }
 
@@ -525,8 +561,10 @@ fun OutfitLookbookSheet(
                                         .clickable(role = Role.Button) {
                                             if (folder.id in expandedOutfitIds) {
                                                 expandedOutfitIds = expandedOutfitIds - folder.id
+                                                failedOutfitIds = failedOutfitIds - folder.id
                                             } else {
                                                 expandedOutfitIds = expandedOutfitIds + folder.id
+                                                failedOutfitIds = failedOutfitIds - folder.id
                                                 if (folder.id !in inv.loaded && folder.id !in loadingOutfitIds) {
                                                     loadingOutfitIds = loadingOutfitIds + folder.id
                                                     scope.launch {
@@ -535,6 +573,7 @@ fun OutfitLookbookSheet(
                                                                 host.session.fetchInventoryFolders(listOf(folder.id))
                                                             }
                                                             if (err != null) {
+                                                                failedOutfitIds = failedOutfitIds + folder.id
                                                                 status = OutfitStatusMessage(err, isError = true)
                                                             }
                                                         } finally {

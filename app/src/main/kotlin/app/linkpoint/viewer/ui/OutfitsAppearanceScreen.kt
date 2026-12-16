@@ -568,14 +568,38 @@ internal suspend fun executeInventoryFolderFetch(
 }
 
 /**
- * Batches the Current Outfit and My Outfits folder fetches into a single `FetchInventoryDescendents2`
- * request. When [loadedFolders] is provided, already-loaded folders are skipped; when `null`, all
- * non-null folders are refreshed.
+ * Selects expanded outfit folders that are not yet loaded, not already in-flight, and not
+ * suppressed by a prior failure so reactive reload effects deduplicate requests and avoid
+ * infinite retry loops.
+ */
+internal fun selectExpandedOutfitFoldersToReload(
+    expandedOutfitIds: Collection<UUID>,
+    loadedFolders: Set<UUID>,
+    loadingOutfitIds: Set<UUID>,
+    failedOutfitIds: Set<UUID> = emptySet(),
+): List<UUID> = buildList {
+    for (folderId in expandedOutfitIds) {
+        if (
+            folderId !in loadedFolders &&
+            folderId !in loadingOutfitIds &&
+            folderId !in failedOutfitIds &&
+            folderId !in this
+        ) {
+            add(folderId)
+        }
+    }
+}
+
+/**
+ * Batches the Current Outfit, My Outfits, and optional expanded outfit folder fetches into a
+ * single `FetchInventoryDescendents2` request. When [loadedFolders] is provided, already-loaded
+ * folders are skipped; when `null`, all non-null folders are refreshed.
  */
 internal suspend fun fetchOutfitScreenFolders(
     cofId: UUID?,
     myOutfitsId: UUID?,
     loadedFolders: Set<UUID>?,
+    expandedOutfitIds: Collection<UUID> = emptyList(),
     fallbackError: String = "Could not load outfit folders.",
     fetchFolders: suspend (List<UUID>) -> Unit,
 ): String? {
@@ -583,6 +607,11 @@ internal suspend fun fetchOutfitScreenFolders(
         buildList {
             if (cofId != null && (loadedFolders == null || cofId !in loadedFolders)) add(cofId)
             if (myOutfitsId != null && (loadedFolders == null || myOutfitsId !in loadedFolders)) add(myOutfitsId)
+            for (outfitId in expandedOutfitIds) {
+                if (outfitId !in this && (loadedFolders == null || outfitId !in loadedFolders)) {
+                    add(outfitId)
+                }
+            }
         }
     if (folderIds.isEmpty()) return null
     return executeInventoryFolderFetch(fallbackError) {
@@ -759,6 +788,7 @@ private fun OutfitsAndWornTab(
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
@@ -788,6 +818,43 @@ private fun OutfitsAndWornTab(
             if (fetchError != null) status = OutfitStatusMessage(fetchError, isError = true)
         } finally {
             loading = false
+        }
+    }
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            failedOutfitIds = emptySet()
+        }
+    }
+
+    LaunchedEffect(isConnected, expandedOutfitIds, inv.loaded) {
+        val clearedFailed = failedOutfitIds.filter { it in inv.loaded || it !in expandedOutfitIds }
+        if (clearedFailed.isNotEmpty()) {
+            failedOutfitIds = failedOutfitIds - clearedFailed.toSet()
+        }
+        if (!isConnected) return@LaunchedEffect
+        val toReload =
+            selectExpandedOutfitFoldersToReload(
+                expandedOutfitIds = expandedOutfitIds,
+                loadedFolders = inv.loaded,
+                loadingOutfitIds = loadingOutfitIds,
+                failedOutfitIds = failedOutfitIds,
+            )
+        if (toReload.isEmpty()) return@LaunchedEffect
+        loadingOutfitIds = loadingOutfitIds + toReload
+        scope.launch {
+            try {
+                val err =
+                    executeInventoryFolderFetch(loadContentsFailedMsg) {
+                        host.session.fetchInventoryFolders(toReload)
+                    }
+                if (err != null) {
+                    failedOutfitIds = failedOutfitIds + toReload
+                    status = OutfitStatusMessage(err, isError = true)
+                }
+            } finally {
+                loadingOutfitIds = loadingOutfitIds - toReload.toSet()
+            }
         }
     }
 
@@ -888,17 +955,25 @@ private fun OutfitsAndWornTab(
                         onClick = {
                             scope.launch {
                                 loading = true
+                                val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
+                                failedOutfitIds = failedOutfitIds - toRefreshExpanded
+                                loadingOutfitIds = loadingOutfitIds + toRefreshExpanded
                                 try {
                                     val fetchError =
                                         fetchOutfitScreenFolders(
                                             cofId = cofId,
                                             myOutfitsId = myOutfitsId,
                                             loadedFolders = null,
+                                            expandedOutfitIds = toRefreshExpanded,
                                             fallbackError = "Could not refresh outfit folders.",
                                             fetchFolders = host.session::fetchInventoryFolders,
                                         )
-                                    if (fetchError != null) status = OutfitStatusMessage(fetchError, isError = true)
+                                    if (fetchError != null) {
+                                        failedOutfitIds = failedOutfitIds + toRefreshExpanded
+                                        status = OutfitStatusMessage(fetchError, isError = true)
+                                    }
                                 } finally {
+                                    loadingOutfitIds = loadingOutfitIds - toRefreshExpanded
                                     loading = false
                                 }
                             }
@@ -1232,8 +1307,10 @@ private fun OutfitsAndWornTab(
                             onToggleExpand = {
                                 if (folder.id in expandedOutfitIds) {
                                     expandedOutfitIds = expandedOutfitIds - folder.id
+                                    failedOutfitIds = failedOutfitIds - folder.id
                                 } else {
                                     expandedOutfitIds = expandedOutfitIds + folder.id
+                                    failedOutfitIds = failedOutfitIds - folder.id
                                     if (folder.id !in inv.loaded && folder.id !in loadingOutfitIds) {
                                         loadingOutfitIds = loadingOutfitIds + folder.id
                                         scope.launch {
@@ -1242,7 +1319,10 @@ private fun OutfitsAndWornTab(
                                                     executeInventoryFolderFetch(loadContentsFailedMsg) {
                                                         host.session.fetchInventoryFolders(listOf(folder.id))
                                                     }
-                                                if (err != null) status = OutfitStatusMessage(err, isError = true)
+                                                if (err != null) {
+                                                    failedOutfitIds = failedOutfitIds + folder.id
+                                                    status = OutfitStatusMessage(err, isError = true)
+                                                }
                                             } finally {
                                                 loadingOutfitIds = loadingOutfitIds - folder.id
                                             }
@@ -1338,8 +1418,10 @@ private fun OutfitsAndWornTab(
                     onToggleExpand = {
                         if (folder.id in expandedOutfitIds) {
                             expandedOutfitIds = expandedOutfitIds - folder.id
+                            failedOutfitIds = failedOutfitIds - folder.id
                         } else {
                             expandedOutfitIds = expandedOutfitIds + folder.id
+                            failedOutfitIds = failedOutfitIds - folder.id
                             if (folder.id !in inv.loaded && folder.id !in loadingOutfitIds) {
                                 loadingOutfitIds = loadingOutfitIds + folder.id
                                 scope.launch {
@@ -1348,7 +1430,10 @@ private fun OutfitsAndWornTab(
                                             executeInventoryFolderFetch(loadContentsFailedMsg) {
                                                 host.session.fetchInventoryFolders(listOf(folder.id))
                                             }
-                                        if (err != null) status = OutfitStatusMessage(err, isError = true)
+                                        if (err != null) {
+                                            failedOutfitIds = failedOutfitIds + folder.id
+                                            status = OutfitStatusMessage(err, isError = true)
+                                        }
                                     } finally {
                                         loadingOutfitIds = loadingOutfitIds - folder.id
                                     }

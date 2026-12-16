@@ -92,11 +92,14 @@ class OutfitsSearchSaveAndQuickStripTest {
     private fun testHttp(
         calls: CopyOnWriteArrayList<RecordedCall>,
         folderItems: Map<UUID, List<InventoryItem>> = emptyMap(),
+        folderItemsProvider: ((UUID) -> List<InventoryItem>)? = null,
+        failFetchFolder: ((UUID, Int) -> Boolean)? = null,
         failCreateLink: Boolean = false,
         createLinkStatus: Int? = null,
         idLessCreateLinkResponse: Boolean = false,
         invalidSecondLinkUuid: Boolean = false,
     ): Http = object : Http {
+        private val fetchCountByFolder = java.util.concurrent.ConcurrentHashMap<UUID, Int>()
         override suspend fun get(
             url: String,
             headers: Map<String, String>,
@@ -140,28 +143,37 @@ class OutfitsSearchSaveAndQuickStripTest {
                     val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
                         (entry as? Map<*, *>)?.get("folder_id") as? UUID
                     }
-                    val respFolders = requested.map { fid ->
-                        val items = folderItems[fid].orEmpty().map { item ->
+                    val shouldFail = requested.any { fid ->
+                        val count = fetchCountByFolder.merge(fid, 1, Int::plus) ?: 1
+                        failFetchFolder?.invoke(fid, count) == true
+                    }
+                    if (shouldFail) {
+                        HttpResponse(503, "Service Unavailable".toByteArray())
+                    } else {
+                        val respFolders = requested.map { fid ->
+                            val resolvedItems = folderItemsProvider?.invoke(fid) ?: folderItems[fid].orEmpty()
+                            val items = resolvedItems.map { item ->
+                                mapOf(
+                                    "item_id" to item.id,
+                                    "parent_id" to fid,
+                                    "name" to item.name,
+                                    "type" to item.assetType,
+                                    "inv_type" to item.invType,
+                                    "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+                                    "flags" to item.flags,
+                                    "desc" to item.description,
+                                )
+                            }
                             mapOf(
-                                "item_id" to item.id,
-                                "parent_id" to fid,
-                                "name" to item.name,
-                                "type" to item.assetType,
-                                "inv_type" to item.invType,
-                                "asset_id" to (item.assetId ?: Messages.NULL_UUID),
-                                "flags" to item.flags,
-                                "desc" to item.description,
+                                "folder_id" to fid,
+                                "version" to 2,
+                                "descendents" to items.size,
+                                "categories" to emptyList<Any>(),
+                                "items" to items,
                             )
                         }
-                        mapOf(
-                            "folder_id" to fid,
-                            "version" to 2,
-                            "descendents" to items.size,
-                            "categories" to emptyList<Any>(),
-                            "items" to items,
-                        )
+                        HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
                     }
-                    HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
                 }
 
                 method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
@@ -695,6 +707,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
 
                 val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.udpFolderFetchTimeoutMs = 150L
                 session.connect(testLogin(sim).copy(seedCapability = ""))
                 session.applyFetchedInventoryBatchForTest(
                     folderUpdates = emptyList(),
@@ -708,7 +721,12 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 assertTrue("Expected Success on UDP-only grid, got $res", res is OutfitActionResult.Success)
                 assertEquals(2, (res as OutfitActionResult.Success).itemCount)
-                assertFalse("Target outfit folder must be marked unloaded after update", activeOutfitId in session.inventory.value.loaded)
+                assertFalse("Target outfit folder must be marked unloaded when UDP refresh times out", activeOutfitId in session.inventory.value.loaded)
+                assertEquals(
+                    "Existing cached items must be preserved when refresh fails",
+                    listOf(existingShapeLink.id, existingOldShirtLink.id),
+                    session.inventory.value.items[activeOutfitId]?.map { it.id },
+                )
                 sim.awaitCondition(what = "UDP LinkInventoryItem and RemoveInventoryItem") { f ->
                     f.packets.any { it.first == Msg.LinkInventoryItem } &&
                         f.packets.any { it.first == Msg.RemoveInventoryItem }
@@ -754,7 +772,7 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 assertTrue("Expected Success on ID-less 2xx AIS response, got $res", res is OutfitActionResult.Success)
                 assertEquals(2, (res as OutfitActionResult.Success).itemCount)
-                assertFalse("Target outfit folder must be marked unloaded after update", activeOutfitId in session.inventory.value.loaded)
+                assertTrue("Target outfit folder must remain loaded after in-place save refresh", activeOutfitId in session.inventory.value.loaded)
                 val deletes = calls.filter { it.method == "DELETE" }
                 assertEquals(1, deletes.size)
                 assertTrue(deletes.single().url.contains(existingOldShirtLink.id.toString()))
@@ -1002,6 +1020,110 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val fbReader = WireReader(fallbackPackets.single().second)
                 assertEquals(sim.agent, fbReader.uuid())
                 assertEquals(unresolvedAttachTarget, fbReader.uuid())
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceRefreshesTargetFolderAtomicallyWithoutBlankingItems(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val shapeTarget = UUID.randomUUID()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+
+                val existingShapeLink = testItem(parentId = activeOutfitId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val refreshedNewJacketLink = testItem(parentId = activeOutfitId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofShapeLink = testItem(parentId = cofId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                val serverFolders = java.util.concurrent.ConcurrentHashMap<UUID, List<InventoryItem>>(
+                    mapOf(
+                        cofId to listOf(cofShapeLink, cofNewJacketLink, cofFolderLink),
+                        activeOutfitId to listOf(existingShapeLink, existingOldShirtLink),
+                    ),
+                )
+                val http = testHttp(
+                    calls = calls,
+                    folderItemsProvider = { fid ->
+                        if (fid == activeOutfitId && calls.any { it.method == "DELETE" }) {
+                            listOf(existingShapeLink, refreshedNewJacketLink)
+                        } else {
+                            serverFolders[fid].orEmpty()
+                        }
+                    },
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                // Pre-load the expanded outfit folder as the UI would before saving.
+                session.fetchInventoryFolders(listOf(cofId, activeOutfitId))
+                assertTrue(activeOutfitId in session.inventory.value.loaded)
+                assertEquals(2, session.inventory.value.items[activeOutfitId]?.size)
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                assertTrue("Saved folder must stay in inv.loaded after refresh", activeOutfitId in session.inventory.value.loaded)
+                val refreshedItems = session.inventory.value.items[activeOutfitId].orEmpty()
+                assertEquals(
+                    listOf("New Jacket", "Shape"),
+                    refreshedItems.map { it.name }.sorted(),
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceReturnsSuccessAndPreservesItemsOnRefreshFailure(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val shapeTarget = UUID.randomUUID()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+
+                val existingShapeLink = testItem(parentId = activeOutfitId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofShapeLink = testItem(parentId = cofId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to listOf(cofShapeLink, cofNewJacketLink, cofFolderLink),
+                        activeOutfitId to listOf(existingShapeLink, existingOldShirtLink),
+                    ),
+                    // Initial load (fetch #1) succeeds; post-save refresh (fetch #2+) fails with HTTP 503.
+                    failFetchFolder = { fid, count -> fid == activeOutfitId && count >= 2 },
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                session.fetchInventoryFolders(listOf(cofId, activeOutfitId))
+                assertTrue(activeOutfitId in session.inventory.value.loaded)
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Non-fatal refresh failure must still return Success, got $res", res is OutfitActionResult.Success)
+                assertFalse("Failed refresh must remove targetFolderId from loaded", activeOutfitId in session.inventory.value.loaded)
+                assertEquals(
+                    "Existing cached items must remain intact until a subsequent reload succeeds",
+                    listOf("Old Shirt", "Shape"),
+                    session.inventory.value.items[activeOutfitId].orEmpty().map { it.name }.sorted(),
+                )
             } finally {
                 scope.cancel()
             }
