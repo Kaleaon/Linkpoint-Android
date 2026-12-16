@@ -102,7 +102,6 @@ object UpdateNotifications {
             .setAutoCancel(true)
             .setOnlyAlertOnce(onlyAlertOnce)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }
 

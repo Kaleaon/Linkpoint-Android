@@ -3727,6 +3727,54 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun chipFilterSelectionActiveFilterCountTracksCategoryExtraTypesPermissionsAndTrash() {
+        val empty = InventoryChipFilterSelection()
+        assertEquals(0, empty.activeFilterCount)
+        assertFalse(empty.hasActiveFilters)
+
+        val withCategory = empty.selectAssetFilter(InventoryAssetFilter.CLOTHING)
+        assertEquals(1, withCategory.activeFilterCount)
+        assertTrue(withCategory.hasActiveFilters)
+
+        // Switching from category to extra asset type replaces category with the extra type (still 1).
+        val withSingleExtra = withCategory.toggleExtraAssetType(InventoryActionLogic.ASSET_SCRIPT)
+        assertEquals(InventoryAssetFilter.ALL, withSingleExtra.filterState.assetFilter)
+        assertEquals(1, withSingleExtra.activeFilterCount)
+
+        // Adding a second extra type increases the count to 2.
+        val withTwoExtras = withSingleExtra.toggleExtraAssetType(InventoryActionLogic.ASSET_SOUND)
+        assertEquals(2, withTwoExtras.activeFilterCount)
+
+        // Adding permission filters and includeTrash adds each active rule.
+        val combined = withTwoExtras.copy(
+            filterState = withTwoExtras.filterState.copy(
+                permissionFilters = setOf(
+                    InventoryPermissionFilter.COPYABLE,
+                    InventoryPermissionFilter.MODIFIABLE,
+                ),
+                includeTrash = true,
+            ),
+        )
+        assertEquals(5, combined.activeFilterCount)
+        assertTrue(combined.hasActiveFilters)
+
+        // Selecting a category clears extra types while preserving permissions and includeTrash.
+        val categoryWithPermsAndTrash = combined.selectAssetFilter(InventoryAssetFilter.SETTINGS)
+        assertEquals(4, categoryWithPermsAndTrash.activeFilterCount)
+
+        // Selecting ALL clears category while keeping permissions (2) and includeTrash (1).
+        val permsAndTrashOnly = categoryWithPermsAndTrash.selectAssetFilter(InventoryAssetFilter.ALL)
+        assertEquals(3, permsAndTrashOnly.activeFilterCount)
+
+        // Only includeTrash active counts as 1.
+        val trashOnly = InventoryChipFilterSelection(
+            filterState = InventoryFilterState(includeTrash = true),
+        )
+        assertEquals(1, trashOnly.activeFilterCount)
+        assertTrue(trashOnly.hasActiveFilters)
+    }
+
+    @Test
     fun lostAndFoundCapabilitiesAndTabContextEnableEmptyOnlyOnPersonalDirectViewAndKeepBulkDeleteProtected() {
         val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000010")
         val lostAndFoundSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000110")
