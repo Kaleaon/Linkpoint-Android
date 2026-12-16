@@ -3,6 +3,7 @@ package app.linkpoint.viewer.calendar
 import android.Manifest
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -10,12 +11,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lead-time options offered when scheduling a local event teleport reminder. */
 enum class ReminderLeadTime(val minutes: Int) {
@@ -120,7 +123,34 @@ object EventReminderStore {
     internal const val KEY_REMINDERS_JSON = "scheduled_reminders_v1"
 
     private val lock = Any()
+    private val bootReceiverReconciled = AtomicBoolean(false)
     private val _reminders = MutableStateFlow<List<ScheduledEventReminder>>(emptyList())
+
+    /**
+     * Reconciles [EventReminderBootReceiver] enabled state once per process so users upgrading
+     * from an earlier version with persisted reminders retain boot rescheduling.
+     */
+    fun reconcileBootReceiverOnce(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (!bootReceiverReconciled.compareAndSet(false, true)) return
+        val loaded = synchronized(lock) {
+            val current = readFromPrefs(prefs(context))
+            _reminders.value = current
+            current
+        }
+        val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = loaded, nowMs = nowMs)
+    }
+
+    private fun reconcileBootReceiverOnceWithLoaded(
+        context: Context,
+        loaded: List<ScheduledEventReminder>,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (!bootReceiverReconciled.compareAndSet(false, true)) return
+        val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = loaded, nowMs = nowMs)
+    }
 
     /** Returns the live [StateFlow] of persisted upcoming reminders, refreshed from disk. */
     fun observe(
@@ -132,10 +162,14 @@ object EventReminderStore {
     }
 
     /** Loads all persisted reminders sorted by [ScheduledEventReminder.startTimeUtcMs]. */
-    fun loadAll(context: Context): List<ScheduledEventReminder> = synchronized(lock) {
-        val loaded = readFromPrefs(prefs(context))
-        _reminders.value = loaded
-        loaded
+    fun loadAll(context: Context): List<ScheduledEventReminder> {
+        val loaded = synchronized(lock) {
+            val current = readFromPrefs(prefs(context))
+            _reminders.value = current
+            current
+        }
+        reconcileBootReceiverOnceWithLoaded(context, loaded)
+        return loaded
     }
 
     fun findById(context: Context, reminderId: String): ScheduledEventReminder? = loadAll(context).firstOrNull { it.id == reminderId }
@@ -164,21 +198,26 @@ object EventReminderStore {
     fun pruneExpired(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
-    ): List<ScheduledEventReminder> = synchronized(lock) {
-        val sp = prefs(context)
-        val current = readFromPrefs(sp)
-        val active = current.filter { it.endTimeUtcMs > nowMs }
-        if (active.size != current.size) {
-            writeToPrefs(sp, active)
+    ): List<ScheduledEventReminder> {
+        val active = synchronized(lock) {
+            val sp = prefs(context)
+            val current = readFromPrefs(sp)
+            val remaining = current.filter { it.endTimeUtcMs > nowMs }
+            if (remaining.size != current.size) {
+                writeToPrefs(sp, remaining)
+            }
+            _reminders.value = remaining
+            remaining
         }
-        _reminders.value = active
-        active
+        reconcileBootReceiverOnceWithLoaded(context, active, nowMs)
+        return active
     }
 
     internal fun clearAllForTesting(context: Context) {
         synchronized(lock) {
             prefs(context).edit { clear() }
             _reminders.value = emptyList()
+            bootReceiverReconciled.set(false)
         }
     }
 
@@ -269,6 +308,37 @@ object EventReminderScheduler {
     }
 
     /**
+     * Synchronizes [EventReminderBootReceiver]'s enabled component state based on whether any
+     * persisted reminder still has a future trigger time (`triggerAtUtcMs > nowMs`).
+     *
+     * Passes [PackageManager.DONT_KILL_APP] so toggling the receiver never terminates an active
+     * viewer process.
+     *
+     * @return `true` if the boot receiver should be enabled, `false` if disabled.
+     */
+    fun syncBootReceiverState(
+        context: Context,
+        reminders: List<ScheduledEventReminder> = EventReminderStore.loadAll(context),
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val hasFutureReminder = reminders.any { it.triggerAtUtcMs > nowMs }
+        val appContext = context.applicationContext ?: context
+        val pm = appContext.packageManager ?: return hasFutureReminder
+        val component = ComponentName(appContext, EventReminderBootReceiver::class.java)
+        val desiredState = if (hasFutureReminder) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+        val _ = runCatching {
+            if (pm.getComponentEnabledSetting(component) != desiredState) {
+                pm.setComponentEnabledSetting(component, desiredState, PackageManager.DONT_KILL_APP)
+            }
+        }
+        return hasFutureReminder
+    }
+
+    /**
      * Persists [reminder] and schedules its [AlarmManager] alert.
      *
      * @return `true` if exact alarm scheduling was used, `false` if inexact `setAndAllowWhileIdle` was used.
@@ -278,7 +348,8 @@ object EventReminderScheduler {
         reminder: ScheduledEventReminder,
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
-        val _ = EventReminderStore.upsert(context, reminder)
+        val updated = EventReminderStore.upsert(context, reminder)
+        val _ = syncBootReceiverState(context, reminders = updated, nowMs = nowMs)
         return scheduleAlarmOnly(context, reminder, nowMs)
     }
 
@@ -286,7 +357,11 @@ object EventReminderScheduler {
      * Cancels the pending [AlarmManager] alert, dismisses any active reminder notification,
      * and deletes the reminder from [EventReminderStore].
      */
-    fun cancelReminder(context: Context, reminderId: String) {
+    fun cancelReminder(
+        context: Context,
+        reminderId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val existingPi = buildCancelPendingIntent(context, reminderId)
         if (existingPi != null) {
@@ -294,7 +369,8 @@ object EventReminderScheduler {
             existingPi.cancel()
         }
         EventReminderNotification.cancel(context, reminderId)
-        val _ = EventReminderStore.remove(context, reminderId)
+        val remaining = EventReminderStore.remove(context, reminderId)
+        val _ = syncBootReceiverState(context, reminders = remaining, nowMs = nowMs)
     }
 
     /**
@@ -331,6 +407,7 @@ object EventReminderScheduler {
                 scheduledCount++
             }
         }
+        val _ = syncBootReceiverState(context, reminders = active, nowMs = nowMs)
         return scheduledCount
     }
 

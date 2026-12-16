@@ -33,6 +33,7 @@ import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -66,6 +67,7 @@ class MainActivity :
         setTheme(R.style.Theme_Linkpoint)
         enableEdgeToEdge()
         host = (application as app.linkpoint.viewer.LinkpointApp).host
+        EventReminderStore.reconcileBootReceiverOnce(this)
         val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
