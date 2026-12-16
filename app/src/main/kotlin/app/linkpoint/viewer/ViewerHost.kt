@@ -3027,18 +3027,19 @@ class ViewerHost(
             }
         }
         // Event-driven stand-cycling scheduler: wakes only when connected, foregrounded, enabled,
-        // standing, and configured with at least two stand animations.
+        // standing, not yielded to a HUD AO, and configured with at least two stand animations.
         scope.launch {
             runAoStandCycleScheduler(
                 connectionState = session.state,
                 powerProfile = session.powerProfile,
                 aoProfile = aoProfile,
                 locomotion = session.locomotion,
+                aoRuntime = aoRuntime,
                 remainingDelayMs = {
                     aoController.remainingStandCycleMs(aoProfile.value.activeSet(), System.currentTimeMillis())
                 },
             ) {
-                if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
+                if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled && !aoRuntime.value.yieldedToHudAo) {
                     evaluateAoNow()
                 }
             }
@@ -8623,11 +8624,12 @@ internal data class AoStandCycleScheduleState(
     val foregroundCycleEnabled: Boolean,
     val aoEnabled: Boolean,
     val isStanding: Boolean,
+    val yieldedToHudAo: Boolean = false,
     val standCount: Int,
     val standCycleSeconds: Int,
 ) {
     val shouldCycle: Boolean
-        get() = connected && foregroundCycleEnabled && aoEnabled && isStanding && standCount >= 2
+        get() = connected && foregroundCycleEnabled && aoEnabled && isStanding && !yieldedToHudAo && standCount >= 2
 
     val cycleIntervalMs: Long
         get() = standCycleSeconds.coerceIn(5, 600) * 1_000L
@@ -8636,14 +8638,15 @@ internal data class AoStandCycleScheduleState(
 /**
  * Event-driven scheduler for client-side AO stand cycling.
  * Suspends with zero wakeups whenever disconnected, backgrounded, AO-disabled, not standing,
- * or configured with fewer than two stand animations. When all conditions hold, sleeps for the
- * exact remaining `standCycleSeconds` duration before invoking [onCycle].
+ * yielded to a worn HUD AO, or configured with fewer than two stand animations. When all
+ * conditions hold, sleeps for the exact remaining `standCycleSeconds` duration before invoking [onCycle].
  */
 internal suspend fun runAoStandCycleScheduler(
     connectionState: StateFlow<ConnectionState>,
     powerProfile: StateFlow<BackgroundPowerProfile>,
     aoProfile: StateFlow<AoProfile>,
     locomotion: StateFlow<AoLocomotionState>,
+    aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
     remainingDelayMs: (cycleIntervalMs: Long) -> Long = { it },
     onCycle: () -> Unit,
 ) {
@@ -8652,13 +8655,15 @@ internal suspend fun runAoStandCycleScheduler(
         powerProfile,
         aoProfile,
         locomotion,
-    ) { conn, power, profile, loco ->
+        aoRuntime,
+    ) { conn, power, profile, loco, runtime ->
         val activeSet = profile.activeSet()
         AoStandCycleScheduleState(
             connected = conn == ConnectionState.CONNECTED,
             foregroundCycleEnabled = power.aoStandCycleEnabled,
             aoEnabled = profile.enabled,
             isStanding = loco.detectSlot() == AoSlot.STAND,
+            yieldedToHudAo = runtime.yieldedToHudAo,
             standCount = activeSet.animationsFor(AoSlot.STAND).size,
             standCycleSeconds = activeSet.standCycleSeconds,
         )
