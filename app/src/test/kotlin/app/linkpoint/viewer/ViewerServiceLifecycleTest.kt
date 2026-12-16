@@ -1406,6 +1406,167 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `reactive voice and media sync demotes FGS types during DISCONNECTED auto-reconnect backoff and preserves reconnect status`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_VOICE_ACTIVE to true,
+                ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        val _ = service.onStartCommand(startIntent, 0, 37)
+        val initialType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        assertEquals(initialType, service.currentFgsType)
+
+        // Stopping voice while backgrounded during DISCONNECTED auto-reconnect backoff must demote
+        // MICROPHONE immediately and preserve the formatted reconnect attempt status text.
+        val scheduledBackoff = AutoReconnectState.Scheduled(attempt = 2, maxAttempts = 10, delayMs = 4_000L)
+        val voiceDemoted = reconcileForegroundServiceOnForegroundReturn(
+            connectionState = ConnectionState.DISCONNECTED,
+            serviceRunning = ViewerService.isRunning,
+            loginInProgress = false,
+            autoReconnectState = scheduledBackoff,
+            autoReconnectActive = isAutoReconnectStateActive(scheduledBackoff),
+            onStartService = null,
+            onSync = { statusText ->
+                assertTrue(
+                    ViewerService.syncMediaAndVoice(
+                        context = service,
+                        statusText = statusText,
+                        voiceActive = false,
+                        mediaActive = true,
+                        nowPlaying = "Ambient Radio",
+                        foregroundEligible = false,
+                    ),
+                )
+            },
+        )
+        assertTrue(voiceDemoted)
+        val expectedMediaOnly = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        assertEquals(expectedMediaOnly, service.currentFgsType)
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        assertEquals("Reconnecting (2/10)…", service.lastStatusText)
+        assertEquals(listOf(initialType, expectedMediaOnly), service.startedForegroundTypes)
+
+        // Stopping parcel audio during WaitingForNetwork backoff must demote MEDIA_PLAYBACK
+        // immediately and preserve "Waiting for network…".
+        val waitingForNetwork = AutoReconnectState.WaitingForNetwork(attempt = 1, maxAttempts = 10)
+        val mediaDemoted = reconcileForegroundServiceOnForegroundReturn(
+            connectionState = ConnectionState.DISCONNECTED,
+            serviceRunning = ViewerService.isRunning,
+            loginInProgress = false,
+            autoReconnectState = waitingForNetwork,
+            autoReconnectActive = isAutoReconnectStateActive(waitingForNetwork),
+            onStartService = null,
+            onSync = { statusText ->
+                assertTrue(
+                    ViewerService.syncMediaAndVoice(
+                        context = service,
+                        statusText = statusText,
+                        voiceActive = false,
+                        mediaActive = false,
+                        nowPlaying = null,
+                        foregroundEligible = false,
+                    ),
+                )
+            },
+        )
+        assertTrue(mediaDemoted)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        assertEquals("Waiting for network…", service.lastStatusText)
+        assertEquals(
+            listOf(initialType, expectedMediaOnly, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING),
+            service.startedForegroundTypes,
+        )
+
+        // During raw RECONNECTING with active auto-reconnect state, detailed reconnect status text
+        // must be preserved rather than overwritten with generic "Reconnecting…".
+        val attempting = AutoReconnectState.Attempting(attempt = 3, maxAttempts = 10)
+        val reconnectingSynced = reconcileForegroundServiceOnForegroundReturn(
+            connectionState = ConnectionState.RECONNECTING,
+            serviceRunning = ViewerService.isRunning,
+            loginInProgress = false,
+            autoReconnectState = attempting,
+            autoReconnectActive = isAutoReconnectStateActive(attempting),
+            onStartService = null,
+            onSync = { statusText ->
+                assertTrue(
+                    ViewerService.syncMediaAndVoice(
+                        context = service,
+                        statusText = statusText,
+                        voiceActive = false,
+                        mediaActive = false,
+                        nowPlaying = null,
+                        foregroundEligible = false,
+                    ),
+                )
+            },
+        )
+        assertTrue(reconnectingSynced)
+        assertEquals("Reconnecting (3/10)…", service.lastStatusText)
+        assertEquals("Reconnecting (3/10)…", service.inPlaceNotifications.last())
+    }
+
+    @Test
+    fun `reactive voice and media sync skips disconnected sessions without auto-reconnect and never starts a stopped service`() {
+        for (inactiveReconnect in listOf(
+            AutoReconnectState.Idle,
+            AutoReconnectState.Exhausted(attempts = 10),
+        )) {
+            assertFalse(
+                "DISCONNECTED with $inactiveReconnect and no login must skip sync",
+                reconcileForegroundServiceOnForegroundReturn(
+                    connectionState = ConnectionState.DISCONNECTED,
+                    serviceRunning = true,
+                    loginInProgress = false,
+                    autoReconnectState = inactiveReconnect,
+                    autoReconnectActive = isAutoReconnectStateActive(inactiveReconnect),
+                    onStartService = null,
+                    onSync = { error("Disconnected session without auto-reconnect or login must not sync") },
+                ),
+            )
+        }
+
+        // When ViewerService is not running and startIfNotRunning=false passes onStartService=null,
+        // reactive audio updates must not start the service and syncMediaAndVoice returns false.
+        val stoppedService = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM)
+        val scheduledBackoff = AutoReconnectState.Scheduled(attempt = 1, maxAttempts = 10, delayMs = 2_000L)
+        var syncAttemptedStatus: String? = null
+        var syncHandled: Boolean? = null
+        val reconciled = reconcileForegroundServiceOnForegroundReturn(
+            connectionState = ConnectionState.DISCONNECTED,
+            serviceRunning = ViewerService.isRunning,
+            loginInProgress = false,
+            autoReconnectState = scheduledBackoff,
+            autoReconnectActive = isAutoReconnectStateActive(scheduledBackoff),
+            onStartService = null,
+            onSync = { statusText ->
+                syncAttemptedStatus = statusText
+                syncHandled = ViewerService.syncMediaAndVoice(
+                    context = stoppedService,
+                    statusText = statusText,
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    foregroundEligible = true,
+                )
+            },
+        )
+        assertTrue(reconciled)
+        assertEquals("Reconnecting (1/10)…", syncAttemptedStatus)
+        assertEquals(false, syncHandled)
+        assertFalse(ViewerService.isRunning)
+        assertTrue(stoppedService.startedForegroundTypes.isEmpty())
+    }
+
+    @Test
     fun `in-place updateNotification updates ongoing notification to Reconnecting without startForeground`() {
         val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM)
         val startIntent = FakeIntent(

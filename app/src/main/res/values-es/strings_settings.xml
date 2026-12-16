@@ -215,6 +215,9 @@
     <string name="settings_cellular_data_saver_title">Ahorro de datos móviles</string>
     <string name="settings_cellular_data_saver_usage_label">Uso medido de la sesión: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Restablecer</string>
+    <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; las palabras sin barra se envían al chat local</string>
+    <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sin barra inicial</string>
+    <string name="settings_chat_bar_command_line_title">Línea de comandos en la barra de chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Paquetes sin conexión descargados</string>
     <string name="settings_chat_translation_local_auto_summary">Traduce automáticamente en línea y en el dispositivo los mensajes cercanos en otros idiomas</string>
     <string name="settings_chat_translation_local_auto_title">Traducir chat local automáticamente</string>
