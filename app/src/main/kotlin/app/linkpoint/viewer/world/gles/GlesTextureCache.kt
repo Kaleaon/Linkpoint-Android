@@ -275,7 +275,7 @@ internal class GlesTextureCache(
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
         coordinator.beginFrameBudget(budget)
-        sharedPool?.pumpAsyncStreams(fetcher, prepareTopDownSlab = false)
+        sharedPool?.pumpAsyncStreams(fetcher)
     }
 
     /** Flush all cached asset textures on the GL thread while preserving active media textures. */
@@ -298,7 +298,6 @@ internal class GlesTextureCache(
             distanceSq = distanceSq,
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
-            prepareTopDownSlab = false,
             enqueueGpuUploadIfPooled = false,
         )
     }

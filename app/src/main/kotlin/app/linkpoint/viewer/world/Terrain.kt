@@ -358,6 +358,17 @@ class TerrainRenderer(
         )
     }
 
+    /** Rebind all four terrain detail slots (`uDetail0`–`uDetail3`) with the updated [Materials.sampler]. */
+    fun rebindDetailSamplers() {
+        if (safeMaterialNativeObject(instance) == 0L) return
+        rebindTerrainDetailSlots(
+            detailTex = detailTex,
+            fallbackTexture = materials.white,
+            isTextureAlive = { safeTextureNativeObject(it) != 0L },
+            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
+        )
+    }
+
     /** Rebind or unbind any terrain detail sampler referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         handleTerrainDetailTextureDestroy(
@@ -690,5 +701,17 @@ internal fun <T : Any> handleTerrainDetailTextureDestroy(
     }
     if (changed) {
         updateDetailUse(detailApplied)
+    }
+}
+
+internal fun <T : Any> rebindTerrainDetailSlots(
+    detailTex: Array<T?>,
+    fallbackTexture: T,
+    isTextureAlive: (T) -> Boolean = { true },
+    bindSlot: (slot: Int, texture: T) -> Unit,
+) {
+    for (i in 0..3) {
+        val target = detailTex[i]?.takeIf(isTextureAlive) ?: fallbackTexture
+        bindSlot(i, target)
     }
 }

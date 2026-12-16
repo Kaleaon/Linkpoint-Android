@@ -596,6 +596,13 @@ class WaterPrimRenderer(
         }
     }
 
+    /** Rebind normal-map samplers on all active water prims after [Materials.sampler] anisotropy changes. */
+    fun rebindWaterSamplers() {
+        for (pw in prims.values) {
+            pw.water.rebindNormalMapSamplers()
+        }
+    }
+
     /** Rebind or unbind any prim-water normal-map sampler referencing [oldTexture] before destruction. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         for (pw in prims.values) {
