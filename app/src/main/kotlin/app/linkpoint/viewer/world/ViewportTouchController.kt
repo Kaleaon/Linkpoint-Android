@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.world
 
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import kotlin.math.hypot
 
 /**
  * Shared 3D viewport touch controller used by both Filament (`WorldRenderer`) and
@@ -35,7 +37,17 @@ class ViewportTouchController(
     private val isHapticsEnabled: () -> Boolean = { true },
     private val onFallbackTap: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onStylusPrimaryButton: (view: View, x: Float, y: Float) -> Boolean = { _, _, _ -> false },
+    private val onSecondaryClick: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    private val onAltPrimaryFocusDown: (view: View, x: Float, y: Float) -> Boolean = { _, _, _ -> false },
 ) : View.OnTouchListener {
+    private enum class ActiveMouseGesture {
+        NONE,
+        SECONDARY_CLICK,
+        TERTIARY_PAN,
+        ALT_PRIMARY_FOCUS_ORBIT,
+    }
+
+    private val touchSlopPx: Float = touchSlopPx.coerceAtLeast(1f)
     private val tapDetector =
         ViewportTapDetector(
             touchSlopPx = touchSlopPx,
@@ -49,6 +61,20 @@ class ViewportTouchController(
     private var twoFingerPanEngaged = false
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
+    private var activeMouseGesture = ActiveMouseGesture.NONE
+    private var mousePointerId = MotionEvent.INVALID_POINTER_ID
+    private var mouseDownX = 0f
+    private var mouseDownY = 0f
+    private var mouseLastX = 0f
+    private var mouseLastY = 0f
+    private var mouseMovedBeyondSlop = false
+
+    /** True while an active drag, pinch, HUD grab, stylus side-button press, or mouse-button drag is in progress. */
+    val isPointerGestureActive: Boolean
+        get() = hudGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
+            stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID ||
+            activeMouseGesture != ActiveMouseGesture.NONE ||
+            tapDetector.ownedPointerCount > 0
 
     override fun onTouch(
         v: View,
@@ -57,18 +83,28 @@ class ViewportTouchController(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val idx = e.actionIndex
-                dispatchDown(
-                    v = v,
-                    pointerId = e.getPointerId(idx),
-                    x = e.getX(idx),
-                    y = e.getY(idx),
-                    eventTimeMs = e.eventTime,
-                    toolType = e.getToolType(idx),
-                    buttonState = e.buttonState,
-                )
+                val pointerId = e.getPointerId(idx)
+                val x = e.getX(idx)
+                val y = e.getY(idx)
+                val toolType = e.getToolType(idx)
+                val buttonState = e.buttonState
+                if (isStylusPrimaryButtonEvent(toolType, buttonState) ||
+                    !dispatchMouseDown(v, pointerId, x, y, buttonState, e.metaState)
+                ) {
+                    dispatchDown(
+                        v = v,
+                        pointerId = pointerId,
+                        x = x,
+                        y = y,
+                        eventTimeMs = e.eventTime,
+                        toolType = toolType,
+                        buttonState = buttonState,
+                    )
+                }
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (activeMouseGesture != ActiveMouseGesture.NONE) return true
                 val idx = e.actionIndex
                 dispatchPointerDown(v, e.getPointerId(idx), e.getX(idx), e.getY(idx), e.eventTime) {
                     syncOwnedPointerCoords(e)
@@ -76,6 +112,13 @@ class ViewportTouchController(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (activeMouseGesture != ActiveMouseGesture.NONE) {
+                    val idx = e.findPointerIndex(mousePointerId)
+                    if (idx >= 0) {
+                        dispatchMouseMove(e.getX(idx), e.getY(idx))
+                    }
+                    return true
+                }
                 dispatchMove(v, viewHeight = v.height.coerceAtLeast(1)) { pid ->
                     val idx = e.findPointerIndex(pid)
                     if (idx >= 0) e.getX(idx) to e.getY(idx) else null
@@ -83,6 +126,7 @@ class ViewportTouchController(
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
+                if (activeMouseGesture != ActiveMouseGesture.NONE) return true
                 val idx = e.actionIndex
                 dispatchPointerUp(
                     v = v,
@@ -102,12 +146,115 @@ class ViewportTouchController(
 
             MotionEvent.ACTION_UP -> {
                 val idx = e.actionIndex
-                dispatchUp(v, e.getPointerId(idx), e.getX(idx), e.getY(idx), e.eventTime) {
+                val pointerId = e.getPointerId(idx)
+                val x = e.getX(idx)
+                val y = e.getY(idx)
+                if (activeMouseGesture != ActiveMouseGesture.NONE) {
+                    dispatchMouseUp(v, pointerId, x, y)
+                    return true
+                }
+                dispatchUp(v, pointerId, x, y, e.eventTime) {
                     v.performClick()
                 }
             }
         }
         return true
+    }
+
+    /**
+     * Pure JVM-testable mouse button gesture starter. Returns `true` if a desktop mouse-button
+     * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, or `Alt + BUTTON_PRIMARY`) claimed the press.
+     */
+    internal fun dispatchMouseDown(
+        v: View,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+        buttonState: Int,
+        metaState: Int,
+    ): Boolean {
+        val gesture = resolveMouseGesture(buttonState, metaState) ?: return false
+        activeMouseGesture = gesture
+        mousePointerId = pointerId
+        mouseDownX = x
+        mouseDownY = y
+        mouseLastX = x
+        mouseLastY = y
+        mouseMovedBeyondSlop = false
+        (v as? WorldSurfaceView)?.onViewportTouchDown?.invoke()
+        if (gesture == ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT) {
+            if (!onAltPrimaryFocusDown(v, x, y) && cameraRig.mode != CameraMode.FOCUS) {
+                cameraRig.enterCameraOnlyOrbit()
+            }
+        }
+        return true
+    }
+
+    /** Pure JVM-testable mouse button drag handler for active desktop mouse gestures. */
+    internal fun dispatchMouseMove(x: Float, y: Float) {
+        val gesture = activeMouseGesture
+        if (gesture == ActiveMouseGesture.NONE) return
+        val dx = x - mouseLastX
+        val dy = y - mouseLastY
+        mouseLastX = x
+        mouseLastY = y
+        if (!mouseMovedBeyondSlop && hypot((x - mouseDownX).toDouble(), (y - mouseDownY).toDouble()).toFloat() > touchSlopPx) {
+            mouseMovedBeyondSlop = true
+        }
+        when (gesture) {
+            ActiveMouseGesture.SECONDARY_CLICK -> Unit
+
+            ActiveMouseGesture.TERTIARY_PAN -> {
+                cameraRig.handleTwoFingerPan(dx, dy)
+            }
+
+            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT -> {
+                if (cameraRig.mode != CameraMode.FOCUS && !cameraRig.isMouselookForced()) {
+                    cameraRig.enterCameraOnlyOrbit()
+                }
+                cameraRig.handleTouchDrag(dx, dy)
+            }
+
+            ActiveMouseGesture.NONE -> Unit
+        }
+    }
+
+    /** Pure JVM-testable mouse button release handler for active desktop mouse gestures. */
+    internal fun dispatchMouseUp(
+        v: View,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+    ) {
+        val gesture = activeMouseGesture
+        val movedBeyondSlop = mouseMovedBeyondSlop ||
+            hypot((x - mouseDownX).toDouble(), (y - mouseDownY).toDouble()).toFloat() > touchSlopPx
+        val matchesPointer = mousePointerId == pointerId || mousePointerId == MotionEvent.INVALID_POINTER_ID
+        resetMouseGestureState()
+        if (gesture == ActiveMouseGesture.SECONDARY_CLICK && matchesPointer && !movedBeyondSlop) {
+            onSecondaryClick(v, x, y)
+        }
+    }
+
+    private fun resolveMouseGesture(buttonState: Int, metaState: Int): ActiveMouseGesture? = when {
+        (buttonState and MotionEvent.BUTTON_SECONDARY) != 0 -> ActiveMouseGesture.SECONDARY_CLICK
+
+        (buttonState and MotionEvent.BUTTON_TERTIARY) != 0 -> ActiveMouseGesture.TERTIARY_PAN
+
+        (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 && (metaState and KeyEvent.META_ALT_ON) != 0 ->
+            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT
+
+        else -> null
+    }
+
+    private fun resetMouseGestureState() {
+        activeMouseGesture = ActiveMouseGesture.NONE
+        mousePointerId = MotionEvent.INVALID_POINTER_ID
+        mouseDownX = 0f
+        mouseDownY = 0f
+        mouseLastX = 0f
+        mouseLastY = 0f
+        mouseMovedBeyondSlop = false
     }
 
     internal fun dispatchDown(
@@ -214,6 +361,7 @@ class ViewportTouchController(
 
     internal fun dispatchCancel() {
         stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
+        resetMouseGestureState()
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
             onHudGrabCancel()
