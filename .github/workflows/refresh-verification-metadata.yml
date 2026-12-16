@@ -216,6 +216,7 @@ jobs:
             -Plinkpoint.jvmOnly=true \
             --write-verification-metadata pgp,sha256 \
             --export-keys \
+            --no-configuration-cache \
             --build-cache \
             --no-daemon \
             --stacktrace
