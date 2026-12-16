@@ -556,6 +556,13 @@ class TextureFetcher(
         val existing = fullCache[id]
         if (existing != null) {
             if (existing.completedFailureOrNull() != null) return true
+            val existingData = existing.completedValueOrNull()
+            if (existingData != null && !existingData.isPreviewMip) {
+                if (prevTarget == null || clampedTarget > prevTarget) {
+                    requestedTargets[id] = clampedTarget
+                }
+                return true
+            }
             if (prevTarget != null && prevTarget >= clampedTarget) {
                 existing.start()
                 return true
@@ -586,7 +593,14 @@ class TextureFetcher(
 
         val reqGen = generation.get()
         val expectedDirGen = diskCache?.dirGeneration()
-        val hadPreview = mipCache.containsKey(id)
+        val existingMipJob = mipCache[id]
+        val completedMipData = existingMipJob?.completedValueOrNull()
+        val existingCompleted = existing?.completedValueOrNull() ?: completedMipData
+        // Cancel any still-in-flight preview mip job superseded by this full-resolution request.
+        if (existingMipJob != null && !existingMipJob.isCompleted && mipCache.remove(id, existingMipJob)) {
+            existingMipJob.cancel()
+        }
+        val hadPreview = completedMipData != null || mipCache.containsKey(id)
         val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
@@ -639,6 +653,8 @@ class TextureFetcher(
                                 targetMaxDimension = effectiveTarget,
                                 profile = profile,
                                 compressor = compressor,
+                                existingCompressed = existingCompleted,
+                                isSuperseded = { (requestedTargets[id] ?: 0) > clampedTarget },
                             )
                         }
                     } finally {
@@ -670,6 +686,9 @@ class TextureFetcher(
         if (existing != null) {
             requestedTargets[id] = clampedTarget
             fullCache[id] = job
+            if (!existing.isCompleted) {
+                existing.cancel()
+            }
             job.start()
             return true
         }
@@ -685,16 +704,14 @@ class TextureFetcher(
     }
 
     /**
-     * Aurora-style progressive avatar texture request: queues a fast low-res preview mip so the
-     * avatar appears cleanly right away, while immediately scheduling full-resolution decode on
-     * the dedicated avatar priority lane.
+     * Progressive avatar texture request coalesced onto the dedicated high-priority avatar decode
+     * lane. Avoids launching a redundant low-resolution preview decode alongside an immediate
+     * full-resolution request for the same texture UUID.
      */
-    fun requestAvatarProgressive(id: UUID): Boolean {
-        if (!fullCache.containsKey(id) && !mipCache.containsKey(id)) {
-            requestMip(id, AVATAR_PRELOAD_MIP_DIM)
-        }
-        return request(id, highPriority = true)
-    }
+    fun requestAvatarProgressive(
+        id: UUID,
+        targetMaxDimension: Int = maxDimension,
+    ): Boolean = requestForDistance(id, targetMaxDimension = targetMaxDimension, highPriority = true)
 
     /**
      * Suspends until the texture for [id] is downloaded and decoded as uncompressed RGBA8
@@ -850,6 +867,9 @@ class TextureFetcher(
                     try {
                         preloadDecodeGate.withPermit {
                             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                            if (fullCache.containsKey(id)) {
+                                throw CancellationException("Preview mip superseded by full-resolution request")
+                            }
                             val bytesToDecode = rawBytes
                                 ?: readDiskCachedRaw(cacheKey)
                                 ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
@@ -873,6 +893,7 @@ class TextureFetcher(
                                 targetMaxDimension = effectiveTarget,
                                 profile = profile,
                                 compressor = compressor,
+                                isSuperseded = { fullCache.containsKey(id) },
                             )
                         }
                     } finally {
@@ -1012,11 +1033,35 @@ class TextureFetcher(
         targetMaxDimension: Int,
         profile: TextureCompressionProfile,
         compressor: TextureBlockCompressor?,
+        existingCompressed: TextureData? = null,
+        isSuperseded: () -> Boolean = { false },
     ): TextureData {
         if (profile.isEnabled && compressor != null && img.width > 0 && img.height > 0) {
             val topDown = TextureOps.toTopDownRgba(img)
             val targetFormat = profile.formatFor(topDown.hasAlpha)
             if (targetFormat.isCompressed) {
+                if (existingCompressed != null &&
+                    existingCompressed.pixelFormat == targetFormat &&
+                    existingCompressed.width == img.width &&
+                    existingCompressed.height == img.height &&
+                    existingCompressed.hasAlpha == topDown.hasAlpha &&
+                    existingCompressed.isFullyTransparent == topDown.isFullyTransparent &&
+                    existingCompressed.levels.isNotEmpty()
+                ) {
+                    return TextureData(
+                        width = img.width,
+                        height = img.height,
+                        hasAlpha = topDown.hasAlpha,
+                        levels = existingCompressed.levels,
+                        isFullyTransparent = topDown.isFullyTransparent,
+                        isPreviewMip = isPreviewMip,
+                        targetMaxDimension = targetMaxDimension,
+                        pixelFormat = targetFormat,
+                    )
+                }
+                if (isSuperseded()) {
+                    throw CancellationException("Texture compression superseded by higher-resolution request")
+                }
                 val compressedLevels = compressor.compressMipChain(
                     rgbaTopDown = topDown.rgba,
                     width = img.width,

@@ -5878,9 +5878,6 @@ class WorldRenderer(
                 pbr = pbr,
                 legacyMat = legacyMat,
             )
-            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId, initialBaseColorSpace) == null) {
-                val _ = textureFetcherRef.requestAvatarProgressive(effectiveId)
-            }
             var baseColorSpace = initialBaseColorSpace
             var tex = effectiveId?.let { id ->
                 val res = gpuTextures.get(
@@ -6215,9 +6212,6 @@ class WorldRenderer(
             val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures)
             val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures)
             val effectiveId = if (bomHidden || resolved.isInvisible) null else resolved.textureId
-            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId, TextureColorSpace.SRGB) == null) {
-                val _ = textureFetcherRef.requestAvatarProgressive(effectiveId)
-            }
             val tex = effectiveId?.let { id ->
                 val res = gpuTextures.get(
                     id = id,
