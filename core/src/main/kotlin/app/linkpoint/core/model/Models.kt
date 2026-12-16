@@ -659,52 +659,73 @@ sealed interface SaveOutfitResult {
     data object NotConnected : SaveOutfitResult
 }
 
+/** In-place link description update for an existing kept outfit link. */
+data class OutfitLinkDescriptionUpdate(
+    val existingItem: InventoryItem,
+    val newDescription: String,
+)
+
 /** Diff between an existing outfit folder's links and the desired target item UUIDs. */
 data class OutfitLinkDiff(
     val staleLinkIds: List<UUID>,
     val missingTargetIds: List<UUID>,
+    val descriptionUpdates: List<OutfitLinkDescriptionUpdate> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = staleLinkIds.isEmpty() && missingTargetIds.isEmpty()
+    val isEmpty: Boolean
+        get() = staleLinkIds.isEmpty() && missingTargetIds.isEmpty() && descriptionUpdates.isEmpty()
 }
 
 /**
  * Compute the minimal link diff to reconcile [existingItems] in an outfit folder with
- * [desiredTargetIds].
+ * [desiredTargetIds] and optional [desiredDescriptions].
  *
  * - Ignores `AT_LINK_FOLDER` (`assetType == 25`) entries.
  * - Unwraps `AT_LINK` (`assetType == 24`) entries to their target `assetId` when present.
  * - Marks entries whose target UUID is not in [desiredTargetIds] — as well as duplicate links
  *   to the same target UUID — as [OutfitLinkDiff.staleLinkIds].
+ * - For kept entries whose target UUID has an entry in [desiredDescriptions] that differs from
+ *   the existing link's description, records an in-place [OutfitLinkDescriptionUpdate] in
+ *   [OutfitLinkDiff.descriptionUpdates] instead of marking the link stale.
  * - Marks target UUIDs in [desiredTargetIds] not yet present in [existingItems] (preserving
  *   unique desired order) as [OutfitLinkDiff.missingTargetIds].
  */
 fun computeOutfitLinkDiff(
     existingItems: List<InventoryItem>,
     desiredTargetIds: Collection<UUID>,
+    desiredDescriptions: Map<UUID, String> = emptyMap(),
 ): OutfitLinkDiff {
     val desiredUnique = LinkedHashSet<UUID>(desiredTargetIds.size)
     for (id in desiredTargetIds) {
-        desiredUnique.add(id)
+        desiredUnique += id
     }
     val keptTargets = HashSet<UUID>()
     val staleLinkIds = ArrayList<UUID>()
+    val descriptionUpdates = ArrayList<OutfitLinkDescriptionUpdate>()
     for (item in existingItems) {
         if (item.assetType == 25) continue
         val targetId = if (item.assetType == 24 && item.assetId != null) item.assetId else item.id
         if (targetId in desiredUnique && keptTargets.add(targetId)) {
+            val desiredDesc = desiredDescriptions[targetId]
+            if (desiredDesc != null && item.description != desiredDesc) {
+                descriptionUpdates += OutfitLinkDescriptionUpdate(
+                    existingItem = item,
+                    newDescription = desiredDesc,
+                )
+            }
             continue
         }
-        staleLinkIds.add(item.id)
+        staleLinkIds += item.id
     }
     val missingTargetIds = ArrayList<UUID>()
     for (desiredId in desiredUnique) {
         if (desiredId !in keptTargets) {
-            missingTargetIds.add(desiredId)
+            missingTargetIds += desiredId
         }
     }
     return OutfitLinkDiff(
         staleLinkIds = staleLinkIds,
         missingTargetIds = missingTargetIds,
+        descriptionUpdates = descriptionUpdates,
     )
 }
 

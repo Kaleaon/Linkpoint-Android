@@ -1373,6 +1373,13 @@ class LLWearableCodecAndUploadTest {
                 tattoo1ItemId in cofTargets && copiedTattoo2ItemId in cofTargets && tattoo3ItemId in cofTargets &&
                     tattoo2ItemId !in cofTargets
             }
+            val cofDescriptionsByTarget = session.inventory.value.items[cofId]
+                .orEmpty()
+                .filter { it.assetType == ViewerSession.AT_LINK && it.assetId != null }
+                .associate { it.assetId to it.description }
+            assertEquals("@1400", cofDescriptionsByTarget[tattoo1ItemId])
+            assertEquals("@1401", cofDescriptionsByTarget[copiedTattoo2ItemId])
+            assertEquals("@1402", cofDescriptionsByTarget[tattoo3ItemId])
         } finally {
             session.logout()
             scope.cancel()

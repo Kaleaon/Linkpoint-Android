@@ -8,6 +8,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WearableLayerOrder
 import app.linkpoint.core.model.WearableLayerOrderCodec
+import app.linkpoint.core.model.WearableLayerOrderPlanner
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.EndpointPolicy
@@ -896,6 +897,497 @@ class MultiLayerBomWearablesTest {
                     listOf(tat1.id, tat3.id, tat2.id),
                     session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
                 )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun wearableItem(
+        parentId: UUID,
+        name: String,
+        slot: WearableType,
+    ): InventoryItem = InventoryItem(
+        id = UUID.randomUUID(),
+        parentId = parentId,
+        name = name,
+        assetType = if (slot.isBodyPart) 13 else 5,
+        invType = 18,
+        description = "",
+        assetId = UUID.randomUUID(),
+        flags = slot.code,
+    )
+
+    @Test
+    fun wearableLayerOrderPlannerPlansReplacesAndReconcilesConsistently() {
+        val shape = WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID(), "Shape")
+        val physics = WornWearable(WearableType.PHYSICS, UUID.randomUUID(), UUID.randomUUID(), "Physics")
+        val tat0 = WornWearable(WearableType.TATTOO, UUID.randomUUID(), UUID.randomUUID(), "Tat 0")
+        val tat1 = WornWearable(WearableType.TATTOO, UUID.randomUUID(), UUID.randomUUID(), "Tat 1")
+        val tat2 = WornWearable(WearableType.TATTOO, UUID.randomUUID(), UUID.randomUUID(), "Tat 2")
+        val tat1Copy = WornWearable(WearableType.TATTOO, UUID.randomUUID(), UUID.randomUUID(), "Tat 1 Copy")
+
+        val initial = mapOf(
+            WearableType.SHAPE to listOf(shape),
+            WearableType.PHYSICS to listOf(physics),
+            WearableType.TATTOO to listOf(tat0, tat1, tat2),
+        )
+        val plan = WearableLayerOrderPlanner.plan(initial)
+        assertEquals(
+            mapOf(
+                tat0.itemId to "@1400",
+                tat1.itemId to "@1401",
+                tat2.itemId to "@1402",
+            ),
+            plan.descriptionsByTargetId,
+        )
+        assertEquals(listOf(tat0.itemId, tat1.itemId, tat2.itemId), plan.orderedTargetIdsBySlot[WearableType.TATTOO])
+        assertFalse(WearableType.SHAPE in plan.orderedTargetIdsBySlot)
+        assertFalse(WearableType.PHYSICS in plan.orderedTargetIdsBySlot)
+
+        // Non-stackable descriptions are preserved unchanged.
+        assertEquals(
+            "My shape desc",
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot = WearableType.SHAPE,
+                targetId = shape.itemId,
+                desiredDescriptions = plan.descriptionsByTargetId,
+                cofLinkDescription = "@000",
+                fallbackDescription = "My shape desc",
+            ),
+        )
+        assertEquals(
+            "My physics desc",
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot = WearableType.PHYSICS,
+                targetId = physics.itemId,
+                desiredDescriptions = plan.descriptionsByTargetId,
+                cofLinkDescription = "@1500",
+                fallbackDescription = "My physics desc",
+            ),
+        )
+        // Stackable fallback uses valid COF token when not in desiredDescriptions.
+        val extraTatId = UUID.randomUUID()
+        assertEquals(
+            "@1405",
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot = WearableType.TATTOO,
+                targetId = extraTatId,
+                desiredDescriptions = plan.descriptionsByTargetId,
+                cofLinkDescription = "@1405",
+                fallbackDescription = "Fallback",
+            ),
+        )
+
+        // Replacing middle layer keeps its index 1.
+        val replaced = WearableLayerOrderPlanner.planReplacement(
+            currentWearables = initial,
+            slot = WearableType.TATTOO,
+            newWorn = tat1Copy,
+            replacedItemId = tat1.itemId,
+        )
+        assertEquals(listOf(tat0.itemId, tat1Copy.itemId, tat2.itemId), replaced[WearableType.TATTOO]?.map { it.itemId })
+
+        // Reconciling reversed wearables against COF tokens restores COF order.
+        val cofFolderId = UUID.randomUUID()
+        val cofItems = listOf(
+            InventoryItem(UUID.randomUUID(), cofFolderId, tat0.name, ViewerSession.AT_LINK, 18, "@1400", tat0.itemId),
+            InventoryItem(UUID.randomUUID(), cofFolderId, tat1.name, ViewerSession.AT_LINK, 18, "@1401", tat1.itemId),
+            InventoryItem(UUID.randomUUID(), cofFolderId, tat2.name, ViewerSession.AT_LINK, 18, "@1402", tat2.itemId),
+        )
+        val reversed = mapOf(WearableType.TATTOO to listOf(tat2, tat1, tat0))
+        val reconciled = WearableLayerOrderPlanner.reconcileWithCof(reversed, cofItems) { it.assetId ?: it.id }
+        assertEquals(listOf(tat0.itemId, tat1.itemId, tat2.itemId), reconciled[WearableType.TATTOO]?.map { it.itemId })
+    }
+
+    @Test
+    fun agentWearablesUpdateInReverseOrderReconcilesWhenCofLoads(): Unit = runBlocking {
+        LayerFakeSim().use { sim ->
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val tat1 = wearableItem(rootId, "Tat 1", WearableType.TATTOO)
+            val tat2 = wearableItem(rootId, "Tat 2", WearableType.TATTOO)
+            val tat3 = wearableItem(rootId, "Tat 3", WearableType.TATTOO)
+            val cofLinks = listOf(
+                mapOf(
+                    "item_id" to UUID.randomUUID(),
+                    "parent_id" to cofId,
+                    "name" to tat1.name,
+                    "type" to ViewerSession.AT_LINK,
+                    "inv_type" to 18,
+                    "asset_id" to tat1.id,
+                    "flags" to tat1.flags,
+                    "desc" to "@1400",
+                ),
+                mapOf(
+                    "item_id" to UUID.randomUUID(),
+                    "parent_id" to cofId,
+                    "name" to tat2.name,
+                    "type" to ViewerSession.AT_LINK,
+                    "inv_type" to 18,
+                    "asset_id" to tat2.id,
+                    "flags" to tat2.flags,
+                    "desc" to "@1401",
+                ),
+                mapOf(
+                    "item_id" to UUID.randomUUID(),
+                    "parent_id" to cofId,
+                    "name" to tat3.name,
+                    "type" to ViewerSession.AT_LINK,
+                    "inv_type" to 18,
+                    "asset_id" to tat3.id,
+                    "flags" to tat3.flags,
+                    "desc" to "@1402",
+                ),
+            )
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(Charsets.UTF_8),
+                    )
+
+                    "http://sim.test/fetch" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to cofId,
+                                        "version" to 3,
+                                        "descendents" to cofLinks.size,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to cofLinks,
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] != null }
+
+                // Receive AgentWearablesUpdate in reverse wire order before COF is loaded.
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(
+                        WornWearable(WearableType.TATTOO, tat3.id, tat3.assetId!!, tat3.name),
+                        WornWearable(WearableType.TATTOO, tat2.id, tat2.assetId!!, tat2.name),
+                        WornWearable(WearableType.TATTOO, tat1.id, tat1.assetId!!, tat1.name),
+                    ),
+                )
+                assertEquals(
+                    listOf(tat3.id, tat2.id, tat1.id),
+                    session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
+                )
+
+                // Loading COF re-sorts _wornWearables to match COF @1400/@1401/@1402 tokens.
+                session.fetchInventoryFolders(listOf(cofId))
+                assertEquals(
+                    listOf(tat1.id, tat2.id, tat3.id),
+                    session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
+                )
+
+                // Subsequent reverse-order AgentWearablesUpdate (e.g. region crossing) sorts immediately while COF is loaded.
+                val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(2L).u8(3)
+                for (t in listOf(tat3, tat2, tat1)) {
+                    w.uuid(t.id).uuid(t.assetId!!).u8(WearableType.TATTOO.code)
+                }
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
+                val _ = session.wornWearables.awaitState(what = "reconciled after second AgentWearablesUpdate") {
+                    it[WearableType.TATTOO]?.map { entry -> entry.itemId } == listOf(tat1.id, tat2.id, tat3.id)
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun staleCofFetchDoesNotOverwriteInFlightMoveWearableLayer(): Unit = runBlocking {
+        LayerFakeSim().use { sim ->
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val tat1 = wearableItem(rootId, "Tat 1", WearableType.TATTOO)
+            val tat2 = wearableItem(rootId, "Tat 2", WearableType.TATTOO)
+            val tat3 = wearableItem(rootId, "Tat 3", WearableType.TATTOO)
+            val link1Id = UUID.randomUUID()
+            val link2Id = UUID.randomUUID()
+            val link3Id = UUID.randomUUID()
+
+            val patchStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val releasePatch = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val staleCofLinks = listOf(
+                mapOf(
+                    "item_id" to link1Id,
+                    "parent_id" to cofId,
+                    "name" to tat1.name,
+                    "type" to ViewerSession.AT_LINK,
+                    "inv_type" to 18,
+                    "asset_id" to tat1.id,
+                    "flags" to tat1.flags,
+                    "desc" to "@1400",
+                ),
+                mapOf(
+                    "item_id" to link2Id,
+                    "parent_id" to cofId,
+                    "name" to tat2.name,
+                    "type" to ViewerSession.AT_LINK,
+                    "inv_type" to 18,
+                    "asset_id" to tat2.id,
+                    "flags" to tat2.flags,
+                    "desc" to "@1401",
+                ),
+                mapOf(
+                    "item_id" to link3Id,
+                    "parent_id" to cofId,
+                    "name" to tat3.name,
+                    "type" to ViewerSession.AT_LINK,
+                    "inv_type" to 18,
+                    "asset_id" to tat3.id,
+                    "flags" to tat3.flags,
+                    "desc" to "@1402",
+                ),
+            )
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    method == "POST" && url == "http://sim.test/fetch" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to cofId,
+                                        "version" to 4,
+                                        "descendents" to staleCofLinks.size,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to staleCofLinks,
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val _ = patchStarted.complete(Unit)
+                        releasePatch.await()
+                        val itemId = url.substringAfterLast('/')
+                        HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolders(listOf(cofId))
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(
+                        WornWearable(WearableType.TATTOO, tat1.id, tat1.assetId!!, tat1.name),
+                        WornWearable(WearableType.TATTOO, tat2.id, tat2.assetId!!, tat2.name),
+                        WornWearable(WearableType.TATTOO, tat3.id, tat3.assetId!!, tat3.name),
+                    ),
+                )
+
+                val moveRes = session.moveWearableLayerResult(tat3.id, -2)
+                assertTrue("Expected move success, got $moveRes", moveRes.isSuccess)
+                assertEquals(
+                    listOf(tat3.id, tat1.id, tat2.id),
+                    session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
+                )
+
+                // Wait until the COF layer-order PATCH is in flight, then complete a stale COF fetch.
+                patchStarted.await()
+                session.fetchInventoryFolders(listOf(cofId))
+                assertEquals(
+                    "Stale COF fetch must not overwrite in-flight moveWearableLayerResult",
+                    listOf(tat3.id, tat1.id, tat2.id),
+                    session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
+                )
+                val _ = releasePatch.complete(Unit)
+            } finally {
+                val _ = releasePatch.complete(Unit)
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearFolderOutfitItemsEquipsInSlotOrderAndWritesCofOrderTokens(): Unit = runBlocking {
+        LayerFakeSim().use { sim ->
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val shoppingFolderId = UUID.randomUUID()
+            val shape = wearableItem(rootId, "Base Shape", WearableType.SHAPE)
+            val tat1 = wearableItem(rootId, "Tat Base", WearableType.TATTOO)
+            val tat2 = wearableItem(rootId, "Tat Mid", WearableType.TATTOO)
+            val tat3 = wearableItem(rootId, "Tat Top", WearableType.TATTOO)
+            val createdCofLinkDescriptions = CopyOnWriteArrayList<Pair<String, String>>()
+
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    )
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                        val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                        val links = (parsed?.get("links") as? List<*>).orEmpty()
+                        val created = links.map { rawLink ->
+                            val linkMap = rawLink as? Map<*, *>
+                            val linkedId = linkMap?.get("linked_id")?.toString().orEmpty()
+                            val desc = linkMap?.get("desc")?.toString().orEmpty()
+                            val _ = createdCofLinkDescriptions.add(linkedId to desc)
+                            mapOf("item_id" to UUID.randomUUID())
+                        }
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("_embedded" to mapOf("links" to created))).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val itemId = url.substringAfterLast('/')
+                        HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val baseLogin = loginResult(sim, rootId, cofId, myOutfitsId)
+                session.connect(
+                    baseLogin.copy(
+                        seedCapability = "http://sim.test/seed",
+                        inventorySkeleton = baseLogin.inventorySkeleton + InventoryFolder(shoppingFolderId, rootId, "Tattoo Pack", -1, 1),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(WornWearable(WearableType.SHAPE, shape.id, shape.assetId!!, shape.name)),
+                )
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(shape, tat1, tat2, tat3),
+                        cofId to emptyList(),
+                        shoppingFolderId to listOf(
+                            InventoryItem(UUID.randomUUID(), shoppingFolderId, tat3.name, ViewerSession.AT_LINK, 18, "@1402", tat3.id, flags = tat3.flags),
+                            InventoryItem(UUID.randomUUID(), shoppingFolderId, tat1.name, ViewerSession.AT_LINK, 18, "@1400", tat1.id, flags = tat1.flags),
+                            InventoryItem(UUID.randomUUID(), shoppingFolderId, tat2.name, ViewerSession.AT_LINK, 18, "@1401", tat2.id, flags = tat2.flags),
+                        ),
+                    ),
+                )
+
+                val dispatched = session.wearFolderOutfitItems(shoppingFolderId)
+                assertEquals(3, dispatched)
+                assertEquals(
+                    listOf(tat1.id, tat2.id, tat3.id),
+                    session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
+                )
+
+                val _ = session.inventory.awaitState(what = "COF links created for folder wear") { inv ->
+                    inv.items[cofId].orEmpty().size == 3
+                }
+                val cofDescByTarget = createdCofLinkDescriptions.toMap()
+                assertEquals("@1400", cofDescByTarget[tat1.id.toString()])
+                assertEquals("@1401", cofDescByTarget[tat2.id.toString()])
+                assertEquals("@1402", cofDescByTarget[tat3.id.toString()])
             } finally {
                 session.logout()
                 scope.cancel()
