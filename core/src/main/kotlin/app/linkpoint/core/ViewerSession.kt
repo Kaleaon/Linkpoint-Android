@@ -2801,7 +2801,9 @@ class ViewerSession(
         val itemId: UUID,
         val parentId: UUID,
         val reconcileJob: Job,
-    )
+    ) {
+        @Volatile var inReconcileFetch: Boolean = false
+    }
     private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
     private val pendingNoCopyRezzes = java.util.concurrent.ConcurrentHashMap<UUID, PendingNoCopyRez>()
 
@@ -2884,12 +2886,12 @@ class ViewerSession(
         }
     }
 
-    private fun clearPendingNoCopyRezzesForFolders(folderIds: Collection<UUID>, callerJob: Job?) {
+    private fun clearPendingNoCopyRezzesForFolders(folderIds: Collection<UUID>, callerJob: Job? = null) {
         if (folderIds.isEmpty() || pendingNoCopyRezzes.isEmpty()) return
         val refreshed = folderIds.toSet()
         for ((itemId, entry) in pendingNoCopyRezzes.entries) {
             if (entry.parentId in refreshed && pendingNoCopyRezzes.remove(itemId, entry)) {
-                if (entry.reconcileJob !== callerJob) {
+                if (!entry.inReconcileFetch && entry.reconcileJob !== callerJob) {
                     entry.reconcileJob.cancel()
                 }
             }
@@ -2908,6 +2910,7 @@ class ViewerSession(
                     delay(delayMs)
                 }
                 if (state.value == ConnectionState.CONNECTED && parentId != Messages.NULL_UUID) {
+                    entry.inReconcileFetch = true
                     fetchInventoryFolder(parentId, force = true)
                 }
             } catch (e: CancellationException) {
@@ -21880,6 +21883,9 @@ class ViewerSession(
                 removedFolderIds = removedFolders,
                 updatedFolders = combinedNewItems,
             )
+            // Clear pending no-copy rez guards before publishing the refreshed folder state
+            // so observers reacting to the reloaded folder can retry immediately without racing.
+            clearPendingNoCopyRezzesForFolders(allRefreshedParents)
             if (index.size > inventoryMaxLoadedItems || nextLoaded.size > inventoryMaxLoadedFolders) {
                 val (evictedState, evicted) = evictColdFoldersLocked(
                     st = updatedState,
