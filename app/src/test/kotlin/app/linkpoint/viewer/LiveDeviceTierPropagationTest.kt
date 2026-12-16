@@ -228,7 +228,6 @@ class LiveDeviceTierPropagationTest {
         override var predictiveTexturePreloadingEnabled: Boolean = true
         override var backgroundWarmupEnabled: Boolean = true
         override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
-        override var onHudMediaPick: ((PickHit) -> Unit)? = null
         override var weatherSettings: WeatherSettings = WeatherSettings.DEFAULT
         override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
         override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
