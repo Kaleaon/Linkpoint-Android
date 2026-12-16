@@ -81,10 +81,13 @@ internal object GlesOffscreenFormatPolicy {
         listOf(GL_DEPTH_COMPONENT16)
     }
 
-    fun colorTargetCandidates(isEs3: Boolean): List<GlesColorTargetSpec> = if (isEs3) {
-        listOf(SPEC_RGBA16F, SPEC_R11F_G11F_B10F, SPEC_RGBA8)
-    } else {
-        listOf(SPEC_RGBA_ES2)
+    fun colorTargetCandidates(
+        isEs3: Boolean,
+        requireHdr: Boolean = true,
+    ): List<GlesColorTargetSpec> = when {
+        !isEs3 -> listOf(SPEC_RGBA_ES2)
+        requireHdr -> listOf(SPEC_RGBA16F, SPEC_R11F_G11F_B10F, SPEC_RGBA8)
+        else -> listOf(SPEC_RGBA8)
     }
 
     fun selectDepthRenderbufferFormat(
@@ -94,8 +97,9 @@ internal object GlesOffscreenFormatPolicy {
 
     fun selectColorTarget(
         isEs3: Boolean,
+        requireHdr: Boolean = true,
         isSupported: (GlesColorTargetSpec) -> Boolean,
-    ): GlesColorTargetSpec? = colorTargetCandidates(isEs3).firstOrNull(isSupported)
+    ): GlesColorTargetSpec? = colorTargetCandidates(isEs3, requireHdr).firstOrNull(isSupported)
 }
 
 /**
@@ -187,6 +191,7 @@ internal data class GlesOffscreenAllocationPlan(
     val allocateDepthTexture: Boolean,
     val sceneWidth: Int,
     val sceneHeight: Int,
+    val preferHdrColorTarget: Boolean = true,
 )
 
 /**
@@ -230,6 +235,7 @@ internal class GlesPostBloomPass(
     private var depthTexAllocated = false
     private var depthTexUnsupported = false
     private var activeOffscreen = false
+    private var allocatedHdrRequested = false
     private var activeColorTarget: GlesColorTargetSpec =
         if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
 
@@ -287,6 +293,7 @@ internal class GlesPostBloomPass(
         wantOffscreenScene: Boolean,
         wantBloom: Boolean = false,
         wantDofDepth: Boolean = false,
+        wantHdrColorTarget: Boolean = true,
     ): Boolean {
         activeOffscreen = false
         val plan =
@@ -299,22 +306,28 @@ internal class GlesPostBloomPass(
                 wantBloom = wantBloom,
                 wantDofDepth = wantDofDepth,
                 depthTexUnsupported = depthTexUnsupported,
+                preferHdrColorTarget = wantHdrColorTarget,
             )
         if (!plan.allocateSceneFbo || quadVbo == 0) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             return false
         }
         val needSceneRealloc =
-            sceneFbo == 0 ||
-                plan.sceneWidth != fboWidth ||
-                plan.sceneHeight != fboHeight ||
-                (plan.allocateDepthTexture && !depthTexAllocated)
+            needsSceneFboReallocation(
+                hasSceneFbo = sceneFbo != 0,
+                allocatedWidth = fboWidth,
+                allocatedHeight = fboHeight,
+                allocatedHdrRequested = allocatedHdrRequested,
+                depthTexAllocated = depthTexAllocated,
+                plan = plan,
+            )
         if (needSceneRealloc) {
             if (!allocateFbos(
                     width = plan.sceneWidth,
                     height = plan.sceneHeight,
                     wantBloom = plan.allocateBloomFbos,
                     wantDepthTex = plan.allocateDepthTexture,
+                    wantHdrColorTarget = plan.preferHdrColorTarget,
                 )
             ) {
                 destroyFbos()
@@ -592,6 +605,7 @@ internal class GlesPostBloomPass(
         height: Int,
         wantBloom: Boolean,
         wantDepthTex: Boolean,
+        wantHdrColorTarget: Boolean,
     ): Boolean {
         destroyFbos()
         val halfW = (width / 2).coerceAtLeast(1)
@@ -604,7 +618,7 @@ internal class GlesPostBloomPass(
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
         var chosenColorSpec: GlesColorTargetSpec? = null
-        for (spec in GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3)) {
+        for (spec in GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3, requireHdr = wantHdrColorTarget)) {
             val candidateTex = createColorTexture(width, height, spec)
             if (candidateTex == 0) continue
             GLES20.glFramebufferTexture2D(
@@ -715,6 +729,7 @@ internal class GlesPostBloomPass(
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         fboWidth = width
         fboHeight = height
+        allocatedHdrRequested = wantHdrColorTarget
         return true
     }
 
@@ -930,6 +945,7 @@ internal class GlesPostBloomPass(
         sceneDepthTex = 0
         sceneDepthRb = 0
         depthTexAllocated = false
+        allocatedHdrRequested = false
         fboWidth = 0
         fboHeight = 0
     }
@@ -955,6 +971,19 @@ internal class GlesPostBloomPass(
             ToneMapperCurve.LINEAR -> TONE_MAPPER_LINEAR
         }
 
+        fun needsSceneFboReallocation(
+            hasSceneFbo: Boolean,
+            allocatedWidth: Int,
+            allocatedHeight: Int,
+            allocatedHdrRequested: Boolean,
+            depthTexAllocated: Boolean,
+            plan: GlesOffscreenAllocationPlan,
+        ): Boolean = !hasSceneFbo ||
+            plan.sceneWidth != allocatedWidth ||
+            plan.sceneHeight != allocatedHeight ||
+            plan.preferHdrColorTarget != allocatedHdrRequested ||
+            (plan.allocateDepthTexture && !depthTexAllocated)
+
         fun resolveAllocationPlan(
             isEs3: Boolean,
             fboBroken: Boolean,
@@ -964,6 +993,7 @@ internal class GlesPostBloomPass(
             wantBloom: Boolean,
             wantDofDepth: Boolean,
             depthTexUnsupported: Boolean = false,
+            preferHdrColorTarget: Boolean = true,
         ): GlesOffscreenAllocationPlan {
             val canAllocate = isEs3 && !fboBroken && wantOffscreenScene && sceneWidth >= 16 && sceneHeight >= 16
             if (!canAllocate) {
@@ -974,6 +1004,7 @@ internal class GlesPostBloomPass(
                     allocateDepthTexture = false,
                     sceneWidth = sceneWidth.coerceAtLeast(0),
                     sceneHeight = sceneHeight.coerceAtLeast(0),
+                    preferHdrColorTarget = false,
                 )
             }
             val needDepthTex = wantDofDepth && !depthTexUnsupported
@@ -984,6 +1015,7 @@ internal class GlesPostBloomPass(
                 allocateDepthTexture = needDepthTex,
                 sceneWidth = sceneWidth,
                 sceneHeight = sceneHeight,
+                preferHdrColorTarget = preferHdrColorTarget || wantBloom || needDepthTex,
             )
         }
 
