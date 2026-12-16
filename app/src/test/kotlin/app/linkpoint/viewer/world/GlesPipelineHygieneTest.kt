@@ -324,6 +324,38 @@ class GlesPipelineHygieneTest {
     }
 
     @Test
+    fun shadowProgramRoutingSeparatesMaskedCastersAndFallsBackCleanlyDuringWarmup() {
+        val solidStatic = baseDrawItem()
+        val maskedStatic = baseDrawItem().copy(alphaCutoff = 0.5f)
+        val solidRigged = baseDrawItem(isRigged = true, boneMatrices = FloatArray(16)).copy(boneCount = 1)
+        val maskedRigged = baseDrawItem(isRigged = true, boneMatrices = FloatArray(16)).copy(boneCount = 1, alphaCutoff = 0.5f)
+
+        assertEquals(GlesShaderProgramId.SHADOW_DEPTH, GlesDrawListPlanner.resolveShadowProgramId(solidStatic))
+        assertEquals(GlesShaderProgramId.SHADOW_DEPTH_MASKED, GlesDrawListPlanner.resolveShadowProgramId(maskedStatic))
+        assertEquals(GlesShaderProgramId.SHADOW_RIGGED, GlesDrawListPlanner.resolveShadowProgramId(solidRigged))
+        assertEquals(GlesShaderProgramId.SHADOW_RIGGED_MASKED, GlesDrawListPlanner.resolveShadowProgramId(maskedRigged))
+
+        // Early warmup fallback: missing masked shaders fall back cleanly to unmasked shadow shaders.
+        assertEquals(
+            GlesShaderProgramId.SHADOW_DEPTH,
+            GlesDrawListPlanner.resolveShadowProgramId(maskedStatic, maskedStaticAvailable = false),
+        )
+        assertEquals(
+            GlesShaderProgramId.SHADOW_RIGGED,
+            GlesDrawListPlanner.resolveShadowProgramId(maskedRigged, maskedRiggedAvailable = false),
+        )
+        assertEquals(
+            GlesShaderProgramId.SHADOW_DEPTH,
+            GlesDrawListPlanner.resolveShadowProgramId(
+                maskedRigged,
+                riggedAvailable = false,
+                maskedStaticAvailable = false,
+                maskedRiggedAvailable = false,
+            ),
+        )
+    }
+
+    @Test
     fun skyColorPolicyUsesLinearRadianceOffscreenToneMapDirectAndSunDiffuseForSunColor() {
         val baseSample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0)
         // Construct a night-like state where lightDiffuse is cool moonlight while sunDiffuse is warm sunlight.
