@@ -750,8 +750,10 @@
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
     <string name="voice_action_call_back">Rappeler</string>
+    <string name="voice_action_earpiece">Écouteur</string>
     <string name="voice_action_hang_up">Raccrocher</string>
     <string name="voice_action_mute">Couper le micro</string>
+    <string name="voice_action_speaker">Haut-parleur</string>
     <string name="voice_action_unmute">Réactiver le micro</string>
     <string name="voice_active_call_default_title">Appel vocal actif</string>
     <string name="voice_active_channel">Appels vocaux actifs</string>

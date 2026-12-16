@@ -750,8 +750,10 @@
     <string name="uri_parcel_inspector_title">Informação do Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Os detalhes do pacote não puderam ser carregados.</string>
     <string name="voice_action_call_back">Retornar chamada</string>
+    <string name="voice_action_earpiece">Fone auricular</string>
     <string name="voice_action_hang_up">Desligar</string>
     <string name="voice_action_mute">Silenciar</string>
+    <string name="voice_action_speaker">Alto-falante</string>
     <string name="voice_action_unmute">Ativar som</string>
     <string name="voice_active_call_default_title">Chamada de voz ativa.</string>
     <string name="voice_active_channel">Chamadas de Voz Ativa</string>

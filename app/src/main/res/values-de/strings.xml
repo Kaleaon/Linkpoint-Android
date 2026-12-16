@@ -734,8 +734,10 @@
     <string name="uri_parcel_inspector_title">Paketinformationen</string>
     <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
     <string name="voice_action_call_back">Zurückrufen</string>
+    <string name="voice_action_earpiece">Hörmuschel</string>
     <string name="voice_action_hang_up">Auflegen</string>
     <string name="voice_action_mute">Stummschalten</string>
+    <string name="voice_action_speaker">Lautsprecher</string>
     <string name="voice_action_unmute">Ton einschalten</string>
     <string name="voice_active_call_default_title">Sprachanruf aktiv</string>
     <string name="voice_active_channel">Aktive Sprachanrufe</string>

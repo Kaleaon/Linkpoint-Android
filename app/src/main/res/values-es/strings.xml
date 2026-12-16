@@ -750,8 +750,10 @@
     <string name="uri_parcel_inspector_title">Información del Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Los detalles del Parcel no se pueden cargar.</string>
     <string name="voice_action_call_back">Devolver llamada</string>
+    <string name="voice_action_earpiece">Auricular</string>
     <string name="voice_action_hang_up">Colgar</string>
     <string name="voice_action_mute">Silenciar</string>
+    <string name="voice_action_speaker">Altavoz</string>
     <string name="voice_action_unmute">Activar sonido</string>
     <string name="voice_active_call_default_title">Voz llamada activa</string>
     <string name="voice_active_channel">Voz activa llamadas</string>

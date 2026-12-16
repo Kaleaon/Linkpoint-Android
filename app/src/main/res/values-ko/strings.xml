@@ -718,8 +718,10 @@
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
     <string name="voice_action_call_back">다시 걸기</string>
+    <string name="voice_action_earpiece">수화기</string>
     <string name="voice_action_hang_up">통화 종료</string>
     <string name="voice_action_mute">음소거</string>
+    <string name="voice_action_speaker">스피커</string>
     <string name="voice_action_unmute">음소거 해제</string>
     <string name="voice_active_call_default_title">음성 통화 활성화</string>
     <string name="voice_active_channel">Active Voice 통화</string>

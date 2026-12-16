@@ -718,8 +718,10 @@
     <string name="uri_parcel_inspector_title">路径信息</string>
     <string name="uri_parcel_inspector_unavailable">无法装入 Parcel 细节 。</string>
     <string name="voice_action_call_back">回拨</string>
+    <string name="voice_action_earpiece">听筒</string>
     <string name="voice_action_hang_up">挂断</string>
     <string name="voice_action_mute">静音</string>
+    <string name="voice_action_speaker">扬声器</string>
     <string name="voice_action_unmute">取消静音</string>
     <string name="voice_active_call_default_title">语音呼叫活动</string>
     <string name="voice_active_channel">活动语音呼叫</string>
