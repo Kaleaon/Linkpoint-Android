@@ -273,6 +273,9 @@ class Prefs(
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var voiceHandheldSpeakerDefault: Boolean
+        get() = sp.getBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, false)
+        set(v) = sp.edit { putBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, v) }
     var autoSendDictatedChat: Boolean
         get() = sp.getBoolean("auto_send_dictated_chat", false)
         set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
@@ -477,6 +480,7 @@ class Prefs(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
@@ -1474,10 +1478,11 @@ class Prefs(
      */
     var renderAttemptMarker: String
         get() = sp.getString(KEY_RENDER_ATTEMPT_MARKER, "") ?: ""
-        set(v) {
-            val editor = sp.edit()
-            if (v.isEmpty()) editor.remove(KEY_RENDER_ATTEMPT_MARKER) else editor.putString(KEY_RENDER_ATTEMPT_MARKER, v)
-            editor.commit()
+
+        // Synchronous commit is the point: the marker must survive a native crash.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
+            if (v.isEmpty()) remove(KEY_RENDER_ATTEMPT_MARKER) else putString(KEY_RENDER_ATTEMPT_MARKER, v)
         }
 
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */

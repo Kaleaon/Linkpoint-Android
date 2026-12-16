@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">自动</string>
     <string name="frame_rate_cap_summary">独立于省电模式限制视口 FPS，不降低渲染分辨率或视觉效果。更低的功耗限制仍优先适用。</string>
     <string name="frame_rate_cap_title">帧率上限</string>
+    <string name="friend_presence_offline">已离线</string>
+    <string name="friend_presence_online">已上线</string>
+    <string name="friend_presence_open_profile">打开个人资料</string>
     <string name="grid_search_failed">无法启动搜索，请重试。</string>
     <string name="grid_search_timed_out">等待网格响应时搜索超时，请重试。</string>
     <string name="group_ability_assign_role">为成员分配角色</string>
@@ -718,8 +721,10 @@
     <string name="uri_parcel_inspector_title">路径信息</string>
     <string name="uri_parcel_inspector_unavailable">无法装入 Parcel 细节 。</string>
     <string name="voice_action_call_back">回拨</string>
+    <string name="voice_action_earpiece">听筒</string>
     <string name="voice_action_hang_up">挂断</string>
     <string name="voice_action_mute">静音</string>
+    <string name="voice_action_speaker">扬声器</string>
     <string name="voice_action_unmute">取消静音</string>
     <string name="voice_active_call_default_title">语音呼叫活动</string>
     <string name="voice_active_channel">活动语音呼叫</string>

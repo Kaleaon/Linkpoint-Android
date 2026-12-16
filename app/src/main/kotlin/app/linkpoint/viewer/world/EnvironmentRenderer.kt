@@ -690,6 +690,11 @@ class EnvironmentRenderer(
         waterDriver.bindRefractionMap(texture)
     }
 
+    /** Rebind region water normal-map samplers after [Materials.sampler] anisotropy changes. */
+    fun rebindWaterSamplers() {
+        waterDriver.rebindNormalMapSamplers()
+    }
+
     private fun bindCloudNoise(s: EnvSample) {
         if (!skyLayerVisible || !cloudsAndStarsVisible) {
             if (cloudInScene && cloudEntity != 0) {
