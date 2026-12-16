@@ -142,11 +142,23 @@
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d avatars · %2$d 채팅 범위</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="other">%1$d / %2$d 아바타 · %3$d 채팅 범위</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">현재 검색 또는 필터와 일치하는 아바타가 없습니다.</string>
     <string name="radar_band_chat">채팅</string>
     <string name="radar_band_far">범위 밖</string>
     <string name="radar_band_shout">외치기</string>
     <string name="radar_band_whisper">속삭임</string>
+    <string name="radar_clear_filters">필터 초기화</string>
     <string name="radar_elevation_level">퀵메뉴</string>
+    <string name="radar_filter_all">전체</string>
+    <string name="radar_filter_attachments">부착물</string>
+    <string name="radar_filter_chat_range">채팅 ≤20m</string>
+    <string name="radar_filter_friends">친구</string>
+    <string name="radar_filter_lights">조명</string>
+    <string name="radar_filter_same_altitude">같은 고도</string>
+    <string name="radar_filter_scripted">스크립트</string>
     <string name="radar_moderation_avatar_header">관리자 — 길게 누르기</string>
     <string name="radar_moderation_no_land_permission">토지 또는 영지 관리 권한이 필요합니다</string>
     <string name="radar_moderation_object_header">오브젝트 — 길게 누르기</string>
@@ -157,15 +169,28 @@
     <plurals name="radar_object_census">
         <item quantity="other">%1$d 개체 · %2$d 채팅 범위</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="other">%1$d / %2$d 오브젝트 · %3$d 채팅 범위</item>
+    </plurals>
     <string name="radar_object_focus">주요 특징</string>
     <string name="radar_object_light">(주)</string>
     <string name="radar_object_scripted">스크립팅</string>
     <string name="radar_object_static">의 특징</string>
     <string name="radar_object_unnamed">의문자</string>
     <string name="radar_objects_empty">주변 장면 객체가 감지되지 않았습니다.</string>
+    <string name="radar_objects_filtered_empty">현재 검색 또는 필터와 일치하는 오브젝트가 없습니다.</string>
     <string name="radar_ring_chat_label">채팅 20m</string>
     <string name="radar_ring_shout_label">외치기 100m</string>
     <string name="radar_ring_whisper_label">속삭임 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">RLVa에 의해 이름이 숨겨짐</string>
+    <string name="radar_search_avatars_placeholder">아바타 검색…</string>
+    <string name="radar_search_clear_cd">검색 지우기</string>
+    <string name="radar_search_objects_placeholder">오브젝트 검색…</string>
+    <string name="radar_sort_altitude">고도</string>
+    <string name="radar_sort_chip_label">정렬: %1$s</string>
+    <string name="radar_sort_distance">거리</string>
+    <string name="radar_sort_friends_first">친구 우선</string>
+    <string name="radar_sort_name">이름</string>
     <string name="radar_toggle_moderation_action">관리 작업 전환</string>
     <string name="region_restart_dismiss">공지사항</string>
     <string name="region_restart_stay">사이트맵</string>
@@ -303,6 +328,9 @@
     <string name="social_info_dismiss">닫기</string>
     <string name="social_info_edit">편집</string>
     <string name="social_info_edit_notecard">메모장에</string>
+    <string name="social_info_empty_lost_and_found">분실물 보관함을 비우시겠습니까?</string>
+    <string name="social_info_empty_lost_and_found_2">분실물 보관함 비우기</string>
+    <string name="social_info_empty_lost_and_found_3">분실물 보관함 비우기…</string>
     <string name="social_info_empty_trash">빈 쓰레기?</string>
     <string name="social_info_empty_trash_2">빈 쓰레기</string>
     <string name="social_info_empty_trash_3">빈 쓰레기 …</string>
@@ -335,6 +363,7 @@
     <string name="social_info_no_matching_destination_folders">일치 대상 폴더 없음.</string>
     <string name="social_info_open_theme_layout_studio">열린 테마 및 레이아웃 스튜디오</string>
     <string name="social_info_permanently_delete_all_folders_and">영구적으로 모든 폴더 및 항목을 삭제 Trash 폴더 내부?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">분실물 보관함 폴더 안의 모든 폴더와 항목을 영구적으로 삭제하시겠습니까?</string>
     <string name="social_info_permanently_delete_named">영구적으로 \"%1$s\"를 삭제합니까? 이것은 undone 일 수 없습니다.</string>
     <string name="social_info_play_gesture">놀이 Gesture</string>
     <string name="social_info_preview_texture">미리보기 Texture</string>

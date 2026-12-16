@@ -114,6 +114,7 @@ import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -190,6 +191,8 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.LindenLedgerStore
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
@@ -1562,6 +1565,14 @@ class ViewerHost(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
     )
+    val lindenLedgerStore = LindenLedgerStore(
+        rootDir = File(app.filesDir, "linden_ledger"),
+    )
+    val lindenLedger = LindenLedgerController(
+        store = lindenLedgerStore,
+        prefs = prefs,
+        scope = scope,
+    )
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
@@ -2406,6 +2417,9 @@ class ViewerHost(
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
 
+    /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
+    val renderDebugFilter = MutableStateFlow(RenderDebugFilter(hideSelfInMouselook = prefs.hideSelfInMouselook))
+
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
 
@@ -3069,6 +3083,7 @@ class ViewerHost(
                     val legacyAccount = legacyActiveAccountKey()
                     chatDrafts.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
+                    lindenLedger.bindAccount(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
@@ -3423,6 +3438,12 @@ class ViewerHost(
             }
         }
         // Persist group chat transcripts into the same per-account app-private log store.
+        lindenLedger.bindAccount(activeAccountKey())
+        scope.launch {
+            session.paymentNotices.collect { notices ->
+                lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
+            }
+        }
         scope.launch(Dispatchers.IO) {
             val lastRecordedGroupIds = HashMap<UUID, Long>()
             session.groupChat.collect { byGroup ->
@@ -5130,6 +5151,7 @@ class ViewerHost(
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
         activeBeacon.value = null
+        clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
         inventoryShareTarget.value = null
@@ -6040,6 +6062,11 @@ class ViewerHost(
             active = true,
             name = theme.name.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
         )
+    }
+
+    /** Reverts any unsaved in-memory custom theme preview back to the last persisted theme. */
+    fun discardCustomThemePreview() {
+        customTheme.value = CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson)
     }
 
     /** Persists [theme] to [Prefs] as version 1 JSON and activates it immediately. */
@@ -7465,6 +7492,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                lindenLedger.clearGrid(removedCacheKey)
                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                 cacheOverview.value = caches.overview()
             }
@@ -7473,6 +7501,38 @@ class ViewerHost(
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
         activeBeacon.value = beacon
+    }
+
+    fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
+        renderDebugFilter.value = transform(renderDebugFilter.value)
+    }
+
+    fun setBeaconCategoryEnabled(category: BeaconCategory, enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.withBeaconCategory(category, enabled)
+    }
+
+    fun setHighlightTransparent(enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.copy(highlightTransparent = enabled)
+    }
+
+    fun setBeaconRangeMeters(rangeMeters: Float) {
+        val clamped = rangeMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_RANGE_METERS,
+            RenderDebugFilter.MAX_BEACON_RANGE_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(beaconRangeMeters = clamped)
+    }
+
+    fun setBeaconWidthMeters(widthMeters: Float) {
+        val clamped = widthMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_WIDTH_METERS,
+            RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(beaconWidthMeters = clamped)
+    }
+
+    fun clearDiagnosticOverlays() {
+        renderDebugFilter.value = renderDebugFilter.value.clearDiagnosticOverlays()
     }
 
     fun setQuickTouchEnabled(enabled: Boolean) {
@@ -7542,6 +7602,7 @@ class ViewerHost(
     fun setHideSelfInMouselook(enabled: Boolean) {
         prefs.hideSelfInMouselook = enabled
         hideSelfInMouselook.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(hideSelfInMouselook = enabled)
     }
 
     /**
@@ -8354,6 +8415,14 @@ class ViewerHost(
         chatHydrationJob = null
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
+    }
+
+    fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) {
+        lindenLedger.updateSpendGuardrails(activeAccountKey(), config)
+    }
+
+    suspend fun clearLindenLedger() {
+        lindenLedger.clearHistory(activeAccountKey())
     }
 
     // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------

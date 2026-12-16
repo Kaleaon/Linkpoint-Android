@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
+import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
 import app.linkpoint.viewer.world.gles.shouldRenderGlesSunShadowMap
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
@@ -388,6 +389,130 @@ class SharedFramePacingCoordinatorTest {
                 sunCascadeReduction = recoveredBudget.sunCascadeReduction,
                 gpuOverloaded = false,
             ),
+        )
+    }
+
+    @Test
+    fun `effectiveBatterySaver tracks batterySaverEnabled, osPowerSaveMode, and appBatterySaver transitions and marks render gates dirty`() {
+        val coordinator = createCoordinator(deviceTier = DeviceTier.CONSTRAINED)
+        val normalTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = false, batteryPercent = 80),
+        )
+
+        assertFalse(coordinator.effectiveBatterySaver)
+        val initialSync = coordinator.syncDisplayTelemetry(
+            telemetry = normalTelemetry,
+            vsyncMode = VSyncMode.STRICT,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertFalse(coordinator.effectiveBatterySaver)
+        assertEquals(60f, initialSync.decision.targetFps, 0.01f)
+        assertEquals(
+            RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).dynamicResMaxScale,
+            resolveGlesSurfaceScale(
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = coordinator.effectiveBatterySaver,
+                thermalTier = coordinator.appliedThermalTier,
+            ),
+            0.001f,
+        )
+
+        // 1. OS Battery Saver activates without in-app toggle -> effectiveBatterySaver turns true and marks all gates dirty.
+        val osSaverTelemetry = normalTelemetry.copy(
+            powerState = normalTelemetry.powerState.copy(osPowerSaveMode = true),
+        )
+        val osSaverSync = coordinator.syncDisplayTelemetry(
+            telemetry = osSaverTelemetry,
+            vsyncMode = VSyncMode.STRICT,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = false,
+        )
+        assertTrue(coordinator.effectiveBatterySaver)
+        assertTrue(osSaverSync.renderScaleDirty)
+        assertTrue(osSaverSync.shadowsDirty)
+        assertTrue(osSaverSync.postProcessingDirty)
+        assertTrue(osSaverSync.vsyncDirty)
+        assertEquals(30f, osSaverSync.decision.targetFps, 0.01f)
+        assertEquals("Saver 30Hz", osSaverSync.decision.statusBadge)
+        assertEquals(
+            WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE,
+            resolveGlesSurfaceScale(
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = coordinator.effectiveBatterySaver,
+                thermalTier = coordinator.appliedThermalTier,
+            ),
+            0.001f,
+        )
+
+        // 2. Enabling in-app batterySaverEnabled while OS saver is on keeps effectiveBatterySaver true.
+        val bothOnSync = coordinator.syncDisplayTelemetry(
+            telemetry = osSaverTelemetry,
+            vsyncMode = VSyncMode.STRICT,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = true,
+            forceSync = false,
+        )
+        assertTrue(coordinator.effectiveBatterySaver)
+        assertTrue(bothOnSync.renderScaleDirty)
+        assertTrue(bothOnSync.shadowsDirty)
+        assertTrue(bothOnSync.postProcessingDirty)
+
+        // 3. Clearing OS saver while in-app batterySaverEnabled remains true keeps effectiveBatterySaver true.
+        val osOffAppOnSync = coordinator.syncDisplayTelemetry(
+            telemetry = normalTelemetry,
+            vsyncMode = VSyncMode.STRICT,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = true,
+            forceSync = false,
+        )
+        assertTrue(coordinator.effectiveBatterySaver)
+        assertTrue(osOffAppOnSync.renderScaleDirty)
+        assertTrue(osOffAppOnSync.shadowsDirty)
+        assertTrue(osOffAppOnSync.postProcessingDirty)
+
+        // 4. Clearing in-app batterySaverEnabled restores effectiveBatterySaver to false and marks gates dirty.
+        val allOffSync = coordinator.syncDisplayTelemetry(
+            telemetry = normalTelemetry,
+            vsyncMode = VSyncMode.STRICT,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = false,
+        )
+        assertFalse(coordinator.effectiveBatterySaver)
+        assertTrue(allOffSync.renderScaleDirty)
+        assertTrue(allOffSync.shadowsDirty)
+        assertTrue(allOffSync.postProcessingDirty)
+
+        // 5. Thermal throttling without Battery Saver downscales constrained GLES surface via appliedThermalTier.
+        val throttledTelemetry = normalTelemetry.copy(
+            powerState = normalTelemetry.powerState.copy(thermalHeadroom = 0.95f),
+        )
+        val thermalSync = coordinator.syncDisplayTelemetry(
+            telemetry = throttledTelemetry,
+            vsyncMode = VSyncMode.LOW_LATENCY,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = false,
+        )
+        assertFalse(coordinator.effectiveBatterySaver)
+        assertEquals(ThermalHeadroomTier.THROTTLED, coordinator.appliedThermalTier)
+        assertTrue(thermalSync.renderScaleDirty)
+        assertTrue(thermalSync.shadowsDirty)
+        assertTrue(thermalSync.postProcessingDirty)
+        assertEquals(30f, thermalSync.decision.targetFps, 0.01f)
+        assertEquals("Thermal 30Hz", thermalSync.decision.statusBadge)
+        assertEquals(
+            WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE,
+            resolveGlesSurfaceScale(
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = coordinator.effectiveBatterySaver,
+                thermalTier = coordinator.appliedThermalTier,
+            ),
+            0.001f,
         )
     }
 

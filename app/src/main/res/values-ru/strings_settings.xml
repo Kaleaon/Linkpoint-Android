@@ -954,9 +954,11 @@
     <string name="theme_studio_action_reset">Сброс</string>
     <string name="theme_studio_action_save">Сохранить на устройство</string>
     <string name="theme_studio_action_share_link">Поделиться ссылкой</string>
+    <string name="theme_studio_action_undo">Отменить</string>
     <string name="theme_studio_clipboard_label">Тема Linkpoint</string>
     <string name="theme_studio_close_sheet_cd">Закрыть панель оформления</string>
     <string name="theme_studio_color_picker_brightness">Яркость</string>
+    <string name="theme_studio_color_picker_cancel">Отмена</string>
     <string name="theme_studio_color_picker_done">Готово</string>
     <string name="theme_studio_color_picker_hex_error">Используйте формат #RGB или #RRGGBB</string>
     <string name="theme_studio_color_picker_hex_label">HEX-цвет</string>
@@ -999,12 +1001,24 @@
     <string name="theme_studio_low_contrast_title">Низкий контраст</string>
     <string name="theme_studio_name_label">Название темы</string>
     <string name="theme_studio_name_placeholder">Моя тема Linkpoint</string>
+    <string name="theme_studio_palette_switched_snackbar">Переключено на %1$s</string>
+    <string name="theme_studio_reset_confirm_message">Это удалит пользовательскую тему и восстановит палитру %1$s. Действие можно сразу отменить.</string>
+    <string name="theme_studio_reset_confirm_title">Сбросить пользовательскую тему?</string>
     <string name="theme_studio_sheet_title">Студия тем</string>
     <string name="theme_studio_status_exported">JSON темы экспортирован</string>
     <string name="theme_studio_status_imported">Импортировано: «%1$s»</string>
     <string name="theme_studio_status_reset">Сброшено к %1$s</string>
     <string name="theme_studio_status_saved">Сохранено на устройстве</string>
     <string name="theme_studio_status_share_copied">Ссылка для обмена скопирована</string>
+    <string name="theme_studio_swatch_amber">Янтарный</string>
+    <string name="theme_studio_swatch_cd">Выбрать %1$s (%2$s)</string>
+    <string name="theme_studio_swatch_coral_red">Кораллово-красный</string>
+    <string name="theme_studio_swatch_emerald">Изумрудный</string>
+    <string name="theme_studio_swatch_neon_green">Неоново-зелёный</string>
+    <string name="theme_studio_swatch_obsidian">Обсидиан</string>
+    <string name="theme_studio_swatch_sky_blue">Небесно-голубой</string>
+    <string name="theme_studio_swatch_soft_white">Мягкий белый</string>
+    <string name="theme_studio_swatch_violet">Фиолетовый</string>
     <string name="theme_studio_tab_customize">Настройка</string>
     <string name="theme_studio_tab_layouts">Макеты</string>
     <string name="theme_studio_tab_palettes">Палитры</string>
@@ -1023,4 +1037,9 @@
     <string name="theme_studio_token_surf">Поверхность</string>
     <string name="theme_studio_token_surf2">Приподнятая поверхность</string>
     <string name="theme_studio_token_warn">Предупреждение</string>
+    <string name="theme_studio_unsaved_discard">Отменить изменения</string>
+    <string name="theme_studio_unsaved_keep_editing">Продолжить редактирование</string>
+    <string name="theme_studio_unsaved_message">Сохраните изменения пользовательской темы перед закрытием или отмените их, чтобы восстановить последнюю сохранённую тему.</string>
+    <string name="theme_studio_unsaved_save">Сохранить</string>
+    <string name="theme_studio_unsaved_title">Несохранённые изменения темы</string>
 </resources>

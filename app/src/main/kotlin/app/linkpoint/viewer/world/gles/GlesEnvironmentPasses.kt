@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.HudExtents
@@ -1106,9 +1107,26 @@ internal class GlesEnvironmentPasses(
         uz: Float,
         maxSpritesTotal: Int = maxParticles,
         linearOutput: Boolean = false,
+        categoryBeacons: List<CategoryBeacon> = emptyList(),
+        beaconHalfWidth: Float = 0.22f,
     ) {
         val singleBatch = if (sprites.isEmpty()) emptyMap() else mapOf((FaceAppearance.BLANK_ID to false) to sprites)
-        drawParticlesAndBeacon(program, viewProj, singleBatch, beacon, rx, ry, rz, ux, uy, uz, maxSpritesTotal, linearOutput)
+        drawParticlesAndBeacon(
+            program,
+            viewProj,
+            singleBatch,
+            beacon,
+            rx,
+            ry,
+            rz,
+            ux,
+            uy,
+            uz,
+            maxSpritesTotal,
+            linearOutput,
+            categoryBeacons,
+            beaconHalfWidth,
+        )
     }
 
     fun drawParticlesAndBeacon(
@@ -1124,10 +1142,12 @@ internal class GlesEnvironmentPasses(
         uz: Float,
         maxSpritesTotal: Int = maxParticles,
         linearOutput: Boolean = false,
+        categoryBeacons: List<CategoryBeacon> = emptyList(),
+        beaconHalfWidth: Float = 0.22f,
     ) {
         if (program == null || particleVbo == 0 || particleIbo == 0) return
         val hasParticles = particleBatches.values.any { it.isNotEmpty() } && maxSpritesTotal > 0
-        if (!hasParticles && beacon == null) return
+        if (!hasParticles && beacon == null && categoryBeacons.isEmpty()) return
 
         // Pre-upload particle textures outside the VBO/attribute draw state before glDrawElements.
         if (hasParticles) {
@@ -1251,37 +1271,71 @@ internal class GlesEnvironmentPasses(
             }
         }
 
-        if (beacon != null) {
+        if (beacon != null || categoryBeacons.isNotEmpty()) {
             particleData.clear()
-            val bx = beacon.position.x
-            val by = beacon.position.y
-            val bz = beacon.position.z
-            val halfW = 0.22f
-            val topZ = bz + 96f
-            putQuad(
-                bx - rx * halfW,
-                by - ry * halfW,
-                bz,
-                bx + rx * halfW,
-                by + ry * halfW,
-                bz,
-                bx + rx * halfW,
-                by + ry * halfW,
-                topZ,
-                bx - rx * halfW,
-                by - ry * halfW,
-                topZ,
-                1.0f,
-                0.35f,
-                0.25f,
-                0.72f,
-            )
-            particleData.flip()
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
-            GLES20.glUniform1f(program.uniform("uTexFlipY"), 0f)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, 6, GLES20.GL_UNSIGNED_SHORT, 0)
+            var emittedBeacons = 0
+            if (beacon != null && emittedBeacons < maxParticles) {
+                val bx = beacon.position.x
+                val by = beacon.position.y
+                val bz = beacon.position.z
+                val halfW = 0.22f
+                val topZ = bz + 96f
+                putQuad(
+                    bx - rx * halfW,
+                    by - ry * halfW,
+                    bz,
+                    bx + rx * halfW,
+                    by + ry * halfW,
+                    bz,
+                    bx + rx * halfW,
+                    by + ry * halfW,
+                    topZ,
+                    bx - rx * halfW,
+                    by - ry * halfW,
+                    topZ,
+                    0.15f,
+                    0.92f,
+                    1.0f,
+                    0.78f,
+                )
+                emittedBeacons++
+            }
+            val safeHalfW = beaconHalfWidth.coerceIn(0.08f, 1.0f)
+            for (cb in categoryBeacons) {
+                if (emittedBeacons >= maxParticles) break
+                val bx = cb.position.x
+                val by = cb.position.y
+                val bz = cb.position.z
+                val topZ = bz + 96f
+                val cat = cb.category
+                putQuad(
+                    bx - rx * safeHalfW,
+                    by - ry * safeHalfW,
+                    bz,
+                    bx + rx * safeHalfW,
+                    by + ry * safeHalfW,
+                    bz,
+                    bx + rx * safeHalfW,
+                    by + ry * safeHalfW,
+                    topZ,
+                    bx - rx * safeHalfW,
+                    by - ry * safeHalfW,
+                    topZ,
+                    cat.r,
+                    cat.g,
+                    cat.b,
+                    cat.a,
+                )
+                emittedBeacons++
+            }
+            if (emittedBeacons > 0) {
+                particleData.flip()
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+                GLES20.glUniform1f(program.uniform("uTexFlipY"), 0f)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, emittedBeacons * 6, GLES20.GL_UNSIGNED_SHORT, 0)
+            }
         }
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)

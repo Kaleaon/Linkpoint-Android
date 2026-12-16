@@ -374,6 +374,7 @@ fun ChatScreen(host: ViewerHost) {
                     isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
                     onActiveGroupChanged = { activeGroupThreadName = it },
+                    onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
             }
         }
@@ -517,6 +518,7 @@ internal fun BubbleChatPanel(
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
                     onActiveConversationChanged = onActiveConversationChanged,
+                    onSendIm = null,
                 )
             } else {
                 val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
@@ -650,6 +652,7 @@ private fun LocalChat(
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onSendIm = { id, name -> openDirectImThread(host, id, name) },
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
@@ -2036,6 +2039,7 @@ private fun GroupsChat(
     onOpenFullLog: (() -> Unit)? = null,
     onActiveGroupChanged: ((String?) -> Unit)? = null,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onSendIm: ((id: UUID, name: String) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val groups by host.session.groups.collectAsState()
@@ -2131,6 +2135,31 @@ private fun GroupsChat(
         byId.values.toList()
     }
 
+    var groupSearchQuery by remember { mutableStateOf("") }
+    var groupSortMode by remember { mutableStateOf(GroupListSortMode.RECENT_ACTIVITY) }
+
+    val displayedGroups = remember(
+        allGroups,
+        groupSearchQuery,
+        groupSortMode,
+        activeSessions,
+        groupChat,
+        groupNotices,
+        unreadGroups,
+        unreadGroupNotices,
+    ) {
+        GroupListSortFilter.filterAndSort(
+            groups = allGroups,
+            query = groupSearchQuery,
+            sortMode = groupSortMode,
+            activeSessions = activeSessions,
+            groupChat = groupChat,
+            groupNotices = groupNotices,
+            unreadChatCounts = unreadGroups,
+            unreadNoticeCounts = unreadGroupNotices,
+        )
+    }
+
     val gid = openGroupId
     val look = LocalLinkpointLook.current
 
@@ -2143,7 +2172,7 @@ private fun GroupsChat(
                     .testTag("group_chat_live_region"),
             )
         }
-        if (look.look.chips && allGroups.isNotEmpty()) {
+        if (look.look.chips && displayedGroups.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -2157,7 +2186,7 @@ private fun GroupsChat(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for (g in allGroups) {
+                    for (g in displayedGroups) {
                         val isActive = gid == g.id
                         ThemedHudChip(
                             label = g.name.ifBlank { "—" },
@@ -2187,6 +2216,30 @@ private fun GroupsChat(
                 return
             }
 
+            GroupSearchAndSortControls(
+                query = groupSearchQuery,
+                onQueryChange = { groupSearchQuery = it },
+                sortMode = groupSortMode,
+                onSortModeChange = { groupSortMode = it },
+                worldInput = host.worldInput,
+                testTagPrefix = "group_chat",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+
+            if (displayedGroups.isEmpty()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GroupEmptyFilterState(
+                        query = groupSearchQuery,
+                        onReset = { groupSearchQuery = "" },
+                        testTagPrefix = "group_chat",
+                    )
+                }
+                return
+            }
+
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,
@@ -2199,7 +2252,7 @@ private fun GroupsChat(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
-                    items(allGroups, key = { it.id }) { g ->
+                    items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()
                         val last = messages.lastOrNull()
                         val isActive = g.id in activeSessions
@@ -2605,6 +2658,7 @@ private fun GroupsChat(
                                 keywordHighlightColor = keywordAlertStyle.spanForeground,
                                 keywordAlertStyle = keywordAlertStyle,
                                 onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+                                onSendIm = onSendIm,
                                 onToggleBlock = { senderId, senderName, _, currentlyMuted ->
                                     val _ = runConnectedSessionAction(
                                         session = host.session,
@@ -2946,6 +3000,29 @@ internal fun ConferenceChatEntry.toTranscriptMessage(): TranscriptMessage {
     )
 }
 
+internal fun canSendImForMessage(
+    readOnly: Boolean,
+    hasSendImHandler: Boolean,
+    msg: TranscriptMessage,
+    selfId: UUID?,
+): Boolean = !readOnly &&
+    hasSendImHandler &&
+    !msg.outgoing &&
+    !msg.isObject &&
+    !msg.isSystem &&
+    msg.senderId != null &&
+    msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
+    msg.senderId != selfId
+
+private fun openDirectImThread(
+    host: ViewerHost,
+    id: UUID,
+    name: String,
+) {
+    host.imTarget.value = id to name.ifBlank { "Resident" }
+    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TranscriptList(
@@ -2963,6 +3040,7 @@ internal fun TranscriptList(
     onDeclineLure: ((PendingOffer.Lure) -> Unit)? = null,
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onSendIm: ((id: UUID, name: String) -> Unit)? = null,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
     onViewLandmarkOnMap: ((SlurlDestination) -> Unit)? = null,
     onSaveLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -3020,6 +3098,7 @@ internal fun TranscriptList(
                 onToggleBlock = { id, name, isObject, currentlyMuted ->
                     onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
                 },
+                onSendIm = onSendIm,
                 onTranslateMessage = onTranslateMessage?.let { translate ->
                     { action -> translate(action.messageId, action.bodyText) }
                 },
@@ -3051,6 +3130,12 @@ internal fun TranscriptList(
                         .format(chatTimeFmt.withLocale(Locale.getDefault()))
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
+                val canSendIm = canSendImForMessage(
+                    readOnly = readOnly,
+                    hasSendImHandler = onSendIm != null,
+                    msg = msg,
+                    selfId = selfId,
+                )
                 val isMuted = senderId != null && senderId in mutedIds
                 val landmarks = remember(msg.bodyText, readOnly) {
                     if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
@@ -3084,6 +3169,7 @@ internal fun TranscriptList(
                             isObject = msg.isObject,
                             canBlock = canBlock,
                             isMuted = isMuted,
+                            canSendIm = canSendIm,
                             canTranslate = canTranslate,
                             isTranslated = translatedEntry != null,
                             showingOriginal = translatedEntry?.showingOriginal == true,

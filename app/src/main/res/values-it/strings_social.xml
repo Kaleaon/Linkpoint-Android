@@ -164,11 +164,25 @@
         <item quantity="many">%1$d avatar · %2$d a portata di chat</item>
         <item quantity="other">%1$d avatar · %2$d a portata di chat</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="one">%1$d di %2$d avatar · %3$d a portata di chat</item>
+        <item quantity="many">%1$d di %2$d avatar · %3$d a portata di chat</item>
+        <item quantity="other">%1$d di %2$d avatar · %3$d a portata di chat</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">Nessun avatar corrisponde alla ricerca o al filtro corrente.</string>
     <string name="radar_band_chat">conversazione</string>
     <string name="radar_band_far">fuori portata</string>
     <string name="radar_band_shout">grido</string>
     <string name="radar_band_whisper">sussurro</string>
+    <string name="radar_clear_filters">Cancella filtri</string>
     <string name="radar_elevation_level">STESSO LIVELLO</string>
+    <string name="radar_filter_all">Tutti</string>
+    <string name="radar_filter_attachments">Allegati</string>
+    <string name="radar_filter_chat_range">In chat ≤20 m</string>
+    <string name="radar_filter_friends">Amici</string>
+    <string name="radar_filter_lights">Luci</string>
+    <string name="radar_filter_same_altitude">Stessa quota</string>
+    <string name="radar_filter_scripted">Con script</string>
     <string name="radar_moderation_avatar_header">MODERATORE — PRESSIONE LUNGA</string>
     <string name="radar_moderation_no_land_permission">Richiede i permessi di moderazione della parcella o tenuta</string>
     <string name="radar_moderation_object_header">OGGETTO — PRESSIONE LUNGA</string>
@@ -181,15 +195,30 @@
         <item quantity="many">%1$d oggetti · %2$d a portata di chat</item>
         <item quantity="other">%1$d oggetti · %2$d a portata di chat</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="one">%1$d di %2$d oggetto · %3$d a portata di chat</item>
+        <item quantity="many">%1$d di %2$d oggetti · %3$d a portata di chat</item>
+        <item quantity="other">%1$d di %2$d oggetti · %3$d a portata di chat</item>
+    </plurals>
     <string name="radar_object_focus">Metti a fuoco</string>
     <string name="radar_object_light">Luce</string>
     <string name="radar_object_scripted">Con script</string>
     <string name="radar_object_static">Oggetto</string>
     <string name="radar_object_unnamed">Oggetto senza nome</string>
     <string name="radar_objects_empty">Nessun oggetto di scena rilevato nelle vicinanze.</string>
+    <string name="radar_objects_filtered_empty">Nessun oggetto corrisponde alla ricerca o al filtro corrente.</string>
     <string name="radar_ring_chat_label">CONVERSAZIONE 20m</string>
     <string name="radar_ring_shout_label">GRIDO 100m</string>
     <string name="radar_ring_whisper_label">SUSSURRO 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">Nomi nascosti da RLVa</string>
+    <string name="radar_search_avatars_placeholder">Cerca avatar…</string>
+    <string name="radar_search_clear_cd">Cancella ricerca</string>
+    <string name="radar_search_objects_placeholder">Cerca oggetti…</string>
+    <string name="radar_sort_altitude">Altitudine</string>
+    <string name="radar_sort_chip_label">Ordina: %1$s</string>
+    <string name="radar_sort_distance">Distanza</string>
+    <string name="radar_sort_friends_first">Prima gli amici</string>
+    <string name="radar_sort_name">Nome</string>
     <string name="radar_toggle_moderation_action">Attiva o disattiva moderazione</string>
     <string name="region_restart_dismiss">IGNORA</string>
     <string name="region_restart_stay">RESTA</string>
@@ -327,6 +356,9 @@
     <string name="social_info_dismiss">Chiudi</string>
     <string name="social_info_edit">Modifica</string>
     <string name="social_info_edit_notecard">Modifica nota</string>
+    <string name="social_info_empty_lost_and_found">Svuotare Oggetti smarriti?</string>
+    <string name="social_info_empty_lost_and_found_2">Svuota Oggetti smarriti</string>
+    <string name="social_info_empty_lost_and_found_3">Svuota Oggetti smarriti…</string>
     <string name="social_info_empty_trash">Svuotare il Cestino?</string>
     <string name="social_info_empty_trash_2">Svuota Cestino</string>
     <string name="social_info_empty_trash_3">Svuota Cestino…</string>
@@ -361,6 +393,7 @@
     <string name="social_info_no_matching_destination_folders">Nessuna cartella di destinazione corrispondente.</string>
     <string name="social_info_open_theme_layout_studio">Apri studio temi e layout</string>
     <string name="social_info_permanently_delete_all_folders_and">Eliminare definitivamente tutte le cartelle e gli elementi nel Cestino?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Eliminare definitivamente tutte le cartelle e gli elementi nella cartella Oggetti smarriti?</string>
     <string name="social_info_permanently_delete_named">Eliminare definitivamente \"%1$s\"? L\'operazione non può essere annullata.</string>
     <string name="social_info_play_gesture">Riproduci gesto</string>
     <string name="social_info_preview_texture">Anteprima texture</string>

@@ -458,6 +458,7 @@
     <string name="inventory_settings_use_shared">공유 환경 사용</string>
     <string name="inventory_settings_use_shared_desc">로컬 재정의를 지우고 지역/구획 조명을 복원합니다</string>
     <string name="inventory_share_action_short">공유</string>
+    <string name="inventory_share_clear_search_cd">검색 지우기</string>
     <string name="inventory_share_dialog_title">공유 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">이름 또는 UUID로 디렉터리 검색…</string>
     <string name="inventory_share_empty_friends">친구가 필터를 일치하지 않습니다.</string>

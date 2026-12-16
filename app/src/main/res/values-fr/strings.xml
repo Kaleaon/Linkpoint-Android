@@ -490,6 +490,7 @@
     <string name="inventory_settings_use_shared">Utiliser l\'environnement partagé</string>
     <string name="inventory_settings_use_shared_desc">Effacer le remplacement local et restaurer l\'éclairage de la région ou de la parcelle</string>
     <string name="inventory_share_action_short">Partager</string>
+    <string name="inventory_share_clear_search_cd">Effacer la recherche</string>
     <string name="inventory_share_dialog_title">Partager \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>
     <string name="inventory_share_empty_friends">Aucun ami ne correspond à votre filtre.</string>

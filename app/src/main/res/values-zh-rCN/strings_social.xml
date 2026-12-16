@@ -142,11 +142,23 @@
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d 变相器 ^ %2$d 在聊天范围内</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="other">%1$d / %2$d 化身 · %3$d 在聊天范围内</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">没有符合当前搜索或筛选条件的化身。</string>
     <string name="radar_band_chat">聊天</string>
     <string name="radar_band_far">超出范围</string>
     <string name="radar_band_shout">喊话</string>
     <string name="radar_band_whisper">耳语</string>
+    <string name="radar_clear_filters">清除筛选</string>
     <string name="radar_elevation_level">级别</string>
+    <string name="radar_filter_all">全部</string>
+    <string name="radar_filter_attachments">附件</string>
+    <string name="radar_filter_chat_range">聊天 ≤20米</string>
+    <string name="radar_filter_friends">好友</string>
+    <string name="radar_filter_lights">光源</string>
+    <string name="radar_filter_same_altitude">同高度</string>
+    <string name="radar_filter_scripted">含脚本</string>
     <string name="radar_moderation_avatar_header">管理 — 长按</string>
     <string name="radar_moderation_no_land_permission">需要地块或庄园管理权限</string>
     <string name="radar_moderation_object_header">物体 — 长按</string>
@@ -157,15 +169,28 @@
     <plurals name="radar_object_census">
         <item quantity="other">%1$d 对象 ^ %2$d 在聊天范围内</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="other">%1$d / %2$d 物体 · %3$d 在聊天范围内</item>
+    </plurals>
     <string name="radar_object_focus">焦点</string>
     <string name="radar_object_light">光线</string>
     <string name="radar_object_scripted">脚本</string>
     <string name="radar_object_static">对象</string>
     <string name="radar_object_unnamed">未命名对象</string>
     <string name="radar_objects_empty">没有探测到附近的场景物体 。</string>
+    <string name="radar_objects_filtered_empty">没有符合当前搜索或筛选条件的物体。</string>
     <string name="radar_ring_chat_label">聊天 20m</string>
     <string name="radar_ring_shout_label">喊话 100m</string>
     <string name="radar_ring_whisper_label">耳语 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">名称已被 RLVa 隐藏</string>
+    <string name="radar_search_avatars_placeholder">搜索化身…</string>
+    <string name="radar_search_clear_cd">清除搜索</string>
+    <string name="radar_search_objects_placeholder">搜索物体…</string>
+    <string name="radar_sort_altitude">高度</string>
+    <string name="radar_sort_chip_label">排序：%1$s</string>
+    <string name="radar_sort_distance">距离</string>
+    <string name="radar_sort_friends_first">好友优先</string>
+    <string name="radar_sort_name">名称</string>
     <string name="radar_toggle_moderation_action">切换管理操作</string>
     <string name="region_restart_dismiss">分 队</string>
     <string name="region_restart_stay">留下来</string>
@@ -303,6 +328,9 @@
     <string name="social_info_dismiss">开除</string>
     <string name="social_info_edit">编辑</string>
     <string name="social_info_edit_notecard">编辑备注卡</string>
+    <string name="social_info_empty_lost_and_found">清空失物招领文件夹吗？</string>
+    <string name="social_info_empty_lost_and_found_2">清空失物招领</string>
+    <string name="social_info_empty_lost_and_found_3">清空失物招领…</string>
     <string name="social_info_empty_trash">空回收站吗 ?</string>
     <string name="social_info_empty_trash_2">空回收站( E)</string>
     <string name="social_info_empty_trash_3">空回收站…</string>
@@ -335,6 +363,7 @@
     <string name="social_info_no_matching_destination_folders">没有匹配的目标文件夹 。</string>
     <string name="social_info_open_theme_layout_studio">打开主题布局工作室( B)</string>
     <string name="social_info_permanently_delete_all_folders_and">永久删除回收站文件夹中的所有文件夹和项目 ?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">永久删除失物招领文件夹中的所有文件夹和项目？</string>
     <string name="social_info_permanently_delete_named">永久删除\"%1$s\" ? 这不能撤销 。</string>
     <string name="social_info_play_gesture">游戏手势</string>
     <string name="social_info_preview_texture">预览纹理</string>

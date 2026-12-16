@@ -103,6 +103,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
+import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupMembersState
@@ -259,6 +260,7 @@ fun InventoryScreen(host: ViewerHost) {
     var linkingTarget by remember { mutableStateOf<InventoryItem?>(null) }
     var confirmPermanentDelete by remember { mutableStateOf<InventoryTarget?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
+    var confirmEmptyLostAndFound by remember { mutableStateOf(false) }
     // Primary tap modals: Landmark teleport confirmation & Notecard UTF-8 reader
     var confirmLandmarkTeleport by remember { mutableStateOf<InventoryItem?>(null) }
     var readingNotecard by remember { mutableStateOf<InventoryItem?>(null) }
@@ -572,6 +574,7 @@ fun InventoryScreen(host: ViewerHost) {
     }
     val currentFolder = if (libraryMissing) null else inv.folders[current]
     val trashId = inv.trashFolderId()
+    val lostAndFoundId = inv.lostAndFoundFolderId()
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
     fun runMutation(actionLabel: String, block: suspend () -> Unit) {
@@ -1130,6 +1133,19 @@ fun InventoryScreen(host: ViewerHost) {
                                 .testTag("inventory_refresh"),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                        }
+                        if (tabContext.canEmptyLostAndFound) {
+                            ThemedIconButton(
+                                onClick = { confirmEmptyLostAndFound = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("inventory_empty_lost_and_found"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.DeleteSweep,
+                                    contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
+                                )
+                            }
                         }
                         if (tabContext.canEmptyTrash) {
                             ThemedIconButton(
@@ -2029,6 +2045,10 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 confirmEmptyTrash = true
             },
+            onEmptyLostAndFoundRequest = {
+                activeSheetTarget = null
+                confirmEmptyLostAndFound = true
+            },
             onApplySettingsLocally = { item ->
                 activeSheetTarget = null
                 uiScope.launch {
@@ -2455,6 +2475,34 @@ fun InventoryScreen(host: ViewerHost) {
             },
         ) {
             Text(stringResource(R.string.social_info_permanently_delete_all_folders_and))
+        }
+    }
+
+    // Empty Lost and Found Confirmation Dialog
+    if (confirmEmptyLostAndFound && lostAndFoundId != null) {
+        ThemedDialog(
+            title = stringResource(R.string.social_info_empty_lost_and_found),
+            onDismissRequest = { confirmEmptyLostAndFound = false },
+            modifier = Modifier.testTag("inventory_empty_lost_and_found_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    onClick = {
+                        confirmEmptyLostAndFound = false
+                        runMutation("empty Lost and Found") {
+                            host.session.purgeInventoryFolderAsync(lostAndFoundId)
+                        }
+                    },
+                ) { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) }
+            },
+            dismissButton = {
+                ThemedButton(onClick = { confirmEmptyLostAndFound = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+            },
+        ) {
+            Text(stringResource(R.string.social_info_permanently_delete_all_lost_and_found))
         }
     }
 
@@ -3353,6 +3401,7 @@ internal fun InventoryActionBottomSheet(
     onMoveToTrash: (InventoryTarget) -> Unit,
     onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
     onEmptyTrashRequest: () -> Unit,
+    onEmptyLostAndFoundRequest: () -> Unit = {},
     onApplySettingsLocally: (InventoryItem) -> Unit = {},
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit = {},
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
@@ -4283,6 +4332,25 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
+                if (caps.canEmptyLostAndFoundWithConfirm) {
+                    SafeListItem(
+                        headlineContent = {
+                            Text(stringResource(R.string.social_info_empty_lost_and_found_3), color = MaterialTheme.colorScheme.error)
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.DeleteSweep,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
+                            .testTag("inventory_sheet_empty_lost_and_found"),
+                    )
+                }
+
                 if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
                     Text(
                         text = stringResource(R.string.social_info_protected_system_folders),
@@ -4405,7 +4473,10 @@ private enum class GroupDetailTab {
 fun GroupsScreen(host: ViewerHost) {
     val groups by host.session.groups.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
+    val groupChat by host.session.groupChat.collectAsState()
     val liveNotices by host.session.groupNotices.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
     val profiles by host.session.groupProfiles.collectAsState()
     val titlesMap by host.session.groupTitles.collectAsState()
@@ -4425,6 +4496,8 @@ fun GroupsScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
+    var groupSearchQuery by remember { mutableStateOf("") }
+    var groupSortMode by remember { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
     var showPostNoticeFor by remember { mutableStateOf<GroupInfo?>(null) }
@@ -4488,6 +4561,14 @@ fun GroupsScreen(host: ViewerHost) {
             ?: current
             ?: groups.firstOrNull { it.id == activeGroupId }
             ?: groups.firstOrNull()
+        val rolesPickerGroups = remember(groups, activeGroupId) {
+            GroupListSortFilter.filterAndSort(
+                groups = groups,
+                sortMode = GroupListSortMode.ALPHABETICAL,
+                activeGroupId = activeGroupId,
+                pinActiveGroup = true,
+            )
+        }
         LaunchedEffect(roleGroup?.id) {
             val targetId = roleGroup?.id ?: return@LaunchedEffect
             val _ = runCatching {
@@ -4500,21 +4581,24 @@ fun GroupsScreen(host: ViewerHost) {
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (groups.size > 1) {
+            if (rolesPickerGroups.size > 1) {
                 item(key = "roles_group_picker") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                            .selectableGroup()
+                            .testTag("roles_group_picker"),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        groups.forEach { g ->
+                        rolesPickerGroups.forEach { g ->
                             ThemedChip(
                                 selected = roleGroup?.id == g.id,
                                 onClick = { rolesGroupId = g.id },
                                 label = { Text(g.name.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("roles_group_chip_${g.id}"),
                             )
                         }
                     }
@@ -4664,9 +4748,60 @@ fun GroupsScreen(host: ViewerHost) {
             if (membersState.complete) membersState.members.sumOf { it.contribution } else null
         }
         val teleportFailedMsg = stringResource(R.string.group_land_teleport_failed)
+        val landOfflineMsg = stringResource(R.string.group_land_offline_error)
         var accountingSubView by remember(current.id) { mutableStateOf(GroupAccountingSubView.PLANNING) }
         var accountingInterval by remember(current.id) { mutableIntStateOf(0) }
         var landTeleportError by remember(current.id) { mutableStateOf<String?>(null) }
+        fun requestGroupParcelsSafe() {
+            val _ = runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = landOfflineMsg,
+                onDisconnected = { msg -> host.session.recordGroupParcelsError(current.id, msg) },
+            ) {
+                val _ = host.session.requestGroupParcels(current.id)
+            }
+        }
+        fun requestGroupAccountingSafe(
+            subView: GroupAccountingSubView,
+            interval: Int,
+        ) {
+            if (!canViewAccounting) return
+            val _ = runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = landOfflineMsg,
+                onDisconnected = { msg ->
+                    host.session.recordGroupAccountingError(
+                        groupId = current.id,
+                        subView = subView,
+                        message = msg,
+                        currentInterval = interval,
+                    )
+                },
+            ) {
+                when (subView) {
+                    GroupAccountingSubView.PLANNING -> {
+                        val _ = host.session.requestGroupAccountSummary(
+                            groupId = current.id,
+                            currentInterval = interval,
+                        )
+                    }
+
+                    GroupAccountingSubView.DETAILS -> {
+                        val _ = host.session.requestGroupAccountDetails(
+                            groupId = current.id,
+                            currentInterval = interval,
+                        )
+                    }
+
+                    GroupAccountingSubView.SALES -> {
+                        val _ = host.session.requestGroupAccountTransactions(
+                            groupId = current.id,
+                            currentInterval = interval,
+                        )
+                    }
+                }
+            }
+        }
         val unbanFailedMsg = stringResource(R.string.group_unban_failed)
         val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
             ?: profile?.memberTitle?.ifBlank { null }
@@ -4737,38 +4872,13 @@ fun GroupsScreen(host: ViewerHost) {
 
                 GroupDetailTab.LAND_AND_MONEY -> {
                     landTeleportError = null
-                    val _ = runCatching {
-                        val _ = host.session.requestGroupParcels(current.id)
-                        if (membersState.members.isEmpty() && !membersState.loading) {
+                    requestGroupParcelsSafe()
+                    if (membersState.members.isEmpty() && !membersState.loading) {
+                        val _ = runConnectedSessionAction(host.session) {
                             host.session.requestGroupMembers(current.id)
                         }
-                        if (canViewAccounting) {
-                            when (accountingSubView) {
-                                GroupAccountingSubView.PLANNING -> {
-                                    val _ = host.session.requestGroupAccountSummary(
-                                        groupId = current.id,
-                                        currentInterval = accountingInterval,
-                                    )
-                                }
-
-                                GroupAccountingSubView.DETAILS -> {
-                                    val _ = host.session.requestGroupAccountDetails(
-                                        groupId = current.id,
-                                        currentInterval = accountingInterval,
-                                    )
-                                }
-
-                                GroupAccountingSubView.SALES -> {
-                                    val _ = host.session.requestGroupAccountTransactions(
-                                        groupId = current.id,
-                                        currentInterval = accountingInterval,
-                                    )
-                                }
-                            }
-                        }
-                    }.onFailure { err ->
-                        if (err is kotlinx.coroutines.CancellationException) throw err
                     }
+                    requestGroupAccountingSafe(accountingSubView, accountingInterval)
                 }
 
                 else -> Unit
@@ -5375,67 +5485,19 @@ fun GroupsScreen(host: ViewerHost) {
                                 activeSubView = accountingSubView,
                                 onSelectSubView = { subView ->
                                     accountingSubView = subView
-                                    if (canViewAccounting) {
-                                        val _ = runCatching {
-                                            when (subView) {
-                                                GroupAccountingSubView.PLANNING -> {
-                                                    val _ = host.session.requestGroupAccountSummary(
-                                                        groupId = current.id,
-                                                        currentInterval = accountingInterval,
-                                                    )
-                                                }
-
-                                                GroupAccountingSubView.DETAILS -> {
-                                                    val _ = host.session.requestGroupAccountDetails(
-                                                        groupId = current.id,
-                                                        currentInterval = accountingInterval,
-                                                    )
-                                                }
-
-                                                GroupAccountingSubView.SALES -> {
-                                                    val _ = host.session.requestGroupAccountTransactions(
-                                                        groupId = current.id,
-                                                        currentInterval = accountingInterval,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    requestGroupAccountingSafe(subView, accountingInterval)
                                 },
                                 onSelectInterval = { newInterval ->
                                     val clamped = newInterval.coerceAtLeast(0)
                                     accountingInterval = clamped
-                                    if (canViewAccounting) {
-                                        val _ = runCatching {
-                                            when (accountingSubView) {
-                                                GroupAccountingSubView.PLANNING -> {
-                                                    val _ = host.session.requestGroupAccountSummary(
-                                                        groupId = current.id,
-                                                        currentInterval = clamped,
-                                                    )
-                                                }
-
-                                                GroupAccountingSubView.DETAILS -> {
-                                                    val _ = host.session.requestGroupAccountDetails(
-                                                        groupId = current.id,
-                                                        currentInterval = clamped,
-                                                    )
-                                                }
-
-                                                GroupAccountingSubView.SALES -> {
-                                                    val _ = host.session.requestGroupAccountTransactions(
-                                                        groupId = current.id,
-                                                        currentInterval = clamped,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    requestGroupAccountingSafe(accountingSubView, clamped)
                                 },
                                 onApplyContribution = { amount ->
-                                    runCatching {
-                                        host.session.setGroupContribution(current.id, amount)
-                                    }.getOrElse { false }
+                                    var result: GroupContributionResult = GroupContributionResult.NotConnected
+                                    val dispatched = runConnectedSessionAction(host.session) {
+                                        result = host.session.setGroupContribution(current.id, amount)
+                                    }
+                                    if (dispatched) result else GroupContributionResult.NotConnected
                                 },
                                 onTeleportToParcel = { parcel ->
                                     landTeleportError = null
@@ -5451,37 +5513,10 @@ fun GroupsScreen(host: ViewerHost) {
                                     }
                                 },
                                 onRefreshParcels = {
-                                    val _ = runCatching {
-                                        val _ = host.session.requestGroupParcels(current.id)
-                                    }
+                                    requestGroupParcelsSafe()
                                 },
                                 onRefreshAccounting = {
-                                    if (canViewAccounting) {
-                                        val _ = runCatching {
-                                            when (accountingSubView) {
-                                                GroupAccountingSubView.PLANNING -> {
-                                                    val _ = host.session.requestGroupAccountSummary(
-                                                        groupId = current.id,
-                                                        currentInterval = accountingInterval,
-                                                    )
-                                                }
-
-                                                GroupAccountingSubView.DETAILS -> {
-                                                    val _ = host.session.requestGroupAccountDetails(
-                                                        groupId = current.id,
-                                                        currentInterval = accountingInterval,
-                                                    )
-                                                }
-
-                                                GroupAccountingSubView.SALES -> {
-                                                    val _ = host.session.requestGroupAccountTransactions(
-                                                        groupId = current.id,
-                                                        currentInterval = accountingInterval,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    requestGroupAccountingSafe(accountingSubView, accountingInterval)
                                 },
                                 teleportError = landTeleportError,
                             )
@@ -5533,6 +5568,30 @@ fun GroupsScreen(host: ViewerHost) {
             }
         }
     } else {
+        val filteredGroups = remember(
+            groups,
+            groupSearchQuery,
+            groupSortMode,
+            activeGroupId,
+            activeSessions,
+            groupChat,
+            liveNotices,
+            chatUnread.groupCounts,
+            unreadGroupNotices,
+        ) {
+            GroupListSortFilter.filterAndSort(
+                groups = groups,
+                query = groupSearchQuery,
+                sortMode = groupSortMode,
+                activeGroupId = activeGroupId,
+                pinActiveGroup = true,
+                activeSessions = activeSessions,
+                groupChat = groupChat,
+                groupNotices = liveNotices,
+                unreadChatCounts = chatUnread.groupCounts,
+                unreadNoticeCounts = unreadGroupNotices,
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("groups_screen"),
             contentPadding = PaddingValues(12.dp),
@@ -5564,57 +5623,77 @@ fun GroupsScreen(host: ViewerHost) {
                         }
                     }
                 }
-                items(groups, key = { "group_${it.id}" }) { g ->
-                    val isTagActive = g.id == activeGroupId
-                    val isChatActive = g.id in activeSessions
-                    val groupNoticeCount = liveNotices.count { it.groupId == g.id }
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable(role = Role.Button) { selectedGroup = g }
-                            .testTag("group_row_${g.id}"),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                item(key = "groups_search_and_sort") {
+                    GroupSearchAndSortControls(
+                        query = groupSearchQuery,
+                        onQueryChange = { groupSearchQuery = it },
+                        sortMode = groupSortMode,
+                        onSortModeChange = { groupSortMode = it },
+                        worldInput = host.worldInput,
+                        testTagPrefix = "groups",
+                    )
+                }
+                if (filteredGroups.isEmpty()) {
+                    item(key = "groups_empty_filter") {
+                        GroupEmptyFilterState(
+                            query = groupSearchQuery,
+                            onReset = { groupSearchQuery = "" },
+                            testTagPrefix = "groups",
+                        )
+                    }
+                } else {
+                    items(filteredGroups, key = { "group_${it.id}" }) { g ->
+                        val isTagActive = g.id == activeGroupId
+                        val isChatActive = g.id in activeSessions
+                        val groupNoticeCount = liveNotices.count { it.groupId == g.id }
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { selectedGroup = g }
+                                .testTag("group_row_${g.id}"),
                         ) {
-                            Icon(
-                                Icons.Filled.Groups,
-                                contentDescription = null,
-                                tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    g.name.ifBlank { "—" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
-                                )
-                                val sub = buildString {
-                                    if (isTagActive) append("Active Tag · ")
-                                    append(if (g.acceptNotices) "Receives group notices" else "Notices off")
-                                    if (isChatActive) append(" · Chat active")
-                                    if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
-                                }
-                                Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                            }
-                            ThemedHudChip(
-                                label = if (isTagActive) "Active" else "Set Tag",
-                                checked = isTagActive,
-                                onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
-                            )
-                            ThemedButton(
-                                onClick = { host.groupTarget.value = g.id to g.name },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
-                                variant = ThemedButtonVariant.TONAL,
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.social_info_chat))
+                                Icon(
+                                    Icons.Filled.Groups,
+                                    contentDescription = null,
+                                    tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        g.name.ifBlank { "—" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
+                                    )
+                                    val sub = buildString {
+                                        if (isTagActive) append("Active Tag · ")
+                                        append(if (g.acceptNotices) "Receives group notices" else "Notices off")
+                                        if (isChatActive) append(" · Chat active")
+                                        if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
+                                    }
+                                    Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                }
+                                ThemedHudChip(
+                                    label = if (isTagActive) "Active" else "Set Tag",
+                                    checked = isTagActive,
+                                    onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
+                                )
+                                ThemedButton(
+                                    onClick = { host.groupTarget.value = g.id to g.name },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
+                                    variant = ThemedButtonVariant.TONAL,
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.social_info_chat))
+                                }
                             }
                         }
                     }

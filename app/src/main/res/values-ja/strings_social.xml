@@ -142,11 +142,23 @@
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d アバター・%2$dチャット範囲</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="other">%1$d / %2$d アバター・%3$d チャット範囲</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">現在の検索またはフィルターに一致するアバターはありません。</string>
     <string name="radar_band_chat">チャット</string>
     <string name="radar_band_far">範囲外</string>
     <string name="radar_band_shout">シャウト</string>
     <string name="radar_band_whisper">ささやき</string>
+    <string name="radar_clear_filters">フィルターをクリア</string>
     <string name="radar_elevation_level">レヴェル</string>
+    <string name="radar_filter_all">すべて</string>
+    <string name="radar_filter_attachments">装着品</string>
+    <string name="radar_filter_chat_range">チャット ≤20m</string>
+    <string name="radar_filter_friends">フレンド</string>
+    <string name="radar_filter_lights">ライト</string>
+    <string name="radar_filter_same_altitude">同じ高度</string>
+    <string name="radar_filter_scripted">スクリプト</string>
     <string name="radar_moderation_avatar_header">モデレーター — 長押し</string>
     <string name="radar_moderation_no_land_permission">区画またはエステートの管理権限が必要です</string>
     <string name="radar_moderation_object_header">オブジェクト — 長押し</string>
@@ -157,15 +169,28 @@
     <plurals name="radar_object_census">
         <item quantity="other">%1$dオブジェクト・%2$dチャット範囲</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="other">%1$d / %2$d オブジェクト・%3$d チャット範囲</item>
+    </plurals>
     <string name="radar_object_focus">フォーカス</string>
     <string name="radar_object_light">ライト</string>
     <string name="radar_object_scripted">スクリプト</string>
     <string name="radar_object_static">オブジェクト</string>
     <string name="radar_object_unnamed">未名称のオブジェクト</string>
     <string name="radar_objects_empty">近くのシーンオブジェクトが検出されない。</string>
+    <string name="radar_objects_filtered_empty">現在の検索またはフィルターに一致するオブジェクトはありません。</string>
     <string name="radar_ring_chat_label">チャット 20m</string>
     <string name="radar_ring_shout_label">シャウト 100m</string>
     <string name="radar_ring_whisper_label">ささやき 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">RLVaにより名前は非表示</string>
+    <string name="radar_search_avatars_placeholder">アバターを検索…</string>
+    <string name="radar_search_clear_cd">検索をクリア</string>
+    <string name="radar_search_objects_placeholder">オブジェクトを検索…</string>
+    <string name="radar_sort_altitude">高度</string>
+    <string name="radar_sort_chip_label">並び替え: %1$s</string>
+    <string name="radar_sort_distance">距離</string>
+    <string name="radar_sort_friends_first">フレンド優先</string>
+    <string name="radar_sort_name">名前</string>
     <string name="radar_toggle_moderation_action">モデレーション操作を切り替え</string>
     <string name="region_restart_dismiss">ディスミッション</string>
     <string name="region_restart_stay">泊まる</string>
@@ -303,6 +328,9 @@
     <string name="social_info_dismiss">免責事項</string>
     <string name="social_info_edit">編集する</string>
     <string name="social_info_edit_notecard">メモカードの編集</string>
+    <string name="social_info_empty_lost_and_found">遺失物フォルダを空にしますか？</string>
+    <string name="social_info_empty_lost_and_found_2">遺失物フォルダを空にする</string>
+    <string name="social_info_empty_lost_and_found_3">遺失物フォルダを空にする…</string>
     <string name="social_info_empty_trash">空のゴミ箱?</string>
     <string name="social_info_empty_trash_2">空のゴミ箱</string>
     <string name="social_info_empty_trash_3">空のゴミ箱…</string>
@@ -335,6 +363,7 @@
     <string name="social_info_no_matching_destination_folders">マッチング先のフォルダはありません。</string>
     <string name="social_info_open_theme_layout_studio">オープンテーマ&amp;レイアウトスタジオ</string>
     <string name="social_info_permanently_delete_all_folders_and">ゴミ箱フォルダ内のすべてのフォルダとアイテムを永久に削除しますか?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">遺失物フォルダ内のすべてのフォルダとアイテムを完全に削除しますか？</string>
     <string name="social_info_permanently_delete_named">「%1$s」は永久に削除されますか? これは、元に戻すことはできません。</string>
     <string name="social_info_play_gesture">ゲースチャーを再生する</string>
     <string name="social_info_preview_texture">プレビューテクスチャ</string>

@@ -1043,6 +1043,10 @@ data class InventoryState(
         folders.values.firstOrNull { it.typeDefault == 14 && !isLibraryFolder(it.id) }?.id
     }
 
+    private val lostAndFoundFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 16 && !isLibraryFolder(it.id) }?.id
+    }
+
     private val favoritesFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         folders.values.firstOrNull { it.typeDefault == 23 }?.id
     }
@@ -1258,6 +1262,9 @@ data class InventoryState(
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
+
+    /** Returns the Lost And Found system folder (`FT_LOST_AND_FOUND = 16`), if present in the folder skeleton. */
+    fun lostAndFoundFolderId(): UUID? = lostAndFoundFolderIdCached
 
     /** Returns the Favorites system folder (`FT_FAVORITES = 23`), if present in the folder skeleton. */
     fun favoritesFolderId(): UUID? = favoritesFolderIdCached
@@ -4627,6 +4634,18 @@ data class GroupAccountTransactions(
     val items: List<GroupAccountTransaction> = emptyList(),
 )
 
+/** Typed outcome of a `SetGroupContribution` (Low 369) submission attempt. */
+sealed interface GroupContributionResult {
+    /** The `SetGroupContribution` packet was sent to the simulator. */
+    data object Submitted : GroupContributionResult
+
+    /** The requested contribution was negative and rejected locally without sending a packet. */
+    data object InvalidAmount : GroupContributionResult
+
+    /** The session was disconnected or reconnecting so the packet could not be sent. */
+    data object NotConnected : GroupContributionResult
+}
+
 /** Per-group L$ accounting state managed by `GroupLandAccountingController`. */
 data class GroupAccountingState(
     val groupId: UUID,
@@ -4638,7 +4657,9 @@ data class GroupAccountingState(
     val loadingSummary: Boolean = false,
     val loadingDetails: Boolean = false,
     val loadingTransactions: Boolean = false,
-    val error: String? = null,
+    val summaryError: String? = null,
+    val detailsError: String? = null,
+    val transactionsError: String? = null,
 )
 
 /** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */

@@ -164,11 +164,25 @@
         <item quantity="many">%1$d avatars · %2$d em alcance de bate-papo</item>
         <item quantity="other">%1$d avatars · %2$d em alcance de bate-papo</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="one">%1$d de %2$d avatar · %3$d no alcance do chat</item>
+        <item quantity="many">%1$d de %2$d avatares · %3$d no alcance do chat</item>
+        <item quantity="other">%1$d de %2$d avatares · %3$d no alcance do chat</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">Nenhum avatar corresponde à busca ou ao filtro atual.</string>
     <string name="radar_band_chat">bate-papo</string>
     <string name="radar_band_far">fora de alcance</string>
     <string name="radar_band_shout">grito</string>
     <string name="radar_band_whisper">sussurro</string>
+    <string name="radar_clear_filters">Limpar filtros</string>
     <string name="radar_elevation_level">NÍVEL</string>
+    <string name="radar_filter_all">Todos</string>
+    <string name="radar_filter_attachments">Anexos</string>
+    <string name="radar_filter_chat_range">No chat ≤20 m</string>
+    <string name="radar_filter_friends">Amigos</string>
+    <string name="radar_filter_lights">Luzes</string>
+    <string name="radar_filter_same_altitude">Mesma altitude</string>
+    <string name="radar_filter_scripted">Com script</string>
     <string name="radar_moderation_avatar_header">MODERADOR — PRESSÃO LONGA</string>
     <string name="radar_moderation_no_land_permission">Requer permissão de moderação do terreno ou região</string>
     <string name="radar_moderation_object_header">OBJETO — PRESSÃO LONGA</string>
@@ -181,15 +195,30 @@
         <item quantity="many">%1$d objetos · %2$d em alcance de bate-papo</item>
         <item quantity="other">%1$d objetos · %2$d em alcance de bate-papo</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="one">%1$d de %2$d objeto · %3$d no alcance do chat</item>
+        <item quantity="many">%1$d de %2$d objetos · %3$d no alcance do chat</item>
+        <item quantity="other">%1$d de %2$d objetos · %3$d no alcance do chat</item>
+    </plurals>
     <string name="radar_object_focus">Foco</string>
     <string name="radar_object_light">Luz.</string>
     <string name="radar_object_scripted">Roteiro</string>
     <string name="radar_object_static">Objeto</string>
     <string name="radar_object_unnamed">Objeto sem nome</string>
     <string name="radar_objects_empty">Nenhum objeto próximo detectado.</string>
+    <string name="radar_objects_filtered_empty">Nenhum objeto corresponde à busca ou ao filtro atual.</string>
     <string name="radar_ring_chat_label">BATE-PAPO 20m</string>
     <string name="radar_ring_shout_label">GRITO 100m</string>
     <string name="radar_ring_whisper_label">SUSSURRO 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">Nomes ocultos pelo RLVa</string>
+    <string name="radar_search_avatars_placeholder">Buscar avatares…</string>
+    <string name="radar_search_clear_cd">Limpar busca</string>
+    <string name="radar_search_objects_placeholder">Buscar objetos…</string>
+    <string name="radar_sort_altitude">Elevação</string>
+    <string name="radar_sort_chip_label">Ordenar: %1$s</string>
+    <string name="radar_sort_distance">Distância</string>
+    <string name="radar_sort_friends_first">Amigos primeiro</string>
+    <string name="radar_sort_name">Nome</string>
     <string name="radar_toggle_moderation_action">Alternar ações de moderação</string>
     <string name="region_restart_dismiss">DESAPARECER</string>
     <string name="region_restart_stay">Fique.</string>
@@ -327,6 +356,9 @@
     <string name="social_info_dismiss">Dispensar</string>
     <string name="social_info_edit">Editar</string>
     <string name="social_info_edit_notecard">Editar o Cartão de Notas</string>
+    <string name="social_info_empty_lost_and_found">Esvaziar Achados e Perdidos?</string>
+    <string name="social_info_empty_lost_and_found_2">Esvaziar Achados e Perdidos</string>
+    <string name="social_info_empty_lost_and_found_3">Esvaziar Achados e Perdidos…</string>
     <string name="social_info_empty_trash">Lixo vazio?</string>
     <string name="social_info_empty_trash_2">Lixo Vazio</string>
     <string name="social_info_empty_trash_3">Lixo Vazio…</string>
@@ -361,6 +393,7 @@
     <string name="social_info_no_matching_destination_folders">Não há pastas de destino correspondentes.</string>
     <string name="social_info_open_theme_layout_studio">Abra o estúdio de tema e layout</string>
     <string name="social_info_permanently_delete_all_folders_and">Apagar permanentemente todas as pastas e itens dentro de sua pasta Lixo?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Excluir permanentemente todas as pastas e itens dentro da pasta Achados e Perdidos?</string>
     <string name="social_info_permanently_delete_named">Excluir \"%1$s\" permanentemente? Essa ação não pode ser desfeita.</string>
     <string name="social_info_play_gesture">Jogue Gesture</string>
     <string name="social_info_preview_texture">Visualização Textura</string>
