@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsBackupError
@@ -111,7 +112,7 @@ internal fun BackupRestoreResetSection(
         if (uri != null && json != null) {
             scope.launch {
                 val writeOutcome = withContext(Dispatchers.IO) {
-                    writeTextToUri(ctx, uri, json)
+                    SafDocumentWriter.writeText(ctx, uri, json)
                 }
                 writeOutcome.fold(
                     onSuccess = {
@@ -622,20 +623,6 @@ private fun formatBackupError(ctx: Context, error: SettingsBackupError): String 
     SettingsBackupError.UNKNOWN_CATEGORY -> ctx.getString(R.string.settings_backup_error_unknown_category)
     SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY -> ctx.getString(R.string.settings_backup_error_forbidden_key)
     SettingsBackupError.TYPE_MISMATCH -> ctx.getString(R.string.settings_backup_error_type_mismatch)
-}
-
-private fun writeTextToUri(ctx: Context, uri: Uri, content: String): Result<Unit> = try {
-    val stream = ctx.contentResolver.openOutputStream(uri, "wt")
-        ?: error("Unable to open destination file")
-    stream.use { out ->
-        out.write(content.toByteArray(Charsets.UTF_8))
-        out.flush()
-    }
-    Result.success(Unit)
-} catch (ce: CancellationException) {
-    throw ce
-} catch (t: Throwable) {
-    Result.failure(t)
 }
 
 private fun readTextFromUri(ctx: Context, uri: Uri): Result<String> = try {

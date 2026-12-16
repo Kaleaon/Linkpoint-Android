@@ -85,6 +85,7 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -972,10 +973,12 @@ fun OfflineGridScreen(
         oarNotice = null
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openOutputStream(uri)?.use { output ->
-                        LocalGridRuntime.exportOar(output)
-                    } ?: error("Unable to open destination OAR file")
+                SafDocumentWriter.writeStream(
+                    context = ctx,
+                    uri = uri,
+                    openErrorMessage = "Unable to open destination OAR file",
+                ) { output ->
+                    LocalGridRuntime.exportOar(output)
                 }
             }
             oarWorking = false

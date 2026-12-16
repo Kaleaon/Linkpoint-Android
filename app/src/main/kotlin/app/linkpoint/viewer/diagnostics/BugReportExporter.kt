@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
+import app.linkpoint.viewer.data.SafDocumentWriter
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -204,17 +205,21 @@ object BugReportExporter {
     ): BugReportSaveResult {
         val safeName = sanitizeFileName(suggestedName, "md")
         val cleanContent = BugReportSanitizer.sanitize(content)
-        return try {
-            ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(cleanContent.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: return BugReportSaveResult.Failed("Could not open selected file for writing.")
-            BugReportSaveResult.Saved(
-                fileName = safeName,
-                locationLabel = "Selected folder ($safeName)",
-            )
-        } catch (t: Throwable) {
-            BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Failed writing bug report")
-        }
+        return SafDocumentWriter.writeText(
+            context = ctx,
+            uri = uri,
+            content = cleanContent,
+            openErrorMessage = "Could not open selected file for writing.",
+        ).fold(
+            onSuccess = {
+                BugReportSaveResult.Saved(
+                    fileName = safeName,
+                    locationLabel = "Selected folder ($safeName)",
+                )
+            },
+            onFailure = { t ->
+                BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Failed writing bug report")
+            },
+        )
     }
 }
