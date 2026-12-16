@@ -366,6 +366,9 @@ class AttachmentStateReconcilerTest {
                     assertEquals(listOf(permItemId to 39), appearance!!.attachments)
 
                     // Permanent attachment's RLVa lock survives; temporary attachment's @fly=n is released!
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost temp attachment RLVa lock released") {
+                        session.rlva.canFly()
+                    }
                     assertTrue(
                         "Surviving permanent attachment RLVa lock must be preserved",
                         session.rlva.isAnyObjectDetachLocked(setOf(permObjFullId)),
@@ -425,6 +428,9 @@ class AttachmentStateReconcilerTest {
 
                     val _ = session.wornAttachmentIds.awaitState(what = "temp attachment pruned after grace window") { worn ->
                         tempItemId !in worn
+                    }
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost temp attachment RLVa lock released after grace window") {
+                        session.rlva.canFly()
                     }
                     assertTrue("RLVa restriction from lost temp attachment must be released after grace window", session.rlva.canFly())
                 } finally {
@@ -570,6 +576,9 @@ class AttachmentStateReconcilerTest {
                     val _ = session.wornAttachmentIds.awaitState(what = "temp attachment pruned once HUD confirms") { worn ->
                         tempItemId !in worn
                     }
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost temp attachment RLVa lock released once HUD confirms") {
+                        session.rlva.canFly()
+                    }
 
                     assertEquals(setOf(permItemId, hudItemId), session.wornAttachmentIds.value)
                     assertTrue("Surviving body attachment RLVa lock must be preserved", session.rlva.isAnyObjectDetachLocked(setOf(oldPermObjFullId)))
@@ -669,6 +678,9 @@ class AttachmentStateReconcilerTest {
 
                     val _ = session.wornAttachmentIds.awaitState(what = "lost HUD pruned after grace timeout") { worn ->
                         lostHudItemId !in worn
+                    }
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost HUD RLVa lock released on grace timeout") {
+                        session.rlva.canFly()
                     }
                     assertEquals(setOf(permItemId), session.wornAttachmentIds.value)
                     assertTrue("Lost HUD RLVa lock must be released on grace timeout", session.rlva.canFly())
@@ -1013,6 +1025,9 @@ class AttachmentStateReconcilerTest {
                     ),
                 )
                 val _ = session.wornAttachmentIds.awaitState(what = "RLVa shared detach cleared") { cuffItemId !in it }
+                val _ = session.rlvaRestrictions.awaitState(what = "detached cuff RLVa restriction released") {
+                    session.rlva.canFly()
+                }
                 assertTrue("Detached cuff must release its RLVa restriction", session.rlva.canFly())
                 assertFalse(cuffItemId in session.attachmentStateReconciler.snapshotPendingUnknownPointItemIds())
             } finally {
