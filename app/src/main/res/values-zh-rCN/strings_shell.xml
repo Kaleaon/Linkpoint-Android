@@ -303,6 +303,7 @@
     <string name="shell_error_recovery_share_bug_report">共享错误报告</string>
     <string name="shell_error_recovery_tried_of_3_times">试了3次 %1$s</string>
     <string name="shell_error_recovery_view_chat">查看聊天</string>
+    <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
     <string name="shell_grid_splash_endpoint_reset_password">重置密码</string>
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
@@ -319,6 +320,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">点击下面的任何目的地或 SLurl 链接来设置您的登录区域 。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" 或任何二生肖:///hop://链接从登录开始.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">此网格不发布网页溅出页。 请检查网格信息标签中的活网格端点 。</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">点按任意 SLurl 链接以选择您的起始位置</string>
+    <string name="shell_grid_splash_webview_cd">%1$s 欢迎页面</string>
     <string name="shell_help_about_system_info_title">关于与系统信息</string>
     <string name="shell_help_active_incidents_title">当前网格公告与故障</string>
     <string name="shell_help_android_os">Android：%1$s (API %2$d)</string>
@@ -556,6 +559,10 @@
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
+    <string name="shell_slurl_webview_back_cd">返回上一页</string>
+    <string name="shell_slurl_webview_default_cd">嵌入式网格网页</string>
+    <string name="shell_slurl_webview_loading">正在加载页面…</string>
+    <string name="shell_slurl_webview_loading_progress">正在加载页面（%1$d%%）…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
     </plurals>

@@ -309,6 +309,7 @@
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_tried_of_3_times">Tried %1$s of 3 times</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
+    <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
@@ -325,6 +326,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">Tap any SLurl link to select your start location</string>
+    <string name="shell_grid_splash_webview_cd">%1$s splash page</string>
     <string name="shell_help_about_system_info_title">About &amp; System Info</string>
     <string name="shell_help_active_incidents_title">Active Grid Notices &amp; Incidents</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -565,6 +568,10 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
+    <string name="shell_slurl_webview_back_cd">Go back to previous page</string>
+    <string name="shell_slurl_webview_default_cd">Embedded grid web page</string>
+    <string name="shell_slurl_webview_loading">Loading page…</string>
+    <string name="shell_slurl_webview_loading_progress">Loading page (%1$d%%)…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
