@@ -66,8 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -788,6 +790,7 @@ private fun InventoryPickerBrowserContent(
     searchFieldModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
 
     var currentFolderId by remember(inv.rootId) { mutableStateOf(inv.rootId) }
     var searchQuery by remember { mutableStateOf("") }
@@ -1046,6 +1049,7 @@ private fun InventoryPickerBrowserContent(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
+                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
                                         currentFolderId = folder.id
                                         searchQuery = ""
                                     },
@@ -1115,6 +1119,7 @@ private fun InventoryPickerBrowserContent(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .clickable(role = Role.Button) {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
                                 onItemClick(item)
                             }
                             .testTag("${testTagPrefix}_item_${item.id}"),
