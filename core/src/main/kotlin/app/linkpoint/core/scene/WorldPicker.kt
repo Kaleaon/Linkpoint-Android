@@ -164,7 +164,7 @@ object WorldPicker {
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
 
-        for (obj in scene.snapshot()) {
+        for (obj in scene.queryPickCandidates(ray, MIN_PICK_DIST, maxDistance, ignoreLocalId)) {
             if (obj.localId == ignoreLocalId) continue
             if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) {
                 continue

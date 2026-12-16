@@ -123,6 +123,7 @@ class AndroidSoundBackend private constructor(
         sounds: SoundFetcher,
         cacheDir: File = File(context.cacheDir, "sounds"),
         maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
+        headTrackingHub: HeadTrackingHub? = null,
     ) : this(
         context = context,
         dir = cacheDir,
@@ -134,6 +135,7 @@ class AndroidSoundBackend private constructor(
         spatializerMonitor = createPlatformSpatializerMonitor(context),
         spatialAudioEngine = createPlatformSpatialAudioEngine(),
         maxPcmCacheBytes = maxPcmCacheBytes,
+        headTrackingHub = headTrackingHub,
     )
 
     private constructor(
@@ -144,6 +146,7 @@ class AndroidSoundBackend private constructor(
         spatializerMonitor: SpatializerMonitor,
         spatialAudioEngine: SpatialAudioEngine,
         maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
+        headTrackingHub: HeadTrackingHub? = null,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -158,7 +161,10 @@ class AndroidSoundBackend private constructor(
         playerFactory = { AndroidPlayerHandle(audioAttrs) },
         pcmDecoder = PcmDecoder { bytes, stagedFile -> OggVorbisPcmDecoder.decode(bytes, stagedFile) },
         audioSinkFactory = { AndroidAudioTrackSink(audioAttrs) },
-        headTrackerFactory = { onDelta -> AndroidHeadTracker(context.applicationContext, onDelta) },
+        headTrackerFactory = { onDelta ->
+            headTrackingHub?.asSoundBackendHandle(onDelta = onDelta)
+                ?: AndroidHeadTracker(context.applicationContext, onDelta)
+        },
         callbackScheduler = HandlerThreadCallbackScheduler(),
         ioExecutor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "SoundBackendIO").apply { isDaemon = true }

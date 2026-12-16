@@ -148,6 +148,7 @@ class UuidNamesBatchingTest {
                         Triple(id, "Agent${idx + 1}", "Batch")
                     }
                     session.handleUuidNames(Incoming.UuidNames(namesBatch))
+                    session.flushPendingObjectMetadata()
 
                     val newEmissions = emissions.get() - baselineEmissions
                     assertEquals(
