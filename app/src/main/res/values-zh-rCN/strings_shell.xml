@@ -25,6 +25,7 @@
     </plurals>
     <string name="dest_grid_console_copy">警务</string>
     <string name="dest_grid_console_download">下洛杉矶</string>
+    <string name="dest_grid_console_download_failed_notice">导出日志失败：%1$s</string>
     <string name="dest_grid_console_downloaded_notice">输出日志到 %1$s</string>
     <string name="dest_grid_console_empty">尚未记录到遥测日志条目 。</string>
     <string name="dest_grid_console_entries_count">地点:%1$d</string>

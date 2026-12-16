@@ -203,7 +203,6 @@ class BackgroundFramePrepWorker(
         nowMs: Long,
         sharedPool: SharedRenderResourcePool? = null,
         textureFetcher: TextureFetcher? = null,
-        prepareTopDownSlab: Boolean = false,
         peekMaterial: (UUID) -> GltfMaterial? = { null },
         isTextureAlreadyReadyOrQueued: (UUID) -> Boolean = { false },
         isTextureAlreadyReadyOrQueuedForUsage: ((UUID, PredictiveTextureUsage) -> Boolean)? = null,
@@ -226,7 +225,6 @@ class BackgroundFramePrepWorker(
                         id = req.textureId,
                         targetMaxDimension = req.targetMaxDimension,
                         priorityScore = req.priorityScore,
-                        prepareTopDownSlab = prepareTopDownSlab,
                         usageHint = req.usageHint,
                     )
                 }
@@ -257,7 +255,7 @@ class BackgroundFramePrepWorker(
                         )
                     if (closed) return@execute
                     if (sharedPool != null && textureFetcher != null) {
-                        val _ = sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = prepareTopDownSlab)
+                        val _ = sharedPool.pumpAsyncStreams(textureFetcher)
                     }
                     if (queued.isNotEmpty() && !closed && preloader.enabled) {
                         synchronized(preloadQueueLock) {

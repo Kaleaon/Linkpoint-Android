@@ -25,6 +25,7 @@
     </plurals>
     <string name="dest_grid_console_copy">COPY(COPY) COPY(COPY) COPY(COPY)</string>
     <string name="dest_grid_console_download">ダウンロード</string>
+    <string name="dest_grid_console_download_failed_notice">ログのエクスポートに失敗しました: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">%1$s にログをエクスポート</string>
     <string name="dest_grid_console_empty">テレメトリーログエントリは、まだ記録されていません。</string>
     <string name="dest_grid_console_entries_count">エントリー: %1$d</string>

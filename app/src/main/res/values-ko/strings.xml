@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">자동</string>
     <string name="frame_rate_cap_summary">배터리 절약 모드와 별개로 렌더링 해상도나 시각 효과를 낮추지 않고 뷰포트 FPS를 제한합니다. 더 낮은 전력 제한이 우선 적용됩니다.</string>
     <string name="frame_rate_cap_title">프레임 속도 제한</string>
+    <string name="friend_presence_offline">오프라인 상태가 되었습니다</string>
+    <string name="friend_presence_online">온라인 상태가 되었습니다</string>
+    <string name="friend_presence_open_profile">프로필 열기</string>
     <string name="grid_search_failed">검색을 시작할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="grid_search_timed_out">그리드 응답을 기다리다 검색 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="group_ability_assign_role">멤버에게 역할 할당</string>
@@ -718,8 +721,10 @@
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
     <string name="voice_action_call_back">다시 걸기</string>
+    <string name="voice_action_earpiece">수화기</string>
     <string name="voice_action_hang_up">통화 종료</string>
     <string name="voice_action_mute">음소거</string>
+    <string name="voice_action_speaker">스피커</string>
     <string name="voice_action_unmute">음소거 해제</string>
     <string name="voice_active_call_default_title">음성 통화 활성화</string>
     <string name="voice_active_channel">Active Voice 통화</string>

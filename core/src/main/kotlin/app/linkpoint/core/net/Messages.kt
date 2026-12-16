@@ -171,6 +171,13 @@ sealed class Incoming {
         val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
     ) : Incoming()
 
+    /** ObjectAnimation (High 30): active animation UUIDs and sequence IDs currently animating an Animesh object. */
+    data class ObjectAnimation(
+        val objectId: UUID,
+        val animations: List<UUID>,
+        val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
+    ) : Incoming()
+
     /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
     data class AvatarSitResponse(
         val targetId: UUID,
@@ -4146,6 +4153,21 @@ object Messages {
                     }
                 }
                 Incoming.AvatarAnimation(avatar, anims, sources, animSeqs)
+            }
+
+            Msg.ObjectAnimation -> {
+                val objectId = r.uuid()
+                val n = r.u8()
+                val anims = ArrayList<UUID>(n)
+                val animSeqs = ArrayList<Pair<UUID, Int>>(n)
+                repeat(n) {
+                    if (r.remaining < 20) return@repeat
+                    val animId = r.uuid()
+                    val seqId = r.s32() // AnimSequenceID
+                    anims += animId
+                    animSeqs += animId to seqId
+                }
+                Incoming.ObjectAnimation(objectId, anims, animSeqs)
             }
 
             Msg.LayerData -> {
