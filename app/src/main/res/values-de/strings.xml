@@ -207,18 +207,18 @@
     <string name="group_membership_default_title">Gruppenmitgliedschaft</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
     <string name="group_mute_chip_cd">Gruppenchat stummschalten oder pausieren</string>
-    <string name="group_mute_chip_label">Stummschalten</string>
+    <string name="group_mute_chip_label">Stumm</string>
     <string name="group_mute_option_15m">15 Min. pausieren</string>
     <string name="group_mute_option_1h">1 Stunde pausieren</string>
     <string name="group_mute_option_indefinite">Dauerhaft stummschalten</string>
     <string name="group_mute_option_unmute">Stummschaltung aufheben</string>
-    <string name="group_mute_option_until_relog">Bis zur Neuanmeldung stummschalten</string>
-    <string name="group_mute_status_indefinite">Stumm</string>
+    <string name="group_mute_option_until_relog">Bis zum erneuten Anmelden stummschalten</string>
+    <string name="group_mute_status_indefinite">Stummgeschaltet</string>
     <plurals name="group_mute_status_snoozed_short">
         <item quantity="one">Pausiert %1$d Min.</item>
         <item quantity="other">Pausiert %1$d Min.</item>
     </plurals>
-    <string name="group_mute_status_until_relog">Bis Neuanmeldung</string>
+    <string name="group_mute_status_until_relog">Bis zum Relog</string>
     <string name="group_post_notice_attachment_label">Bestandsanlage (fakultativ)</string>
     <string name="group_post_notice_attachment_none">Keine</string>
     <string name="group_post_notice_body">Nachricht</string>
@@ -237,7 +237,7 @@
         <item quantity="one">Pausiert (noch %1$d Min.)</item>
         <item quantity="other">Pausiert (noch %1$d Min.)</item>
     </plurals>
-    <string name="group_pref_mute_status_until_relog">Bis zur Neuanmeldung pausiert</string>
+    <string name="group_pref_mute_status_until_relog">Bis zum erneuten Anmelden pausiert</string>
     <string name="group_pref_receive_notices">Gruppenmitteilungen erhalten</string>
     <string name="group_pref_receive_notices_desc">Übermitteln Sie eingehende Mitteilungen und Anhänge von dieser Gruppe</string>
     <string name="group_pref_show_in_profile">Zeigen im Profil</string>

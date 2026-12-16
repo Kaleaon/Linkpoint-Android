@@ -207,12 +207,12 @@
     <string name="group_members_loading">Carga de la lista de miembros…</string>
     <string name="group_membership_default_title">Grupo de Estados Miembros</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Silenciar o posponer chat de grupo</string>
+    <string name="group_mute_chip_cd">Silenciar o posponer el chat de grupo</string>
     <string name="group_mute_chip_label">Silenciar</string>
     <string name="group_mute_option_15m">Posponer 15 min</string>
     <string name="group_mute_option_1h">Posponer 1 hora</string>
     <string name="group_mute_option_indefinite">Silenciar indefinidamente</string>
-    <string name="group_mute_option_unmute">Reactivar alertas</string>
+    <string name="group_mute_option_unmute">Activar sonido</string>
     <string name="group_mute_option_until_relog">Silenciar hasta volver a iniciar sesión</string>
     <string name="group_mute_status_indefinite">Silenciado</string>
     <plurals name="group_mute_status_snoozed_short">
@@ -220,7 +220,7 @@
         <item quantity="many">Pospuesto %1$d min</item>
         <item quantity="other">Pospuesto %1$d min</item>
     </plurals>
-    <string name="group_mute_status_until_relog">Hasta reconectar</string>
+    <string name="group_mute_status_until_relog">Hasta reiniciar sesión</string>
     <string name="group_post_notice_attachment_label">Adjunto del inventario (opcional)</string>
     <string name="group_post_notice_attachment_none">Ninguno</string>
     <string name="group_post_notice_body">Mensaje</string>
@@ -232,7 +232,7 @@
     <string name="group_post_notice_subject">Asunto</string>
     <string name="group_post_notice_title">Aviso del Grupo de Correos</string>
     <string name="group_pref_mute_chat">Silenciar chat de grupo</string>
-    <string name="group_pref_mute_chat_cd">Silenciar o posponer el chat de grupo de %1$s</string>
+    <string name="group_pref_mute_chat_cd">Silenciar o posponer el chat de grupo para %1$s</string>
     <string name="group_pref_mute_status_active">Alertas activas</string>
     <string name="group_pref_mute_status_indefinite">Silenciado indefinidamente</string>
     <plurals name="group_pref_mute_status_snoozed">

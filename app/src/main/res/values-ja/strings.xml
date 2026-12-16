@@ -120,7 +120,7 @@
     <string name="group_bans_panel_subtitle">このグループへの参加・再参加がブロックされている住人</string>
     <string name="group_bans_panel_title">追放された住人</string>
     <string name="group_charter_section">カレンダー</string>
-    <string name="group_chat_muted_cd">グループチャットをミュート中</string>
+    <string name="group_chat_muted_cd">グループチャットはミュート中</string>
     <string name="group_create_charter_label">規約</string>
     <string name="group_create_confirm_action">L$100 を支払って作成</string>
     <string name="group_create_confirm_body">\"%1$s\" の作成を確認してください。Second Life によりグループ作成料 L$100 が請求されます。</string>
@@ -214,7 +214,7 @@
     <string name="group_mute_option_until_relog">再ログインまでミュート</string>
     <string name="group_mute_status_indefinite">ミュート中</string>
     <plurals name="group_mute_status_snoozed_short">
-        <item quantity="other">スヌーズ %1$d分</item>
+        <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
     <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>

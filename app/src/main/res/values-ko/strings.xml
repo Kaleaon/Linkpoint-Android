@@ -207,14 +207,14 @@
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
     <string name="group_mute_chip_cd">그룹 채팅 음소거 또는 일시 중지</string>
     <string name="group_mute_chip_label">음소거</string>
-    <string name="group_mute_option_15m">15분 동안 일시 중지</string>
-    <string name="group_mute_option_1h">1시간 동안 일시 중지</string>
+    <string name="group_mute_option_15m">15분 일시 중지</string>
+    <string name="group_mute_option_1h">1시간 일시 중지</string>
     <string name="group_mute_option_indefinite">무기한 음소거</string>
     <string name="group_mute_option_unmute">음소거 해제</string>
     <string name="group_mute_option_until_relog">다시 로그인할 때까지 음소거</string>
     <string name="group_mute_status_indefinite">음소거됨</string>
     <plurals name="group_mute_status_snoozed_short">
-        <item quantity="other">%1$d분 일시 중지</item>
+        <item quantity="other">일시 중지 %1$d분</item>
     </plurals>
     <string name="group_mute_status_until_relog">재로그인까지</string>
     <string name="group_post_notice_attachment_label">Inventory 부착 (선택 사항)</string>
@@ -229,10 +229,10 @@
     <string name="group_post_notice_title">포스트 그룹 공지</string>
     <string name="group_pref_mute_chat">그룹 채팅 음소거</string>
     <string name="group_pref_mute_chat_cd">%1$s 그룹 채팅 음소거 또는 일시 중지</string>
-    <string name="group_pref_mute_status_active">알림 켜짐</string>
+    <string name="group_pref_mute_status_active">알림 활성</string>
     <string name="group_pref_mute_status_indefinite">무기한 음소거됨</string>
     <plurals name="group_pref_mute_status_snoozed">
-        <item quantity="other">일시 중지됨(%1$d분 남음)</item>
+        <item quantity="other">일시 중지됨 (%1$d분 남음)</item>
     </plurals>
     <string name="group_pref_mute_status_until_relog">다시 로그인할 때까지 일시 중지됨</string>
     <string name="group_pref_receive_notices">그룹 공지</string>

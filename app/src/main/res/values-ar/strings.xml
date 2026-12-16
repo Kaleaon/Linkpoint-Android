@@ -120,7 +120,7 @@
     <string name="group_bans_panel_subtitle">المقيمون الممنوعون من الانضمام أو العودة إلى هذه المجموعة</string>
     <string name="group_bans_panel_title">المقيمون المحظورون</string>
     <string name="group_charter_section">الميثاق</string>
-    <string name="group_chat_muted_cd">تم كتم دردشة المجموعة</string>
+    <string name="group_chat_muted_cd">دردشة المجموعة مكتومة</string>
     <string name="group_create_charter_label">الميثاق</string>
     <string name="group_create_confirm_action">دفع L$100 وإنشاء</string>
     <string name="group_create_confirm_body">أكد إنشاء \"%1$s\". ستفرض Second Life رسوماً قدرها L$100 لإنشاء المجموعة.</string>
@@ -214,7 +214,7 @@
     <string name="group_mute_chip_label">كتم</string>
     <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
     <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
-    <string name="group_mute_option_indefinite">كتم لأجل غير مسمى</string>
+    <string name="group_mute_option_indefinite">كتم إلى أجل غير مسمى</string>
     <string name="group_mute_option_unmute">إلغاء الكتم</string>
     <string name="group_mute_option_until_relog">كتم حتى إعادة تسجيل الدخول</string>
     <string name="group_mute_status_indefinite">مكتوم</string>
@@ -239,12 +239,12 @@
     <string name="group_post_notice_title">الإشعار بمجموعات الوظائف</string>
     <string name="group_pref_mute_chat">كتم دردشة المجموعة</string>
     <string name="group_pref_mute_chat_cd">كتم أو تأجيل دردشة المجموعة لـ %1$s</string>
-    <string name="group_pref_mute_status_active">التنبيهات مفعّلة</string>
-    <string name="group_pref_mute_status_indefinite">مكتوم لأجل غير مسمى</string>
+    <string name="group_pref_mute_status_active">التنبيهات نشطة</string>
+    <string name="group_pref_mute_status_indefinite">مكتوم إلى أجل غير مسمى</string>
     <plurals name="group_pref_mute_status_snoozed">
         <item quantity="zero">مؤجّل (متبقي %1$d دقيقة)</item>
-        <item quantity="one">مؤجّل (متبقي %1$d دقيقة)</item>
-        <item quantity="two">مؤجّل (متبقي %1$d دقيقتين)</item>
+        <item quantity="one">مؤجّل (متبقي دقيقة واحدة - %1$d)</item>
+        <item quantity="two">مؤجّل (متبقي دقيقتان - %1$d)</item>
         <item quantity="few">مؤجّل (متبقي %1$d دقائق)</item>
         <item quantity="many">مؤجّل (متبقي %1$d دقيقة)</item>
         <item quantity="other">مؤجّل (متبقي %1$d دقيقة)</item>

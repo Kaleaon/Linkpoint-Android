@@ -120,7 +120,7 @@
     <string name="group_bans_panel_subtitle">Résidents empêchés de rejoindre ou de réintégrer ce groupe</string>
     <string name="group_bans_panel_title">Résidents bannis</string>
     <string name="group_charter_section">Charte</string>
-    <string name="group_chat_muted_cd">Chat de groupe en sourdine</string>
+    <string name="group_chat_muted_cd">Discussion de groupe en sourdine</string>
     <string name="group_create_charter_label">Charte</string>
     <string name="group_create_confirm_action">Payer L$100 et créer</string>
     <string name="group_create_confirm_body">Confirmez la création de \"%1$s\". Second Life facturera L$100 pour la création du groupe.</string>
@@ -207,12 +207,12 @@
     <string name="group_members_loading">Chargement de la liste des membres…</string>
     <string name="group_membership_default_title">Composition du groupe</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Mettre en sourdine ou suspendre le chat de groupe</string>
+    <string name="group_mute_chip_cd">Mettre en sourdine ou suspendre la discussion de groupe</string>
     <string name="group_mute_chip_label">Sourdine</string>
     <string name="group_mute_option_15m">Suspendre 15 min</string>
     <string name="group_mute_option_1h">Suspendre 1 heure</string>
     <string name="group_mute_option_indefinite">Mettre en sourdine indéfiniment</string>
-    <string name="group_mute_option_unmute">Réactiver les alertes</string>
+    <string name="group_mute_option_unmute">Réactiver</string>
     <string name="group_mute_option_until_relog">Mettre en sourdine jusqu\'à la reconnexion</string>
     <string name="group_mute_status_indefinite">En sourdine</string>
     <plurals name="group_mute_status_snoozed_short">
@@ -220,7 +220,7 @@
         <item quantity="many">Suspendu %1$d min</item>
         <item quantity="other">Suspendu %1$d min</item>
     </plurals>
-    <string name="group_mute_status_until_relog">Jusqu\'à reconnexion</string>
+    <string name="group_mute_status_until_relog">Jusqu\'à la reconnexion</string>
     <string name="group_post_notice_attachment_label">Pièce jointe à l\'inventaire (facultative)</string>
     <string name="group_post_notice_attachment_none">Aucune</string>
     <string name="group_post_notice_body">Message</string>
@@ -231,8 +231,8 @@
     <string name="group_post_notice_send">Envoyer un avis</string>
     <string name="group_post_notice_subject">Sujet</string>
     <string name="group_post_notice_title">Avis de post-groupe</string>
-    <string name="group_pref_mute_chat">Mettre le chat de groupe en sourdine</string>
-    <string name="group_pref_mute_chat_cd">Mettre en sourdine ou suspendre le chat de groupe pour %1$s</string>
+    <string name="group_pref_mute_chat">Mettre la discussion de groupe en sourdine</string>
+    <string name="group_pref_mute_chat_cd">Mettre en sourdine ou suspendre la discussion de groupe pour %1$s</string>
     <string name="group_pref_mute_status_active">Alertes actives</string>
     <string name="group_pref_mute_status_indefinite">En sourdine indéfiniment</string>
     <plurals name="group_pref_mute_status_snoozed">

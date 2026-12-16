@@ -212,7 +212,7 @@
     <string name="group_mute_option_15m">Adiar por 15 min</string>
     <string name="group_mute_option_1h">Adiar por 1 hora</string>
     <string name="group_mute_option_indefinite">Silenciar indefinidamente</string>
-    <string name="group_mute_option_unmute">Reativar alertas</string>
+    <string name="group_mute_option_unmute">Reativar som</string>
     <string name="group_mute_option_until_relog">Silenciar até reconectar</string>
     <string name="group_mute_status_indefinite">Silenciado</string>
     <plurals name="group_mute_status_snoozed_short">
@@ -232,7 +232,7 @@
     <string name="group_post_notice_subject">Assunto</string>
     <string name="group_post_notice_title">Aviso do Grupo Postal</string>
     <string name="group_pref_mute_chat">Silenciar chat de grupo</string>
-    <string name="group_pref_mute_chat_cd">Silenciar ou adiar o chat de grupo para %1$s</string>
+    <string name="group_pref_mute_chat_cd">Silenciar ou adiar chat de grupo para %1$s</string>
     <string name="group_pref_mute_status_active">Alertas ativos</string>
     <string name="group_pref_mute_status_indefinite">Silenciado indefinidamente</string>
     <plurals name="group_pref_mute_status_snoozed">

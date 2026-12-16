@@ -208,13 +208,13 @@
     <string name="group_members_loading">Загрузка списка участников…</string>
     <string name="group_membership_default_title">Членство в группе</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Отключить звук или отложить уведомления группового чата</string>
+    <string name="group_mute_chip_cd">Отключить звук или отложить групповой чат</string>
     <string name="group_mute_chip_label">Без звука</string>
     <string name="group_mute_option_15m">Отложить на 15 мин</string>
     <string name="group_mute_option_1h">Отложить на 1 час</string>
     <string name="group_mute_option_indefinite">Отключить звук навсегда</string>
-    <string name="group_mute_option_unmute">Включить уведомления</string>
-    <string name="group_mute_option_until_relog">Отключить звук до перезахода</string>
+    <string name="group_mute_option_unmute">Включить звук</string>
+    <string name="group_mute_option_until_relog">Отключить до перезахода</string>
     <string name="group_mute_status_indefinite">Без звука</string>
     <plurals name="group_mute_status_snoozed_short">
         <item quantity="one">Отложено %1$d мин</item>
@@ -235,7 +235,7 @@
     <string name="group_post_notice_title">Отправить уведомление группы</string>
     <string name="group_pref_mute_chat">Отключить звук группового чата</string>
     <string name="group_pref_mute_chat_cd">Отключить звук или отложить групповой чат для %1$s</string>
-    <string name="group_pref_mute_status_active">Уведомления включены</string>
+    <string name="group_pref_mute_status_active">Оповещения активны</string>
     <string name="group_pref_mute_status_indefinite">Звук отключён навсегда</string>
     <plurals name="group_pref_mute_status_snoozed">
         <item quantity="one">Отложено (осталась %1$d мин)</item>
