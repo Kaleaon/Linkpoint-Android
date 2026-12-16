@@ -341,9 +341,9 @@ fun ChatScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        PresenceStatusChip(
+                        PresenceQuickStatusMenu(
                             host = host,
-                            onClick = { showPresenceDialog = true },
+                            onOpenSettings = { showPresenceDialog = true },
                         )
                         Spacer(Modifier.weight(1f))
                         if (activeSubView == "local") {

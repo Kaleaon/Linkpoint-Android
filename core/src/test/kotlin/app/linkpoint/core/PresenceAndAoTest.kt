@@ -24,6 +24,22 @@ import kotlin.random.Random
 class PresenceAndAoTest {
 
     @Test
+    fun `PresenceConfig hasActiveOnlineAutoResponse reflects standalone, non-friend, and muted rules`() {
+        val base = PresenceConfig()
+        assertFalse(base.hasActiveOnlineAutoResponse())
+        assertTrue(base.copy(autoResponseEnabled = true).hasActiveOnlineAutoResponse())
+        assertTrue(base.copy(autoResponseNonFriendsEnabled = true).hasActiveOnlineAutoResponse())
+        assertTrue(base.copy(autoResponseMutedEnabled = true).hasActiveOnlineAutoResponse())
+        assertTrue(
+            base.copy(
+                autoResponseEnabled = true,
+                autoResponseNonFriendsEnabled = true,
+                autoResponseMutedEnabled = true,
+            ).hasActiveOnlineAutoResponse(),
+        )
+    }
+
+    @Test
     fun `PresenceAutoReplyPolicy respects status, cooldown, and loop safety`() {
         val policy = PresenceAutoReplyPolicy(cooldownMs = 10_000L)
         val selfId = UUID.randomUUID()
