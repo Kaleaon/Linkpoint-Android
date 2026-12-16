@@ -4483,6 +4483,7 @@ class ViewerHost(
         aoController.reset()
         aoRuntime.value = AoRuntimeState()
         assetBlacklistStore.clearAll()
+        lindenLedger.reset()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -8657,6 +8658,7 @@ class ViewerHost(
         }
         val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
         val _ = outfitLookbookStore.clearAccount(removedScope)
+        lindenLedger.clearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
         refreshOutfitLookbookState()

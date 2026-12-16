@@ -729,6 +729,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "avatar_overrides_v2_$scope" ||
@@ -2177,6 +2178,7 @@ class Prefs(
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
+        val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -2191,8 +2193,19 @@ class Prefs(
             if (outfitMetadataKey != null) {
                 remove(outfitMetadataKey)
             }
+            if (spendGuardrailsKey != null) {
+                remove(spendGuardrailsKey)
+            }
         }
         return updated
+    }
+
+    private fun lindenSpendGuardrailsStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.ROOT)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX$scope"
     }
 
     private fun pinnedOutfitsStorageKey(gridKey: String, residentName: String): String? {
