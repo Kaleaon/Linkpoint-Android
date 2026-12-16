@@ -337,6 +337,7 @@
     <string name="inventory_properties_perm_copy">コピー</string>
     <string name="inventory_properties_perm_modify">変更する</string>
     <string name="inventory_properties_perm_transfer">トランスファー</string>
+    <string name="inventory_properties_readonly_notice">読み取り専用: ライブラリアイテムは編集できません。</string>
     <string name="inventory_properties_sale_contents">コンテンツ</string>
     <string name="inventory_properties_sale_copy">コピー</string>
     <string name="inventory_properties_sale_none">販売のため</string>

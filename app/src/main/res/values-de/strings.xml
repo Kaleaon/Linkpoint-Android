@@ -349,6 +349,7 @@
     <string name="inventory_properties_perm_copy">Kopie</string>
     <string name="inventory_properties_perm_modify">Ändern</string>
     <string name="inventory_properties_perm_transfer">Übertragung</string>
+    <string name="inventory_properties_readonly_notice">Schreibgeschützt: Bibliotheksgegenstände können nicht bearbeitet werden.</string>
     <string name="inventory_properties_sale_contents">Inhalt</string>
     <string name="inventory_properties_sale_copy">Kopie</string>
     <string name="inventory_properties_sale_none">Nicht zum Verkauf</string>
