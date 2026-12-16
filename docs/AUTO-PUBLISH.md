@@ -8,7 +8,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_d
 
 1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`), running `spotlessCheck` (ratcheted against the PR/merge-queue/push base on `pull_request`, `merge_group`, and `push` events, or in unratcheted full-repository mode via `-PspotlessRatchetFrom=none` on `schedule` and manual `workflow_dispatch` runs), `:core:test`, `:mockgrid:test`, and (when `verify_mockgrid_oar` is enabled) `:mockgrid:runOar` with `--dependency-verification=strict --build-cache --no-daemon`
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace` followed sequentially by `./gradlew :app:lintRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
-3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint
+3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 175 MiB (`183,500,800` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
 4. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
@@ -28,7 +28,7 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 - **GitHub Merge Queue (`merge_queue` rule)** enabled declaratively with `grouping_strategy: "ALLGREEN"`, `merge_method: "MERGE"`, `check_response_timeout_minutes: 60`, `max_entries_to_build: 5`, `max_entries_to_merge: 5`, `min_entries_to_merge: 1`, and `min_entries_to_merge_wait_minutes: 2` so ready pull requests merge cleanly without manual back-merge commits.
 - **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) paired with path-aware `merge_group` change detection in `.github/workflows/reusable-verify.yml` and `.github/workflows/opensim-live.yml`.
 - **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group`):
-  - `verify / Verify Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — always runs and passes when `preflight` succeeds and every enabled downstream job succeeds while every disabled downstream job is `skipped`)
+  - `verify / Verify Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — runs unless cancelled and passes when `preflight` succeeds and every enabled downstream job succeeds while every disabled downstream job is `skipped`)
   - `verify / Sensitive Path Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — passes immediately for non-sensitive PRs and on `merge_group`, and requires an authorized `.github/CODEOWNERS` approval on the current head SHA when `.github/sensitive-paths.json` classifies a pull request as sensitive)
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
 - **Automatic head-branch deletion** (`delete_branch_on_merge: true`) configured on the repository by `tools/ci/apply_main_ruleset.sh` so GitHub deletes merged pull request branches automatically without extra workflow tokens.
@@ -122,7 +122,9 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Verifies the release APK signature with
      `apksigner verify --min-sdk-version 29 --print-certs` (rejecting
      `CN=Android Debug` and the retired `debug.keystore` certificate),
-     verifies native ABI parity and 16 KB alignment via
+     verifies native ABI parity, 16 KB alignment, and the 175 MiB
+     (`183,500,800` bytes) unminified universal ARM (`arm64-v8a`,
+     `armeabi-v7a`) release APK size ceiling via
      `tools/ci/verify_apk_native_alignment.py`, then
      packages and verifies `sha256sum -c` for:
      - `Linkpoint-<versionName>.apk` + `.sha256`
@@ -131,7 +133,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
        libraries are present; skipped cleanly when all bundled `.so` libraries
        are pre-stripped)
      and uploads them as a versioned workflow artifact
-     (`release-apk-<run number>-<run attempt>`).
+     (`release-apk-<run number>`).
 4. **`release` job (`needs: [verify, build]`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
