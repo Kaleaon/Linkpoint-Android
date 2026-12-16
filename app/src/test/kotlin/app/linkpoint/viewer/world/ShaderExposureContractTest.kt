@@ -26,11 +26,13 @@ class ShaderExposureContractTest {
          * - `beacon.mat`: UI/navigation sky-beam marker overlay.
          * - `flat.mat`: Simple fallback/debug translucent flat-colour surface.
          * - `prim_mirror.mat`: Planar mirror sampling an offscreen camera tracked separately.
+         * - `probe_ggx_prefilter.mat`: Offscreen cubemap-to-cubemap GGX prefilter pass operating on already-captured linear radiance.
          */
         val NON_WORLD_EXPOSURE_ALLOWLIST = setOf(
             "beacon.mat",
             "flat.mat",
             "prim_mirror.mat",
+            "probe_ggx_prefilter.mat",
         )
 
         val GET_EXPOSURE_CALL_REGEX = Regex("""\bgetExposure\s*\(\s*\)""")
