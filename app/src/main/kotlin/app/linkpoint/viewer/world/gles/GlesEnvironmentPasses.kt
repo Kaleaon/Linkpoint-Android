@@ -1985,7 +1985,7 @@ internal class GlesHudPass(
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                     val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
                     val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr) ?: continue
-                    if (!textures.isResidentFull(texId)) {
+                    if (GlesHudDrawPlanner.shouldEnqueuePreload(texId, mediaId) && !textures.isResidentFull(texId)) {
                         textures.enqueuePriority(
                             id = texId,
                             priorityTier = PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
@@ -2002,6 +2002,7 @@ internal class GlesHudPass(
         }
 
         val candidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
+        val syntheticMediaIds = HashSet<UUID>()
         for ((orderIndex, pair) in drawSlots.withIndex()) {
             val (slot, rootObj) = pair
             val ext = slot.extents ?: continue
@@ -2030,6 +2031,9 @@ internal class GlesHudPass(
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    if (mediaId != null) {
+                        val _ = syntheticMediaIds.add(mediaId)
+                    }
                     val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
                     candidates += GlesHudFaceCandidate(
                         orderIndex = orderIndex,
@@ -2050,7 +2054,11 @@ internal class GlesHudPass(
             candidates = candidates,
             whiteTextureId = textures.whiteTextureId,
             resolveTexture = { texId ->
-                textures.get(texId, highPriority = true)
+                if (texId in syntheticMediaIds) {
+                    textures.getResidentMedia(texId)
+                } else {
+                    textures.get(texId, highPriority = true)
+                }
             },
             elapsedSeconds = elapsedSeconds,
         )
@@ -2379,6 +2387,17 @@ internal object GlesHudDrawPlanner {
         val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
         val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId) ?: return null
         return if (AvatarTextureSlots.isInvisibleTexture(texId)) null else texId
+    }
+
+    /**
+     * Returns true when [texId] should be enqueued for asset fetching/preloading.
+     * Synthetic media UUIDs resolved from [mediaTextureId] are populated by the media frame
+     * pipeline rather than the texture asset fetcher and must never enqueue network fetches.
+     */
+    fun shouldEnqueuePreload(texId: UUID?, mediaTextureId: UUID? = null): Boolean {
+        if (texId == null) return false
+        val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
+        return sanitizedMediaId == null || texId != sanitizedMediaId
     }
 
     /**
