@@ -506,6 +506,7 @@
     <string name="inventory_settings_use_shared">Использовать общее окружение</string>
     <string name="inventory_settings_use_shared_desc">Сбросить локальное переопределение и вернуть освещение региона/участка</string>
     <string name="inventory_share_action_short">Поделиться</string>
+    <string name="inventory_share_clear_search_cd">Очистить поиск</string>
     <string name="inventory_share_dialog_title">Поделиться «%1$s»</string>
     <string name="inventory_share_directory_placeholder">Поиск в каталоге по имени или UUID…</string>
     <string name="inventory_share_empty_friends">Нет друзей, соответствующих фильтру.</string>

@@ -484,6 +484,7 @@
     <string name="inventory_settings_use_shared">Use Shared Environment</string>
     <string name="inventory_settings_use_shared_desc">Clear local override and restore region/parcel lighting</string>
     <string name="inventory_share_action_short">Share</string>
+    <string name="inventory_share_clear_search_cd">Clear search</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Search directory by name or UUID…</string>
     <string name="inventory_share_empty_friends">No friends match your filter.</string>
