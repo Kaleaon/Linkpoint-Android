@@ -525,7 +525,9 @@ class GridWebViewStorageManager internal constructor(
     /**
      * Purges and deletes the WebView profile for a removed grid [gridKey]. If an active WebView is
      * currently bound to that profile, clears its cookies/storage/cache immediately and defers
-     * `ProfileStore.deleteProfile` until disposal.
+     * `ProfileStore.deleteProfile` until disposal. When [WebViewFeature.MULTI_PROFILE] is
+     * unsupported, clears the shared default storage only if [gridKey] matches the active fallback
+     * grid so removing an inactive grid never wipes the active grid's WebView session.
      */
     fun deleteGridStorage(gridKey: String) {
         val sanitizedKey = GridCacheKey.sanitize(gridKey)
@@ -533,8 +535,13 @@ class GridWebViewStorageManager internal constructor(
         mainThreadExecutor(
             Runnable {
                 if (!backend.isMultiProfileSupported()) {
-                    clearDefaultStorageOnMainThread()
-                    storageSnapshot = WebViewStorageSnapshot()
+                    val isActiveFallbackGrid = synchronized(lock) {
+                        lastFallbackGridKey == sanitizedKey
+                    }
+                    if (isActiveFallbackGrid) {
+                        clearDefaultStorageOnMainThread()
+                        storageSnapshot = WebViewStorageSnapshot()
+                    }
                     return@Runnable
                 }
                 purgeAndDeleteOrDeferProfileOnMainThread(profileName)

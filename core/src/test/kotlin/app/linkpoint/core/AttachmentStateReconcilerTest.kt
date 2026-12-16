@@ -6,6 +6,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -1036,6 +1038,481 @@ class AttachmentStateReconcilerTest {
         }
     }
 
+    // ---- Simulator-initiated permanent attachment COF reconciliation ------------------------------
+
+    @Test
+    fun `simulator-initiated permanent attachment without recordWorldAttach links into COF and persists in saved and updated outfits`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val existingOutfitId = UUID.randomUUID()
+        val savedOutfitId = UUID.randomUUID()
+        val scriptedItemId = UUID.randomUUID()
+        val scriptedObjFullId = UUID.randomUUID()
+        val worldObjFullId = UUID.randomUUID()
+        val worldItemId = UUID.randomUUID()
+        val agentId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val worldLocalId = 300L
+
+        val createdLinksByFolder = java.util.concurrent.ConcurrentHashMap<UUID, CopyOnWriteArrayList<UUID>>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "POST" && url.startsWith("http://sim.test/ais/category/$myOutfitsId?tid=") -> {
+                    val respXml = Llsd.toXml(
+                        mapOf(
+                            "category_id" to myOutfitsId,
+                            "_embedded" to mapOf(
+                                "categories" to mapOf(
+                                    savedOutfitId.toString() to mapOf(
+                                        "category_id" to savedOutfitId,
+                                        "parent_id" to myOutfitsId,
+                                        "name" to "Scripted Outfit",
+                                        "type_default" to 47,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+                    HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                }
+
+                method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                    val folderId = UUID.fromString(url.substringAfter("/ais/category/").substringBefore('?'))
+                    val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                    val reqLinks = (parsed?.get("links") as? List<*>).orEmpty()
+                    val embeddedLinks = LinkedHashMap<String, Any>()
+                    val bucket = createdLinksByFolder.computeIfAbsent(folderId) { CopyOnWriteArrayList() }
+                    for (entry in reqLinks) {
+                        val map = entry as? Map<*, *> ?: continue
+                        val linkedId = map["linked_id"] as? UUID ?: continue
+                        val newLinkId = UUID.randomUUID()
+                        bucket += linkedId
+                        embeddedLinks[newLinkId.toString()] = mapOf(
+                            "item_id" to newLinkId,
+                            "linked_id" to linkedId,
+                        )
+                    }
+                    val respXml = Llsd.toXml(
+                        mapOf(
+                            "category_id" to folderId,
+                            "_embedded" to mapOf("links" to embeddedLinks),
+                        ),
+                    )
+                    HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                }
+
+                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                    HttpResponse(200, ByteArray(0))
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim,
+                        rootId,
+                        cofId,
+                        extraFolders = listOf(
+                            InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                            InventoryFolder(existingOutfitId, myOutfitsId, "Existing Outfit", 47, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                val scriptedItem = InventoryItem(scriptedItemId, rootId, "Experience HUD", 6, 6, "", UUID.randomUUID())
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(scriptedItem),
+                        cofId to emptyList(),
+                        myOutfitsId to emptyList(),
+                        existingOutfitId to emptyList(),
+                    ),
+                    loaded = setOf(rootId, cofId, myOutfitsId, existingOutfitId),
+                )
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                session.scene.putForTest(SimObject(localId = worldLocalId, fullId = worldObjFullId, parentId = 0L))
+
+                // Settle initial login region transition via AvatarAppearance before scripted attach arrives.
+                sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
+                session.scene.awaitSceneValue(what = "initial login transition finalized") { scene ->
+                    if (scene.avatarAppearance(agentId) != null && !session.attachmentStateReconciler.hasActiveRegionTransition()) Unit else null
+                }
+
+                // Simulator attaches a permanent scripted item with NO prior recordWorldAttach call.
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = 501L,
+                            fullId = scriptedObjFullId,
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(AttachmentPoint.HUD_CENTER),
+                            nameValue = "AttachItemID STRING RW SV $scriptedItemId",
+                        ),
+                        true,
+                    ),
+                )
+
+                val _ = session.inventory.awaitState(what = "scripted permanent attachment linked in COF") { inv ->
+                    inv.items[cofId].orEmpty().any { it.assetType == ViewerSession.AT_LINK && it.assetId == scriptedItemId }
+                }
+                assertEquals(
+                    "Scripted permanent attachment must create exactly one COF link",
+                    1,
+                    createdLinksByFolder[cofId]?.count { it == scriptedItemId } ?: 0,
+                )
+
+                // Saving a new outfit includes the scripted permanent attachment.
+                val saveResult = session.saveCurrentOutfitResult("Scripted Outfit")
+                assertTrue("Expected SaveOutfitResult.Success, got $saveResult", saveResult is SaveOutfitResult.Success)
+                assertTrue(
+                    "Saved outfit must link scripted permanent attachment",
+                    scriptedItemId in createdLinksByFolder[savedOutfitId].orEmpty(),
+                )
+
+                // Updating an existing outfit in place also includes the scripted permanent attachment.
+                val updateResult = session.updateCurrentOutfitInPlace(existingOutfitId)
+                assertTrue("Expected OutfitActionResult.Success, got $updateResult", updateResult is OutfitActionResult.Success)
+                assertTrue(
+                    "Updated outfit must link scripted permanent attachment",
+                    scriptedItemId in createdLinksByFolder[existingOutfitId].orEmpty(),
+                )
+
+                // Local world attach still clears pendingWorldAttaches when confirmed and links into COF.
+                assertTrue(session.attachWorldObject(worldLocalId, attachmentPt = 5, add = true))
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = worldLocalId,
+                            fullId = worldObjFullId,
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(5),
+                            nameValue = "AttachItemID STRING RW SV $worldItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.inventory.awaitState(what = "world attachment linked in COF") { inv ->
+                    inv.items[cofId].orEmpty().any { it.assetType == ViewerSession.AT_LINK && it.assetId == worldItemId }
+                }
+                assertFalse(
+                    "Confirmed world attach must consume its pendingWorldAttaches entry",
+                    session.attachmentStateReconciler.consumePendingWorldAttach(worldLocalId, worldObjFullId),
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `temporary attachment never queues COF link addition and is pruned on detach`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val tempItemId = UUID.randomUUID()
+        val tempObjFullId = UUID.randomUUID()
+        val agentId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val tempLocalId = 601L
+        val cofPostCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                    cofPostCount.incrementAndGet()
+                    HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                setInventory(
+                    session,
+                    items = mapOf(rootId to emptyList(), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = tempLocalId,
+                            fullId = tempObjFullId,
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(5),
+                            nameValue = "AttachItemID STRING RW SV $tempItemId",
+                            updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "temporary attachment observed") { it.get(tempLocalId) }
+                kotlinx.coroutines.delay(150)
+
+                assertEquals("Temporary attachment must never queue a COF link addition", 0, cofPostCount.get())
+                assertTrue(session.inventory.value.items[cofId].orEmpty().isEmpty())
+                assertFalse(tempItemId in session.wornAttachmentIds.value)
+
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(tempLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "temporary attachment killed") { if (it.get(tempLocalId) == null) Unit else null }
+                assertFalse(tempItemId in session.wornAttachmentIds.value)
+                assertEquals(0, cofPostCount.get())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `permanent attachments arriving before COF loads or during active region transition do not enqueue COF writes`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val loginItemId = UUID.randomUUID()
+        val transitionItemId = UUID.randomUUID()
+        val postTransitionItemId = UUID.randomUUID()
+        val agentId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val cofCreatedTargets = CopyOnWriteArrayList<UUID>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                    val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                    val reqLinks = (parsed?.get("links") as? List<*>).orEmpty()
+                    val embeddedLinks = LinkedHashMap<String, Any>()
+                    for (entry in reqLinks) {
+                        val map = entry as? Map<*, *> ?: continue
+                        val linkedId = map["linked_id"] as? UUID ?: continue
+                        val newLinkId = UUID.randomUUID()
+                        cofCreatedTargets += linkedId
+                        embeddedLinks[newLinkId.toString()] = mapOf(
+                            "item_id" to newLinkId,
+                            "linked_id" to linkedId,
+                        )
+                    }
+                    HttpResponse(
+                        201,
+                        Llsd.toXml(
+                            mapOf(
+                                "category_id" to cofId,
+                                "_embedded" to mapOf("links" to embeddedLinks),
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim1 ->
+            TestSim(agentId).use { sim2 ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.regionTransitionAttachmentGraceMs = 30_000L
+                try {
+                    session.connect(buildLogin(sim1, rootId, cofId))
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+
+                    // 1) Before COF finishes loading (even after initial login transition settles),
+                    // simulator-confirmed attachments are tracked as worn but skip COF writes.
+                    setInventory(
+                        session,
+                        items = mapOf(rootId to emptyList()),
+                        loaded = setOf(rootId), // cofId intentionally NOT loaded yet
+                    )
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                    sim1.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
+                    session.scene.awaitSceneValue(what = "initial login transition finalized") { scene ->
+                        if (scene.avatarAppearance(agentId) != null && !session.attachmentStateReconciler.hasActiveRegionTransition()) Unit else null
+                    }
+                    sim1.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = 201L,
+                                fullId = UUID.randomUUID(),
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(1),
+                                nameValue = "AttachItemID STRING RW SV $loginItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.wornAttachmentIds.awaitState(what = "login attachment tracked while COF unloaded") {
+                        loginItemId in it
+                    }
+                    kotlinx.coroutines.delay(150)
+                    assertTrue("Must not enqueue COF writes before COF loads: $cofCreatedTargets", cofCreatedTargets.isEmpty())
+
+                    // 2) Mark COF loaded, then enter a region transition: re-rezzed attachments must not enqueue COF writes.
+                    setInventory(
+                        session,
+                        items = mapOf(rootId to emptyList(), cofId to emptyList()),
+                        loaded = setOf(rootId, cofId),
+                    )
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = sim2.socket.localPort,
+                        seedCapability = "http://sim.test/seed",
+                        startCapabilities = true,
+                    )
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap after region switch") { it["InventoryAPIv3"] != null }
+                    assertTrue(session.attachmentStateReconciler.hasActiveRegionTransition())
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId),
+                            true,
+                        ),
+                    )
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = 202L,
+                                fullId = UUID.randomUUID(),
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(39),
+                                nameValue = "AttachItemID STRING RW SV $transitionItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.wornAttachmentIds.awaitState(what = "transition attachment tracked") {
+                        transitionItemId in it
+                    }
+                    kotlinx.coroutines.delay(150)
+                    assertTrue("Must not enqueue COF writes during active region transition: $cofCreatedTargets", cofCreatedTargets.isEmpty())
+
+                    // 3) Complete the region transition via AvatarAppearance; subsequent scripted attach DOES link into COF.
+                    sim2.inject(
+                        encodeAvatarAppearance(
+                            avatarId = agentId,
+                            cofVersion = 2,
+                            attachments = listOf(transitionItemId to 39),
+                        ),
+                    )
+                    session.scene.awaitSceneValue(what = "region transition finalized") { scene ->
+                        if (scene.avatarAppearance(agentId)?.cofVersion == 2 && !session.attachmentStateReconciler.hasActiveRegionTransition()) Unit else null
+                    }
+                    assertTrue("Finalizing transition must not enqueue COF writes: $cofCreatedTargets", cofCreatedTargets.isEmpty())
+
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = 203L,
+                                fullId = UUID.randomUUID(),
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(6),
+                                nameValue = "AttachItemID STRING RW SV $postTransitionItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.inventory.awaitState(what = "post-transition scripted attachment linked in COF") { inv ->
+                        inv.items[cofId].orEmpty().any { it.assetType == ViewerSession.AT_LINK && it.assetId == postTransitionItemId }
+                    }
+                    assertEquals(listOf(postTransitionItemId), cofCreatedTargets.toList())
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
     // ---- Test helpers ------------------------------------------------------------------------------
 
     private class TestSim(val agent: UUID) : AutoCloseable {
@@ -1246,6 +1723,7 @@ class AttachmentStateReconcilerTest {
         parentId: Long,
         stateByte: Int,
         nameValue: String,
+        updateFlags: Long = 0L,
     ): ByteArray = encodeFullObjectUpdate(
         localId = localId,
         fullId = fullId,
@@ -1253,6 +1731,7 @@ class AttachmentStateReconcilerTest {
         stateByte = stateByte,
         nameValue = nameValue,
         pcode = PCode.PRIM,
+        updateFlags = updateFlags,
     )
 
     private fun encodeFullObjectUpdate(
@@ -1262,6 +1741,7 @@ class AttachmentStateReconcilerTest {
         stateByte: Int,
         nameValue: String,
         pcode: Int,
+        updateFlags: Long = 0L,
     ): ByteArray = WireWriter()
         .u64(0L).u16(0) // RegionHandle, TimeDilation
         .u8(1) // 1 ObjectData block
@@ -1271,7 +1751,7 @@ class AttachmentStateReconcilerTest {
         .vec3(0.5f, 0.5f, 0.5f) // Scale
         .bin1(ByteArray(0)) // ObjectData (motion)
         .u32(parentId)
-        .u32(0L) // UpdateFlags
+        .u32(updateFlags) // UpdateFlags
         .u8(0x10).u8(1) // PathCurve, ProfileCurve
         .u16(0).u16(0) // PathBegin, PathEnd
         .u8(100).u8(100) // PathScaleX/Y
