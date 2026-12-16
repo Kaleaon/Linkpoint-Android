@@ -25,7 +25,10 @@ class EventReminderReceiver : BroadcastReceiver() {
                 val persisted = all.firstOrNull { it.id == reminderId }
                 val reminder = persisted ?: buildFallbackReminder(intent, reminderId)
                 if (reminder != null) {
-                    val _ = EventReminderNotification.post(context, reminder)
+                    val posted = EventReminderNotification.post(context, reminder)
+                    if (posted && persisted != null) {
+                        val _ = EventReminderStore.markDelivered(context, reminderId)
+                    }
                 }
                 val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = all)
             }

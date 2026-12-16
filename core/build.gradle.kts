@@ -22,41 +22,58 @@ kotlin {
     }
 }
 
+val isImportBuild =
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
+val hasUnitTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasLiveTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/liveTest").asFile.isDirectory
+val hasBenchmarkTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest").asFile.isDirectory
+
 val liveTest =
-    sourceSets.create("liveTest") {
-        compileClasspath += sourceSets.main.get().output
-        runtimeClasspath += sourceSets.main.get().output
+    if (hasLiveTestSources) {
+        sourceSets.create("liveTest") {
+            compileClasspath += sourceSets.main.get().output
+            runtimeClasspath += sourceSets.main.get().output
+        }
+    } else {
+        null
     }
 
 val benchmarkTest =
-    sourceSets.create("benchmarkTest") {
-        compileClasspath += sourceSets.main.get().output
-        runtimeClasspath += sourceSets.main.get().output
+    if (hasBenchmarkTestSources) {
+        sourceSets.create("benchmarkTest") {
+            compileClasspath += sourceSets.main.get().output
+            runtimeClasspath += sourceSets.main.get().output
+        }
+    } else {
+        null
     }
 
-configurations.named(liveTest.implementationConfigurationName) {
-    extendsFrom(configurations.implementation.get())
+if (liveTest != null) {
+    configurations.named(liveTest.implementationConfigurationName) {
+        extendsFrom(configurations.implementation.get())
+    }
+    configurations.named(liveTest.runtimeOnlyConfigurationName) {
+        extendsFrom(configurations.runtimeOnly.get())
+    }
+    kotlin.target.compilations.getByName("liveTest").associateWith(
+        kotlin.target.compilations.getByName("main"),
+    )
 }
 
-configurations.named(liveTest.runtimeOnlyConfigurationName) {
-    extendsFrom(configurations.runtimeOnly.get())
+if (benchmarkTest != null) {
+    configurations.named(benchmarkTest.implementationConfigurationName) {
+        extendsFrom(configurations.implementation.get())
+    }
+    configurations.named(benchmarkTest.runtimeOnlyConfigurationName) {
+        extendsFrom(configurations.runtimeOnly.get())
+    }
+    kotlin.target.compilations.getByName("benchmarkTest").associateWith(
+        kotlin.target.compilations.getByName("main"),
+    )
 }
-
-configurations.named(benchmarkTest.implementationConfigurationName) {
-    extendsFrom(configurations.implementation.get())
-}
-
-configurations.named(benchmarkTest.runtimeOnlyConfigurationName) {
-    extendsFrom(configurations.runtimeOnly.get())
-}
-
-kotlin.target.compilations.getByName("liveTest").associateWith(
-    kotlin.target.compilations.getByName("main"),
-)
-
-kotlin.target.compilations.getByName("benchmarkTest").associateWith(
-    kotlin.target.compilations.getByName("main"),
-)
 
 tasks.withType<JavaCompile> { options.release.set(17) }
 
@@ -65,12 +82,16 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    "liveTestImplementation"(testFixtures(project(":core")))
-    "liveTestImplementation"(libs.junit)
-    "liveTestImplementation"(libs.kotlinx.coroutines.test)
-    "benchmarkTestImplementation"(testFixtures(project(":core")))
-    "benchmarkTestImplementation"(libs.junit)
-    "benchmarkTestImplementation"(libs.kotlinx.coroutines.test)
+    if (liveTest != null) {
+        "liveTestImplementation"(testFixtures(project(":core")))
+        "liveTestImplementation"(libs.junit)
+        "liveTestImplementation"(libs.kotlinx.coroutines.test)
+    }
+    if (benchmarkTest != null) {
+        "benchmarkTestImplementation"(testFixtures(project(":core")))
+        "benchmarkTestImplementation"(libs.junit)
+        "benchmarkTestImplementation"(libs.kotlinx.coroutines.test)
+    }
 }
 
 val coreTestMaxParallelForks =
@@ -82,6 +103,7 @@ val coreTestMaxParallelForks =
         ?: (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
 
 tasks.test {
+    enabled = hasUnitTestSources
     useJUnit()
     maxHeapSize = "1536m"
     maxParallelForks = coreTestMaxParallelForks
@@ -95,40 +117,44 @@ tasks.test {
     }
 }
 
-tasks.register<Test>("liveTest") {
-    description = "Runs live simulator tests against a real OpenSim or Second Life grid."
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    testClassesDirs = liveTest.output.classesDirs
-    classpath = liveTest.runtimeClasspath
-    useJUnit()
-    maxHeapSize = "4g"
-    // Serial: OpenSim/SL live tests share one simulator and avatar account,
-    // so parallel forks collide with LoginFailure.
-    maxParallelForks = 1
-    timeout.set(Duration.ofMinutes(20))
-    testLogging {
-        events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
-        exceptionFormat = TestExceptionFormat.FULL
-        showExceptions = true
-        showCauses = true
-        showStackTraces = true
+if (liveTest != null) {
+    tasks.register<Test>("liveTest") {
+        description = "Runs live simulator tests against a real OpenSim or Second Life grid."
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        testClassesDirs = liveTest.output.classesDirs
+        classpath = liveTest.runtimeClasspath
+        useJUnit()
+        maxHeapSize = "4g"
+        // Serial: OpenSim/SL live tests share one simulator and avatar account,
+        // so parallel forks collide with LoginFailure.
+        maxParallelForks = 1
+        timeout.set(Duration.ofMinutes(20))
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+            showExceptions = true
+            showCauses = true
+            showStackTraces = true
+        }
     }
 }
 
-tasks.register<Test>("benchmarkTest") {
-    description = "Runs opt-in wall-clock microbenchmark tests for :core in isolation."
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    testClassesDirs = benchmarkTest.output.classesDirs
-    classpath = benchmarkTest.runtimeClasspath
-    useJUnit()
-    maxHeapSize = "2g"
-    maxParallelForks = 1
-    timeout.set(Duration.ofMinutes(10))
-    testLogging {
-        events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
-        exceptionFormat = TestExceptionFormat.FULL
-        showExceptions = true
-        showCauses = true
-        showStackTraces = true
+if (benchmarkTest != null) {
+    tasks.register<Test>("benchmarkTest") {
+        description = "Runs opt-in wall-clock microbenchmark tests for :core in isolation."
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        testClassesDirs = benchmarkTest.output.classesDirs
+        classpath = benchmarkTest.runtimeClasspath
+        useJUnit()
+        maxHeapSize = "2g"
+        maxParallelForks = 1
+        timeout.set(Duration.ofMinutes(10))
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+            showExceptions = true
+            showCauses = true
+            showStackTraces = true
+        }
     }
 }
