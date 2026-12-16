@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">デフォルトリセット</string>
     <string name="camera_snap_set_angle">設定角度</string>
     <string name="capture_status_dismiss_cd">キャプチャ状態を閉じる</string>
+    <string name="chat_keyword_alert_badge">キーワード通知</string>
+    <string name="chat_keyword_alert_state_a11y">キーワード通知に一致</string>
     <string name="chat_link_clipboard_link_label">リンク集</string>
     <string name="chat_link_clipboard_message_label">チャットメッセージ</string>
     <string name="chat_link_copy_link">コピーリンク</string>

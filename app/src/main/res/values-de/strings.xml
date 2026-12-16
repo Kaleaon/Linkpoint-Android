@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">Standardabweichung zurücksetzen</string>
     <string name="camera_snap_set_angle">Senkwinkel</string>
     <string name="capture_status_dismiss_cd">Aufnahmestatus schließen</string>
+    <string name="chat_keyword_alert_badge">Stichwortalarm</string>
+    <string name="chat_keyword_alert_state_a11y">Stichwortalarm ausgelöst</string>
     <string name="chat_link_clipboard_link_label">Link</string>
     <string name="chat_link_clipboard_message_label">Chat-Nachricht</string>
     <string name="chat_link_copy_link">Kopierlink</string>

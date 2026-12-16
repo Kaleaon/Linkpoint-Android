@@ -52,6 +52,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,9 +71,12 @@ import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -88,16 +93,24 @@ internal const val SETTINGS_CONNECTION_PANEL_KEY = "settings_connection_panel"
 private const val TOTAL_NOTIFICATION_CHANNELS = 7
 
 @Composable
-internal fun resolveKeywordHighlightColor(style: KeywordHighlightStyle): Color {
+internal fun resolveKeywordAlertStyle(
+    style: KeywordHighlightStyle,
+    baseSurface: Color = MaterialTheme.colorScheme.surfaceContainer,
+): ResolvedKeywordAlertStyle {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    return when (style) {
-        KeywordHighlightStyle.AMBER -> lp.warn
-        KeywordHighlightStyle.PRIMARY -> cs.primary
-        KeywordHighlightStyle.TERTIARY -> cs.tertiary
-        KeywordHighlightStyle.ERROR -> cs.error
+    return remember(style, cs, lp, baseSurface) {
+        KeywordAlertStyleResolver.resolve(
+            style = style,
+            colorScheme = cs,
+            linkpointColors = lp,
+            baseSurface = baseSurface,
+        )
     }
 }
+
+@Composable
+internal fun resolveKeywordHighlightColor(style: KeywordHighlightStyle): Color = resolveKeywordAlertStyle(style).chipAccent
 
 /**
  * Top-level Keyword Alerts panel in Settings for configuring custom chat keywords, avatar name
@@ -209,7 +222,7 @@ internal fun KeywordAlertsSettingsPanel(
     }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
-    val highlightAccent = resolveKeywordHighlightColor(config.highlightStyle)
+    val highlightStyle = resolveKeywordAlertStyle(config.highlightStyle)
     val previewKeywordsFallback = stringResource(R.string.settings_keyword_alerts_input_placeholder)
     val previewMatcher = remember(config, host.session.selfName, previewKeywordsFallback) {
         val previewConfig = if (config.rawKeywords.isBlank() && !config.includeAvatarName) {
@@ -222,6 +235,10 @@ internal fun KeywordAlertsSettingsPanel(
         KeywordAlertMatcher.compile(previewConfig, host.session.selfName)
     }
     val previewBody = stringResource(R.string.settings_keyword_alerts_preview_body)
+    val isPreviewMatch = remember(previewMatcher, previewBody) {
+        previewMatcher.findMatchesForPreview(previewBody).isNotEmpty()
+    }
+    val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
 
     ThemedToolPanel(
         title = keywordAlertsTitle,
@@ -325,10 +342,18 @@ internal fun KeywordAlertsSettingsPanel(
         }
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = highlightAccent.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, highlightAccent.copy(alpha = 0.85f)),
+            color = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
+            border = BorderStroke(
+                1.dp,
+                if (isPreviewMatch) highlightStyle.bubbleBorder else cs.outlineVariant,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics {
+                    if (isPreviewMatch) {
+                        stateDescription = keywordAlertStateA11y
+                    }
+                }
                 .testTag("settings_keyword_alerts_preview_bubble"),
         ) {
             Column(
@@ -336,6 +361,7 @@ internal fun KeywordAlertsSettingsPanel(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -343,9 +369,10 @@ internal fun KeywordAlertsSettingsPanel(
                         text = stringResource(R.string.settings_keyword_alerts_preview_sender),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = if (isPreviewMatch) highlightStyle.bodyText else cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
                         text = "· ${stringResource(R.string.settings_keyword_alerts_preview_time)}",
@@ -354,44 +381,51 @@ internal fun KeywordAlertsSettingsPanel(
                         maxLines = 1,
                         softWrap = false,
                     )
+                    if (isPreviewMatch) {
+                        KeywordAlertBadge(
+                            style = highlightStyle,
+                            modifier = Modifier.testTag("settings_keyword_alerts_preview_badge"),
+                        )
+                    }
                 }
                 LinkifiedMessageText(
                     messageId = "settings_keyword_preview",
                     rawText = previewBody,
                     onLinkClick = {},
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = if (isPreviewMatch) highlightStyle.bodyText else cs.onSurface,
                     keywordMatcher = previewMatcher,
-                    keywordHighlightColor = highlightAccent,
+                    keywordHighlightColor = highlightStyle.spanForeground,
+                    keywordAlertStyle = highlightStyle,
                     ignoreKeywordScope = true,
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_keyword_alerts_tone_actions"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ThemedButton(
                 onClick = ::launchTonePicker,
                 enabled = config.enabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.testTag("settings_keyword_alerts_choose_tone"),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_keyword_alerts_choose_tone"),
             ) {
                 Column(horizontalAlignment = Alignment.Start) {
                     Text(
                         text = stringResource(R.string.sound_notif_choose_tone),
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = resolvedToneTitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -400,7 +434,9 @@ internal fun KeywordAlertsSettingsPanel(
                 enabled = config.enabled && !isSilent,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("settings_keyword_alerts_preview_tone"),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_keyword_alerts_preview_tone"),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
@@ -410,22 +446,19 @@ internal fun KeywordAlertsSettingsPanel(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.sound_notif_preview),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.weight(1f))
             ThemedButton(
                 onClick = ::openChannelSettings,
                 enabled = config.enabled,
                 variant = ThemedButtonVariant.TEXT,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("settings_keyword_alerts_os_settings"),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_keyword_alerts_os_settings"),
             ) {
                 Text(
                     text = stringResource(R.string.sound_notif_os_settings),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

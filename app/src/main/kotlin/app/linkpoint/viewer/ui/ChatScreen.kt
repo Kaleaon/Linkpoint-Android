@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,12 +79,15 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -497,7 +501,7 @@ private fun LocalChat(
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
     }
-    val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
+    val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     val scope = rememberCoroutineScope()
@@ -616,7 +620,8 @@ private fun LocalChat(
             onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
             keywordMatcher = keywordMatcher,
             keywordScope = KeywordAlertScope.LOCAL_CHAT,
-            keywordHighlightColor = keywordHighlightColor,
+            keywordHighlightColor = keywordAlertStyle.spanForeground,
+            keywordAlertStyle = keywordAlertStyle,
         )
         if (showReplyLanguagePicker) {
             TranslationTargetLanguageSheet(
@@ -1310,7 +1315,7 @@ private fun Messages(
                 val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
                     KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
                 }
-                val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
+                val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                 val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
                 TranscriptList(
                     messages = transcriptMessages,
@@ -1325,7 +1330,8 @@ private fun Messages(
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                     keywordMatcher = keywordMatcher,
                     keywordScope = KeywordAlertScope.PRIVATE_IM,
-                    keywordHighlightColor = keywordHighlightColor,
+                    keywordHighlightColor = keywordAlertStyle.spanForeground,
+                    keywordAlertStyle = keywordAlertStyle,
                     onAcceptLure = { lure ->
                         val _ = runConnectedSessionAction(
                             session = host.session,
@@ -1528,7 +1534,7 @@ internal fun ConferenceInvitationBanner(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConferenceConversationView(
+internal fun ConferenceConversationView(
     host: ViewerHost,
     conference: ConferenceSession,
     entries: List<ConferenceChatEntry>,
@@ -1546,7 +1552,12 @@ private fun ConferenceConversationView(
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
     }
-    val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
+    val look = LocalLinkpointLook.current
+    val keywordAlertStyle = resolveKeywordAlertStyle(
+        style = keywordAlertConfig.highlightStyle,
+        baseSurface = look.cardSurface,
+    )
+    val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
     val visibleEntries = remember(entries, mutedIds) {
         entries.filter { e -> e.fromId == null || e.fromId !in mutedIds }
     }
@@ -1638,13 +1649,20 @@ private fun ConferenceConversationView(
                         !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
                     }
                     ThemedCard(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                if (isKeywordMatch) {
+                                    stateDescription = keywordAlertStateA11y
+                                }
+                            }
+                            .testTag("conference_message_row_${line.id}"),
                         containerColor = when {
-                            isKeywordMatch -> keywordHighlightColor.copy(alpha = 0.14f)
+                            isKeywordMatch -> keywordAlertStyle.bubbleSurface
                             line.outgoing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
                             else -> null
                         },
-                        border = if (isKeywordMatch) BorderStroke(1.dp, keywordHighlightColor.copy(alpha = 0.85f)) else null,
+                        border = if (isKeywordMatch) BorderStroke(1.dp, keywordAlertStyle.bubbleBorder) else null,
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1662,8 +1680,15 @@ private fun ConferenceConversationView(
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
+                                if (isKeywordMatch) {
+                                    KeywordAlertBadge(
+                                        style = keywordAlertStyle,
+                                        modifier = Modifier.testTag("conference_keyword_alert_badge_${line.id}"),
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
                                 Text(
                                     text = ts,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1677,12 +1702,13 @@ private fun ConferenceConversationView(
                                 rawText = line.text,
                                 onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (isKeywordMatch) keywordAlertStyle.bodyText else MaterialTheme.colorScheme.onSurface,
                                 resolveAgentName = { host.session.knownName(it) },
                                 resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                                 keywordMatcher = if (!line.outgoing) keywordMatcher else null,
                                 keywordScope = KeywordAlertScope.PRIVATE_IM,
-                                keywordHighlightColor = keywordHighlightColor,
+                                keywordHighlightColor = keywordAlertStyle.spanForeground,
+                                keywordAlertStyle = keywordAlertStyle,
                             )
                         }
                     }
@@ -2296,7 +2322,7 @@ private fun GroupsChat(
                     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
                         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
                     }
-                    val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
+                    val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val isWide = maxWidth >= 600.dp
                         val transcriptMessages = remember(lines) { lines.map(GroupChatEntry::toTranscriptMessage) }
@@ -2313,7 +2339,8 @@ private fun GroupsChat(
                                 onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                                 keywordMatcher = keywordMatcher,
                                 keywordScope = KeywordAlertScope.GROUP_CHAT,
-                                keywordHighlightColor = keywordHighlightColor,
+                                keywordHighlightColor = keywordAlertStyle.spanForeground,
+                                keywordAlertStyle = keywordAlertStyle,
                                 onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
                                 onToggleBlock = { senderId, senderName, _, currentlyMuted ->
                                     val _ = runConnectedSessionAction(
@@ -2641,9 +2668,18 @@ internal fun TranscriptList(
     keywordMatcher: KeywordAlertMatcher? = null,
     keywordScope: KeywordAlertScope? = null,
     keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
+    keywordAlertStyle: ResolvedKeywordAlertStyle? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val resolvedAlertStyle = remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
+        keywordAlertStyle ?: KeywordAlertStyleResolver.resolveFromAccent(
+            rawAccent = keywordHighlightColor,
+            baseSurface = cs.surfaceContainer,
+            onSurface = cs.onSurface,
+        )
+    }
+    val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
@@ -2748,14 +2784,16 @@ internal fun TranscriptList(
                     keywordMatcher.matches(msg.bodyText, keywordScope)
             }
             val bubbleBg = when {
-                isKeywordMatch -> keywordHighlightColor.copy(alpha = if (msg.isHistorical) 0.08f else 0.14f)
+                isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
+                isKeywordMatch -> resolvedAlertStyle.bubbleSurface
                 msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
                 msg.isHistorical -> cs.surfaceContainerLow
                 msg.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
                 else -> cs.surfaceContainer
             }
             val bubbleBorder = when {
-                isKeywordMatch -> keywordHighlightColor.copy(alpha = if (msg.isHistorical) 0.55f else 0.85f)
+                isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleBorder
+                isKeywordMatch -> resolvedAlertStyle.bubbleBorder
                 msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.24f)
                 msg.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
                 msg.outgoing -> cs.primary.copy(alpha = 0.35f)
@@ -2767,7 +2805,12 @@ internal fun TranscriptList(
                 msg.outgoing -> cs.primary
                 else -> cs.onSurface
             }
-            val bodyColor = if (msg.isHistorical) cs.onSurface.copy(alpha = 0.86f) else cs.onSurface
+            val bodyColor = when {
+                isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBodyText
+                isKeywordMatch -> resolvedAlertStyle.bodyText
+                msg.isHistorical -> cs.onSurface.copy(alpha = 0.86f)
+                else -> cs.onSurface
+            }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -2799,6 +2842,13 @@ internal fun TranscriptList(
                         maxLines = 1,
                         softWrap = false,
                     )
+                    if (isKeywordMatch) {
+                        Spacer(Modifier.width(6.dp))
+                        KeywordAlertBadge(
+                            style = resolvedAlertStyle,
+                            modifier = Modifier.testTag("chat_keyword_alert_badge_${msg.id}"),
+                        )
+                    }
                 }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -2807,6 +2857,11 @@ internal fun TranscriptList(
                     modifier = Modifier
                         .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
                         .clip(MaterialTheme.shapes.medium)
+                        .semantics {
+                            if (isKeywordMatch) {
+                                stateDescription = keywordAlertStateA11y
+                            }
+                        }
                         .combinedClickable(
                             onClick = openActions,
                             onLongClick = openActions,
@@ -2834,7 +2889,8 @@ internal fun TranscriptList(
                                 resolveGroupName = resolveGroupName,
                                 keywordMatcher = if (!msg.outgoing && !isMuted) keywordMatcher else null,
                                 keywordScope = keywordScope,
-                                keywordHighlightColor = keywordHighlightColor,
+                                keywordHighlightColor = resolvedAlertStyle.spanForeground,
+                                keywordAlertStyle = resolvedAlertStyle,
                             )
                             if (translationState != null) {
                                 InlineTranslationFooter(

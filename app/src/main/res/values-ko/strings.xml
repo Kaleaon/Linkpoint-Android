@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">초기 설정</string>
     <string name="camera_snap_set_angle">세트 각</string>
     <string name="capture_status_dismiss_cd">캡처 상태 닫기</string>
+    <string name="chat_keyword_alert_badge">키워드 알림</string>
+    <string name="chat_keyword_alert_state_a11y">키워드 알림 일치</string>
     <string name="chat_link_clipboard_link_label">팟캐스트</string>
     <string name="chat_link_clipboard_message_label">채팅 메시지</string>
     <string name="chat_link_copy_link">관련 링크</string>

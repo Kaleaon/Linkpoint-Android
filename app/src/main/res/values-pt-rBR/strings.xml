@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">Reiniciar padrão</string>
     <string name="camera_snap_set_angle">Defina o ângulo</string>
     <string name="capture_status_dismiss_cd">Dispensar status da captura</string>
+    <string name="chat_keyword_alert_badge">Alerta de palavra-chave</string>
+    <string name="chat_keyword_alert_state_a11y">Palavra-chave correspondente</string>
     <string name="chat_link_clipboard_link_label">Link</string>
     <string name="chat_link_clipboard_message_label">Mensagem de Chat.</string>
     <string name="chat_link_copy_link">Copiar link</string>
