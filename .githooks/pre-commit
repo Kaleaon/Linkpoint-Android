@@ -164,6 +164,7 @@ if ! ./gradlew \
     :app:checkDebugAarMetadata \
     :app:checkReleaseAarMetadata \
     :app:lintDebug \
+    :app:lintRelease \
     --dependency-verification=strict \
     --build-cache; then
     echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes." >&2

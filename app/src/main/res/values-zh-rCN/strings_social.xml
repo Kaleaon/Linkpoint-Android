@@ -258,6 +258,7 @@
     <string name="social_info_filter_all">全部( A)</string>
     <string name="social_info_filter_destination_folders">过滤目标文件夹</string>
     <string name="social_info_filter_destination_folders_2">过滤目标文件夹…</string>
+    <string name="social_info_folder_fallback">文件夹</string>
     <string name="social_info_folder_name">文件夹名称</string>
     <string name="social_info_group_notices_count">集体通知(%1$d)</string>
     <string name="social_info_has_attachment_suffix">\" • 有附件 \"</string>
@@ -288,6 +289,13 @@
     <string name="social_info_protected_system_folders">被保护的系统文件夹不能被重新命名,移动,或被删除.</string>
     <string name="social_info_read">读取</string>
     <string name="social_info_read_notecard">读取便笺卡</string>
+    <string name="social_info_remove_folder_chip">脱下</string>
+    <string name="social_info_remove_folder_failed_fallback">无法从「%1$s」脱下物品。</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="other">已从「%2$s」脱下 %1$d 件物品。</item>
+    </plurals>
+    <string name="social_info_remove_from_current_outfit">从当前装束中脱下</string>
+    <string name="social_info_remove_from_current_outfit_desc">脱下此文件夹中已穿戴的衣物、附件和手势</string>
     <string name="social_info_remove_from_layer">从 %1$s 删除</string>
     <string name="social_info_rename">重命名( E)</string>
     <string name="social_info_required_body_part_cannot_be">没有替换就无法去除必需的机体部件</string>

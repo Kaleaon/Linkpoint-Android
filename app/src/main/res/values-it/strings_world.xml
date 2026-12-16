@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
     <string name="outfits_avatar_health_open_button">Apri</string>
+    <string name="outfits_remove_folder_failed_fallback">Impossibile rimuovere %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">Rimosso %1$s</string>
     <string name="planet_action_backward_cd">Indietro</string>
     <string name="planet_action_fly">Vola</string>
     <string name="planet_action_fly_active">Vola ✓</string>
@@ -626,6 +628,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Fissa outfit</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Aggiorna miniatura</string>
+    <string name="world_outfit_lookbook_remove">Rimuovi</string>
     <string name="world_outfit_lookbook_search_cd">Cerca outfit</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Nessuna istantanea della vista disponibile per acquisire una miniatura.</string>
     <string name="world_outfit_lookbook_thumb_updated">Miniatura aggiornata per "%1$s"</string>
@@ -634,6 +637,7 @@
     <string name="world_phototools_atmosphere_aurora">Atmosfera e aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Meteo dinamico Aurora</string>
     <string name="world_phototools_bloom_strength">Intensità bloom</string>
+    <string name="world_phototools_camera_preset_name">Nome del preset telecamera</string>
     <string name="world_phototools_camera_roll">Rollio telecamera</string>
     <string name="world_phototools_cinematic_look_studio">Look cinematografico e studio</string>
     <string name="world_phototools_delete_look">Elimina look</string>
@@ -646,6 +650,7 @@
     <string name="world_phototools_lightning_activity">Attività fulmini</string>
     <string name="world_phototools_look_name">Nome look</string>
     <string name="world_phototools_midtones">Mezzitoni</string>
+    <string name="world_phototools_overwrite_preset">Sovrascrivi preset</string>
     <string name="world_phototools_precipitation_intensity">Intensità precipitazioni</string>
     <string name="world_phototools_quality_aa_label">Anti-aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e SSR sono in pausa mentre il Risparmio energetico è attivo.</string>
@@ -671,13 +676,17 @@
     <string name="world_phototools_tone">Tono: %1$s</string>
     <string name="world_phototools_white_balance">Bilanciamento del bianco</string>
     <string name="world_phototools_wind_strength">Forza vento</string>
+    <string name="world_places_action_copy_slurl">Copia SLurl</string>
     <string name="world_places_action_delete">Elimina</string>
     <string name="world_places_action_edit">Modifica</string>
-    <string name="world_places_action_preview_on_map">Anteprima sulla mappa</string>
+    <string name="world_places_action_rename">Rinomina</string>
+    <string name="world_places_action_share_qr">Condividi QR</string>
     <string name="world_places_action_share_slurl">Mostra QR / Copia SLurl</string>
+    <string name="world_places_action_show_on_map">Mostra sulla mappa</string>
     <string name="world_places_clear_history">Cancella cronologia</string>
     <string name="world_places_create_landmark_cd">Crea segnaposto qui</string>
     <string name="world_places_delete_landmark_message">Spostare \"%1$s\" nel Cestino?</string>
+    <string name="world_places_delete_landmark_permanent_message">Eliminare definitivamente \"%1$s\"?</string>
     <string name="world_places_delete_landmark_title">Eliminare il segnaposto?</string>
     <string name="world_places_destinations_hint">Tocca un link SLurl per teletrasportarti</string>
     <string name="world_places_destinations_open_fullscreen">Apri a schermo intero</string>
@@ -695,12 +704,16 @@
     <string name="world_places_landmark_created_pinned">Segnaposto salvato e aggiunto ai Preferiti</string>
     <string name="world_places_landmark_delete_failed">Impossibile eliminare il segnaposto.</string>
     <string name="world_places_landmark_deleted">Segnaposto spostato nel Cestino</string>
+    <string name="world_places_landmark_deleted_permanently">Segnaposto eliminato</string>
     <string name="world_places_landmark_description_label">Descrizione (facoltativa)</string>
+    <string name="world_places_landmark_pending">Le coordinate del segnaposto sono ancora in caricamento. Riprova tra un momento.</string>
     <string name="world_places_landmark_readonly">I segnaposto della libreria sono di sola lettura.</string>
     <string name="world_places_landmark_unresolved">Le coordinate del segnaposto non sono ancora disponibili.</string>
     <string name="world_places_landmark_update_failed">Impossibile aggiornare il segnaposto.</string>
     <string name="world_places_landmark_updated">Segnaposto aggiornato</string>
     <string name="world_places_no_favorites_chip">Fissa preferiti in Luoghi</string>
+    <string name="world_places_save_here">Salva qui</string>
+    <string name="world_places_slurl_copied">SLurl copiato negli appunti</string>
     <string name="world_places_tab_destinations">Destinazioni</string>
     <string name="world_places_tab_favorites">Preferiti</string>
     <string name="world_places_tab_history">Cronologia</string>
