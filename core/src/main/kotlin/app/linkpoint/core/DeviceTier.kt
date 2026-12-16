@@ -146,7 +146,7 @@ data class DeviceTierDefaults(
             maxDrawnObjects = 500,
             vramBudgetMb = 128,
             lodFactor = 0.75f,
-            maxAvatarComplexity = 50_000,
+            maxAvatarComplexity = 35_000,
             shadowResolutionScale = 0.5f,
             frameRateCapKey = FRAME_RATE_CAP_30_KEY,
             predictiveTexturePreloading = false,

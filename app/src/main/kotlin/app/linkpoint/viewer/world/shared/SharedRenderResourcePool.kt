@@ -496,7 +496,6 @@ class SharedRenderResourcePool(
         distanceSq: Float,
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
-        prepareTopDownSlab: Boolean = false,
         enqueueGpuUploadIfPooled: Boolean = false,
     ): SharedTextureEntry? = textureStreamer.requestStreamAsync(
         fetcher = fetcher,
@@ -505,7 +504,6 @@ class SharedRenderResourcePool(
         distanceSq = distanceSq,
         targetMaxDimension = targetMaxDimension,
         highPriority = highPriority,
-        prepareTopDownSlab = prepareTopDownSlab,
         enqueueGpuUploadIfPooled = enqueueGpuUploadIfPooled,
     )
 
@@ -515,14 +513,12 @@ class SharedRenderResourcePool(
         id: UUID,
         targetMaxDimension: Int = TextureFetcher.DEFAULT_PRELOAD_MIP_DIM,
         priorityScore: Float = 0f,
-        prepareTopDownSlab: Boolean = false,
         usageHint: PredictiveTextureUsageHint? = null,
     ): Boolean = textureStreamer.prefetchMipAsync(
         fetcher = fetcher,
         id = id,
         targetMaxDimension = targetMaxDimension,
         priorityScore = priorityScore,
-        prepareTopDownSlab = prepareTopDownSlab,
         usageHint = usageHint,
     )
 
@@ -531,12 +527,10 @@ class SharedRenderResourcePool(
         fetcher: TextureFetcher,
         maxDispatches: Int = SharedTextureStreamer.DEFAULT_MAX_DISPATCHES,
         maxConcurrentPrefetchActive: Int = SharedTextureStreamer.DEFAULT_MAX_CONCURRENT_PREFETCH_ACTIVE,
-        prepareTopDownSlab: Boolean = false,
     ): Int = textureStreamer.pumpAsyncStreams(
         fetcher = fetcher,
         maxDispatches = maxDispatches,
         maxConcurrentPrefetchActive = maxConcurrentPrefetchActive,
-        prepareTopDownSlab = prepareTopDownSlab,
     )
 
     fun enqueueReadyForGpuIfPooled(
