@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
@@ -441,6 +442,7 @@ internal class GlesEnvironmentPasses(
         timeSeconds: Float,
         aurora: AuroraAtmosphereFrame,
         directToneMap: Boolean = true,
+        allowAurora: Boolean = true,
     ) {
         if (program == null || skyVbo == 0 || skyIbo == 0) return
         val activeHorizon =
@@ -460,7 +462,7 @@ internal class GlesEnvironmentPasses(
         GLES20.glUniform4fv(program.uniform("uCloudTint"), 1, cloudTint, 0)
         GLES20.glUniform1f(program.uniform("uStarIntensity"), starIntensity)
         GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
-        GLES20.glUniform1f(program.uniform("uAuroraStrength"), aurora.auroraStrength)
+        GLES20.glUniform1f(program.uniform("uAuroraStrength"), if (allowAurora) aurora.auroraStrength else 0f)
         GLES20.glUniform1f(program.uniform("uAuroraPhase"), aurora.auroraPhase)
         GLES20.glUniform3fv(program.uniform("uAuroraPrimary"), 1, aurora.auroraPrimaryColor, 0)
         GLES20.glUniform3fv(program.uniform("uAuroraSecondary"), 1, aurora.auroraSecondaryColor, 0)
@@ -784,7 +786,7 @@ internal class GlesEnvironmentPasses(
         timeSeconds: Float,
         lighting: Lighting,
         cameraPos: FloatArray,
-        waterPrims: List<Pair<GlesMeshBuffer, FloatArray>>,
+        waterPrims: Collection<GlesWaterPrimRenderer.GlesPrimWater>,
     ) {
         if (program == null) return
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -793,17 +795,25 @@ internal class GlesEnvironmentPasses(
         GLES20.glDisable(GLES20.GL_CULL_FACE)
 
         program.use()
+        val uModelLoc = program.uniform("uModel")
+        val uTimeLoc = program.uniform("uTime")
+        val uWaterHeightLoc = program.uniform("uWaterHeight")
+        val uFogColorLoc = program.uniform("uFogColor")
+        val uFogDensityLoc = program.uniform("uFogDensity")
+        val uFresnelLoc = program.uniform("uFresnelParams")
+        val uWaveDirsLoc = program.uniform("uWaveDirs")
+
         GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
-        GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
+        GLES20.glUniform1f(uTimeLoc, timeSeconds)
         GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
-        GLES20.glUniform1f(program.uniform("uWaterHeight"), waterHeight)
-        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, lighting.fogColor, 0)
-        GLES20.glUniform1f(program.uniform("uFogDensity"), lighting.fogDensity)
+        GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
+        GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
+        GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
         GLES20.glUniform3fv(program.uniform("uSkyColor"), 1, lighting.sky, 0)
         GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
         GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
-        GLES20.glUniform2fv(program.uniform("uFresnelParams"), 1, waterFresnel, 0)
-        GLES20.glUniform4fv(program.uniform("uWaveDirs"), 1, waterWaveDirs, 0)
+        GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
+        GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         val hasNorm = waterNormalGlId != 0
@@ -816,7 +826,7 @@ internal class GlesEnvironmentPasses(
         if (waterVbo != 0 && waterIbo != 0) {
             Matrix.setIdentityM(waterModelMatrix, 0)
             waterModelMatrix[14] = waterHeight
-            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, waterModelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, waterVbo)
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, waterIbo)
             val locPos = program.attrib("aPosition")
@@ -837,9 +847,27 @@ internal class GlesEnvironmentPasses(
         }
 
         // 2. Marked water prims (Killer Frost / studio water prims)
-        for ((mesh, modelMat) in waterPrims) {
-            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, modelMat, 0)
-            GlesGeometryBuilder.drawMesh(program, mesh)
+        if (waterPrims.isNotEmpty()) {
+            for (prim in waterPrims) {
+                Matrix.setIdentityM(waterModelMatrix, 0)
+                waterModelMatrix[14] = prim.waterLevel
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
+                GLES20.glUniform1f(uWaterHeightLoc, prim.waterLevel)
+                GLES20.glUniform1f(uTimeLoc, if (prim.dynamicWaves) timeSeconds * prim.timeScale else 0f)
+                GLES20.glUniform3fv(uFogColorLoc, 1, prim.fogColor, 0)
+                GLES20.glUniform1f(uFogDensityLoc, prim.fogDensity)
+                GLES20.glUniform2fv(uFresnelLoc, 1, prim.fresnelParams, 0)
+                GLES20.glUniform4fv(uWaveDirsLoc, 1, prim.waveDirs, 0)
+                GlesGeometryBuilder.drawMesh(program, prim.surfaceBuffer)
+            }
+
+            // Restore region water uniforms after per-prim overrides.
+            GLES20.glUniform1f(uTimeLoc, timeSeconds)
+            GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
+            GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
+            GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
+            GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
+            GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
         }
 
         GLES20.glDepthMask(true)
@@ -1693,7 +1721,8 @@ internal class GlesHudPass(
                 for (i in m.faces.indices) {
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                    val texId = GlesHudDrawPlanner.preloadTextureId(app) ?: continue
+                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId) ?: continue
                     if (!textures.isResidentFull(texId)) {
                         textures.enqueuePriority(
                             id = texId,
@@ -1738,6 +1767,7 @@ internal class GlesHudPass(
                 for (i in m.faces.indices) {
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                     candidates += GlesHudFaceCandidate(
                         orderIndex = orderIndex,
                         viewZ = viewZ,
@@ -1746,6 +1776,7 @@ internal class GlesHudPass(
                         appearance = app,
                         faceIndex = buf.faceIndex,
                         textureAnim = liveObj.textureAnim,
+                        mediaTextureId = mediaId,
                     )
                 }
             }
@@ -1755,7 +1786,7 @@ internal class GlesHudPass(
             candidates = candidates,
             whiteTextureId = textures.whiteTextureId,
             resolveTexture = { texId ->
-                textures.peekResident(texId) ?: textures.get(texId, highPriority = true)
+                textures.get(texId, highPriority = true)
             },
             elapsedSeconds = elapsedSeconds,
         )
@@ -1995,6 +2026,7 @@ internal data class GlesHudFaceCandidate<T>(
     val appearance: FaceAppearance?,
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
+    val mediaTextureId: UUID? = null,
 )
 
 internal data class GlesHudDrawCommand<T>(
@@ -2047,10 +2079,11 @@ internal object GlesHudDrawPlanner {
     private val DEFAULT_WHITE = floatArrayOf(1f, 1f, 1f, 1f)
     private val DEFAULT_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, DEFAULT_WHITE, 1f, 1f, 0f)
 
-    /** Returns the texture UUID to pre-upload for [app], skipping unset and invisible sentinel textures. */
-    fun preloadTextureId(app: FaceAppearance?): UUID? {
-        if (app?.hasTexture != true) return null
-        val texId = app.textureId
+    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId], skipping unset and invisible sentinel textures. */
+    fun preloadTextureId(app: FaceAppearance?, mediaTextureId: UUID? = null): UUID? {
+        val rawTexId = if (app?.hasTexture == true) app.textureId else null
+        val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
+        val texId = effectiveBaseColorTexture(null, rawTexId, sanitizedMediaId) ?: return null
         return if (AvatarTextureSlots.isInvisibleTexture(texId)) null else texId
     }
 
@@ -2077,7 +2110,9 @@ internal object GlesHudDrawPlanner {
             }
             val c = app?.color ?: DEFAULT_WHITE
             if (c[3] < 0.01f) continue
-            val texId = if (app?.hasTexture == true) app.textureId else null
+            val rawTexId = if (app?.hasTexture == true) app.textureId else null
+            val sanitizedMediaId = candidate.mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
+            val texId = effectiveBaseColorTexture(null, rawTexId, sanitizedMediaId)
             if (AvatarTextureSlots.isInvisibleTexture(texId)) continue
             val tex = texId?.let(resolveTexture)
             if (tex?.isFullyTransparent == true) continue

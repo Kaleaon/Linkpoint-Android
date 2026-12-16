@@ -815,4 +815,87 @@ class AvatarSitHandshakeTest {
             }
         }
     }
+
+    @Test
+    fun concurrentAutoPilotSitResponseWithinStopDistanceDoesNotDeadlockWithStandAndGroundSit() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Lock Race", "pw", deviceId = "sit-lock-race"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val startPos = session.agentPosition.awaitStateValue(what = "agent position initialized") { it }
+                val nearTarget = Vec3(startPos.x + 0.5f, startPos.y, startPos.z)
+                val benchId = UUID(0x1234, 1L)
+                val responsesIssued = java.util.concurrent.atomic.AtomicInteger(0)
+
+                grid.sitResponseProvider = { id, _ ->
+                    responsesIssued.incrementAndGet()
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = true,
+                        sitPosition = nearTarget,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                val startLatch = java.util.concurrent.CountDownLatch(1)
+                val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+                val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+                val contenderIterations = java.util.concurrent.atomic.AtomicInteger(0)
+
+                val contender = kotlin.concurrent.thread(name = "sit-lock-contender") {
+                    try {
+                        startLatch.await()
+                        while (!stop.get()) {
+                            val _ = session.standUp()
+                            val _ = session.sitOnGround()
+                            contenderIterations.incrementAndGet()
+                        }
+                    } catch (t: Throwable) {
+                        val _ = failure.compareAndSet(null, t)
+                    }
+                }
+
+                val driver = kotlin.concurrent.thread(name = "sit-lock-driver") {
+                    try {
+                        startLatch.await()
+                        repeat(150) {
+                            val _ = session.sitOn(benchId)
+                            Thread.yield()
+                        }
+                    } catch (t: Throwable) {
+                        val _ = failure.compareAndSet(null, t)
+                    }
+                }
+
+                try {
+                    startLatch.countDown()
+                    driver.join(10_000L)
+                    assertFalse("Driver thread timed out (possible autoPilotLock/sitStateLock deadlock)", driver.isAlive)
+                    grid.awaitCondition(timeoutMs = 5_000L, what = "autoPilot sit responses processed") {
+                        responsesIssued.get() > 0 && contenderIterations.get() > 0
+                    }
+                } finally {
+                    stop.set(true)
+                    contender.join(10_000L)
+                }
+
+                assertFalse("Contender thread timed out (possible autoPilotLock/sitStateLock deadlock)", contender.isAlive)
+                assertNull("Unexpected exception during concurrent sit/stand stress: ${failure.get()}", failure.get())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

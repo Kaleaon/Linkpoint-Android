@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -91,6 +90,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
@@ -158,7 +158,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
-import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 private val groupNoticeTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -228,6 +227,7 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardBody by remember { mutableStateOf<String?>(null) }
     var notecardEmbeddedItemsBlock by remember { mutableStateOf<ByteArray?>(null) }
     var notecardEmbeddedItemCount by remember { mutableIntStateOf(0) }
+    var notecardEmbeddedItems by remember { mutableStateOf<List<NotecardEmbeddedItem>>(emptyList()) }
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
@@ -530,11 +530,13 @@ fun InventoryScreen(host: ViewerHost) {
         notecardBody = null
         notecardEmbeddedItemsBlock = null
         notecardEmbeddedItemCount = 0
+        notecardEmbeddedItems = emptyList()
         try {
             val parsed = host.session.fetchNotecard(card)
             notecardBody = parsed.bodyText
             notecardEmbeddedItemsBlock = parsed.embeddedItemsBlock
             notecardEmbeddedItemCount = parsed.embeddedItemCount
+            notecardEmbeddedItems = parsed.embeddedItems
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -557,6 +559,7 @@ fun InventoryScreen(host: ViewerHost) {
                 initialText = existing.bodyText,
                 embeddedItemsBlock = existing.embeddedItemsBlock,
                 embeddedItemCount = existing.embeddedItemCount,
+                embeddedItems = existing.embeddedItems,
             )
         } catch (e: CancellationException) {
             throw e
@@ -1393,13 +1396,18 @@ fun InventoryScreen(host: ViewerHost) {
                             active = true,
                             onClick = {
                                 val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
                                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                                        if (ok.itemCount > 0) {
-                                            "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
-                                        } else {
-                                            "No wearable or attachable items found in \"$folderName\"."
+                                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                                        when {
+                                            libraryDetail != null -> libraryDetail
+
+                                            ok.itemCount > 0 ->
+                                                "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+
+                                            else -> "No wearable or attachable items found in \"$folderName\"."
                                         }
                                     }
                                 }
@@ -1411,13 +1419,18 @@ fun InventoryScreen(host: ViewerHost) {
                             icon = Icons.Filled.Layers,
                             onClick = {
                                 val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
                                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                                        if (ok.itemCount > 0) {
-                                            "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
-                                        } else {
-                                            "No wearable or attachable items found in \"$folderName\"."
+                                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                                        when {
+                                            libraryDetail != null -> libraryDetail
+
+                                            ok.itemCount > 0 ->
+                                                "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+
+                                            else -> "No wearable or attachable items found in \"$folderName\"."
                                         }
                                     }
                                 }
@@ -1680,14 +1693,20 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onWearFolderOutfit = { folder, replace ->
                 activeSheetTarget = null
+                val isLibraryFolder = inv.isLibraryFolder(folder.id)
                 uiScope.launch {
                     val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                        val verb = if (replace) "Wearing" else "Added"
-                        if (ok.itemCount > 0) {
-                            "$verb ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"${folder.name}\"."
+                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                        if (libraryDetail != null) {
+                            libraryDetail
                         } else {
-                            "No wearable or attachable items found in \"${folder.name}\"."
+                            val verb = if (replace) "Wearing" else "Added"
+                            if (ok.itemCount > 0) {
+                                "$verb ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"${folder.name}\"."
+                            } else {
+                                "No wearable or attachable items found in \"${folder.name}\"."
+                            }
                         }
                     }
                 }
@@ -2253,111 +2272,40 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Notecard UTF-8 Reader Modal (with embedded SLurl extraction)
+    // Notecard UTF-8 Reader Bottom Sheet (with embedded items copy & SLurl extraction)
     readingNotecard?.let { notecard ->
-        ThemedDialog(
+        NotecardReaderBottomSheet(
+            notecardKey = notecard.id to notecardReloadNonce,
             title = notecard.name,
-            onDismissRequest = { readingNotecard = null },
-            modifier = Modifier.testTag("inventory_notecard_reader_modal"),
-            scrollableBody = false,
-            confirmButton = {
-                if (notecardError != null && !notecardLoading) {
-                    ThemedButton(onClick = { notecardReloadNonce++ }) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                } else if (!notecardLoading && notecardBody != null && !inv.isLibraryItem(notecard)) {
-                    ThemedButton(
-                        onClick = {
-                            val currentBody = notecardBody ?: return@ThemedButton
-                            readingNotecard = null
-                            notecardEditorMode = NotecardEditMode.Edit(
-                                item = notecard,
-                                initialText = currentBody,
-                                embeddedItemsBlock = notecardEmbeddedItemsBlock,
-                                embeddedItemCount = notecardEmbeddedItemCount,
-                            )
-                        },
-                        modifier = Modifier.testTag("inventory_notecard_edit_button"),
-                    ) {
-                        Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.social_info_edit))
-                    }
-                }
+            loading = notecardLoading,
+            error = notecardError,
+            body = notecardBody,
+            embeddedItems = notecardEmbeddedItems,
+            canEdit = !inv.isLibraryItem(notecard),
+            onDismiss = { readingNotecard = null },
+            onRetryLoad = { notecardReloadNonce++ },
+            onEdit = {
+                val currentBody = notecardBody ?: return@NotecardReaderBottomSheet
+                readingNotecard = null
+                notecardEditorMode = NotecardEditMode.Edit(
+                    item = notecard,
+                    initialText = currentBody,
+                    embeddedItemsBlock = notecardEmbeddedItemsBlock,
+                    embeddedItemCount = notecardEmbeddedItemCount,
+                    embeddedItems = notecardEmbeddedItems,
+                )
             },
-            dismissButton = {
-                ThemedButton(onClick = { readingNotecard = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
+            onTeleportSlurl = { dest ->
+                readingNotecard = null
+                host.pendingTeleportPrompt.value = dest
             },
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 140.dp, max = 420.dp),
-            ) {
-                when {
-                    notecardLoading -> {
-                        LinkpointLoadingState(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                            layout = LinkpointLoadingLayout.Block,
-                            label = "Loading notecard…",
-                        )
-                    }
-
-                    notecardError != null -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = notecardError!!,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-
-                    else -> {
-                        val body = notecardBody.orEmpty()
-                        val embeddedSlurls = remember(body) { ToolsNotecardParser.extractSlurls(body) }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SelectionContainer {
-                                Text(
-                                    text = body.ifEmpty { "This notecard is empty." },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (body.isEmpty()) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            }
-                            if (embeddedSlurls.isNotEmpty()) {
-                                HorizontalDivider()
-                                ThemedSectionTitle("Embedded SLurl Destinations")
-                                for (dest in embeddedSlurls) {
-                                    ThemedHudChip(
-                                        label = "TP: ${dest.toDisplayLabel()}",
-                                        icon = Icons.Filled.TravelExplore,
-                                        active = true,
-                                        onClick = {
-                                            readingNotecard = null
-                                            host.pendingTeleportPrompt.value = dest
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            onCopyItem = { embeddedItem ->
+                val _ = host.session.copyInventoryFromNotecardAsync(
+                    notecardItemId = notecard.id,
+                    embeddedItem = embeddedItem,
+                )
+            },
+        )
     }
 
     // Inline Zoomable Texture Preview Modal
@@ -2479,10 +2427,11 @@ fun InventoryScreen(host: ViewerHost) {
             itemName = pendingAttach.name,
             onDismiss = { attachPickerItem = null },
             onSelect = { encodedPt, ptName, add ->
+                val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
                 val verb = if (add) "Added" else "Attached"
-                val message = InventoryActionLogic.formatOutfitActionResult(result) {
-                    "$verb ${pendingAttach.name} to $ptName."
+                val message = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
                 }
                 if (result.isSuccess) {
                     outfitNotice = message
@@ -3435,8 +3384,11 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
+                                            val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." }
+                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                            }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
                                             } else {
@@ -3453,8 +3405,11 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
+                                            val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name}." }
+                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Attached ${item.name}."
+                                            }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
                                             } else {
@@ -3564,9 +3519,12 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
+                                            val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.wearItemResult(item, replace = true)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Wearing ${item.name}." },
+                                                InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Wearing ${item.name}."
+                                                },
                                             )
                                         }
                                         .testTag("inventory_sheet_wear_item"),
@@ -3582,9 +3540,12 @@ private fun InventoryActionBottomSheet(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .clickable(role = Role.Button) {
                                                 onDismiss()
+                                                val isLibraryItem = inv.isLibraryItem(resolved)
                                                 val res = host.session.wearItemResult(item, replace = false)
                                                 onOutfitNotice(
-                                                    InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
+                                                    InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                                    },
                                                 )
                                             }
                                             .testTag("inventory_sheet_add_layer"),
@@ -4356,6 +4317,22 @@ fun GroupsScreen(host: ViewerHost) {
         var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
         var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
         var visibleMemberLimit by remember(current.id) { mutableIntStateOf(20) }
+        val filteredMembers = remember(membersState.members, knownNames, memberSearch, selectedRoleFilter) {
+            val query = memberSearch.trim().lowercase()
+            membersState.members.filter { member ->
+                val resolvedName = knownNames[member.agentId].orEmpty()
+                val roleLabel = member.title.ifBlank {
+                    if (member.isOwner) "Owner" else ""
+                }
+                val matchesQuery = query.isEmpty() ||
+                    resolvedName.lowercase().contains(query) ||
+                    roleLabel.lowercase().contains(query) ||
+                    member.agentId.toString().lowercase().contains(query)
+                val matchesRole = selectedRoleFilter == null ||
+                    roleLabel.equals(selectedRoleFilter, ignoreCase = true)
+                matchesQuery && matchesRole
+            }
+        }
 
         LaunchedEffect(current.id) {
             host.session.markGroupNoticesRead(current.id)
@@ -4791,20 +4768,6 @@ fun GroupsScreen(host: ViewerHost) {
                                 }
                             }
 
-                            val query = memberSearch.trim().lowercase()
-                            val filteredMembers = membersState.members.filter { member ->
-                                val resolvedName = knownNames[member.agentId].orEmpty()
-                                val roleLabel = member.title.ifBlank {
-                                    if (member.isOwner) "Owner" else ""
-                                }
-                                val matchesQuery = query.isEmpty() ||
-                                    resolvedName.lowercase().contains(query) ||
-                                    roleLabel.lowercase().contains(query) ||
-                                    member.agentId.toString().lowercase().contains(query)
-                                val matchesRole = selectedRoleFilter == null ||
-                                    roleLabel.equals(selectedRoleFilter, ignoreCase = true)
-                                matchesQuery && matchesRole
-                            }
                             val displayedMembers = filteredMembers.take(visibleMemberLimit)
 
                             if (membersState.loading && membersState.members.isEmpty()) {
@@ -5531,13 +5494,36 @@ private fun PostGroupNoticeDialog(
     onDismiss: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
-    val attachableItems = remember(inv.items) {
-        inv.items.values.flatten().sortedBy { it.name.lowercase() }.take(100)
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val hasAttachableItems = remember(inv.items) {
+        inv.items.values.any { it.isNotEmpty() }
     }
     var subject by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     var pickerExpanded by remember { mutableStateOf(false) }
+    var attachableItems by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedAttachableItems by remember { mutableStateOf(false) }
+    LaunchedEffect(pickerExpanded, inv.items) {
+        if (!pickerExpanded) {
+            hasLoadedAttachableItems = false
+            return@LaunchedEffect
+        }
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedAttachableItems,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        attachableItems = InventoryActionLogic.selectTopAttachableItemsOffMainThread(
+            items = inv.items,
+            limit = 100,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedAttachableItems = true
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
@@ -5616,7 +5602,7 @@ private fun PostGroupNoticeDialog(
                 Box {
                     ThemedButton(
                         onClick = { pickerExpanded = true },
-                        enabled = attachableItems.isNotEmpty(),
+                        enabled = hasAttachableItems,
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -5639,7 +5625,7 @@ private fun PostGroupNoticeDialog(
                     }
                 }
             }
-            if (attachableItems.isEmpty()) {
+            if (!hasAttachableItems) {
                 Text(
                     text = stringResource(R.string.group_post_notice_no_items),
                     style = MaterialTheme.typography.labelSmall,

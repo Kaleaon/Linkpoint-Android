@@ -14,6 +14,7 @@ import app.linkpoint.core.voice.VoicePeerConnection
 import app.linkpoint.core.voice.VoicePeerListener
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -49,6 +50,7 @@ class AndroidWebRtcVoiceEngine(
     private val context: Context,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     private val onAudioModeChanged: () -> Unit = {},
+    defaultHandheldSpeaker: Boolean = false,
 ) : VoiceEngine {
 
     private val appContext = context.applicationContext
@@ -68,7 +70,28 @@ class AndroidWebRtcVoiceEngine(
         coordinator = audioFocusCoordinator,
         setSpeakerMute = ::setSpeakerMute,
         onAudioModeChanged = onAudioModeChanged,
+        defaultHandheldSpeaker = defaultHandheldSpeaker,
     )
+
+    /** Live stream of available voice output devices and the active communication route. */
+    val audioRoutingState: StateFlow<VoiceAudioRoutingState>
+        get() = audioLeaseManager.controller.routingState
+
+    /** Routes voice output to [deviceType] (Speaker, Earpiece, Bluetooth, USB, or Wired). */
+    fun selectAudioRoute(deviceType: Int): Boolean = audioLeaseManager.controller.selectRoute(deviceType)
+
+    /** Toggles between built-in Speakerphone and Earpiece (or available non-speaker fallback). */
+    fun toggleSpeakerphone(): Boolean = audioLeaseManager.controller.toggleSpeakerphone()
+
+    /** Updates the default handheld route preference (`true` = Speaker, `false` = Earpiece). */
+    fun setDefaultHandheldSpeaker(speakerDefault: Boolean) {
+        audioLeaseManager.controller.setDefaultHandheldSpeaker(speakerDefault)
+    }
+
+    /** Refreshes the list of available audio output routes for UI display. */
+    fun refreshAudioRoutes() {
+        audioLeaseManager.controller.refreshAvailableRoutes()
+    }
 
     internal fun setSpeakerMute(muted: Boolean) {
         synchronized(admLock) {
@@ -202,6 +225,7 @@ internal class VoiceAudioLeaseManager internal constructor(
         coordinator: AppAudioFocusCoordinator? = null,
         setSpeakerMute: (Boolean) -> Unit = {},
         onAudioModeChanged: () -> Unit = {},
+        defaultHandheldSpeaker: Boolean = false,
     ) : this(
         setSpeakerMute = setSpeakerMute,
         controllerFactory = { onSuspended, onRestored, onLostPermanently ->
@@ -212,6 +236,7 @@ internal class VoiceAudioLeaseManager internal constructor(
                 onFocusLostPermanently = onLostPermanently,
                 coordinator = coordinator,
                 onAudioModeChanged = onAudioModeChanged,
+                defaultHandheldSpeaker = defaultHandheldSpeaker,
             )
         },
     )
