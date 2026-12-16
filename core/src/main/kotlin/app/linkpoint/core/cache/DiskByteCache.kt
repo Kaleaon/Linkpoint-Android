@@ -2,6 +2,7 @@ package app.linkpoint.core.cache
 
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -183,6 +184,12 @@ class DiskByteCache(
 
     @Volatile var enabled: Boolean = initialEnabled
 
+    @Volatile
+    internal var deleteFileAction: (File) -> Boolean = { it.delete() }
+
+    @Volatile
+    internal var deleteTreeAction: (File) -> Boolean = { it.deleteRecursively() }
+
     /** Optional hook invoked after a new entry is persisted so background monitors can schedule threshold checks. */
     @Volatile var onBytesWritten: ((bytesWritten: Long) -> Unit)? = null
 
@@ -287,7 +294,12 @@ class DiskByteCache(
             previous
         }
         if (clearPreviousDir) {
-            deleteDirectoryContents(oldDir)
+            val failedCount = deleteDirectoryContentsChecked(oldDir, deleteFileAction, deleteTreeAction)
+            ensureIndexed()
+            if (failedCount > 0) {
+                throw IOException("Failed to delete $failedCount cached file(s) from ${oldDir.name}.")
+            }
+            return
         }
         ensureIndexed()
     }
@@ -494,7 +506,10 @@ class DiskByteCache(
             indexed = true
             dir
         }
-        deleteDirectoryContents(targetDir)
+        val failedCount = deleteDirectoryContentsChecked(targetDir, deleteFileAction, deleteTreeAction)
+        if (failedCount > 0) {
+            throw IOException("Failed to delete $failedCount cached file(s) from ${targetDir.name}.")
+        }
     }
 
     private fun scanDirectoryOffLock(targetDir: File): List<Entry> {
@@ -583,14 +598,32 @@ class DiskByteCache(
         }
 
         fun deleteDirectoryContents(dir: File) {
-            if (!dir.exists()) return
-            dir.listFiles()?.forEach { child ->
-                if (child.isDirectory) {
-                    child.deleteRecursively()
-                } else {
-                    val _ = runCatching { child.delete() }
+            val _ = deleteDirectoryContentsChecked(dir)
+        }
+
+        internal fun deleteDirectoryContentsChecked(
+            dir: File,
+            deleteFile: (File) -> Boolean = { it.delete() },
+            deleteTree: (File) -> Boolean = { it.deleteRecursively() },
+        ): Int {
+            if (!dir.exists()) return 0
+            val children = dir.listFiles() ?: return 1
+            var failures = 0
+            for (child in children) {
+                val deleted = try {
+                    if (child.isDirectory) {
+                        deleteTree(child) || !child.exists()
+                    } else {
+                        deleteFile(child) || !child.exists()
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                if (!deleted) {
+                    failures++
                 }
             }
+            return failures
         }
     }
 }
@@ -688,6 +721,9 @@ class AssetCacheManager(
 
     @Volatile
     internal var beforeInactiveGridDeleteHook: ((gridKey: String, target: File) -> Unit)? = null
+
+    @Volatile
+    internal var deleteTreeAction: (File) -> Boolean = { it.deleteRecursively() }
 
     // Initialize each bucket with its real computed budget so cold launch never trims existing files to 1 byte.
     val sounds = DiskByteCache(
@@ -834,21 +870,31 @@ class AssetCacheManager(
         synchronized(lock) {
             externalLocation = isExternal
             if (baseRootDir.absolutePath == newRootDir.absolutePath) return
-            newRootDir.mkdirs()
+            if (!newRootDir.exists() && !newRootDir.mkdirs() && !newRootDir.isDirectory) {
+                throw IOException("Could not create cache directory: ${newRootDir.absolutePath}")
+            }
             val oldBaseRoot = baseRootDir
             baseRootDir = newRootDir
             val nextGridRoot = gridDirectoryLocked(activeGridKey).apply { mkdirs() }
             rootDir = nextGridRoot
-            sounds.switchDirectory(File(nextGridRoot, CacheBucket.SOUNDS.dirName), clearPreviousDir = clearOldLocation)
-            textures.switchDirectory(File(nextGridRoot, CacheBucket.TEXTURES.dirName), clearPreviousDir = clearOldLocation)
-            meshesAssets.switchDirectory(File(nextGridRoot, CacheBucket.MESHES_ASSETS.dirName), clearPreviousDir = clearOldLocation)
-            gltfAssets.switchDirectory(File(nextGridRoot, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = clearOldLocation)
-            downloads.switchDirectory(File(nextGridRoot, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = clearOldLocation)
-            if (clearOldLocation) {
-                val _ = runCatching { oldBaseRoot.deleteRecursively() }
+            val errors = mutableListOf<String>()
+            for ((bucket, cache) in allDiskCaches()) {
+                try {
+                    cache.switchDirectory(File(nextGridRoot, bucket.dirName), clearPreviousDir = clearOldLocation)
+                } catch (e: IOException) {
+                    errors += e.message ?: "Failed to relocate ${bucket.label}"
+                }
+            }
+            if (clearOldLocation && oldBaseRoot.exists()) {
+                if (!deleteTreeChecked(oldBaseRoot)) {
+                    errors += "Failed to remove previous cache directory (${oldBaseRoot.name})"
+                }
             }
             recomputeLimitsLocked()
             invalidateInactiveGridSummaryLocked()
+            if (errors.isNotEmpty()) {
+                throw IOException("Cache relocation completed with ${errors.size} error(s): ${errors.first()}")
+            }
         }
     }
 
@@ -856,24 +902,46 @@ class AssetCacheManager(
 
     fun clearBucket(bucket: CacheBucket) {
         synchronized(lock) {
-            diskCacheFor(bucket)?.clear()
-            externalClearer(bucket)
+            val errors = mutableListOf<String>()
+            try {
+                diskCacheFor(bucket)?.clear()
+            } catch (e: IOException) {
+                errors += e.message ?: "Failed to clear ${bucket.label} cache"
+            }
+            try {
+                externalClearer(bucket)
+            } catch (e: Exception) {
+                errors += e.message?.takeIf { it.isNotBlank() } ?: "Failed to clear external ${bucket.label} cache"
+            }
             recomputeLimitsLocked()
+            if (errors.isNotEmpty()) {
+                throw IOException(errors.first())
+            }
         }
     }
 
     /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAll() {
         synchronized(lock) {
-            sounds.clear()
-            textures.clear()
-            meshesAssets.clear()
-            gltfAssets.clear()
-            downloads.clear()
+            val errors = mutableListOf<String>()
+            for ((bucket, cache) in allDiskCaches()) {
+                try {
+                    cache.clear()
+                } catch (e: IOException) {
+                    errors += e.message ?: "Failed to clear ${bucket.label} cache"
+                }
+            }
             for (b in CacheBucket.entries) {
-                externalClearer(b)
+                try {
+                    externalClearer(b)
+                } catch (e: Exception) {
+                    errors += e.message?.takeIf { it.isNotBlank() } ?: "Failed to clear external ${b.label} cache"
+                }
             }
             recomputeLimitsLocked()
+            if (errors.isNotEmpty()) {
+                throw IOException("Failed to clear ${errors.size} cache bucket(s): ${errors.first()}")
+            }
         }
     }
 
@@ -881,15 +949,22 @@ class AssetCacheManager(
     fun clearGrid(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
         synchronized(lock) {
-            if (targetKey == activeGridKey) {
-                clearAll()
-            } else {
-                val targetDir = gridDirectoryLocked(targetKey)
-                if (targetDir.exists()) {
-                    val _ = runCatching { targetDir.deleteRecursively() }
+            var failureMessage: String? = null
+            try {
+                if (targetKey == activeGridKey) {
+                    clearAll()
+                } else {
+                    val targetDir = gridDirectoryLocked(targetKey)
+                    if (targetDir.exists() && !deleteTreeChecked(targetDir)) {
+                        failureMessage = "Failed to delete cached files for grid \"$targetKey\"."
+                    }
                 }
+            } finally {
+                invalidateInactiveGridSummaryLocked()
             }
-            invalidateInactiveGridSummaryLocked()
+            if (failureMessage != null) {
+                throw IOException(failureMessage)
+            }
         }
     }
 
@@ -899,22 +974,35 @@ class AssetCacheManager(
      */
     fun clearAllGrids() {
         synchronized(lock) {
-            clearAll()
+            val errors = mutableListOf<String>()
+            try {
+                clearAll()
+            } catch (e: IOException) {
+                errors += e.message ?: "Failed to clear active grid cache"
+            }
             val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
             gridsRoot.listFiles()?.forEach { child ->
                 if (child.isDirectory && child.name != activeGridKey) {
-                    val _ = runCatching { child.deleteRecursively() }
+                    if (!deleteTreeChecked(child)) {
+                        errors += "Failed to delete cached grid \"${child.name}\""
+                    }
                 }
             }
-            cleanupLegacyUnnamespacedLocked()
+            val legacyFailures = cleanupLegacyUnnamespacedLocked()
+            if (legacyFailures > 0) {
+                errors += "Failed to delete $legacyFailures legacy cache directorie(s)"
+            }
             invalidateInactiveGridSummaryLocked()
+            if (errors.isNotEmpty()) {
+                throw IOException("Failed to clear all grid caches (${errors.size} error(s)): ${errors.first()}")
+            }
         }
     }
 
     /** Remove any legacy un-namespaced bucket directories directly under `<baseRoot>`. */
     fun cleanupLegacyUnnamespacedCaches() {
         synchronized(lock) {
-            cleanupLegacyUnnamespacedLocked()
+            val _ = cleanupLegacyUnnamespacedLocked()
         }
     }
 
@@ -1449,13 +1537,21 @@ class AssetCacheManager(
         )
     }
 
-    private fun cleanupLegacyUnnamespacedLocked() {
+    private fun deleteTreeChecked(target: File): Boolean = try {
+        deleteTreeAction(target) || !target.exists()
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun cleanupLegacyUnnamespacedLocked(): Int {
+        var failures = 0
         for (name in LEGACY_UNNAMESPACED_DIRS) {
             val legacy = File(baseRootDir, name)
-            if (legacy.exists()) {
-                val _ = runCatching { legacy.deleteRecursively() }
+            if (legacy.exists() && !deleteTreeChecked(legacy)) {
+                failures++
             }
         }
+        return failures
     }
 
     private fun directorySizeBytes(dir: File): Long {
