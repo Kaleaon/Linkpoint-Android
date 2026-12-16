@@ -281,10 +281,10 @@ object EventCalendarIntents {
      *
      * @return `true` if a native calendar activity was launched, `false` if `.ics` fallback ran.
      */
-    fun openNativeCalendarOrFallbackIcs(
+    suspend fun openNativeCalendarOrFallbackIcs(
         context: Context,
         draft: CalendarEventDraft,
-        fallbackIcs: (Context, String, String) -> Unit = ::shareCalendarIcs,
+        fallbackIcs: suspend (Context, String, String) -> Result<Unit> = ::shareCalendarIcs,
     ): Boolean {
         val intent = buildCalendarInsertIntent(draft).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val resolved = intent.resolveActivity(context.packageManager)
@@ -298,7 +298,7 @@ object EventCalendarIntents {
             if (launched) return true
         }
         val ics = Ics.build(draft.toIcsEvent())
-        fallbackIcs(context, Ics.fileName(draft.title), ics)
+        val _ = fallbackIcs(context, Ics.fileName(draft.title), ics)
         return false
     }
 }

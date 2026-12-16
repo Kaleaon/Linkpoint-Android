@@ -1735,4 +1735,84 @@ class FilamentRenderPolicyTest {
             assertTrue(fallback.shutterSpeed.isFinite() && fallback.shutterSpeed > 0f)
         }
     }
+
+    @Test
+    fun `resolveViewQuality enforces tier-aware HDR precision and full SSAO options across presets and throttles`() {
+        assertEquals(FilamentQualityLevel.MEDIUM, RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).hdrColorBufferQuality)
+        assertEquals(FilamentQualityLevel.HIGH, RenderTierPolicy.forTier(DeviceTier.STANDARD).hdrColorBufferQuality)
+        assertEquals(FilamentQualityLevel.HIGH, RenderTierPolicy.forTier(DeviceTier.HIGH_END).hdrColorBufferQuality)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            // Preset 0 (Low): SSAO disabled -> MEDIUM HDR, LOW upsampling, no bent normals/SSCT.
+            val low = FilamentRenderPolicy.resolveViewQuality(presetLevel = 0, deviceTier = tier)
+            assertEquals(FilamentQualityLevel.MEDIUM, low.hdrColorBufferQuality)
+            assertFalse(low.ssaoEnabled)
+            assertEquals(FilamentQualityLevel.LOW, low.ssaoUpsampling)
+            assertFalse(low.ssaoBentNormals)
+            assertFalse(low.ssaoSsctEnabled)
+
+            // Presets 1..3 (Low-Mid, Mid, Mid-High): half-res SSAO -> MEDIUM HDR, HIGH bilateral upsampling, no bent normals/SSCT.
+            for (preset in 1..3) {
+                val plan = FilamentRenderPolicy.resolveViewQuality(presetLevel = preset, deviceTier = tier)
+                assertEquals("Preset $preset on $tier must use MEDIUM HDR", FilamentQualityLevel.MEDIUM, plan.hdrColorBufferQuality)
+                assertTrue("Preset $preset on $tier must enable SSAO", plan.ssaoEnabled)
+                assertEquals("Preset $preset on $tier must use 0.5f SSAO", 0.5f, plan.ssaoResolution, 0.001f)
+                assertEquals("Preset $preset on $tier must enable bilateral upsampling", FilamentQualityLevel.HIGH, plan.ssaoUpsampling)
+                assertFalse("Preset $preset on $tier must disable bent normals", plan.ssaoBentNormals)
+                assertFalse("Preset $preset on $tier must disable SSCT", plan.ssaoSsctEnabled)
+            }
+
+            // Preset 4 (High): full-res SSAO -> HIGH HDR, LOW upsampling, bent normals on, SSCT off.
+            val high = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, deviceTier = tier)
+            assertEquals(FilamentQualityLevel.HIGH, high.hdrColorBufferQuality)
+            assertTrue(high.ssaoEnabled)
+            assertEquals(1.0f, high.ssaoResolution, 0.001f)
+            assertEquals(FilamentQualityLevel.LOW, high.ssaoUpsampling)
+            assertTrue(high.ssaoBentNormals)
+            assertFalse(high.ssaoSsctEnabled)
+
+            // Presets 5..6 (High-Ultra, Ultra): full-res SSAO -> HIGH HDR, LOW upsampling, bent normals on, SSCT on.
+            for (preset in 5..6) {
+                val plan = FilamentRenderPolicy.resolveViewQuality(presetLevel = preset, deviceTier = tier)
+                assertEquals("Preset $preset on $tier must use HIGH HDR", FilamentQualityLevel.HIGH, plan.hdrColorBufferQuality)
+                assertTrue("Preset $preset on $tier must enable SSAO", plan.ssaoEnabled)
+                assertEquals("Preset $preset on $tier must use 1.0f SSAO", 1.0f, plan.ssaoResolution, 0.001f)
+                assertEquals("Preset $preset on $tier must disable bilateral upsampling at full-res", FilamentQualityLevel.LOW, plan.ssaoUpsampling)
+                assertTrue("Preset $preset on $tier must enable bent normals", plan.ssaoBentNormals)
+                assertTrue("Preset $preset on $tier must enable SSCT", plan.ssaoSsctEnabled)
+            }
+        }
+
+        // DeviceTier.CONSTRAINED forces MEDIUM HDR and disables all advanced SSAO even on Ultra.
+        for (preset in 0..6) {
+            val constrained = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = preset,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertEquals(FilamentQualityLevel.MEDIUM, constrained.hdrColorBufferQuality)
+            assertFalse(constrained.ssaoEnabled)
+            assertEquals(FilamentQualityLevel.LOW, constrained.ssaoUpsampling)
+            assertFalse(constrained.ssaoBentNormals)
+            assertFalse(constrained.ssaoSsctEnabled)
+        }
+
+        // All throttle guards immediately step HDR down to MEDIUM and disable upsampling, bent normals, and SSCT.
+        val throttledPlans = listOf(
+            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = DeviceTier.HIGH_END, batterySaver = true),
+            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = DeviceTier.HIGH_END, gpuOverloaded = true),
+            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = DeviceTier.HIGH_END, thermalThrottling = true),
+            FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                deviceTier = DeviceTier.HIGH_END,
+                powerPolicy = FilamentPowerLoadPolicy(conserveMode = true),
+            ),
+        )
+        for (plan in throttledPlans) {
+            assertEquals(FilamentQualityLevel.MEDIUM, plan.hdrColorBufferQuality)
+            assertFalse(plan.ssaoEnabled)
+            assertEquals(FilamentQualityLevel.LOW, plan.ssaoUpsampling)
+            assertFalse(plan.ssaoBentNormals)
+            assertFalse(plan.ssaoSsctEnabled)
+        }
+    }
 }

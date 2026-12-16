@@ -16,6 +16,7 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateLegacyNotificationPrefs
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,6 +89,7 @@ class BackgroundNotificationManagerTest {
         groupChatFlow: MutableStateFlow<Map<UUID, List<GroupChatEntry>>>? = null,
         groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
         offersFlow: MutableStateFlow<List<PendingOffer>>? = null,
+        scriptTeleportRequestsFlow: MutableSharedFlow<ScriptTeleportRequestEvent>? = null,
         clock: () -> Long = { 1_700_000_000_000L },
         alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
@@ -110,6 +113,7 @@ class BackgroundNotificationManagerTest {
             groupNoticesFlow = groupNoticesFlow ?: session.groupNotices,
             notifyInventoryOffers = notifyInventoryOffers,
             offersFlow = offersFlow ?: session.offers,
+            scriptTeleportRequestsFlow = scriptTeleportRequestsFlow ?: session.scriptTeleportRequests,
             alertCooldownMs = alertCooldownMs,
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
@@ -2510,6 +2514,59 @@ class BackgroundNotificationManagerTest {
             "ViewerService foreground notification ID 1 must never be cancelled",
             NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds,
         )
+    }
+
+    @Test
+    fun `script teleport requests post WORLD_ALERTS notification with object, region, and coordinates when backgrounded`() {
+        val foreground = MutableStateFlow(false)
+        val notifyAlerts = MutableStateFlow(true)
+        val teleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(extraBufferCapacity = 8)
+        var now = 20_000L
+        val (manager, poster, session) = createTestFixture(
+            appInForeground = foreground,
+            notifyWorldAlerts = notifyAlerts,
+            scriptTeleportRequestsFlow = teleportRequests,
+            clock = { now },
+        )
+        manager.start()
+
+        val request = ScriptTeleportRequestEvent(
+            objectName = "Portal Arch",
+            simName = "Sandbox Island",
+            x = 128,
+            y = 64,
+            z = 26,
+        )
+        assertTrue(teleportRequests.tryEmit(request))
+
+        val card = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull(card)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, card!!.channel)
+        assertEquals(1, card.totalUnreadCount)
+        assertTrue("Portal Arch" in card.latestLine)
+        assertTrue("Sandbox Island" in card.latestLine)
+        assertTrue("128, 64, 26" in card.latestLine)
+
+        // Suppressed when DND is enabled
+        now += 1_000L
+        session.setDoNotDisturb(true)
+        assertTrue(teleportRequests.tryEmit(request.copy(objectName = "DND Portal")))
+        assertEquals(1, poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Suppressed when notifyWorldAlerts is disabled
+        now += 1_000L
+        session.setDoNotDisturb(false)
+        notifyAlerts.value = false
+        assertTrue(teleportRequests.tryEmit(request.copy(objectName = "Disabled Portal")))
+        assertEquals(1, poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Suppressed when app is in foreground
+        now += 1_000L
+        notifyAlerts.value = true
+        foreground.value = true
+        manager.onAppForegrounded()
+        assertTrue(teleportRequests.tryEmit(request.copy(objectName = "Foreground Portal")))
+        assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
     }
 
     @Test

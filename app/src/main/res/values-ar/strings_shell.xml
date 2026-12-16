@@ -197,6 +197,8 @@
     <string name="more_outfits_subtitle">يبدو، شكل ملحقات</string>
     <string name="more_parcel_label">صالون الأرض</string>
     <string name="more_parcel_subtitle">معلومات موجزة، أدوات الوصول إلى وسائط الإعلام</string>
+    <string name="more_places_label">الأماكن</string>
+    <string name="more_places_subtitle">المفضلة، المعالم، السجل، SLurl والوجهات</string>
     <string name="more_report_abuse_label">الإساءات</string>
     <string name="more_report_abuse_subtitle">الإبلاغ عن المضايقة والحزن</string>
     <string name="more_section_avatar_creation">الصورة الرمزية والإنشاء</string>
@@ -210,6 +212,8 @@
     <string name="more_teleport_subtitle">المعالم والسجل الحديث وSLurl</string>
     <string name="more_transactions_label">المعاملات و L$</string>
     <string name="more_transactions_subtitle">تاريخ السداد في الدورة</string>
+    <string name="notif_channel_app_updates_desc">إشعارات عندما يكون تحديث Linkpoint الذي تم تنزيله جاهزًا للتثبيت</string>
+    <string name="notif_channel_app_updates_name">تحديثات التطبيق</string>
     <string name="notif_channel_event_reminders_desc">تذكيرات انتقال فوري مجدولة لفعاليات Second Life القادمة</string>
     <string name="notif_channel_event_reminders_name">تذكيرات الفعاليات</string>
     <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
@@ -302,6 +306,7 @@
     <string name="service_title_disconnecting">%1$s · جارٍ قطع الاتصال</string>
     <string name="service_title_reconnecting">%1$s · جارٍ إعادة الاتصال</string>
     <string name="service_title_reconnecting_grid">%1$s · جارٍ إعادة الاتصال (%2$s)</string>
+    <string name="shell_apply_action">تطبيق</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="zero">جارٍ تحليل %1$d اسم كائن…</item>
         <item quantity="one">جارٍ تحليل اسم كائن واحد (%1$d)…</item>
@@ -366,6 +371,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">مجموع المسحوق: %1$s ; Healthy: %2$s ; Flagged: %3$s</string>
     <string name="shell_bug_report_viewer">العارض: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟</string>
+    <string name="shell_cancel_action">إلغاء</string>
     <string name="shell_classic_app_file_view_world_help">ملف  عرض  العالم  مساعدة</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT//WINAMP</string>
@@ -597,6 +603,7 @@
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
+    <string name="shell_redo_action">إعادة</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">قائمة حساب (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">وقد طلبت وصلة خارجية نقلا عن بُعد إلى هذه المنطقة ونسقت ذلك، مؤكدة على النقل عن بعد الآن.</string>
@@ -651,6 +658,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
     <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
+    <string name="shell_slider_decrease_cd">تقليل %1$s</string>
+    <string name="shell_slider_increase_cd">زيادة %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">القيمة</string>
+    <string name="shell_slider_numeric_dialog_range">النطاق الصالح: من %1$s إلى %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">تعيين %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">أدخل رقمًا صالحًا</string>
+    <string name="shell_slider_numeric_error_range">يجب أن تكون القيمة بين %1$s و%2$s</string>
+    <string name="shell_slider_reset_default_action">إعادة تعيين %1$s إلى الافتراضي</string>
+    <string name="shell_slider_value_pill_cd">تعديل قيمة %1$s، حاليًا %2$s</string>
     <string name="shell_slurl_webview_back_cd">الرجوع إلى الصفحة السابقة</string>
     <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
@@ -684,11 +700,14 @@
     <string name="shell_update_failed_title">آخر التطورات فشلت</string>
     <string name="shell_update_install">تثبيت</string>
     <string name="shell_update_later">لاحقاً</string>
+    <string name="shell_update_notification_body">تم تنزيل Linkpoint %1$s. انقر للتثبيت.</string>
     <string name="shell_update_now">آخر المستجدات</string>
     <string name="shell_update_open_settings">المبادىء المفتوحة</string>
     <string name="shell_update_permission_body">التحديث مُحمّل، لكن (أندرويد) يحتاج موافقتك قبل أن يُمكن لـ(لينك بوينت) تركيبه، فتحات، تشغيل \"الوصول من هذا المصدر\" لـ(لينك بوينت)، ثمّ عُد إلى هُنا ونُقرّر (إنستال).</string>
     <string name="shell_update_permission_title">السماح لـ (Linkpoint) بتركيب تحديثات</string>
     <string name="shell_update_please_wait">رجاءً إنتظر</string>
+    <string name="shell_update_ready_body">اكتمل تنزيل التحديث واجتاز التحقق. انقر على تثبيت لفتح مثبت Android.</string>
+    <string name="shell_update_ready_title">التحديث جاهز</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s جاهزة للتركيب.</string>
     <string name="shell_update_retry">إعادة المحاولة</string>
     <string name="shell_update_skip_version">دق هذه النسخة</string>

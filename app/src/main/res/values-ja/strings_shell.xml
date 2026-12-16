@@ -172,6 +172,8 @@
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
     <string name="more_parcel_label">土地及び小包のadmin</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
+    <string name="more_places_label">場所</string>
+    <string name="more_places_subtitle">お気に入り、ランドマーク、履歴、SLurl、行き先</string>
     <string name="more_report_abuse_label">レポート 虐待</string>
     <string name="more_report_abuse_subtitle">ハラスメント、悲嘆、TOS違反の報告</string>
     <string name="more_section_avatar_creation">アバター&amp;クリエイション</string>
@@ -185,6 +187,8 @@
     <string name="more_teleport_subtitle">ランドマーク、最近の歴史とSLurl</string>
     <string name="more_transactions_label">取引とL$</string>
     <string name="more_transactions_subtitle">残高とセッションの支払い履歴</string>
+    <string name="notif_channel_app_updates_desc">ダウンロードした Linkpoint のアップデートがインストール可能になったときの通知</string>
+    <string name="notif_channel_app_updates_name">アプリのアップデート</string>
     <string name="notif_channel_event_reminders_desc">予定されている Second Life イベントのテレポート通知</string>
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
@@ -277,6 +281,7 @@
     <string name="service_title_disconnecting">%1$s · 切断中</string>
     <string name="service_title_reconnecting">%1$s · 再接続中</string>
     <string name="service_title_reconnecting_grid">%1$s · 再接続中 (%2$s)</string>
+    <string name="shell_apply_action">適用</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$dオブジェクトの名前を解決する…</item>
     </plurals>
@@ -331,6 +336,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">合計スキャン: %1$s · 健康: %2$s · フラグ: %3$s</string>
     <string name="shell_bug_report_viewer">ビューア: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">何をしたの?(オプション)</string>
+    <string name="shell_cancel_action">キャンセル</string>
     <string name="shell_classic_app_file_view_world_help">ファイルビュー世界ヘルプ</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP(リンクポイント)</string>
@@ -557,6 +563,7 @@
     <string name="shell_notification_center_this_link_will_open_in">このリンクは、Linkpointの外部のデバイスブラウザで開きます。 続行する前にホストを確認します。</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
+    <string name="shell_redo_action">やり直し</string>
     <string name="shell_root_47_ok">47-OK(47-OK)</string>
     <string name="shell_root_account_menu">口座メニュー(%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部リンクは、この領域に世界内通信を要求し、座標を調整しました。今すぐ通信してください。</string>
@@ -606,6 +613,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">音声(%1$s)</string>
     <string name="shell_root_voice_status_cd">音声制御</string>
+    <string name="shell_slider_decrease_cd">%1$sを減らす</string>
+    <string name="shell_slider_increase_cd">%1$sを増やす</string>
+    <string name="shell_slider_numeric_dialog_label">値</string>
+    <string name="shell_slider_numeric_dialog_range">有効な範囲: %1$s ～ %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">%1$sを設定</string>
+    <string name="shell_slider_numeric_error_invalid">有効な数値を入力してください</string>
+    <string name="shell_slider_numeric_error_range">値は %1$s から %2$s の間で指定してください</string>
+    <string name="shell_slider_reset_default_action">%1$sを既定値に戻す</string>
+    <string name="shell_slider_value_pill_cd">%1$sの値を編集、現在 %2$s</string>
     <string name="shell_slurl_webview_back_cd">前のページに戻る</string>
     <string name="shell_slurl_webview_default_cd">埋め込みグリッドWebページ</string>
     <string name="shell_slurl_webview_loading">ページを読み込み中…</string>
@@ -634,11 +650,14 @@
     <string name="shell_update_failed_title">更新が失敗しました</string>
     <string name="shell_update_install">インストール</string>
     <string name="shell_update_later">あとは</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s のダウンロードが完了しました。タップしてインストールします。</string>
     <string name="shell_update_now">今すぐ更新</string>
     <string name="shell_update_open_settings">設定を開く</string>
     <string name="shell_update_permission_body">アップデートはダウンロードされますが、Android は Linkpoint をインストールする前に OK が必要です。 [設定] を開き、Linkpoint の \"このソースから許可\" をオンにして、ここで戻ってインストールをタップします。</string>
     <string name="shell_update_permission_title">Linkpoint が更新プログラムをインストールできるようにする</string>
     <string name="shell_update_please_wait">お待ちください</string>
+    <string name="shell_update_ready_body">アップデートのダウンロードと検証が完了しました。「インストール」をタップして Android インストーラーを開いてください。</string>
+    <string name="shell_update_ready_title">アップデートの準備完了</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s は、インストールする準備が整っています。</string>
     <string name="shell_update_retry">再試行</string>
     <string name="shell_update_skip_version">このバージョンをスキップする</string>

@@ -90,7 +90,7 @@ class EventCalendarAndReminderTest {
     }
 
     @Test
-    fun openNativeCalendarFallsBackToIcsWhenNoCalendarAppInstalled() {
+    fun openNativeCalendarFallsBackToIcsWhenNoCalendarAppInstalled() = kotlinx.coroutines.runBlocking {
         val draft = EventCalendarIntents.fromManualEvent(
             title = "Grid Meetup",
             startAt = Instant.parse("2027-02-01T20:00:00Z"),
@@ -107,6 +107,7 @@ class EventCalendarAndReminderTest {
             fallbackIcs = { _, name, ics ->
                 fallbackFileName = name
                 fallbackIcs = ics
+                Result.success(Unit)
             },
         )
 

@@ -1760,6 +1760,8 @@ class BackgroundNotificationManager internal constructor(
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
     private val mutedIdsProvider: () -> Set<UUID> = { session.mutedIds.value },
     private val sessionStateFlow: StateFlow<ConnectionState> = session.state,
+    private val scriptTeleportRequestsFlow: kotlinx.coroutines.flow.SharedFlow<app.linkpoint.core.model.ScriptTeleportRequestEvent> =
+        session.scriptTeleportRequests,
     private val isGroupMuted: (UUID) -> Boolean = { false },
 ) {
     constructor(
@@ -1871,6 +1873,7 @@ class BackgroundNotificationManager internal constructor(
         observeOffers()
         observeDialogs()
         observeScriptPermissions()
+        observeScriptTeleportRequests()
         observeNotifications()
         observeLogoutForTrackedReplies()
     }
@@ -2747,6 +2750,21 @@ class BackgroundNotificationManager internal constructor(
         }
     }
 
+    private fun observeScriptTeleportRequests() {
+        scope.launch {
+            var sequence = 0L
+            scriptTeleportRequestsFlow.collect { request ->
+                val key = "script_tp:${++sequence}:${request.objectName}:${request.simName}:${request.x}:${request.y}:${request.z}"
+                val strings = stringsProvider()
+                val line = formatScriptTeleportRequestLine(request, strings)
+                when (AlertEventClassifier.classifyScriptTeleportRequest(request).backgroundChannel) {
+                    AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, line, clock())
+                    else -> onNewWorldAlert(key, line, clock())
+                }
+            }
+        }
+    }
+
     private fun observeNotifications() {
         scope.launch {
             var activeUnreadKeys = emptySet<String>()
@@ -2938,6 +2956,15 @@ class BackgroundNotificationManager internal constructor(
                 body.isNotEmpty() -> body
                 else -> strings.worldAlertFallback
             }
+        }
+
+        internal fun formatScriptTeleportRequestLine(
+            request: app.linkpoint.core.model.ScriptTeleportRequestEvent,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val obj = request.objectName.trim().ifBlank { strings.fallbackScriptedObject }
+            val sim = request.simName.trim().ifBlank { "—" }
+            return "$obj → $sim (${request.x}, ${request.y}, ${request.z})"
         }
 
         /** Builds an Android intent that opens system notification settings for [channel] at [revision]. */
