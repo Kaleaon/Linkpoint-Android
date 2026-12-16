@@ -2492,8 +2492,9 @@ class ViewerSession(
     private val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     @Volatile private var circuit: Circuit? = null
-    private var jobs = mutableListOf<Job>()
-    private var circuitJobs = mutableListOf<Job>()
+    private val jobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+
+    @Volatile private var circuitJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
     private val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
     private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
     private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
@@ -3332,7 +3333,7 @@ class ViewerSession(
         val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
-        circuitJobs = mutableListOf()
+        circuitJobs = java.util.concurrent.CopyOnWriteArrayList()
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
         val previousSeedCapabilityConsumed = seedCapabilityConsumed
@@ -3558,36 +3559,38 @@ class ViewerSession(
         currentCircuitCode = previousCircuitCode
         seedCapabilityConsumed = previousSeedCapabilityConsumed
         circuitJobs = if (previous != null) {
-            mutableListOf(
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    previous.messages.collect { rx ->
-                        if (_state.value == ConnectionState.RECONNECTING) {
-                            _state.value = ConnectionState.CONNECTED
-                            errorRecoveryManager?.clearActiveError()
-                            syncAgentPauseOnConnected()
-                            syncSimulatorAlwaysRun()
+            java.util.concurrent.CopyOnWriteArrayList(
+                listOf(
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        previous.messages.collect { rx ->
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                errorRecoveryManager?.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            onMessage(rx)
                         }
-                        onMessage(rx)
-                    }
-                },
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) }
-                },
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    previous.pingTimeout.collect { missed ->
-                        if (_state.value == ConnectionState.CONNECTED && circuit === previous) {
-                            errorRecoveryManager?.logTelemetry(
-                                "session",
-                                "PING_TIMEOUT",
-                                "Simulator did not answer $missed consecutive keepalive pings",
-                            )
-                            circuitTimeoutSignal.trySend(previous)
+                    },
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) }
+                    },
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        previous.pingTimeout.collect { missed ->
+                            if (_state.value == ConnectionState.CONNECTED && circuit === previous) {
+                                errorRecoveryManager?.logTelemetry(
+                                    "session",
+                                    "PING_TIMEOUT",
+                                    "Simulator did not answer $missed consecutive keepalive pings",
+                                )
+                                circuitTimeoutSignal.trySend(previous)
+                            }
                         }
-                    }
-                },
+                    },
+                ),
             )
         } else {
-            mutableListOf()
+            java.util.concurrent.CopyOnWriteArrayList()
         }
     }
 
@@ -23680,8 +23683,9 @@ class ViewerSession(
         jobs.forEach { it.cancel() }
         jobs.clear()
         cancelActiveCapsJob()
-        circuitJobs.forEach { it.cancel() }
-        circuitJobs.clear()
+        val activeCircuitJobs = circuitJobs
+        activeCircuitJobs.forEach { it.cancel() }
+        activeCircuitJobs.clear()
         circuit?.close()
         circuit = null
         closeChildren()
