@@ -1613,6 +1613,13 @@ object GlesShaderCatalog {
                 return mix(high, low, lessThanEqual(c, vec3(0.04045)));
             }
 
+            vec3 linearToSrgb(vec3 c) {
+                vec3 clamped = max(c, vec3(0.0));
+                vec3 low = clamped * vec3(12.92);
+                vec3 high = vec3(1.055) * pow(max(clamped, vec3(1e-6)), vec3(1.0 / 2.4)) - vec3(0.055);
+                return mix(high, low, lessThanEqual(clamped, vec3(0.0031308)));
+            }
+
             mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv) {
                 highp vec3 dp1 = dFdx(p);
                 highp vec3 dp2 = dFdy(p);
@@ -1681,7 +1688,7 @@ object GlesShaderCatalog {
                     emissive *= srgbToLinear(${d.texFn}(uEmissiveMap, emSampleUv).rgb);
                 }
 
-                vec3 shaded;
+                vec3 lit;
                 if (uPbrParams.z > 0.5) {
                     float ao = 1.0;
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
@@ -1694,7 +1701,7 @@ object GlesShaderCatalog {
                         roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                         metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
                     }
-                    vec3 albedoLin = srgbToLinear(clamp(base.rgb, 0.0, 1.0));
+                    vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;
                     vec3 direct = evalPbrLight(n, viewDir, lDir, uLightColor * (2.2 * shadow), albedoLin, metallic, roughness);
                     for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
                         if (i >= uLightCount) break;
@@ -1715,16 +1722,17 @@ object GlesShaderCatalog {
                     vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
                     vec3 envSpec = Fenv * mix(uAmbientColor, uFogColor, 0.45) * (1.0 - roughness * 0.7) * ao;
                     vec3 pbrLin = envDiff + envSpec + direct;
-                    shaded = pow(max(pbrLin, vec3(0.0)), vec3(1.0 / 2.2));
+                    vec3 litLin = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
+                    lit = linearToSrgb(litLin);
                 } else {
                     vec3 halfVec = normalize(lDir + viewDir);
                     float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl) * shadow;
                     float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
-                    shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+                    vec3 shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+                    lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
-                vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 ${litFogAndToneMapTailSnippet(d.outAssign, "                ")}
             }
         """.trimIndent()

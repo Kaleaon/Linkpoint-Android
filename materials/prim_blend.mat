@@ -117,6 +117,7 @@ fragment {
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow;
         vec3 fogged = waterFog(finalColor, getWorldPosition());
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? fogged : linearToSrgb(fogged);
+        if (materialParams.uOutputLinear > 0.5) outColor *= getExposure();
         material.baseColor = vec4(outColor * c.a, c.a);
     }
 }

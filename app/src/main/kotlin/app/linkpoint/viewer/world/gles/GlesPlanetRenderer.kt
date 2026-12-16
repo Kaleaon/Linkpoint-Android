@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
+import android.view.Surface
 import android.view.SurfaceHolder
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.worlds.MoveInput
@@ -36,6 +37,80 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+
+internal interface GlesPlanetContext {
+    val isInitialized: Boolean
+    val hasWindowSurface: Boolean
+    val lastError: String?
+
+    fun initialize(): Boolean
+
+    fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus
+
+    fun attachWindowSurface(surface: Surface): Boolean
+
+    fun detachWindowSurface()
+
+    fun makeCurrentWindowStatus(): GlesEglStatus
+
+    fun makeCurrentWindow(): Boolean
+
+    fun makeCurrentOffscreenStatus(): GlesEglStatus
+
+    fun makeCurrentOffscreen(): Boolean
+
+    fun swapBuffersStatus(): GlesEglStatus
+
+    fun destroy()
+}
+
+private class GlesContextManagerAdapter(
+    private val delegate: GlesContextManager = GlesContextManager(),
+) : GlesPlanetContext {
+    override val isInitialized: Boolean get() = delegate.isInitialized
+    override val hasWindowSurface: Boolean get() = delegate.hasWindowSurface
+    override val lastError: String? get() = delegate.lastError
+
+    override fun initialize(): Boolean = delegate.initialize()
+
+    override fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus = delegate.attachWindowSurfaceStatus(surface)
+
+    override fun attachWindowSurface(surface: Surface): Boolean = delegate.attachWindowSurface(surface)
+
+    override fun detachWindowSurface() = delegate.detachWindowSurface()
+
+    override fun makeCurrentWindowStatus(): GlesEglStatus = delegate.makeCurrentWindowStatus()
+
+    override fun makeCurrentWindow(): Boolean = delegate.makeCurrentWindow()
+
+    override fun makeCurrentOffscreenStatus(): GlesEglStatus = delegate.makeCurrentOffscreenStatus()
+
+    override fun makeCurrentOffscreen(): Boolean = delegate.makeCurrentOffscreen()
+
+    override fun swapBuffersStatus(): GlesEglStatus = delegate.swapBuffersStatus()
+
+    override fun destroy() = delegate.destroy()
+}
+
+internal class GlesPlanetMeshBuffers(
+    val vboId: Int,
+    val iboId: Int,
+    val indexCount: Int,
+)
+
+internal interface GlesPlanetGlOps {
+    fun compileProgram(vsSrc: String, fsSrc: String): Int
+
+    fun uploadMesh(
+        positions: FloatArray,
+        normals: FloatArray,
+        indices: IntArray,
+    ): GlesPlanetMeshBuffers
+
+    fun deleteMeshBuffers(buffers: GlesPlanetMeshBuffers)
+
+    fun deleteProgram(program: Int)
+}
 
 internal enum class GlesSurfaceScaleAction {
     NO_OP,
@@ -114,25 +189,37 @@ internal class GlesSurfaceScaleState {
  * directional sun + ambient lighting and Battery Saver / V-Sync frame pacing when Filament
  * is unavailable or OpenGL ES is selected in Settings.
  */
-class GlesPlanetRenderer(
+class GlesPlanetRenderer internal constructor(
     context: Context,
     private val session: WorldSession,
     settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
     private val deviceTier: DeviceTier = DeviceTier.STANDARD,
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
+    private val glContext: GlesPlanetContext,
+    private val glOps: GlesPlanetGlOps,
+    autoLoadMeshes: Boolean,
 ) : PlanetRenderSurface,
     Choreographer.FrameCallback {
-
-    private class GlesMeshBuffers(
-        val vboId: Int,
-        val iboId: Int,
-        val indexCount: Int,
+    constructor(
+        context: Context,
+        session: WorldSession,
+        settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        input: () -> MoveInput,
+    ) : this(
+        context = context,
+        session = session,
+        settings = settings,
+        deviceTier = deviceTier,
+        input = input,
+        glContext = GlesContextManagerAdapter(),
+        glOps = AndroidGlesPlanetGlOps,
+        autoLoadMeshes = true,
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
-    private val glContext = GlesContextManager()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
@@ -148,7 +235,8 @@ class GlesPlanetRenderer(
     private var currentSettings: PlanetRenderSettings = settings
 
     @Volatile
-    private var vsyncDirty = true
+    internal var vsyncDirty = true
+        private set
 
     @Volatile
     private var surfaceScaleDirty = true
@@ -196,10 +284,11 @@ class GlesPlanetRenderer(
     private var uAmbientLoc = -1
     private var uUnlitLoc = -1
 
-    private var terrainBuffers: GlesMeshBuffers? = null
-    private var seaBuffers: GlesMeshBuffers? = null
-    private var avatarBuffers: GlesMeshBuffers? = null
-    private var pendingMeshes: GeneratedPlanetMeshes? = null
+    private var terrainBuffers: GlesPlanetMeshBuffers? = null
+    private var seaBuffers: GlesPlanetMeshBuffers? = null
+    private var avatarBuffers: GlesPlanetMeshBuffers? = null
+    internal var retainedMeshes: GeneratedPlanetMeshes? = null
+        private set
 
     private val identityMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     private val projectionMatrix = FloatArray(16)
@@ -209,7 +298,7 @@ class GlesPlanetRenderer(
     private val avatarTransform = FloatArray(16)
 
     private val meshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val meshLoadJob: Job
+    private val meshLoadJob: Job?
 
     init {
         displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
@@ -220,21 +309,35 @@ class GlesPlanetRenderer(
             powerConstrained = initialTelemetry.powerState.isPowerConstrained,
             deviceTier = deviceTier,
         )
-        meshLoadJob = PlanetMeshLoader.launchLoad(
-            scope = meshScope,
-            session = session,
-            terrainResolution = meshResolution.terrain,
-            seaResolution = meshResolution.sea,
-            isDestroyed = { destroyed },
-            onReady = { meshes ->
-                pendingMeshes = meshes
-                if (glContext.isInitialized && glContext.hasWindowSurface) {
-                    if (glContext.makeCurrentWindow()) {
-                        uploadPendingMeshesLocked()
-                    }
+        meshLoadJob = if (autoLoadMeshes) {
+            PlanetMeshLoader.launchLoad(
+                scope = meshScope,
+                session = session,
+                terrainResolution = meshResolution.terrain,
+                seaResolution = meshResolution.sea,
+                isDestroyed = { destroyed },
+                onReady = ::onMeshesLoaded,
+            )
+        } else {
+            null
+        }
+    }
+
+    internal fun onMeshesLoaded(meshes: GeneratedPlanetMeshes) {
+        if (destroyed) return
+        retainedMeshes = meshes
+        if (glContext.isInitialized && glContext.hasWindowSurface) {
+            when (glContext.makeCurrentWindowStatus()) {
+                GlesEglStatus.OK -> {
+                    ensureGlResourcesLocked()
+                    uploadRetainedMeshesIfNeededLocked(forceReupload = true)
                 }
-            },
-        )
+
+                GlesEglStatus.CONTEXT_LOST -> handleContextLost()
+
+                GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+            }
+        }
     }
 
     override fun updateSettings(settings: PlanetRenderSettings) {
@@ -281,7 +384,7 @@ class GlesPlanetRenderer(
 
             GlesEglStatus.CONTEXT_LOST -> {
                 val _ = pendingTrim.consumeTier()
-                resetGlHandles()
+                handleContextLost()
             }
 
             GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
@@ -300,19 +403,34 @@ class GlesPlanetRenderer(
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed || !holder.surface.isValid) return
-        val status = glContext.attachWindowSurfaceStatus(holder.surface)
-        if (status != GlesEglStatus.OK) {
-            Log.w(TAG, "GLES planet surface attach failed ($status): ${glContext.lastError}")
-            return
+        when (val status = glContext.attachWindowSurfaceStatus(holder.surface)) {
+            GlesEglStatus.OK -> {
+                attachedHolder = holder
+                started = true
+                displayPowerMonitor.start()
+                ensureGlResourcesLocked()
+                uploadRetainedMeshesIfNeededLocked()
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+                surfaceScaleDirty = true
+            }
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                handleContextLost(holder.surface)
+                if (!glContext.hasWindowSurface) {
+                    return
+                }
+                attachedHolder = holder
+                started = true
+                displayPowerMonitor.start()
+                surfaceScaleDirty = true
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+                Log.w(TAG, "GLES planet surface attach failed ($status): ${glContext.lastError}")
+                return
+            }
         }
-        attachedHolder = holder
-        started = true
-        displayPowerMonitor.start()
-        ensureGlResourcesLocked()
-        uploadPendingMeshesLocked()
-        surfaceFrameRateApplier.reset()
-        vsyncDirty = true
-        surfaceScaleDirty = true
         syncVSyncAndDisplayInfo()
         Choreographer.getInstance().removeFrameCallback(this)
         Choreographer.getInstance().postFrameCallback(this)
@@ -332,8 +450,12 @@ class GlesPlanetRenderer(
             0.1f,
             2000f,
         )
-        if (glContext.hasWindowSurface && glContext.makeCurrentWindow()) {
-            GLES20.glViewport(0, 0, this.width, this.height)
+        if (glContext.hasWindowSurface) {
+            when (glContext.makeCurrentWindowStatus()) {
+                GlesEglStatus.OK -> GLES20.glViewport(0, 0, this.width, this.height)
+                GlesEglStatus.CONTEXT_LOST -> handleContextLost(holder.surface)
+                GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+            }
         }
     }
 
@@ -366,7 +488,7 @@ class GlesPlanetRenderer(
             GlesEglStatus.OK -> Unit
 
             GlesEglStatus.CONTEXT_LOST -> {
-                resetGlHandles()
+                handleContextLost()
                 return
             }
 
@@ -382,9 +504,7 @@ class GlesPlanetRenderer(
         session.tick(input(), dt)
 
         ensureGlResourcesLocked()
-        if (pendingMeshes != null) {
-            uploadPendingMeshesLocked()
-        }
+        uploadRetainedMeshesIfNeededLocked()
         if (program == 0) return
 
         val st = session.state
@@ -473,7 +593,7 @@ class GlesPlanetRenderer(
         }
 
         if (glContext.swapBuffersStatus() == GlesEglStatus.CONTEXT_LOST) {
-            resetGlHandles()
+            handleContextLost()
         }
     }
 
@@ -482,7 +602,7 @@ class GlesPlanetRenderer(
         destroyed = true
         started = false
         trimDispatcher.cancel()
-        meshLoadJob.cancel()
+        meshLoadJob?.cancel()
         meshScope.cancel()
         displayPowerMonitor.stop()
         surfaceScaleState.reset()
@@ -490,17 +610,48 @@ class GlesPlanetRenderer(
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)
         attachedHolder = null
-        pendingMeshes = null
+        retainedMeshes = null
         if (glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow())) {
             deleteMeshBuffers(terrainBuffers)
             deleteMeshBuffers(seaBuffers)
             deleteMeshBuffers(avatarBuffers)
             if (program != 0) {
-                GLES20.glDeleteProgram(program)
+                glOps.deleteProgram(program)
             }
         }
         resetGlHandles()
         glContext.destroy()
+    }
+
+    /**
+     * Recover from `EGL_CONTEXT_LOST`: drop stale GL object handles without issuing `glDelete*`
+     * calls against the invalidated context, destroy and recreate [glContext], re-attach a valid
+     * [Surface] (or initialize the offscreen context when no valid surface exists), and re-upload
+     * retained planet meshes.
+     */
+    internal fun handleContextLost(recoverySurface: Surface? = attachedHolder?.surface) {
+        if (destroyed) return
+        resetGlHandles()
+        glContext.destroy()
+        val surface =
+            recoverySurface?.takeIf { it.isValid }
+                ?: attachedHolder?.surface?.takeIf { it.isValid }
+        if (surface != null) {
+            if (glContext.attachWindowSurface(surface)) {
+                ensureGlResourcesLocked()
+                uploadRetainedMeshesIfNeededLocked()
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+                surfaceScaleDirty = true
+            } else {
+                Log.w(TAG, "GLES planet context recovery surface attach failed: ${glContext.lastError}")
+            }
+        } else if (glContext.initialize()) {
+            ensureGlResourcesLocked()
+            uploadRetainedMeshesIfNeededLocked()
+        } else {
+            Log.w(TAG, "GLES planet context recovery offscreen init failed: ${glContext.lastError}")
+        }
     }
 
     private fun applySurfaceScaleIfNeeded(
@@ -570,7 +721,7 @@ class GlesPlanetRenderer(
 
     private fun ensureGlResourcesLocked() {
         if (program == 0) {
-            program = compileProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+            program = glOps.compileProgram(VERTEX_SHADER, FRAGMENT_SHADER)
             if (program != 0) {
                 aPosLoc = GLES20.glGetAttribLocation(program, "aPos")
                 aNormalLoc = GLES20.glGetAttribLocation(program, "aNormal")
@@ -592,76 +743,23 @@ class GlesPlanetRenderer(
                 0, 4, 2, 0, 3, 4, 0, 5, 3, 0, 2, 5,
                 1, 2, 4, 1, 4, 3, 1, 3, 5, 1, 5, 2,
             )
-            avatarBuffers = uploadMesh(pos, nrm, idx)
+            avatarBuffers = glOps.uploadMesh(pos, nrm, idx)
         }
     }
 
-    private fun uploadPendingMeshesLocked() {
-        val meshes = pendingMeshes ?: return
-        pendingMeshes = null
+    private fun uploadRetainedMeshesIfNeededLocked(forceReupload: Boolean = false) {
+        val meshes = retainedMeshes ?: return
+        if (!forceReupload && terrainBuffers != null && seaBuffers != null) return
         deleteMeshBuffers(terrainBuffers)
         deleteMeshBuffers(seaBuffers)
         terrainBuffers = uploadPlanetMesh(meshes.terrain)
         seaBuffers = uploadPlanetMesh(meshes.sea)
     }
 
-    private fun uploadPlanetMesh(mesh: PlanetMesh): GlesMeshBuffers = uploadMesh(mesh.positions, mesh.normals, mesh.indices)
-
-    private fun uploadMesh(
-        positions: FloatArray,
-        normals: FloatArray,
-        indices: IntArray,
-    ): GlesMeshBuffers {
-        val vertexCount = positions.size / 3
-        val vboData = ByteBuffer.allocateDirect(vertexCount * VERTEX_STRIDE_BYTES)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-        for (v in 0 until vertexCount) {
-            val base = v * 3
-            val _ = vboData.put(positions[base])
-            val _ = vboData.put(positions[base + 1])
-            val _ = vboData.put(positions[base + 2])
-            val _ = vboData.put(normals[base])
-            val _ = vboData.put(normals[base + 1])
-            val _ = vboData.put(normals[base + 2])
-        }
-        val _ = vboData.position(0)
-
-        val iboData = ByteBuffer.allocateDirect(indices.size * 2)
-            .order(ByteOrder.nativeOrder())
-            .asShortBuffer()
-        for (index in indices) {
-            val _ = iboData.put(index.toShort())
-        }
-        val _ = iboData.position(0)
-
-        val ids = IntArray(2)
-        GLES20.glGenBuffers(2, ids, 0)
-        val vboId = ids[0]
-        val iboId = ids[1]
-
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
-        GLES20.glBufferData(
-            GLES20.GL_ARRAY_BUFFER,
-            vertexCount * VERTEX_STRIDE_BYTES,
-            vboData,
-            GLES20.GL_STATIC_DRAW,
-        )
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, iboId)
-        GLES20.glBufferData(
-            GLES20.GL_ELEMENT_ARRAY_BUFFER,
-            indices.size * 2,
-            iboData,
-            GLES20.GL_STATIC_DRAW,
-        )
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
-
-        return GlesMeshBuffers(vboId = vboId, iboId = iboId, indexCount = indices.size)
-    }
+    private fun uploadPlanetMesh(mesh: PlanetMesh): GlesPlanetMeshBuffers = glOps.uploadMesh(mesh.positions, mesh.normals, mesh.indices)
 
     private fun drawMesh(
-        buffers: GlesMeshBuffers,
+        buffers: GlesPlanetMeshBuffers,
         modelMatrix: FloatArray,
         r: Float,
         g: Float,
@@ -690,55 +788,118 @@ class GlesPlanetRenderer(
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
 
-    private fun deleteMeshBuffers(buffers: GlesMeshBuffers?) {
+    private fun deleteMeshBuffers(buffers: GlesPlanetMeshBuffers?) {
         if (buffers == null) return
-        val ids = intArrayOf(buffers.vboId, buffers.iboId)
-        GLES20.glDeleteBuffers(2, ids, 0)
+        glOps.deleteMeshBuffers(buffers)
     }
 
-    private fun resetGlHandles() {
+    internal fun resetGlHandles() {
         program = 0
         terrainBuffers = null
         seaBuffers = null
         avatarBuffers = null
     }
 
-    private fun compileProgram(vsSrc: String, fsSrc: String): Int {
-        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vsSrc)
-        if (vs == 0) return 0
-        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fsSrc)
-        if (fs == 0) {
+    private object AndroidGlesPlanetGlOps : GlesPlanetGlOps {
+        override fun compileProgram(vsSrc: String, fsSrc: String): Int {
+            val vs = compileShader(GLES20.GL_VERTEX_SHADER, vsSrc)
+            if (vs == 0) return 0
+            val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fsSrc)
+            if (fs == 0) {
+                GLES20.glDeleteShader(vs)
+                return 0
+            }
+            val prog = GLES20.glCreateProgram()
+            GLES20.glAttachShader(prog, vs)
+            GLES20.glAttachShader(prog, fs)
+            GLES20.glLinkProgram(prog)
+            val status = IntArray(1)
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, status, 0)
             GLES20.glDeleteShader(vs)
-            return 0
+            GLES20.glDeleteShader(fs)
+            if (status[0] == 0) {
+                Log.e(TAG, "GLES planet shader link failed: ${GLES20.glGetProgramInfoLog(prog)}")
+                GLES20.glDeleteProgram(prog)
+                return 0
+            }
+            return prog
         }
-        val prog = GLES20.glCreateProgram()
-        GLES20.glAttachShader(prog, vs)
-        GLES20.glAttachShader(prog, fs)
-        GLES20.glLinkProgram(prog)
-        val status = IntArray(1)
-        GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, status, 0)
-        GLES20.glDeleteShader(vs)
-        GLES20.glDeleteShader(fs)
-        if (status[0] == 0) {
-            Log.e(TAG, "GLES planet shader link failed: ${GLES20.glGetProgramInfoLog(prog)}")
-            GLES20.glDeleteProgram(prog)
-            return 0
-        }
-        return prog
-    }
 
-    private fun compileShader(type: Int, src: String): Int {
-        val shader = GLES20.glCreateShader(type)
-        GLES20.glShaderSource(shader, src)
-        GLES20.glCompileShader(shader)
-        val status = IntArray(1)
-        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
-        if (status[0] == 0) {
-            Log.e(TAG, "GLES planet shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}")
-            GLES20.glDeleteShader(shader)
-            return 0
+        override fun uploadMesh(
+            positions: FloatArray,
+            normals: FloatArray,
+            indices: IntArray,
+        ): GlesPlanetMeshBuffers {
+            val vertexCount = positions.size / 3
+            val vboData = ByteBuffer.allocateDirect(vertexCount * VERTEX_STRIDE_BYTES)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+            for (v in 0 until vertexCount) {
+                val base = v * 3
+                val _ = vboData.put(positions[base])
+                val _ = vboData.put(positions[base + 1])
+                val _ = vboData.put(positions[base + 2])
+                val _ = vboData.put(normals[base])
+                val _ = vboData.put(normals[base + 1])
+                val _ = vboData.put(normals[base + 2])
+            }
+            val _ = vboData.position(0)
+
+            val iboData = ByteBuffer.allocateDirect(indices.size * 2)
+                .order(ByteOrder.nativeOrder())
+                .asShortBuffer()
+            for (index in indices) {
+                val _ = iboData.put(index.toShort())
+            }
+            val _ = iboData.position(0)
+
+            val ids = IntArray(2)
+            GLES20.glGenBuffers(2, ids, 0)
+            val vboId = ids[0]
+            val iboId = ids[1]
+
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+            GLES20.glBufferData(
+                GLES20.GL_ARRAY_BUFFER,
+                vertexCount * VERTEX_STRIDE_BYTES,
+                vboData,
+                GLES20.GL_STATIC_DRAW,
+            )
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, iboId)
+            GLES20.glBufferData(
+                GLES20.GL_ELEMENT_ARRAY_BUFFER,
+                indices.size * 2,
+                iboData,
+                GLES20.GL_STATIC_DRAW,
+            )
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+
+            return GlesPlanetMeshBuffers(vboId = vboId, iboId = iboId, indexCount = indices.size)
         }
-        return shader
+
+        override fun deleteMeshBuffers(buffers: GlesPlanetMeshBuffers) {
+            val ids = intArrayOf(buffers.vboId, buffers.iboId)
+            GLES20.glDeleteBuffers(2, ids, 0)
+        }
+
+        override fun deleteProgram(program: Int) {
+            GLES20.glDeleteProgram(program)
+        }
+
+        private fun compileShader(type: Int, src: String): Int {
+            val shader = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(shader, src)
+            GLES20.glCompileShader(shader)
+            val status = IntArray(1)
+            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+            if (status[0] == 0) {
+                Log.e(TAG, "GLES planet shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}")
+                GLES20.glDeleteShader(shader)
+                return 0
+            }
+            return shader
+        }
     }
 
     private companion object {
