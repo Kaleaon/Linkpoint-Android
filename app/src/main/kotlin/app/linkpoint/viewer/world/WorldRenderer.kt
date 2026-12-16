@@ -164,6 +164,7 @@ internal data class StaticInstanceBatchKey(
     val materialSignature: Int,
     val castShadows: Boolean,
     val renderPriority: Int,
+    val nonCasterLayer: Boolean = false,
 )
 
 /**
@@ -1553,10 +1554,11 @@ class WorldRenderer(
     init {
         view.scene = scene
         view.camera = camera
-        // A View shows only layer 0 by default — water entities live on the
-        // water layer only, so opt the main View into it or the water would
-        // vanish from the main render (see WaterRenderLayers).
+        // A View shows only layer 0 by default — water entities live on layer 1
+        // and non-shadow-casting effects/translucent prims live on layer 2, so
+        // opt the main View into both (see WaterRenderLayers).
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
@@ -2000,8 +2002,8 @@ class WorldRenderer(
                         moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
                     )
                     if (redrawShadow) {
-                        // Unbind the depth target before writing to it to prevent a read/write feedback loop.
-                        materials.bindProjectorShadowMap(null, null)
+                        // Ping-pong depth targets render into the inactive back buffer while lit
+                        // materials sample the front depth texture, eliminating the pre-render unbind.
                         val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
                         materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
                         projectorShadowTargetValid = projectorShadowPass.isReady
@@ -3920,6 +3922,7 @@ class WorldRenderer(
                 .culling(false)
                 .castShadows(false)
                 .receiveShadows(false)
+                .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
                 .build(engine, ent)
             beaconEntity = ent
             beaconFace = face
@@ -4787,6 +4790,7 @@ class WorldRenderer(
             return null
         }
         val hasBlendFace = shaderPaths.any { isBlendShaderPath(it) }
+        val allBlendFaces = shaderPaths.isNotEmpty() && shaderPaths.all { isBlendShaderPath(it) }
         val renderPriority = if (hasBlendFace) {
             FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
         } else {
@@ -4797,6 +4801,7 @@ class WorldRenderer(
             materialSignature = matSig,
             castShadows = castShadows,
             renderPriority = renderPriority,
+            nonCasterLayer = allBlendFaces,
         )
         return PendingStaticInstance(
             candidate = candidate,
@@ -5168,7 +5173,10 @@ class WorldRenderer(
                 .culling(true)
                 .castShadows(key.castShadows)
                 .receiveShadows(true)
-                .build(engine, entity)
+            if (key.nonCasterLayer) {
+                b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            }
+            b.build(engine, entity)
             scene.addEntity(entity)
             return StaticInstanceBatch(
                 entity = entity,
@@ -5281,12 +5289,16 @@ class WorldRenderer(
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
         val hasBlendFace = !hud && initialShaderPaths.any { isBlendShaderPath(it) }
+        val allBlendFaces = !hud && initialShaderPaths.isNotEmpty() && initialShaderPaths.all { isBlendShaderPath(it) }
         val renderPriority = if (hasBlendFace) {
             FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
         } else {
             FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
         }
         b.priority(renderPriority).culling(true).castShadows(effectiveCastShadows).receiveShadows(!hud)
+        if (allBlendFaces) {
+            b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+        }
         b.build(engine, entity)
         target.addEntity(entity)
         return Drawn(
@@ -5731,9 +5743,15 @@ class WorldRenderer(
             d.appliedLitBlendAllowed[i] = allowLitBlend
             if (!hud) {
                 val hasBlend = d.appliedShaderPath.any { isBlendShaderPath(it) }
+                val allBlend = d.appliedShaderPath.isNotEmpty() && d.appliedShaderPath.all { isBlendShaderPath(it) }
                 rm.setPriority(
                     inst,
                     if (hasBlend) FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES else FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
+                )
+                rm.setLayerMask(
+                    inst,
+                    WaterRenderLayers.NON_CASTER_LAYER_SELECT,
+                    if (allBlend) WaterRenderLayers.NON_CASTER_LAYER_VALUES else WaterRenderLayers.CASTER_LAYER_VALUES,
                 )
             }
         }
