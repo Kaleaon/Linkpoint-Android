@@ -105,6 +105,7 @@ import androidx.media3.ui.PlayerView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
@@ -360,6 +361,9 @@ internal object SharedMediaProber {
         if (!SharedMediaLogic.isHttpOrHttps(url)) {
             val plugin = ObjectMediaPlayback.resolvePlugin(url, null)
             return ProbeResult(contentType = null, plugin = plugin)
+        }
+        if (!StreamUrlResolver.isPlayableHttpUrl(url)) {
+            return ProbeResult(contentType = null, plugin = MediaPlugin.UNKNOWN, blockedByGuard = true)
         }
         return withContext(Dispatchers.IO) {
             val req = Request.Builder()

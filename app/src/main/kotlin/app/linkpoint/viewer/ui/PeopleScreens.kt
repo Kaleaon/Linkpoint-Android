@@ -1524,7 +1524,6 @@ fun RadarScreen(host: ViewerHost) {
         }
         val textMeasurer = rememberTextMeasurer()
         val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
         )
 

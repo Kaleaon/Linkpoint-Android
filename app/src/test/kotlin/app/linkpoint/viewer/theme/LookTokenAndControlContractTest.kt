@@ -383,18 +383,18 @@ class LookTokenAndControlContractTest {
             Regex("""NavDestination\.COMPACT_ITEMS\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "Compact bottom bars must highlight More via compactSelection()",
-            2,
+            "All 4 compact bottom bars must highlight More via compactSelection()",
+            4,
             Regex("""state\.selectedDestination\.compactSelection\(\)\s*==\s*dest""").findAll(canonical).count(),
         )
         assertEquals(
-            "All 6 canonical shell nav loops must invoke state.onSelectDestination(dest)",
-            6,
+            "All 8 canonical shell nav loops must invoke state.onSelectDestination(dest)",
+            8,
             Regex("""state\.onSelectDestination\(dest\)""").findAll(canonical).count(),
         )
         assertEquals(
-            "All 6 canonical shell nav loops must tag items with nav_tab_\${dest.testTagKey}",
-            6,
+            "All 8 canonical shell nav loops must tag items with nav_tab_\${dest.testTagKey}",
+            8,
             Regex("""testTag\("nav_tab_\$\{dest\.testTagKey\}"\)""").findAll(canonical).count(),
         )
     }

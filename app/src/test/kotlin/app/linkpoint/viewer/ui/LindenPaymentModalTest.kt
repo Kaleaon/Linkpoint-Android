@@ -182,8 +182,8 @@ class LindenPaymentModalTest {
         )
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All 8 Root Layout Pack shells must render ShellHeaderRow or HeaderActionIcons(state)",
-            8,
+            "All 8 Root Layout Pack shells (9 header call sites including LcarsSplitFrameShell wide + compact branches) must render ShellHeaderRow or HeaderActionIcons(state)",
+            9,
             Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""").findAll(rootShellsSrc).count(),
         )
     }

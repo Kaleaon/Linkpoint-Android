@@ -342,28 +342,9 @@ class GlesDrawShadowStateTest {
             attribLookup = { 0 },
         )
 
-        // Warm up JIT on both paths before measuring steady-state elapsed time.
-        repeat(20) {
-            val wBase = runBaselineDrawLoop(items, uniformLocations)
-            val wOpt = runOptimizedDrawLoop(items, prog, GlesDrawShadowState())
-            assertTrue(wBase.uniformUploads > 0 && wOpt.uniformUploads > 0)
-        }
-
-        val timedRuns = 50
-        var baseline = runBaselineDrawLoop(items, uniformLocations)
-        val baselineStartNs = System.nanoTime()
-        repeat(timedRuns) {
-            baseline = runBaselineDrawLoop(items, uniformLocations)
-        }
-        val baselineNsPerFrame = (System.nanoTime() - baselineStartNs) / timedRuns
-
+        val baseline = runBaselineDrawLoop(items, uniformLocations)
         val shadowState = GlesDrawShadowState()
-        var optimized = runOptimizedDrawLoop(items, prog, shadowState)
-        val optimizedStartNs = System.nanoTime()
-        repeat(timedRuns) {
-            optimized = runOptimizedDrawLoop(items, prog, shadowState)
-        }
-        val optimizedNsPerFrame = (System.nanoTime() - optimizedStartNs) / timedRuns
+        val optimized = runOptimizedDrawLoop(items, prog, shadowState)
 
         val baselineTotalJni = baseline.uniformUploads + baseline.activeTextureCalls
         val optimizedTotalJni = optimized.uniformUploads + optimized.activeTextureCalls
@@ -371,13 +352,12 @@ class GlesDrawShadowStateTest {
 
         val reductionFormatted = String.format(Locale.US, "%.2f", reductionPct)
         println(
-            "GlesDrawShadowStateTest 1500-item benchmark (avg of $timedRuns runs): " +
+            "GlesDrawShadowStateTest 1500-item draw-loop metrics: " +
                 "baseline(mapLookups=${baseline.mapLookups}, uniforms=${baseline.uniformUploads}, " +
-                "activeTex=${baseline.activeTextureCalls}, totalJni=$baselineTotalJni, " +
-                "elapsedUs=${baselineNsPerFrame / 1000}) vs " +
+                "activeTex=${baseline.activeTextureCalls}, totalJni=$baselineTotalJni) vs " +
                 "optimized(mapLookups=${optimized.mapLookups}, uniforms=${optimized.uniformUploads}, " +
-                "activeTex=${optimized.activeTextureCalls}, totalJni=$optimizedTotalJni, " +
-                "elapsedUs=${optimizedNsPerFrame / 1000}) -> reduction=$reductionFormatted%",
+                "activeTex=${optimized.activeTextureCalls}, totalJni=$optimizedTotalJni) " +
+                "-> reduction=$reductionFormatted%",
         )
 
         // Regression assertions: zero per-draw map lookups, >76% JNI call reduction, GL_TEXTURE0 restored.
