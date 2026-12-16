@@ -3173,7 +3173,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = fastTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 sim.inject(
@@ -3279,7 +3279,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = fastTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
