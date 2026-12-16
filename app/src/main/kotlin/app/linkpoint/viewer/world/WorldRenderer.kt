@@ -184,6 +184,7 @@ internal object StaticInstancingPolicy {
         if (o.flexible != null || o.isAnimesh) return false
         if (o.hasNonZeroKinematics()) return false
         if (isWaterHidden) return false
+        if (o.reflectionProbe?.isMirror == true) return false
         if (o.textureAnim?.isEnabled == true) return false
         for (i in o.mediaTextureIds.indices) {
             if (o.mediaTextureIds[i] != FaceAppearance.NULL_ID) return false
@@ -722,6 +723,17 @@ class WorldRenderer(
      */
     private val refractionPass = RefractionPass(engine, scene, camera)
     private val projectorShadowPass = ProjectorShadowPass(engine, scene)
+    private val localProbeCapturePass = LocalProbeCapturePass(engine, scene)
+    private val planarMirrorPass = PlanarMirrorPass(engine, scene)
+    private var enclosingLocalProbeObj: SimObject? = null
+    private var activeLocalProbeTexture: Texture? = null
+    private var planarMirrorTargetValid: Boolean = false
+    private var planarMirrorWasActive: Boolean = false
+    private var planarMirrorLastLocalId: Long? = null
+    private var planarMirrorLastPose: CameraPose? = null
+    private var planarMirrorFramesSinceRedraw: Int = 0
+    private var planarMirrorLastStructuralVersion: Long = -1L
+    private var planarMirrorLastMatrix: FloatArray? = null
     private var activeBoundProjector: SpotProjector? = null
     private var activeProjectorFrustum: FrustumCuller? = null
     private var projectorShadowEnabledThisFrame: Boolean = false
@@ -1554,9 +1566,10 @@ class WorldRenderer(
         view.scene = scene
         view.camera = camera
         // A View shows only layer 0 by default — water entities live on the
-        // water layer only, so opt the main View into it or the water would
-        // vanish from the main render (see WaterRenderLayers).
+        // water layer only, and planar mirror prims live on MIRROR_LAYER only,
+        // so opt the main View into both (see WaterRenderLayers).
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
@@ -1895,6 +1908,14 @@ class WorldRenderer(
         rightRefractionLastPose = null
         rightRefractionFramesSinceRedraw = 0
         refractionPass.resize(width, height)
+        materials.bindPlanarMirrorMap(null, null)
+        planarMirrorTargetValid = false
+        planarMirrorWasActive = false
+        planarMirrorLastLocalId = null
+        planarMirrorLastPose = null
+        planarMirrorFramesSinceRedraw = 0
+        planarMirrorLastMatrix = null
+        planarMirrorPass.resize(width, height)
         // Defer stereo left/right refraction targets until stereo VR preview is actually active.
         stereoRefractionWidth = 0
         stereoRefractionHeight = 0
@@ -2254,6 +2275,135 @@ class WorldRenderer(
                             releaseRefractionTargets()
                         }
                     }
+                    // Amortized local reflection probe cubemap capture (1 face/frame into double-buffered staging).
+                    val allowLocalProbe = FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                        dynamicSkyIbl = dynamicSkyIbl,
+                        isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                        deviceTier = deviceTier,
+                        powerPolicy = powerPolicy,
+                    )
+                    if (allowLocalProbe) {
+                        val probeObj = enclosingLocalProbeObj
+                        val probeParams = probeObj?.reflectionProbe
+                        val probeCenter = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                            session.scene.worldTransform(probeObj)?.first
+                        } else {
+                            null
+                        }
+                        val nextLocalCubemap = localProbeCapturePass.stepAndRender(
+                            renderer = renderer,
+                            probeLocalId = probeObj?.localId,
+                            probeCenter = probeCenter,
+                            probe = probeParams,
+                            structuralVersion = session.scene.structuralVersion,
+                            cameraNear = CAMERA_NEAR,
+                            cameraFar = CAMERA_FAR,
+                            moderateLoad = moderateLoad,
+                            allowCapture = true,
+                            allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+                        )
+                        if (nextLocalCubemap !== activeLocalProbeTexture) {
+                            activeLocalProbeTexture = nextLocalCubemap
+                            if (ibl.updateReflections(engine, scene, nextLocalCubemap ?: reflections.reflections)) {
+                                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                            }
+                        }
+                        localProbeCapturePass.destroyRetired()
+                    } else {
+                        if (activeLocalProbeTexture != null) {
+                            activeLocalProbeTexture = null
+                            if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
+                                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                            }
+                        }
+                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, deviceTier, powerPolicy) &&
+                            localProbeCapturePass.hasAllocatedTargets
+                        ) {
+                            localProbeCapturePass.releaseTargets()
+                        }
+                    }
+                    // Dedicated half-res planar mirror reflection pass (MIRROR_LAYER excluded on pass view).
+                    val allowPlanarMirror = FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+                        isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                        shadowDetail = shadowDetail,
+                        deviceTier = deviceTier,
+                        powerPolicy = powerPolicy,
+                    ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
+                    val visibleMirror = if (allowPlanarMirror) {
+                        val mirrorCuller = FrustumCuller.fromCamera(
+                            pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
+                            aspect = aspect.toFloat().coerceAtLeast(0.2f),
+                            near = CAMERA_NEAR,
+                            far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
+                        )
+                        PlanarMirrorMath.findNearestVisibleMirror(
+                            scene = session.scene,
+                            cameraEye = lastCameraPose.eye,
+                            drawDistanceMeters = effectiveDrawDistanceMeters(),
+                            culler = mirrorCuller,
+                        )
+                    } else {
+                        null
+                    }
+                    if (visibleMirror != null) {
+                        val structuralVer = session.scene.structuralVersion
+                        val redrawMirror = FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                            hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror,
+                            wasActivePreviousFrame = planarMirrorWasActive,
+                            framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
+                            previousMirrorLocalId = planarMirrorLastLocalId,
+                            currentMirrorLocalId = visibleMirror.localId,
+                            previousPose = planarMirrorLastPose,
+                            currentPose = lastCameraPose,
+                            structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
+                            moderateLoad = moderateLoad,
+                        )
+                        if (redrawMirror) {
+                            // Unbind before writing to prevent a read/write feedback loop.
+                            materials.bindPlanarMirrorMap(null, null)
+                            val matrix = planarMirrorPass.render(
+                                renderer = renderer,
+                                mainCameraPose = lastCameraPose,
+                                fovYDegrees = fovDegrees.toDouble(),
+                                aspect = aspect,
+                                mirror = visibleMirror,
+                                cameraNear = CAMERA_NEAR,
+                                cameraFar = CAMERA_FAR,
+                            )
+                            if (matrix != null && planarMirrorPass.isReady) {
+                                val copied = matrix.copyOf()
+                                materials.bindPlanarMirrorMap(planarMirrorPass.texture, copied)
+                                planarMirrorLastMatrix = copied
+                                planarMirrorTargetValid = true
+                                planarMirrorLastLocalId = visibleMirror.localId
+                                planarMirrorLastPose = lastCameraPose
+                                planarMirrorFramesSinceRedraw = 0
+                                planarMirrorLastStructuralVersion = structuralVer
+                            } else {
+                                planarMirrorTargetValid = false
+                                planarMirrorLastMatrix = null
+                            }
+                        } else {
+                            planarMirrorFramesSinceRedraw++
+                            val cachedMatrix = planarMirrorLastMatrix
+                            if (cachedMatrix != null) {
+                                materials.bindPlanarMirrorMap(planarMirrorPass.texture, cachedMatrix)
+                            }
+                        }
+                        planarMirrorWasActive = true
+                    } else {
+                        materials.bindPlanarMirrorMap(null, null)
+                        planarMirrorWasActive = false
+                        planarMirrorLastLocalId = null
+                        planarMirrorFramesSinceRedraw = 0
+                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail, deviceTier, powerPolicy) &&
+                            planarMirrorPass.isReady
+                        ) {
+                            planarMirrorPass.releaseTarget()
+                            planarMirrorTargetValid = false
+                            planarMirrorLastMatrix = null
+                        }
+                    }
                     renderer.render(view)
                     if (!pictureInPictureMode) {
                         hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
@@ -2484,7 +2634,14 @@ class WorldRenderer(
             }
             terrain.updateDetail(region.terrain)
         }
-        val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(session.scene, camPos[0], camPos[1], camPos[2])
+        val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
+            session.scene,
+            camPos[0],
+            camPos[1],
+            camPos[2],
+            includeMirrors = false,
+        )
+        enclosingLocalProbeObj = enclosingProbe
         if (localProbeAmbiance.update(enclosingProbe, dt) && dynamicSkyIbl) {
             val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
         }
@@ -4319,6 +4476,9 @@ class WorldRenderer(
             }
         }
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
+        if (!hud && o.reflectionProbe?.isMirror == true) {
+            return materials.faceMirror(app, o.localId) to "prim_mirror"
+        }
         val resolved = if (hud) null else (pbr ?: resolvePbr(o, f))
         val legacyMat = if (hud) null else (legacyMaterial ?: resolveLegacyMaterial(app))
         val effectiveRawTexId = effectiveBaseColorTexture(
@@ -5287,6 +5447,9 @@ class WorldRenderer(
             FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
         }
         b.priority(renderPriority).culling(true).castShadows(effectiveCastShadows).receiveShadows(!hud)
+        if (!hud && o.reflectionProbe?.isMirror == true) {
+            b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
+        }
         b.build(engine, entity)
         target.addEntity(entity)
         return Drawn(
@@ -5945,7 +6108,7 @@ class WorldRenderer(
             scene,
             bounceSh,
             installed.ambient,
-            reflections.reflections,
+            activeLocalProbeTexture ?: reflections.reflections,
             installed.sample.sky.reflectionProbeAmbiance,
             localProbeAmbiance = localProbeAmbiance.currentAmbiance,
         )
@@ -5993,6 +6156,7 @@ class WorldRenderer(
             // Water reflection env (design §6, W-3): unbind the cubemap from both water
             // renderers BEFORE ReflectionsManager.uninstall destroys the old cubemap texture.
             bindWaterEnvironmentMap(null)
+            activeLocalProbeTexture = null
             if (ibl.installed || reflections.installed) {
                 ibl.destroy(engine, scene)
                 reflections.uninstall(
@@ -6001,6 +6165,9 @@ class WorldRenderer(
                     lighting.sky,
                     attachToScene = !appliedStudioBackdrop.overridesWorldSky,
                 )
+            }
+            if (localProbeCapturePass.hasAllocatedTargets) {
+                localProbeCapturePass.releaseTargets()
             }
         } else {
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
@@ -6038,7 +6205,7 @@ class WorldRenderer(
             // sample, times the sample sky's probe weight (design §6, E-6 remainder, session
             // 262 — s² in the normal range, 0 at s = 0, so the diffuse is pure amblit there).
             val bounceSh = DynamicSH.injectBounceTint(sample.shIrradiance, bounceLight.currentTint())
-            if (ibl.update(engine, scene, bounceSh, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance, localProbeAmbiance.currentAmbiance)) {
+            if (ibl.update(engine, scene, bounceSh, lighting.ambient, activeLocalProbeTexture ?: reflections.reflections, sample.sky.reflectionProbeAmbiance, localProbeAmbiance.currentAmbiance)) {
                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
             }
             reflections.destroyRetired(engine)
@@ -7240,11 +7407,14 @@ class WorldRenderer(
         refractionPassRight?.destroy()
         refractionPassRight = null
         ibl.destroy(engine, scene)
+        activeLocalProbeTexture = null
+        localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
+        planarMirrorPass.destroy()
         projectorShadowPass.destroy()
         gpuTextures.destroy()
         swapChainCoordinator.destroyAll()
