@@ -178,6 +178,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -2311,7 +2312,7 @@ fun InventoryScreen(host: ViewerHost) {
             onCopiedUuid = { label ->
                 outfitNotice = copiedUuidTemplate.replace("%s", label)
             },
-            readOnly = inv.isLibraryItem(latestItem),
+            readOnly = InventoryPropertiesEditorLogic.readOnlyReason(latestItem, inv) != null,
         )
     }
 
@@ -2618,7 +2619,7 @@ fun InventoryScreen(host: ViewerHost) {
             error = notecardError,
             body = notecardBody,
             embeddedItems = notecardEmbeddedItems,
-            canEdit = !inv.isLibraryItem(notecard),
+            canEdit = InventoryActionLogic.canEditInventoryItem(inv, notecard),
             onDismiss = { readingNotecard = null },
             onRetryLoad = { notecardReloadNonce++ },
             onEdit = {
@@ -2672,7 +2673,7 @@ fun InventoryScreen(host: ViewerHost) {
             host = host,
             inventoryItem = scriptItem,
             onDismiss = { editingScript = null },
-            readOnly = inv.isLibraryItem(scriptItem),
+            readOnly = !InventoryActionLogic.canEditInventoryItem(inv, scriptItem),
         )
     }
 
@@ -3946,7 +3947,7 @@ internal fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                             )
-                            if (caps.canUseItemActions && !inv.isLibraryItem(resolved)) {
+                            if (caps.canUseItemActions && InventoryActionLogic.canEditInventoryItem(inv, item)) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
                                     leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
@@ -5037,7 +5038,11 @@ fun GroupsScreen(host: ViewerHost) {
         val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
         val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
         val totalContributedTier = remember(membersState) {
-            if (membersState.complete) membersState.members.sumOf { it.contribution } else null
+            if (membersState.complete) {
+                membersState.totalContribution ?: membersState.members.sumOf { it.contribution }
+            } else {
+                null
+            }
         }
         val teleportFailedMsg = stringResource(R.string.group_land_teleport_failed)
         val landOfflineMsg = stringResource(R.string.group_land_offline_error)
@@ -5120,6 +5125,27 @@ fun GroupsScreen(host: ViewerHost) {
                 val matchesRole = selectedRoleFilter == null ||
                     roleLabel.equals(selectedRoleFilter, ignoreCase = true)
                 matchesQuery && matchesRole
+            }
+        }
+
+        val displayedMembers = remember(filteredMembers, visibleMemberLimit) {
+            filteredMembers.take(visibleMemberLimit)
+        }
+        val missingDisplayedMemberIds = remember(activeTab, displayedMembers, knownNames) {
+            if (activeTab != GroupDetailTab.MEMBERS) {
+                emptyList()
+            } else {
+                displayedMembers
+                    .asSequence()
+                    .map { it.agentId }
+                    .filter { it != Messages.NULL_UUID && !knownNames.containsKey(it) }
+                    .toList()
+            }
+        }
+
+        LaunchedEffect(missingDisplayedMemberIds, isConnected) {
+            if (isConnected && missingDisplayedMemberIds.isNotEmpty()) {
+                host.session.requestNames(missingDisplayedMemberIds)
             }
         }
 
@@ -5457,7 +5483,7 @@ fun GroupsScreen(host: ViewerHost) {
                                     ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
                                 }
                                 items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
-                                    GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                                    GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
                                 }
                             }
 
@@ -5591,8 +5617,6 @@ fun GroupsScreen(host: ViewerHost) {
                                     )
                                 }
                             }
-
-                            val displayedMembers = filteredMembers.take(visibleMemberLimit)
 
                             if (membersState.loading && membersState.members.isEmpty()) {
                                 item(key = "grp_members_loading") {
@@ -6040,7 +6064,7 @@ fun GroupsScreen(host: ViewerHost) {
                 }
             } else {
                 items(filteredLiveNotices, key = { "notice_${it.id}" }) { notice ->
-                    GroupNoticeCard(notice = notice, host = host, showGroupName = true)
+                    GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = true)
                 }
             }
         }
@@ -6962,10 +6986,10 @@ private fun InviteGroupMemberDialog(
 internal fun GroupNoticeCard(
     notice: GroupNotice,
     host: ViewerHost,
+    exportScope: CoroutineScope,
     showGroupName: Boolean = true,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
     var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
     var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
@@ -7127,7 +7151,7 @@ internal fun GroupNoticeCard(
                         val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
                         val icsContent = Ics.build(event)
                         val fileName = Ics.fileName(event.summary)
-                        scope.launch {
+                        exportScope.launch {
                             try {
                                 val result = shareCalendarIcs(ctx, fileName, icsContent)
                                 val _ =
@@ -7146,7 +7170,7 @@ internal fun GroupNoticeCard(
                     ThemedButton(
                         onClick = {
                             val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
-                            scope.launch {
+                            exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
                         },

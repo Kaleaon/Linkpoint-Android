@@ -240,7 +240,20 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources {
+            excludes +=
+                setOf(
+                    "/META-INF/{AL2.0,LGPL2.1}",
+                    "META-INF/LICENSE*",
+                    "META-INF/NOTICE*",
+                    "META-INF/DEPENDENCIES",
+                    "META-INF/*.txt",
+                    "META-INF/com.android.tools/**",
+                    "DebugProbesKt.bin",
+                )
+        }
+    }
     bundle {
         language {
             // Keep all language resources packaged so the in-app language picker works
@@ -568,6 +581,7 @@ internal object DesignTokenCodegen {
             val cornerProfile = layout["cornerProfile"] as String
             val densityProfile = layout["densityProfile"] as String
             val motionProfile = layout["motionProfile"] as String
+            val shadowPolicy = layout["shadowPolicy"] as String
             val look = layout["look"] as Map<String, Any?>
             val lookHead = look["head"] as String
             val lookCard = look["card"] as String
@@ -595,6 +609,7 @@ internal object DesignTokenCodegen {
             appendLine("        cornerProfile = CornerProfile.$cornerProfile,")
             appendLine("        densityProfile = DensityProfile.$densityProfile,")
             appendLine("        motionProfile = MotionProfile.$motionProfile,")
+            appendLine("        shadowPolicy = ShadowPolicy.$shadowPolicy,")
             appendLine("        look = LayoutLook(")
             appendLine("            head = HeadStyle.$lookHead,")
             appendLine("            card = CardStyle.$lookCard,")
