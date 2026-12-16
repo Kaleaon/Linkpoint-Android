@@ -232,7 +232,10 @@ class LocalUiSounds internal constructor(
     private val focusReleaseJobs = HashSet<Job>()
     private val cueCache = ConcurrentHashMap<CueCacheKey, ShortArray>()
     private val rateLimiter = UiInteractionRateLimiter()
-    private val cachePruned = AtomicBoolean(false)
+    private val cacheIoLock = Any()
+
+    @Volatile
+    private var cachePruned = false
 
     fun play(
         effect: UiSoundEffect,
@@ -1193,18 +1196,25 @@ class LocalUiSounds internal constructor(
     }
 
     private fun pruneCacheOnce() {
-        if (!cachePruned.compareAndSet(false, true)) return
-        if (!cacheDir.isDirectory) return
-        val versionSuffix = "_v$SYNTH_CACHE_VERSION.wav"
-        val files = cacheDir.listFiles() ?: return
-        for (file in files) {
-            if (!file.isFile) continue
-            val name = file.name
-            val isStaleTmp = name.endsWith(".tmp")
-            val isStaleOrInvalidWav = name.endsWith(".wav") && (!name.endsWith(versionSuffix) || !isValidMonoWavFile(file))
-            if (isStaleTmp || isStaleOrInvalidWav) {
-                val _ = file.delete()
+        if (cachePruned) return
+        synchronized(cacheIoLock) {
+            if (cachePruned) return
+            if (cacheDir.isDirectory) {
+                val versionSuffix = "_v$SYNTH_CACHE_VERSION.wav"
+                val files = cacheDir.listFiles()
+                if (files != null) {
+                    for (file in files) {
+                        if (!file.isFile) continue
+                        val name = file.name
+                        val isStaleTmp = name.endsWith(".tmp")
+                        val isStaleOrInvalidWav = name.endsWith(".wav") && (!name.endsWith(versionSuffix) || !isValidMonoWavFile(file))
+                        if (isStaleTmp || isStaleOrInvalidWav) {
+                            val _ = file.delete()
+                        }
+                    }
+                }
             }
+            cachePruned = true
         }
     }
 

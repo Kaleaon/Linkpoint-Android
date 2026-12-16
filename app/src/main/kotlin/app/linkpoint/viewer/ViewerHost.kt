@@ -1836,15 +1836,25 @@ class ViewerHost(
         displayPowerMonitor.updatePictureInPictureMode(inPip)
     }
 
+    internal fun effectiveConnectionState(): ConnectionState = resolveForegroundServiceConnectionState(
+        connectionState = session.state.value,
+        loginInProgress = loginUi.value is LoginUi.Working,
+        autoReconnectActive = isAutoReconnectActive(),
+    )
+
     private fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
         agentPaused: Boolean = session.isAgentPaused.value,
         voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
+        loginInProgress: Boolean = loginUi.value is LoginUi.Working,
+        autoReconnectActive: Boolean = isAutoReconnectActive(),
     ) {
-        val sessionActive = state == ConnectionState.CONNECTED ||
-            state == ConnectionState.CONNECTING ||
-            state == ConnectionState.RECONNECTING
+        val sessionActive = isEffectiveSessionActive(
+            connectionState = state,
+            loginInProgress = loginInProgress,
+            autoReconnectActive = autoReconnectActive,
+        )
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
@@ -1941,6 +1951,7 @@ class ViewerHost(
             serviceRunning = ViewerService.isRunning,
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
+            autoReconnectActive = isAutoReconnectActive(),
             onStartService = if (foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
@@ -1985,11 +1996,13 @@ class ViewerHost(
     private fun syncForegroundService(
         statusOverride: String? = null,
         foregroundEligible: Boolean = appInForeground.value,
+        autoReconnectActive: Boolean = isAutoReconnectActive(),
     ) {
         val st = resolveForegroundServiceConnectionState(
             connectionState = session.state.value,
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
+            autoReconnectActive = autoReconnectActive,
         )
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -2695,7 +2708,9 @@ class ViewerHost(
                     seenNonDisconnectedState = true
                 }
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
-                syncPowerWifiLock(state = st)
+                if (st != ConnectionState.DISCONNECTED) {
+                    syncPowerWifiLock(state = st)
+                }
                 reconnectWakeLockHeld = syncReconnectWakeLockForState(
                     state = st,
                     currentlyHeld = reconnectWakeLockHeld,
@@ -2795,6 +2810,10 @@ class ViewerHost(
                             !lastDisconnectWasKick &&
                             canAutoReconnect()
                     val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
+                    syncPowerWifiLock(
+                        state = st,
+                        autoReconnectActive = willAutoReconnect,
+                    )
                     val drainedQueuedIds = if (!willAutoReconnect) {
                         val drained = if (userInitiatedLogout) {
                             outboundChatQueue.clear()
@@ -2861,8 +2880,11 @@ class ViewerHost(
                         sharedRenderPool.clear()
                     }
                     if (canStartAutoReconnect) {
-                        syncForegroundService(statusOverride = "Reconnecting…")
                         scheduleAutoReconnect()
+                        syncForegroundService(
+                            statusOverride = "Reconnecting…",
+                            autoReconnectActive = willAutoReconnect,
+                        )
                     }
                     wasConnected = false
                 }
@@ -3245,6 +3267,7 @@ class ViewerHost(
         // Keep ViewerService foreground notification status synchronized with auto-reconnect state.
         scope.launch {
             autoReconnectState.collect { st ->
+                syncPowerWifiLock(autoReconnectActive = isAutoReconnectStateActive(st))
                 when (st) {
                     is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = "Waiting for network…")
 
@@ -3750,6 +3773,7 @@ class ViewerHost(
         retainedRemember = remember
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
+        syncPowerWifiLock(loginInProgress = true)
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
         if (shouldSyncForegroundServiceAtLoginStart(
@@ -3913,6 +3937,9 @@ class ViewerHost(
                 }
                 if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
                     loginJob = null
+                }
+                if (loginUi.value !is LoginUi.NeedsMfa) {
+                    syncPowerWifiLock()
                 }
             }
         }
@@ -4419,7 +4446,7 @@ class ViewerHost(
         )
     }
 
-    private fun isAutoReconnectActive(): Boolean = autoReconnectState.value.let { it != AutoReconnectState.Idle && it !is AutoReconnectState.Exhausted }
+    private fun isAutoReconnectActive(): Boolean = isAutoReconnectStateActive(autoReconnectState.value)
 
     private fun updateForegroundServiceStatus(status: String) {
         syncForegroundService(statusOverride = status)
@@ -6547,7 +6574,12 @@ class ViewerHost(
     }
 
     fun updateRenderBackendStatus(status: RenderBackendStatus) {
-        renderBackendStatus.value = status
+        renderBackendStatus.update { current ->
+            RenderBackendProbe.mergeRenderBackendStatus(
+                current = current,
+                incoming = status,
+            )
+        }
     }
 
     internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(Dispatchers.Default) {
@@ -6558,19 +6590,14 @@ class ViewerHost(
             prefs = prefs,
         )
         renderBackendStatus.update { current ->
-            if (current.vulkanCapability == vulkanCapability) {
-                current
-            } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
-                current
-            } else {
-                RenderBackendProbe.evaluatePreFlight(
-                    requested = renderEngineBackend.value,
-                    glesMajor = major,
-                    glesMinor = minor,
-                    filamentApiPreference = filamentGraphicsApi.value,
-                    vulkanCapability = vulkanCapability,
-                ).copy(noticeDismissed = current.noticeDismissed)
-            }
+            RenderBackendProbe.mergeAsyncCapabilityRefresh(
+                current = current,
+                requestedBackend = renderEngineBackend.value,
+                filamentApiPreference = filamentGraphicsApi.value,
+                glesMajor = major,
+                glesMinor = minor,
+                vulkanCapability = vulkanCapability,
+            )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
         val updatedProfile = _deviceHardwareProfile.updateAndGet { current ->
@@ -7974,21 +8001,49 @@ internal fun formatAutoReconnectStatusText(state: AutoReconnectState): String? =
 }
 
 /**
- * Resolves the effective [ConnectionState] for [ViewerService] notifications and reconciliation.
- * While `LoginClient.login()` is in flight (`loginInProgress == true`) and the session has not yet
- * entered `CONNECTING`, treats `DISCONNECTED` as `CONNECTING` so the foreground notification shows
- * connecting status without publishing online presence. While auto-reconnect is active and no login
- * request is in progress, treats `DISCONNECTED` as `RECONNECTING` so foreground service protection
- * and status remain intact between reconnect attempts.
+ * Returns `true` when [state] represents an active auto-reconnect lifecycle (`WaitingForNetwork`,
+ * `Scheduled`, or `Attempting`), and `false` for terminal/inactive states (`Idle`, `Exhausted`).
+ */
+internal fun isAutoReconnectStateActive(state: AutoReconnectState): Boolean = state.isActive
+
+/**
+ * Resolves the effective [ConnectionState] for [ViewerService] notifications, Wi-Fi lock policy,
+ * and reconciliation. While auto-reconnect is active (`autoReconnectActive == true`, defaulting to
+ * `autoReconnectState.isActive`) and the live transport is `DISCONNECTED`, treats `DISCONNECTED`
+ * as `RECONNECTING` so foreground service protection, Wi-Fi locks, and reconnecting titles remain
+ * intact across waits, backoffs, and reconnect login attempts. Otherwise, while
+ * `LoginClient.login()` is in flight (`loginInProgress == true`), treats `DISCONNECTED` as
+ * `CONNECTING` so the foreground notification shows connecting status without publishing online
+ * presence.
  */
 internal fun resolveForegroundServiceConnectionState(
     connectionState: ConnectionState,
-    loginInProgress: Boolean,
+    loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
+    autoReconnectActive: Boolean = autoReconnectState.isActive,
 ): ConnectionState = when {
+    connectionState == ConnectionState.DISCONNECTED && autoReconnectActive -> ConnectionState.RECONNECTING
     connectionState == ConnectionState.DISCONNECTED && loginInProgress -> ConnectionState.CONNECTING
-    connectionState == ConnectionState.DISCONNECTED && autoReconnectState.isActive -> ConnectionState.RECONNECTING
     else -> connectionState
+}
+
+/**
+ * Returns `true` when the resolved effective connection state should keep session power/Wi-Fi
+ * locks active (`CONNECTED`, `CONNECTING`, or `RECONNECTING`).
+ */
+internal fun isEffectiveSessionActive(
+    connectionState: ConnectionState,
+    loginInProgress: Boolean = false,
+    autoReconnectActive: Boolean = false,
+): Boolean {
+    val effectiveState = resolveForegroundServiceConnectionState(
+        connectionState = connectionState,
+        loginInProgress = loginInProgress,
+        autoReconnectActive = autoReconnectActive,
+    )
+    return effectiveState == ConnectionState.CONNECTED ||
+        effectiveState == ConnectionState.CONNECTING ||
+        effectiveState == ConnectionState.RECONNECTING
 }
 
 /**
@@ -8004,8 +8059,8 @@ internal fun shouldStopForegroundServiceOnLoginAbort(
 
 /**
  * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
- * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when a login request or
- * auto-reconnect loop is active while [connectionState] is still [ConnectionState.DISCONNECTED]).
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when auto-reconnect or a
+ * login request is active while [connectionState] is still [ConnectionState.DISCONNECTED]).
  * If [ViewerService] is not yet running, invokes [onStartService] before [onSync] so backgrounded
  * sessions recover foreground service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
@@ -8015,6 +8070,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
     serviceRunning: Boolean = ViewerService.isRunning,
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
+    autoReconnectActive: Boolean = autoReconnectState.isActive,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
@@ -8022,6 +8078,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
         connectionState = connectionState,
         loginInProgress = loginInProgress,
         autoReconnectState = autoReconnectState,
+        autoReconnectActive = autoReconnectActive,
     )
     val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"

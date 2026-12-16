@@ -143,7 +143,7 @@
     <string name="commerce_upload_animation_priority_range">Prioridad de la animación (0–6)</string>
     <string name="commerce_upload_balance_pill">Saldo: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">Impacto de la tierra: %1$s · Descargar %2$s · Física %3$s · Server %4$s</string>
-    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp;amp; PHYSICS HULL</string>
+    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD Y CASCO DE FÍSICA</string>
     <string name="commerce_upload_quoted_fee_remaining">Tarifas clasificadas: %1$s → Permanecer: %2$s</string>
     <string name="commerce_upload_refresh_balance">Saldo de referencia</string>
     <string name="commerce_upload_server_fee_quote">COTIZACIÓN DE TARIFA DEL SERVIDOR</string>
@@ -153,13 +153,13 @@
     <string name="upload_grid_no_cap">Carga de activos de rejilla no disponible en esta región</string>
     <string name="upload_grid_offline">No conectado a una red — todavía puede convertir .dae → glTF 2.0 y guardar .glb localmente.</string>
     <string name="upload_grid_ready">Presionado · Subir activo · Meta: %1$s</string>
-    <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Imágenes, Animaciones, Sonidos, Materiales &amp;amp; Scripts</string>
+    <string name="upload_panel_subtitle">Mallas (.dae → glTF 2.0), imágenes, animaciones, sonidos, materiales y scripts</string>
     <string name="upload_panel_title">Estudio de carga de activos locales</string>
     <string name="upload_perm_copy">Copiado</string>
     <string name="upload_perm_modify">Modificar</string>
     <string name="upload_perm_transfer">Transferencia</string>
     <string name="upload_progress_label">Subiendo %1$s a la red…</string>
     <string name="upload_quoting_label">Cuestionando el cargo de carga %1$s…</string>
-    <string name="upload_section_details">3. Detalles del inventario \" Permisos</string>
+    <string name="upload_section_details">3. Detalles de inventario y permisos</string>
     <string name="upload_selected_file">Seleccionado: %1$s</string>
 </resources>

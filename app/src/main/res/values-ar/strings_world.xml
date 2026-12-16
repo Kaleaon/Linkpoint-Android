@@ -143,10 +143,10 @@
         <item quantity="other">%1$d خطوة · قيد التشغيل</item>
     </plurals>
     <string name="quick_routines_stop_button">إيقاف</string>
-    <string name="render_fallback_filament_init_failed">Filament could not initialize on this GPU (%1$s). Linkpoint automatically shifted to the OpenGL ES motor.</string>
+    <string name="render_fallback_filament_init_failed">تعذر تهيئة Filament على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى محرك OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">ويفيد هذا الجهاز بأن OpenGL ES %1$d.%2$d، في حين أن Filament تتطلب OpenGL ES 3.0+. Linkpoint تحولت تلقائيا إلى محرك OpenGL ES.</string>
     <string name="render_fallback_running_gles">تشغيل على OpenGL ES (%1$s).</string>
-    <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically shifted to OpenGL ES.</string>
+    <string name="render_fallback_vulkan_init_failed">تعذر تهيئة Filament Vulkan على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">دعم أجهزة Vulkan 1.1+ غير متوفر على هذا الجهاز. تم تبديل Filament تلقائيًا إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">ويفيد هذا الجهاز بـ Vulkan %1$d.%2$d، في حين أن Linkpoint تتطلب Vulkan.1+. Filament، التي تحول تلقائيا إلى OpenGL ES.</string>
     <string name="sound_audio_profile_glass_aqua">زجاجي ومائي</string>
@@ -325,14 +325,16 @@
     <string name="world_build_studio_features_section_light">ضوء نقطي</string>
     <string name="world_build_studio_features_section_physics">الفيزياء</string>
     <string name="world_build_studio_features_section_projector">جهاز إسقاط الضوء</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">صحّح حقول الأرقام غير الصالحة قبل التطبيق</string>
     <string name="world_build_studio_hide_uuid">إخفاء UUID</string>
     <string name="world_build_studio_inspect">فحص</string>
+    <string name="world_build_studio_invalid_number_error">رقم غير صالح</string>
     <string name="world_build_studio_invalid_uuid_error">أدخلوا جهازاً صالحاً من طراز UUID أو إختطاف من Inventory.</string>
     <string name="world_build_studio_link">ربط</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">مُحتويات الجسم المُحاكاة من المُحاكاة</string>
     <string name="world_build_studio_manual_uuid">الدليل UUID</string>
     <string name="world_build_studio_mode_legacy">تقليدي</string>
-    <string name="world_build_studio_mode_pbr">PBR</string>
+    <string name="world_build_studio_mode_pbr">مادة PBR</string>
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" غير قابل للنسخ. سيؤدي نقله إلى هذا الكائن إلى إزالته من مخزونك.</string>
     <string name="world_build_studio_move_no_copy_confirm">نقل إلى الكائن</string>
     <string name="world_build_studio_move_no_copy_title">نقل عنصر غير قابل للنسخ؟</string>
@@ -347,7 +349,7 @@
     <string name="world_build_studio_pbr_alpha_cutoff">ألفا كشوف</string>
     <string name="world_build_studio_pbr_alpha_mask">قناع</string>
     <string name="world_build_studio_pbr_alpha_opaque">معتم</string>
-    <string name="world_build_studio_pbr_alpha_rendering">ألفا \" رندنغ \"</string>
+    <string name="world_build_studio_pbr_alpha_rendering">الشفافية والعرض</string>
     <string name="world_build_studio_pbr_apply">التطبيق</string>
     <string name="world_build_studio_pbr_apply_base_prompt">(أ) المادة الأساسية (UUID) فوقها لفتح أجهزة التحكم في التجاوز (PBR).</string>
     <string name="world_build_studio_pbr_apply_material">المادة التطبيقية</string>
@@ -480,7 +482,7 @@
     <string name="world_eep_editor_confirm_region_body">أشرف على بيئة EEP لمنطقة \"%1$s\"؟ جميع المقيمين في هذه المنطقة سيرون هذا التغيير على الفور.</string>
     <string name="world_eep_editor_confirm_region_title">تطبيق على المنطقة؟</string>
     <string name="world_eep_editor_eep_environment_studio">استوديو بيئة EEP</string>
-    <string name="world_eep_editor_fixed_sky_water">Sky + Water</string>
+    <string name="world_eep_editor_fixed_sky_water">سماء ثابتة + ماء</string>
     <string name="world_eep_editor_peek_collapse">طي محرر EEP لمعاينة المشهد ثلاثي الأبعاد</string>
     <string name="world_eep_editor_peek_expand">توسيع محرر EEP</string>
     <string name="world_eep_editor_revert">يُعاد</string>
@@ -528,7 +530,7 @@
     <string name="world_lsl_script_editor_reset">إعادة التوطين</string>
     <string name="world_lsl_script_editor_retry">إعادة المحاولة</string>
     <string name="world_lsl_script_editor_running">تشغيل</string>
-    <string name="world_lsl_script_editor_save_compile">Save \" Compile</string>
+    <string name="world_lsl_script_editor_save_compile">حفظ وترجمة</string>
     <string name="world_lsl_script_editor_saving">إنقاذ…</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="zero">فشل التجميع (%1$d خطأ)</item>
@@ -538,15 +540,15 @@
         <item quantity="many">فشل التجميع (%1$d خطأً)</item>
         <item quantity="other">فشل التجميع (%1$d خطأ)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">مجمَّع \" منقذ إلى المخزون \"</string>
-    <string name="world_lsl_script_editor_status_compiled_running">مجمَّع نظيف \"</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">تمت الترجمة والحفظ في المخزون</string>
+    <string name="world_lsl_script_editor_status_compiled_running">تمت الترجمة بنجاح ويعمل الآن</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">مجمّع بشكل نظيف (مُسْتَغَل)</string>
     <string name="world_lsl_script_editor_status_compiling">تجميع النص المُحمّل</string>
     <string name="world_lsl_script_editor_status_inventory">مخزن: %1$s</string>
-    <string name="world_lsl_script_editor_status_reset_sent">Script reset</string>
-    <string name="world_lsl_script_editor_status_running">%1$s</string>
+    <string name="world_lsl_script_editor_status_reset_sent">تم إرسال إعادة ضبط السكربت</string>
+    <string name="world_lsl_script_editor_status_running">يعمل · %1$s</string>
     <string name="world_lsl_script_editor_status_save_failed">إنقاذ فاشل</string>
-    <string name="world_lsl_script_editor_status_stopped">%1$s</string>
+    <string name="world_lsl_script_editor_status_stopped">متوقف · %1$s</string>
     <string name="world_lsl_script_editor_stopped">توقف</string>
     <string name="world_lsl_script_editor_unsaved_changes">التغييرات غير المنسَّقة</string>
     <string name="world_map_action_pan_east">شرقا</string>
@@ -563,7 +565,7 @@
     <string name="world_map_bookmark_pin_to_favorites">بين إلى المفضّلين</string>
     <string name="world_map_bookmark_save">حفظ</string>
     <string name="world_map_canvas_cd">الخريطة العالمية</string>
-    <string name="world_map_canvas_state">%1$s ; %2$d%% zoom</string>
+    <string name="world_map_canvas_state">%1$s · تكبير %2$d%%</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -577,6 +579,7 @@
     <string name="world_map_go">إذهب</string>
     <string name="world_map_ground_default_hint">السطح الافتراضي (%1$d م)</string>
     <string name="world_map_hud_coords">الشبكة %1$d، %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">رقم غير صالح</string>
     <string name="world_map_jump_dialog_title">الانتقال إلى إحداثيات الشبكة</string>
     <string name="world_map_jump_go">انتقال</string>
     <string name="world_map_jump_grid_x">الشبكة X (0–65535)</string>
@@ -609,7 +612,7 @@
     <string name="world_map_offline_water">عرض/ماء</string>
     <string name="world_map_places">الأماكن</string>
     <string name="world_map_refresh">تحديث الخريطة</string>
-    <string name="world_map_region_128_128_30_or">المنطقة 128/128/30 أو الحياة الثانية:</string>
+    <string name="world_map_region_128_128_30_or">المنطقة/128/128/30 أو secondlife://…</string>
     <string name="world_map_same_region_altitude_hint">الارتفاع الحالي (%1$d م)</string>
     <string name="world_map_searching_regions">مناطق البحث…</string>
     <string name="world_map_set_home">\"المنزل\"</string>
@@ -658,11 +661,11 @@
     <string name="world_outfit_lookbook_thumb_updated">تم تحديث الصورة المصغرة لـ "%1$s"</string>
     <string name="world_outfit_lookbook_unpin_action">إلغاء تثبيت الزي</string>
     <string name="world_outfit_lookbook_wear">ارتداء</string>
-    <string name="world_phototools_atmosphere_aurora">Atmosphere \' Aurora</string>
+    <string name="world_phototools_atmosphere_aurora">الغلاف الجوي والشفق القطبي</string>
     <string name="world_phototools_aurora_dynamic_weather">الطقس الديناميكي للشفق</string>
     <string name="world_phototools_bloom_strength">قوة التوهج</string>
     <string name="world_phototools_camera_roll">آلة تصوير</string>
-    <string name="world_phototools_cinematic_look_studio">Cinematic look \" Studio</string>
+    <string name="world_phototools_cinematic_look_studio">المظهر السينمائي والاستوديو</string>
     <string name="world_phototools_delete_look">حذف المظهر</string>
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
     <string name="world_phototools_force_sky_aurora_preview">فرض معاينة الشفق السماوي</string>
@@ -675,7 +678,7 @@
     <string name="world_phototools_midtones">الدرجات المتوسطة</string>
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
-    <string name="world_phototools_quality_battery_saver_note">SSAO, TA, and SSR are paused while Battery Saver is active.</string>
+    <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR مطلوبة لـ SSAO, TAA/MSA, and SSR overrides.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
@@ -689,7 +692,7 @@
     <string name="world_phototools_saved_looks">المظاهر المحفوظة</string>
     <string name="world_phototools_shadows">الظلال</string>
     <string name="world_phototools_sky_aurora">شفق السماء</string>
-    <string name="world_phototools_sky_env_locked_rlva">Sky \' environment edits locked by RLVa (@setenv=n)</string>
+    <string name="world_phototools_sky_env_locked_rlva">تعديلات السماء والبيئة مقفلة بواسطة RLVa (@setenv=n)</string>
     <string name="world_phototools_sun_azimuth">سمت الشمس</string>
     <string name="world_phototools_sun_elevation">ارتفاع الشمس</string>
     <string name="world_phototools_temperature">درجة الحرارة</string>
@@ -807,7 +810,7 @@
     <string name="world_sound_open_externally">مفتوح خارجياً</string>
     <string name="world_sound_play_stream">مسرحية المسرح</string>
     <string name="world_sound_region_command">قيادة المنطقة: %1$s</string>
-    <string name="world_sound_region_command_at_seconds">\" at %1$.0f s\"</string>
+    <string name="world_sound_region_command_at_seconds">" عند %1$.0f ث"</string>
     <string name="world_sound_spatial_status_active">نشط · سماعات تتبع الرأس متصلة (مكاني 5.1 من النظام).</string>
     <string name="world_sound_spatial_status_disabled">متوقف · يتم استخدام التوزيع الاستريو ثابت القدرة.</string>
     <string name="world_sound_spatial_status_disabled_earbuds_ready">متوقف · تم اكتشاف سماعات تدعم تتبع الرأس؛ فعّله للحصول على HRTF ثلاثي الأبعاد.</string>
@@ -838,24 +841,24 @@
     <string name="world_tools_avatar_health">حالة الصورة الرمزية</string>
     <string name="world_tools_close_cd">مجموعة الأدوات العالمية القريبة</string>
     <string name="world_tools_kill_switch">قتل الساحرة</string>
-    <string name="world_tools_lovense_paused">Lovense: Paused</string>
+    <string name="world_tools_lovense_paused">Lovense · متوقف مؤقتاً</string>
     <string name="world_tools_minimap">الخريطة المصغرة</string>
-    <string name="world_tools_minimap_on">Mini-Map ; ON</string>
+    <string name="world_tools_minimap_on">الخريطة المصغرة · قيد التشغيل</string>
     <string name="world_tools_more_area_search">البحث في المنطقة</string>
     <string name="world_tools_more_asset_blacklist">الأصول البلاستيكية</string>
     <string name="world_tools_more_diagnostics">التشخيص</string>
     <string name="world_tools_more_gestures">الإيداعات</string>
-    <string name="world_tools_more_mcp_agent">MCP</string>
+    <string name="world_tools_more_mcp_agent">وكيل MCP</string>
     <string name="world_tools_panic_stop">توقف عن العمل</string>
     <string name="world_tools_photo">الصورة</string>
     <string name="world_tools_poser">الوضعيات</string>
-    <string name="world_tools_poser_on">Poser ·</string>
+    <string name="world_tools_poser_on">محرر الوضعيات · قيد التشغيل</string>
     <string name="world_tools_quick_routines">الإجراءات السريعة</string>
     <string name="world_tools_quick_touch">حقيبة سريعة</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_daily">الأدوات اليومية في العالم</string>
     <string name="world_tools_section_more">إفتحْ أكثر</string>
-    <string name="world_tools_section_safety">السلامة \" التكامل</string>
+    <string name="world_tools_section_safety">الأمان والتكاملات</string>
     <string name="world_tools_sheet_title">الأدوات العالمية</string>
     <string name="world_tools_stats">الإحصائيات</string>
     <string name="world_tools_stats_on">:: نظام بشأن:</string>
@@ -880,7 +883,7 @@
     <string name="world_world_action_delete_title">إزالة \"%1$s\"؟</string>
     <string name="world_world_action_move_to_trash">\"تحركوا إلى \"تراش</string>
     <string name="world_world_action_object_name">اسم الجسم</string>
-    <string name="world_world_action_owner_profile">Profile Owner Prof</string>
+    <string name="world_world_action_owner_profile">ملف المالك</string>
     <string name="world_world_action_save_info">حفظ المعلومات</string>
     <string name="world_world_action_stand">قف</string>
     <string name="world_world_action_uuid">UUID: %1$s</string>
@@ -905,7 +908,7 @@
     <string name="world_world_ao_filter_animations">تصوّرات الطلاء</string>
     <string name="world_world_ao_filter_notecards">بطاقات تسجيل الملفات</string>
     <string name="world_world_ao_import_failed">لا يمكن أن تستورد بطاقة ملاحظة: %1$s</string>
-    <string name="world_world_ao_import_missing_heading">Aimations unresolved (%1$d):</string>
+    <string name="world_world_ao_import_missing_heading">حركات غير محلولة (%1$d):</string>
     <string name="world_world_ao_import_missing_hint">افتح الملف الذي يحتوي على هذه المقاصد في المخزون واستيرادها مرة أخرى لإدراجها.</string>
     <string name="world_world_ao_import_none_matched">لم تُطابق أي تصوّرات من \"%1$s\" في المخزون المُحمّل.</string>
     <string name="world_world_ao_import_notecard">بطاقة ملاحظات الواردات</string>
@@ -931,7 +934,7 @@
         <item quantity="many">%1$d خانة</item>
         <item quantity="other">%1$d خانة</item>
     </plurals>
-    <string name="world_world_avatars_particles">%1$s avatars%2$s%3$s%4$s ; %5$s%6$s</string>
+    <string name="world_world_avatars_particles">%1$s صور رمزية%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">كام</string>
     <string name="world_world_capturing_360_panorama">جارٍ التقاط بانوراما 360°</string>
     <string name="world_world_chat_bar_dictate_listening">جارٍ الاستماع للدردشة المحلية…</string>
@@ -953,12 +956,12 @@
     <string name="world_world_loading_meshes_textures">حمولة: مسامير من طراز %1$s، وأجهزة نصية من طراز %2$s</string>
     <string name="world_world_menu">القائمة</string>
     <string name="world_world_minimap_tap_walk_hold_tp">ضغط: مشي · ضغط مطول: انتقال فوري</string>
-    <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s ; %5$s fps%6$s ; %7$sMB</string>
-    <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s ; GPU-Skin: %3$s ; Jelly: %4$s</string>
-    <string name="world_world_performance_perf_fps">PERF [%1$s] %2$s/%3$s FPS ; %4$s</string>
-    <string name="world_world_performance_queue_m_t_fail_ptcl">Queue: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s ; 3D HUD=%7$s</string>
-    <string name="world_world_performance_scene_drawn_culled_lights_water">Scene: %1$s/%2$s drawn (%3$s culled) · %4$s lights ; %5$s water</string>
-    <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB: Sync: %3$s ; CSM=%4$s ; IBL=%5$s</string>
+    <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s كائن%4$s · %5$s إطار/ث%6$s · %7$sMB</string>
+    <string name="world_world_performance_avatars_att_gpu_skin_jelly">الصور الرمزية: %1$s · ملحقات: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_perf_fps">الأداء [%1$s] · %2$s/%3$s إطار/ث · %4$s</string>
+    <string name="world_world_performance_queue_m_t_fail_ptcl">الانتظار: %1$sm/%2$st (%3$s فشل) · جسيمات: %4$s · تحميل مسبق: %5$s/%6$s · 3D HUD=%7$s</string>
+    <string name="world_world_performance_scene_drawn_culled_lights_water">المشهد: %1$s/%2$s مرسوم (%3$s مستبعد) · %4$s أضواء · %5$s ماء</string>
+    <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · مزامنة: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">اجلس</string>
     <string name="world_world_tap_any_3d_object_or">تصاميم أي شيء من 3D أو ملحق بالتفتيش</string>
     <string name="world_world_up">فوق</string>

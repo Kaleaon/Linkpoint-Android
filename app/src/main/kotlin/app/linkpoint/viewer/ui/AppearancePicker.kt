@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -248,7 +249,7 @@ fun AppearanceBottomSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = {
                         performUiAudio(UiInteractionSound.DRAWER_CLOSE)
                         onDismiss()
