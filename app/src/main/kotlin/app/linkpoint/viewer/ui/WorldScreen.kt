@@ -2504,7 +2504,8 @@ fun WorldScreen(
                 lastMouselook = isMouselook
                 lastPrimaryFire = primaryFireActive
                 lastAvatarYaw = step.avatarYaw
-                cameraTurnPulseActive = explicitTurn == 0 && step.effectiveTurn != 0
+                cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
+                val cameraHeadingOnly = !hasInput && !stateChanged
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
@@ -2515,6 +2516,7 @@ fun WorldScreen(
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
                     primaryFire = primaryFireActive,
+                    cameraHeadingOnly = cameraHeadingOnly,
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
             }
