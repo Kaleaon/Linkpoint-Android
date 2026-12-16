@@ -7,15 +7,9 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /**
  * Foreground incoming-call ringtone controller backed by Android's [RingtoneManager] using
@@ -25,25 +19,19 @@ import kotlinx.coroutines.launch
  *   before requesting ringtone focus or starting playback so parcel music is never ducked when
  *   ringing is suppressed.
  * - Uses native `Ringtone.isLooping = true` on all supported Android versions (minSdk 29+).
- * - Retains the coroutine replay fallback when a test or custom [RingtonePlayerBridge] reports
- *   `isNativeLoopingSupported = false`.
  * - Integrates with [AppAudioFocusCoordinator] so active ringing ducks parcel music/audio streams
  *   and restores them cleanly when ringing stops without accepting the call.
  */
 class IncomingCallRingtoneController internal constructor(
-    private val scope: CoroutineScope,
     private val audioFocusCoordinator: AppAudioFocusCoordinator?,
     private val bridge: RingtonePlayerBridge,
     private val policyGate: SystemAudioPolicyGate? = null,
-    private val replayPollIntervalMs: Long = DEFAULT_REPLAY_POLL_INTERVAL_MS,
 ) {
     constructor(
         context: Context,
-        scope: CoroutineScope,
         audioFocusCoordinator: AppAudioFocusCoordinator? = null,
         policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
     ) : this(
-        scope = scope,
         audioFocusCoordinator = audioFocusCoordinator,
         bridge = AndroidRingtonePlayerBridge(context.applicationContext),
         policyGate = policyGate,
@@ -55,7 +43,6 @@ class IncomingCallRingtoneController internal constructor(
     private var activeFocusOwner: Any? = null
     private var activePlaybackToken: Long? = null
     private var focusAcquired: Boolean = false
-    private var replayJob: Job? = null
 
     private val _isRinging = MutableStateFlow(false)
 
@@ -72,17 +59,14 @@ class IncomingCallRingtoneController internal constructor(
         }
 
         val attemptFocusOwner = Any()
-        val jobToCancel: Job?
         val previousTokenToStop: Long?
         val previousOwnerToAbandon: Any?
         val gen: Long
         synchronized(lock) {
             if (_isRinging.value && activeCallId == callId) return
-            val hadActive = _isRinging.value || activeCallId != null || replayJob != null
+            val hadActive = _isRinging.value || activeCallId != null
             previousTokenToStop = if (hadActive) activePlaybackToken else null
             previousOwnerToAbandon = if (focusAcquired) activeFocusOwner else null
-            jobToCancel = replayJob
-            replayJob = null
             focusAcquired = false
             _isRinging.value = false
             gen = ++ringtoneGeneration
@@ -90,7 +74,6 @@ class IncomingCallRingtoneController internal constructor(
             activeFocusOwner = attemptFocusOwner
             activePlaybackToken = gen
         }
-        jobToCancel?.cancel()
         if (previousTokenToStop != null) {
             val _ = runCatching { bridge.stop(previousTokenToStop) }
         }
@@ -159,37 +142,6 @@ class IncomingCallRingtoneController internal constructor(
                 stoppedConcurrently = true
             } else {
                 _isRinging.value = true
-                if (!bridge.isNativeLoopingSupported) {
-                    replayJob = scope.launch {
-                        while (isActive) {
-                            delay(replayPollIntervalMs)
-                            val stillActive = synchronized(lock) {
-                                _isRinging.value && ringtoneGeneration == gen && activeCallId == callId
-                            }
-                            if (!stillActive) break
-                            val playing = try {
-                                bridge.isPlaying(gen)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                false
-                            }
-                            if (!playing) {
-                                val stillActiveBeforeReplay = synchronized(lock) {
-                                    _isRinging.value && ringtoneGeneration == gen && activeCallId == callId
-                                }
-                                if (!stillActiveBeforeReplay) break
-                                try {
-                                    val _ = bridge.play(gen)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    break
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
         if (stoppedConcurrently) {
@@ -200,15 +152,12 @@ class IncomingCallRingtoneController internal constructor(
 
     /** Stop any active foreground ringtone playback and release ringtone audio focus. Idempotent. */
     fun stop() {
-        val jobToCancel: Job?
         val tokenToStop: Long?
         val ownerToAbandon: Any?
         synchronized(lock) {
-            val wasRinging = _isRinging.value || activeCallId != null || replayJob != null
+            val wasRinging = _isRinging.value || activeCallId != null
             tokenToStop = if (wasRinging) activePlaybackToken else null
             ownerToAbandon = if (wasRinging) activeFocusOwner else null
-            jobToCancel = replayJob
-            replayJob = null
             activeCallId = null
             activeFocusOwner = null
             activePlaybackToken = null
@@ -216,7 +165,6 @@ class IncomingCallRingtoneController internal constructor(
             ringtoneGeneration++
             _isRinging.value = false
         }
-        jobToCancel?.cancel()
         if (tokenToStop != null) {
             val _ = runCatching { bridge.stop(tokenToStop) }
         }
@@ -232,16 +180,13 @@ class IncomingCallRingtoneController internal constructor(
         gen: Long,
         externalLoss: Boolean = false,
     ) {
-        val jobToCancel: Job?
         val tokenToStop: Long?
         val ownerToAbandon: Any?
         synchronized(lock) {
             if (ringtoneGeneration != gen) return
-            val wasRinging = _isRinging.value || activeCallId != null || replayJob != null
+            val wasRinging = _isRinging.value || activeCallId != null
             tokenToStop = if (wasRinging) activePlaybackToken else null
             ownerToAbandon = if (wasRinging) activeFocusOwner else null
-            jobToCancel = replayJob
-            replayJob = null
             activeCallId = null
             activeFocusOwner = null
             activePlaybackToken = null
@@ -249,7 +194,6 @@ class IncomingCallRingtoneController internal constructor(
             ringtoneGeneration++
             _isRinging.value = false
         }
-        jobToCancel?.cancel()
         if (tokenToStop != null) {
             val _ = runCatching { bridge.stop(tokenToStop) }
         }
@@ -259,10 +203,8 @@ class IncomingCallRingtoneController internal constructor(
     }
 
     internal interface RingtonePlayerBridge {
-        val isNativeLoopingSupported: Boolean
         fun play(token: Long): Boolean
         fun stop(token: Long)
-        fun isPlaying(token: Long): Boolean
     }
 
     private class AndroidRingtonePlayerBridge(
@@ -270,9 +212,6 @@ class IncomingCallRingtoneController internal constructor(
     ) : RingtonePlayerBridge {
         private val bridgeLock = Any()
         private val ringtones = LinkedHashMap<Long, Ringtone>()
-
-        override val isNativeLoopingSupported: Boolean
-            get() = true
 
         override fun play(token: Long): Boolean {
             val existing = synchronized(bridgeLock) { ringtones[token] }
@@ -309,11 +248,6 @@ class IncomingCallRingtoneController internal constructor(
             }
         }
 
-        override fun isPlaying(token: Long): Boolean {
-            val ringtone = synchronized(bridgeLock) { ringtones[token] } ?: return false
-            return ringtone.isPlaying
-        }
-
         private fun createRingtone(): Ringtone? {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -326,9 +260,5 @@ class IncomingCallRingtoneController internal constructor(
             ringtone.isLooping = true
             return ringtone
         }
-    }
-
-    companion object {
-        internal const val DEFAULT_REPLAY_POLL_INTERVAL_MS: Long = 400L
     }
 }

@@ -1,17 +1,84 @@
 package app.linkpoint.viewer.data
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
+import androidx.core.content.edit
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.login.Grid
+import java.io.File
 import java.lang.ref.WeakReference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Persistence abstraction for per-profile last-used epoch timestamps so [GridWebViewStorageManager]
+ * preserves LRU eviction order across app restarts while remaining pure-JVM testable.
+ */
+internal interface ProfileLruStore {
+    fun load(): Map<String, Long>
+
+    fun save(timestamps: Map<String, Long>)
+}
+
+internal class InMemoryProfileLruStore(
+    initial: Map<String, Long> = emptyMap(),
+) : ProfileLruStore {
+    private val map = LinkedHashMap<String, Long>(initial)
+
+    override fun load(): Map<String, Long> = LinkedHashMap(map)
+
+    override fun save(timestamps: Map<String, Long>) {
+        map.clear()
+        map.putAll(timestamps)
+    }
+}
+
+internal class SharedPreferencesProfileLruStore(
+    private val prefs: SharedPreferences,
+) : ProfileLruStore {
+    override fun load(): Map<String, Long> {
+        val result = LinkedHashMap<String, Long>()
+        for ((key, value) in prefs.all) {
+            if (GridWebViewStorageManager.isGridProfileName(key) && value is Long && value > 0L) {
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    override fun save(timestamps: Map<String, Long>) {
+        val existingKeys = prefs.all.keys
+        prefs.edit {
+            for (key in existingKeys) {
+                if (key !in timestamps) {
+                    val _ = remove(key)
+                }
+            }
+            for ((key, ts) in timestamps) {
+                val _ = putLong(key, ts)
+            }
+        }
+    }
+
+    companion object {
+        const val PREFS_FILE_NAME: String = "linkpoint_webview_profile_lru"
+
+        fun fromContext(context: Context): SharedPreferencesProfileLruStore = SharedPreferencesProfileLruStore(
+            context.getSharedPreferences(PREFS_FILE_NAME, Context.MODE_PRIVATE),
+        )
+    }
+}
 
 /**
  * Abstraction over AndroidX WebKit multi-profile APIs and legacy default WebView storage so
@@ -128,17 +195,54 @@ class GridWebViewStorageManager internal constructor(
     initialGridKey: String = GridCacheKey.DEFAULT,
     internal var backend: WebViewProfileBackend = AndroidXWebViewProfileBackend,
     private val mainThreadExecutor: (Runnable) -> Unit = ::runOnAndroidMainThread,
+    private val maxProfiles: Int = DeviceTierDefaults.STANDARD_MAX_WEBVIEW_PROFILES,
+    private val lruStore: ProfileLruStore = InMemoryProfileLruStore(),
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val webViewDataDirProvider: () -> File? = { null },
 ) {
-    constructor(initialGridKey: String = GridCacheKey.DEFAULT) : this(
+    constructor(
+        initialGridKey: String = GridCacheKey.DEFAULT,
+        maxProfiles: Int = DeviceTierDefaults.STANDARD_MAX_WEBVIEW_PROFILES,
+        context: Context? = null,
+    ) : this(
         initialGridKey = initialGridKey,
         backend = AndroidXWebViewProfileBackend,
         mainThreadExecutor = ::runOnAndroidMainThread,
+        maxProfiles = maxProfiles,
+        lruStore = context?.let { SharedPreferencesProfileLruStore.fromContext(it) } ?: InMemoryProfileLruStore(),
+        clockMs = System::currentTimeMillis,
+        webViewDataDirProvider = { context?.let { File(it.dataDir, WEBVIEW_DATA_DIR_NAME) } },
     )
 
     private val lock = Any()
     private val activeWebViewsByProfile = LinkedHashMap<String, MutableList<WeakReference<WebView>>>()
     private val pendingDeleteProfiles = LinkedHashSet<String>()
+    private val profileLastUsedMs = LinkedHashMap<String, Long>().apply {
+        putAll(lruStore.load())
+    }
     private var lastFallbackGridKey: String = GridCacheKey.sanitize(initialGridKey)
+
+    @Volatile
+    private var cachedStorageBytesSnapshot: Long = 0L
+
+    /** Returns the last asynchronously computed WebView storage size in bytes (zero-I/O). */
+    fun cachedStorageBytes(): Long = cachedStorageBytesSnapshot
+
+    /**
+     * Scans `app_webview/` off the UI thread and updates [cachedStorageBytes]. Never called
+     * synchronously during startup `initialOverview()`.
+     */
+    fun refreshStorageSnapshot(): Long {
+        val dir = runCatching { webViewDataDirProvider() }.getOrNull()
+        val measured = if (dir != null && dir.exists()) computeDirectoryBytes(dir) else 0L
+        cachedStorageBytesSnapshot = measured
+        return measured
+    }
+
+    /** Returns an immutable snapshot of persisted per-profile last-used timestamps (for diagnostics/tests). */
+    internal fun profileLastUsedSnapshot(): Map<String, Long> = synchronized(lock) {
+        LinkedHashMap(profileLastUsedMs)
+    }
 
     /**
      * Binds [webView] to [gridCacheKey]'s isolated profile BEFORE `loadUrl` is called and tracks
@@ -158,8 +262,10 @@ class GridWebViewStorageManager internal constructor(
                 if (refs.none { it.get() === webView }) {
                     val _ = refs.add(WeakReference(webView))
                 }
+                touchProfileLocked(profileName)
             }
             backend.setProfile(webView, profileName)
+            enforceProfileCapOnMainThread(protectedProfileName = profileName)
         } else {
             val shouldPurgeDefault = synchronized(lock) {
                 val changed = lastFallbackGridKey != sanitizedKey
@@ -201,6 +307,7 @@ class GridWebViewStorageManager internal constructor(
                         }
                     }
                     if (key == profileName && !activeWebViewsByProfile.containsKey(profileName) && pendingDeleteProfiles.remove(profileName)) {
+                        removeProfileTimestampLocked(profileName)
                         profileName
                     } else {
                         null
@@ -216,17 +323,21 @@ class GridWebViewStorageManager internal constructor(
     /**
      * Called when the active grid switches to [targetGridKey].
      *
-     * When multi-profile is supported, each grid keeps its own profile intact across switches.
+     * When multi-profile is supported, updates LRU order and enforces [maxProfiles] by evicting
+     * oldest inactive `grid_*` profiles (deferring any with live attached WebViews).
      * When multi-profile is unsupported, purges default WebView storage on grid boundaries.
      */
     fun onGridSwitched(targetGridKey: String) {
         val sanitizedKey = GridCacheKey.sanitize(targetGridKey)
+        val targetProfile = profileNameForGridKey(sanitizedKey)
         mainThreadExecutor(
             Runnable {
                 if (backend.isMultiProfileSupported()) {
                     synchronized(lock) {
                         lastFallbackGridKey = sanitizedKey
+                        touchProfileLocked(targetProfile)
                     }
+                    enforceProfileCapOnMainThread(protectedProfileName = targetProfile)
                     return@Runnable
                 }
                 val shouldPurge = synchronized(lock) {
@@ -269,6 +380,7 @@ class GridWebViewStorageManager internal constructor(
                 if (activeViews.isEmpty()) {
                     synchronized(lock) {
                         val _ = pendingDeleteProfiles.remove(profileName)
+                        removeProfileTimestampLocked(profileName)
                     }
                     val _ = backend.deleteProfile(profileName)
                 }
@@ -299,11 +411,17 @@ class GridWebViewStorageManager internal constructor(
                             val _ = gridProfiles.add(name)
                         }
                     }
+                    for (name in profileLastUsedMs.keys) {
+                        if (isGridProfileName(name)) {
+                            val _ = gridProfiles.add(name)
+                        }
+                    }
                 }
                 for (profileName in gridProfiles) {
                     purgeAndDeleteOrDeferProfileOnMainThread(profileName)
                 }
                 clearDefaultStorageOnMainThread()
+                cachedStorageBytesSnapshot = 0L
             },
         )
     }
@@ -326,6 +444,66 @@ class GridWebViewStorageManager internal constructor(
         )
     }
 
+    /**
+     * Reclaims oldest inactive `grid_*` WebView profiles during low-disk or high-water sweeps.
+     * Runs all [ProfileStore]/[CookieManager]/[WebStorage] calls on the Android main thread and
+     * never blocks while holding [lock] or `AssetCacheManager.lock`.
+     */
+    fun reclaimInactiveProfiles(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = cachedStorageBytesSnapshot
+        var removedCount = 0
+        val latch = CountDownLatch(1)
+        mainThreadExecutor(
+            Runnable {
+                try {
+                    if (!backend.isMultiProfileSupported()) {
+                        return@Runnable
+                    }
+                    val activeProfile = synchronized(lock) { profileNameForGridKey(lastFallbackGridKey) }
+                    val existingGridProfiles = backend.getAllProfileNames().filter(::isGridProfileName)
+                    val timestamps = synchronized(lock) { LinkedHashMap(profileLastUsedMs) }
+                    val candidates = existingGridProfiles
+                        .filter { it != activeProfile }
+                        .sortedWith(compareBy<String>({ timestamps[it] ?: 0L }, { it }))
+                    for (victim in candidates) {
+                        if (snapshotActiveViews(victim).isNotEmpty()) {
+                            // Never delete a profile with an attached WebView; defer deletion instead.
+                            purgeAndDeleteOrDeferProfileOnMainThread(victim)
+                            continue
+                        }
+                        purgeAndDeleteOrDeferProfileOnMainThread(victim)
+                        removedCount++
+                    }
+                } finally {
+                    latch.countDown()
+                }
+            },
+        )
+        // Bounded wait off any lock so background sweeps observe the reclaimed count without deadlocking.
+        val _ = runCatching { latch.await(RECLAIM_MAIN_THREAD_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+        if (removedCount <= 0) return PurgeResult()
+        val afterBytes = if (webViewDataDirProvider() != null) {
+            refreshStorageSnapshot()
+        } else {
+            val estimatedReduction = minOf(beforeBytes, removedCount.toLong() * ESTIMATED_BYTES_PER_PROFILE)
+            val updated = (beforeBytes - estimatedReduction).coerceAtLeast(0L)
+            cachedStorageBytesSnapshot = updated
+            updated
+        }
+        val measuredFreed = (beforeBytes - afterBytes).coerceAtLeast(0L)
+        val reportedFreed = if (measuredFreed > 0L) {
+            measuredFreed
+        } else {
+            minOf(bytesToFree, removedCount.toLong() * ESTIMATED_BYTES_PER_PROFILE)
+        }
+        return PurgeResult(filesRemoved = removedCount, bytesFreed = reportedFreed)
+    }
+
+    internal fun setCachedStorageBytesForTest(bytes: Long) {
+        cachedStorageBytesSnapshot = bytes.coerceAtLeast(0L)
+    }
+
     internal fun activeWebViewCount(gridKey: String): Int {
         val profileName = profileNameForGridKey(gridKey)
         return synchronized(lock) {
@@ -343,6 +521,42 @@ class GridWebViewStorageManager internal constructor(
         return synchronized(lock) { profileName in pendingDeleteProfiles }
     }
 
+    private fun enforceProfileCapOnMainThread(protectedProfileName: String) {
+        val cap = maxProfiles
+        if (cap <= 0 || !backend.isMultiProfileSupported()) return
+        val existingGridProfiles = LinkedHashSet<String>()
+        for (name in backend.getAllProfileNames()) {
+            if (isGridProfileName(name)) {
+                val _ = existingGridProfiles.add(name)
+            }
+        }
+        val (activeProfile, timestamps) = synchronized(lock) {
+            val staleKeys = profileLastUsedMs.keys.filter { key ->
+                key != protectedProfileName &&
+                    key !in existingGridProfiles &&
+                    !activeWebViewsByProfile.containsKey(key)
+            }
+            if (staleKeys.isNotEmpty()) {
+                for (key in staleKeys) {
+                    val _ = profileLastUsedMs.remove(key)
+                }
+                lruStore.save(LinkedHashMap(profileLastUsedMs))
+            }
+            profileNameForGridKey(lastFallbackGridKey) to LinkedHashMap(profileLastUsedMs)
+        }
+        if (existingGridProfiles.size <= cap) return
+        val protectedSet = setOf(protectedProfileName, activeProfile)
+        val candidates = existingGridProfiles
+            .filter { it !in protectedSet }
+            .sortedWith(compareBy<String>({ timestamps[it] ?: 0L }, { it }))
+        var remaining = existingGridProfiles.size
+        for (victim in candidates) {
+            if (remaining <= cap) break
+            purgeAndDeleteOrDeferProfileOnMainThread(victim)
+            remaining--
+        }
+    }
+
     private fun purgeAndDeleteOrDeferProfileOnMainThread(profileName: String) {
         val activeViews = snapshotActiveViews(profileName)
         backend.clearProfileData(profileName)
@@ -352,12 +566,25 @@ class GridWebViewStorageManager internal constructor(
         if (activeViews.isEmpty()) {
             synchronized(lock) {
                 val _ = pendingDeleteProfiles.remove(profileName)
+                removeProfileTimestampLocked(profileName)
             }
             val _ = backend.deleteProfile(profileName)
         } else {
             synchronized(lock) {
                 val _ = pendingDeleteProfiles.add(profileName)
             }
+        }
+    }
+
+    private fun touchProfileLocked(profileName: String) {
+        if (!isGridProfileName(profileName)) return
+        profileLastUsedMs[profileName] = clockMs()
+        lruStore.save(LinkedHashMap(profileLastUsedMs))
+    }
+
+    private fun removeProfileTimestampLocked(profileName: String) {
+        if (profileLastUsedMs.remove(profileName) != null) {
+            lruStore.save(LinkedHashMap(profileLastUsedMs))
         }
     }
 
@@ -387,6 +614,29 @@ class GridWebViewStorageManager internal constructor(
     companion object {
         const val PROFILE_PREFIX: String = "grid_"
         private const val FALLBACK_TRACKING_KEY: String = "__default__"
+        private const val WEBVIEW_DATA_DIR_NAME: String = "app_webview"
+        private const val RECLAIM_MAIN_THREAD_TIMEOUT_MS: Long = 2_000L
+        private const val ESTIMATED_BYTES_PER_PROFILE: Long = 16L * 1024L * 1024L
+
+        internal fun computeDirectoryBytes(root: File): Long {
+            if (!root.exists()) return 0L
+            if (root.isFile) return root.length().coerceAtLeast(0L)
+            var total = 0L
+            val stack = ArrayDeque<File>()
+            stack.addLast(root)
+            while (stack.isNotEmpty()) {
+                val current = stack.removeLast()
+                val children = current.listFiles() ?: continue
+                for (child in children) {
+                    if (child.isDirectory) {
+                        stack.addLast(child)
+                    } else {
+                        total += child.length().coerceAtLeast(0L)
+                    }
+                }
+            }
+            return total
+        }
 
         /** Deterministic profile name derived from a sanitized [GridCacheKey]. */
         fun profileNameForGridKey(gridKey: String): String = "$PROFILE_PREFIX${GridCacheKey.sanitize(gridKey)}"
