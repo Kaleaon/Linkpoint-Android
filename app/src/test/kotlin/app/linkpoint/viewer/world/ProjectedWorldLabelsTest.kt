@@ -26,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 class ProjectedWorldLabelsTest {
@@ -218,7 +219,7 @@ class ProjectedWorldLabelsTest {
         assertEquals(ProjectedWorldLabelKind.AVATAR_NAMEPLATE, nameplate.kind)
         assertEquals(2L, nameplate.localId)
         assertEquals("Aria Vance", nameplate.text)
-        assertEquals("10.0 m", nameplate.secondaryText)
+        assertEquals(WorldLabelProjector.formatDistanceMeters(10f), nameplate.secondaryText)
 
         val hover = labels[1]
         assertEquals(ProjectedWorldLabelKind.HOVER_TEXT, hover.kind)
@@ -851,5 +852,28 @@ class ProjectedWorldLabelsTest {
         // Saturated cyan on light pill is darkened while preserving its blue/green dominance over red.
         val cyanOnLight = resolveHoverTextColor(0xFF00FFFF.toInt(), lightPill)
         assertTrue("Adjusted cyan should keep blue/green channels above red", cyanOnLight.blue > cyanOnLight.red && cyanOnLight.green > cyanOnLight.red)
+    }
+
+    @Test
+    fun `formatDistanceMeters uses active locale for German, French, Arabic, and default locale`() {
+        val arLocale = Locale.forLanguageTag("ar")
+        val arEgLocale = Locale.forLanguageTag("ar-EG")
+
+        assertEquals("10.5 m", WorldLabelProjector.formatDistanceMeters(10.5f, Locale.US))
+        assertEquals("10,5 m", WorldLabelProjector.formatDistanceMeters(10.5f, Locale.GERMANY))
+        assertEquals("10,5 m", WorldLabelProjector.formatDistanceMeters(10.5f, Locale.FRANCE))
+        assertEquals("0,0 m", WorldLabelProjector.formatDistanceMeters(-3.2f, Locale.GERMANY))
+        assertEquals(String.format(arLocale, "%.1f m", 10.5f), WorldLabelProjector.formatDistanceMeters(10.5f, arLocale))
+        assertEquals(String.format(arEgLocale, "%.1f m", 10.5f), WorldLabelProjector.formatDistanceMeters(10.5f, arEgLocale))
+
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("12,3 m", WorldLabelProjector.formatDistanceMeters(12.3f))
+            Locale.setDefault(Locale.FRANCE)
+            assertEquals("12,3 m", WorldLabelProjector.formatDistanceMeters(12.3f))
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }

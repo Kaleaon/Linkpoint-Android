@@ -221,6 +221,11 @@
     <string name="report_abuse_title">Abuse를 보고하십시오</string>
     <string name="service_action_mute_audio">월드 오디오 음소거</string>
     <string name="service_action_unmute_audio">월드 오디오 음소거 해제</string>
+    <string name="service_live_update_chip_teleport">텔레포트…</string>
+    <string name="service_live_update_chip_voice">음성</string>
+    <string name="service_live_update_chip_voice_connecting">음성…</string>
+    <string name="service_live_update_chip_voice_listen_only">듣기 전용</string>
+    <string name="service_live_update_chip_voice_muted">음소거</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
     <string name="service_status_connected">연결됨</string>
     <string name="service_status_connecting_grid">그리드에 연결 중…</string>

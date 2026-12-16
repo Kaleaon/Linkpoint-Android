@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
@@ -53,7 +54,7 @@ data class GlesDrawItem<T>(
     val distSq: Float = 0f,
     /** Groups rigged faces sharing the same avatar/animesh skeleton so BoneUniforms UBO uploads once. */
     val skeletonGroupKey: Long = 0L,
-    /** True when this face carries a resolved glTF 2.0 PBR material asset or override. */
+    /** True when this face uses the ES 3.0 PBR linear path (explicit glTF 2.0 PBR or legacy dielectric PBR). */
     val isPbr: Boolean = false,
     val metallic: Float = 0f,
     val roughness: Float = 0.85f,
@@ -75,6 +76,19 @@ data class GlesDrawItem<T>(
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
+    /** True when this face evaluates legacy RenderMaterials specular channels on ES 3.0. */
+    val legacySpecularMode: Boolean = false,
+    /** True when this face samples a legacy RenderMaterials NormMap with Second Life teUv math. */
+    val legacyNormalUv: Boolean = false,
+    /** True when PRIM_ALPHA_MODE_EMISSIVE routes diffuse texture alpha into emissive output. */
+    val emissiveMask: Boolean = false,
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    /** Normalized legacy SpecExp in [0f, 1f]. */
+    val specExp: Float = 0f,
+    /** Normalized legacy EnvIntensity in [0f, 1f]. */
+    val envIntensity: Float = 0f,
     val textureAnim: TextureAnimParams? = null,
     val faceIndex: Int = -1,
     val baseRotation: Float = 0f,
@@ -150,6 +164,7 @@ object GlesDrawListPlanner {
      * `PRIM_UNLIT` so glTF 2.0 PBR KHR UV transforms and emissive maps/factors remain active.
      */
     fun <T> requiresLitFullbright(item: GlesDrawItem<T>): Boolean = item.isPbr ||
+        item.emissiveMask ||
         item.hasEmissiveMap ||
         item.emissiveR > 0f ||
         item.emissiveG > 0f ||
@@ -171,6 +186,36 @@ object GlesDrawListPlanner {
         else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName
     }
 
+    /**
+     * Resolve the directional sun shadow-map shader program for an opaque/masked caster.
+     *
+     * Falls back cleanly to unmasked shadow shaders when deferred masked programs have not
+     * finished compiling during early frame warmup.
+     */
+    fun <T> resolveShadowProgramId(
+        item: GlesDrawItem<T>,
+        riggedAvailable: Boolean = true,
+        maskedStaticAvailable: Boolean = true,
+        maskedRiggedAvailable: Boolean = true,
+    ): GlesShaderProgramId {
+        val isRiggedCandidate = item.isRigged && item.boneMatrices != null && item.boneCount > 0
+        val isMasked = item.alphaCutoff > 0f
+        return when {
+            isRiggedCandidate && isMasked -> when {
+                maskedRiggedAvailable -> GlesShaderProgramId.SHADOW_RIGGED_MASKED
+                riggedAvailable -> GlesShaderProgramId.SHADOW_RIGGED
+                maskedStaticAvailable -> GlesShaderProgramId.SHADOW_DEPTH_MASKED
+                else -> GlesShaderProgramId.SHADOW_DEPTH
+            }
+
+            isRiggedCandidate -> if (riggedAvailable) GlesShaderProgramId.SHADOW_RIGGED else GlesShaderProgramId.SHADOW_DEPTH
+
+            isMasked -> if (maskedStaticAvailable) GlesShaderProgramId.SHADOW_DEPTH_MASKED else GlesShaderProgramId.SHADOW_DEPTH
+
+            else -> GlesShaderProgramId.SHADOW_DEPTH
+        }
+    }
+
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
         if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList())
         val opaque = ArrayList<GlesDrawItem<T>>(items.size)
@@ -185,6 +230,7 @@ object GlesDrawListPlanner {
         opaque.sortWith(
             compareBy<GlesDrawItem<T>> { it.isRigged }
                 .thenBy { it.skeletonGroupKey }
+                .thenBy { it.alphaCutoff > 0f }
                 .thenBy { it.fullbright }
                 .thenBy { it.distSq }
                 .thenBy { it.textureGlId },
@@ -231,18 +277,20 @@ object GlesPbrColorSpace {
         app: FaceAppearance?,
         pbr: ResolvedPbr?,
         isJelly: Boolean,
+        legacyMaterial: LegacyMaterial? = null,
     ): FloatArray {
         if (isJelly) return JELLY_TINT_SRGB.copyOf()
-        if (pbr != null) {
+        val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr()
+        if (effectivePbr != null) {
             if (app != null) {
-                return LitMaterial.resolveLitColor(app, pbr)
+                return LitMaterial.resolveLitColor(app, effectivePbr)
             }
             val linearWhite = DynamicSH.srgbToLinear(1.0).toFloat()
             return floatArrayOf(
-                linearWhite * pbr.baseColor.getOrElse(0) { 1f },
-                linearWhite * pbr.baseColor.getOrElse(1) { 1f },
-                linearWhite * pbr.baseColor.getOrElse(2) { 1f },
-                pbr.baseColor.getOrElse(3) { 1f },
+                linearWhite * effectivePbr.baseColor.getOrElse(0) { 1f },
+                linearWhite * effectivePbr.baseColor.getOrElse(1) { 1f },
+                linearWhite * effectivePbr.baseColor.getOrElse(2) { 1f },
+                effectivePbr.baseColor.getOrElse(3) { 1f },
             )
         }
         val rgba = app?.color ?: DEFAULT_WHITE_RGBA
@@ -259,7 +307,7 @@ object GlesPbrColorSpace {
         isEs3Shader: Boolean,
         outRgba: FloatArray,
     ) {
-        if (!isEs3Shader && item.isPbr) {
+        if (!isEs3Shader && (item.isPbr || item.legacySpecularMode)) {
             outRgba[0] = linearChannelToSrgb(item.colorR)
             outRgba[1] = linearChannelToSrgb(item.colorG)
             outRgba[2] = linearChannelToSrgb(item.colorB)

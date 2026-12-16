@@ -231,6 +231,11 @@
     <string name="report_abuse_title">Signaler des abus</string>
     <string name="service_action_mute_audio">Couper l\'audio du monde</string>
     <string name="service_action_unmute_audio">Rétablir l\'audio du monde</string>
+    <string name="service_live_update_chip_teleport">Télép…</string>
+    <string name="service_live_update_chip_voice">Voix</string>
+    <string name="service_live_update_chip_voice_connecting">Voix…</string>
+    <string name="service_live_update_chip_voice_listen_only">Écoute</string>
+    <string name="service_live_update_chip_voice_muted">Muet</string>
     <string name="service_status_audio_muted">Audio du monde coupé</string>
     <string name="service_status_connected">Connecté</string>
     <string name="service_status_connecting_grid">Connexion à la grille…</string>
