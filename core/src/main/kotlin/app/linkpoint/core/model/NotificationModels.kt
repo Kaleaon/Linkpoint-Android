@@ -25,6 +25,7 @@ enum class NotificationKind {
     SIMULATOR_ALERT,
     MISSED_VOICE_CALL,
     GROUP_NOTICE,
+    FRIEND_PRESENCE,
 }
 
 /** Specific offer subtype for [NotificationKind.OFFER] records so resolved/dismissed history cards retain their icon. */
@@ -97,6 +98,11 @@ data class NotificationRecord(
 ) {
     val isActive: Boolean get() = status == NotificationStatus.UNREAD || status == NotificationStatus.READ
     val isHistory: Boolean get() = !isActive
+
+    companion object {
+        const val FRIEND_PRESENCE_ONLINE = "online"
+        const val FRIEND_PRESENCE_OFFLINE = "offline"
+    }
 }
 
 /** Per-account persisted Notification Center snapshot. */

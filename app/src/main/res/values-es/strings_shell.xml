@@ -31,6 +31,7 @@
     </plurals>
     <string name="dest_grid_console_copy">COPIAR</string>
     <string name="dest_grid_console_download">DESCARGAR</string>
+    <string name="dest_grid_console_download_failed_notice">No se pudieron exportar los registros: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Registros exportados a %1$s</string>
     <string name="dest_grid_console_empty">Aún no se han registrado entradas de registro de telemetría.</string>
     <string name="dest_grid_console_entries_count">ENTRADAS: %1$d</string>

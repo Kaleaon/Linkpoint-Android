@@ -526,6 +526,8 @@ private fun Main(
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    val appInForeground by host.appInForeground.collectAsState()
+    val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsState()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsState()
     val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
@@ -656,7 +658,13 @@ private fun Main(
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
-                            val keepWorldReady = keepWorldInBackground && worldVisited
+                            val mountWorldViewport = shouldMountWorldViewport(
+                                isWorldDestination = currentDestination == NavDestination.WORLD,
+                                worldVisited = worldVisited,
+                                keepWorldInBackground = keepWorldInBackground,
+                                appInForeground = appInForeground,
+                                backgroundWorldTeardownActive = backgroundWorldTeardownActive,
+                            )
                             if (useSplitCockpit) {
                                 val expandFullScreen: (() -> Unit)? =
                                     when {
@@ -706,8 +714,10 @@ private fun Main(
                                                     Modifier.fillMaxWidth().weight(0.5f)
                                                 }
                                             Box(topModifier) {
-                                                worldViewport(true, false, toggleZen) {
-                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                if (mountWorldViewport) {
+                                                    worldViewport(true, false, toggleZen) {
+                                                        splitPaneTab = SplitCockpitPane.CHAT
+                                                    }
                                                 }
                                             }
                                             Box(
@@ -766,8 +776,10 @@ private fun Main(
                                                     Modifier.weight(0.5f).fillMaxHeight()
                                                 }
                                             Box(leadingModifier) {
-                                                worldViewport(true, false, toggleZen) {
-                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                if (mountWorldViewport) {
+                                                    worldViewport(true, false, toggleZen) {
+                                                        splitPaneTab = SplitCockpitPane.CHAT
+                                                    }
                                                 }
                                             }
                                             Box(
@@ -807,8 +819,10 @@ private fun Main(
                                                     Modifier.weight(worldWeight).fillMaxHeight()
                                                 },
                                             ) {
-                                                worldViewport(true, false, toggleZen) {
-                                                    splitPaneTab = SplitCockpitPane.CHAT
+                                                if (mountWorldViewport) {
+                                                    worldViewport(true, false, toggleZen) {
+                                                        splitPaneTab = SplitCockpitPane.CHAT
+                                                    }
                                                 }
                                             }
                                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -830,7 +844,7 @@ private fun Main(
                                 }
                             } else {
                                 Box(Modifier.fillMaxSize()) {
-                                    if (currentDestination != NavDestination.WORLD && keepWorldReady) {
+                                    if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
                                         worldViewport(false, false, toggleZen) { destination = NavDestination.CHAT }
                                     }
                                     when (currentDestination) {
@@ -851,7 +865,9 @@ private fun Main(
                                         }
 
                                         NavDestination.WORLD -> {
-                                            worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
+                                            if (mountWorldViewport) {
+                                                worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
+                                            }
                                             if (!isZen && canSplit && !splitCockpitEnabled) {
                                                 val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
                                                 ThemedHudChip(
@@ -4154,3 +4170,22 @@ internal fun shouldShowRootAutoPilotChip(
     destination != NavDestination.WORLD &&
     destination != NavDestination.RADAR &&
     destination != NavDestination.FRIENDS
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
+}

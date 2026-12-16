@@ -28,6 +28,7 @@
     </plurals>
     <string name="dest_grid_console_copy">KOPIE</string>
     <string name="dest_grid_console_download">HERUNTERLADEN</string>
+    <string name="dest_grid_console_download_failed_notice">Protokolle konnten nicht exportiert werden: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Exportierte Protokolle zu %1$s</string>
     <string name="dest_grid_console_empty">Es wurden noch keine Telemetrie-Log-Einträge registriert.</string>
     <string name="dest_grid_console_entries_count">ANGABEN: %1$d</string>
