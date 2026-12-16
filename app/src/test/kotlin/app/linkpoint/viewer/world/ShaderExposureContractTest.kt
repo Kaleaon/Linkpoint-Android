@@ -25,12 +25,10 @@ class ShaderExposureContractTest {
          * Explicit allowlist of canonical `.mat` shaders exempt from main-view `getExposure()`:
          * - `beacon.mat`: UI/navigation sky-beam marker overlay.
          * - `flat.mat`: Simple fallback/debug translucent flat-colour surface.
-         * - `prim_mirror.mat`: Planar mirror sampling an offscreen camera tracked separately.
          */
         val NON_WORLD_EXPOSURE_ALLOWLIST = setOf(
             "beacon.mat",
             "flat.mat",
-            "prim_mirror.mat",
         )
 
         val GET_EXPOSURE_CALL_REGEX = Regex("""\bgetExposure\s*\(\s*\)""")

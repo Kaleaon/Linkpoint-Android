@@ -392,6 +392,98 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
+    fun `ADPF timing fields capture CPU work, GLES swap wait, GPU backpressure inflation, and skipped frames`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val target60Ns = 16_666_666L
+
+        // 1. Healthy Filament frame: no GPU backpressure inflation.
+        var nowNs = 1_000_000_000L
+        val baseline = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+        )
+        assertEquals(5_000_000L, baseline.adpfCpuDurationNanos)
+        assertEquals(0L, baseline.adpfGpuDurationNanos)
+        assertEquals(5_000_000L, baseline.adpfTotalDurationNanos)
+
+        // 2. Healthy GLES frame with swapBuffers wait reports separate CPU and GPU wait durations.
+        nowNs += 16_666_667L
+        val glesSwapWait = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 4_500_000L,
+            gpuWaitNanos = 3_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertFalse(glesSwapWait.deadlineMissed)
+        assertEquals(4_500_000L, glesSwapWait.adpfCpuDurationNanos)
+        assertEquals(3_000_000L, glesSwapWait.adpfGpuDurationNanos)
+        assertEquals(7_500_000L, glesSwapWait.adpfTotalDurationNanos)
+
+        // 3. Filament explicitGpuFallenBehind inflates ADPF total and GPU durations past target interval.
+        nowNs += 16_666_667L
+        val gpuBehind = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 4_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = true,
+        )
+        assertEquals(4_000_000L, gpuBehind.adpfCpuDurationNanos)
+        assertTrue(
+            "GPU-behind frame must inflate ADPF total duration above 60 Hz target",
+            gpuBehind.adpfTotalDurationNanos > target60Ns,
+        )
+        assertEquals(
+            gpuBehind.adpfTotalDurationNanos - gpuBehind.adpfCpuDurationNanos,
+            gpuBehind.adpfGpuDurationNanos,
+        )
+        assertTrue(gpuBehind.adpfGpuDurationNanos > 0L)
+
+        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval.
+        nowNs += 33_333_333L
+        val missed = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            gpuWaitNanos = 8_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertTrue(missed.deadlineMissed)
+        assertEquals(5_000_000L, missed.adpfCpuDurationNanos)
+        assertEquals(33_333_333L, missed.adpfTotalDurationNanos)
+        assertEquals(28_333_333L, missed.adpfGpuDurationNanos)
+
+        // 5. Skipped beginFrame emits inflated ADPF overrun duration while keeping effectiveFrameDurationNanos == 0.
+        val skipped = coordinator.recordSkippedFrame(
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            workNanos = 500_000L,
+        )
+        assertEquals(0L, skipped.effectiveFrameDurationNanos)
+        assertEquals(500_000L, skipped.adpfCpuDurationNanos)
+        assertTrue(
+            "Skipped frame must report overrun ADPF total duration above 60 Hz target",
+            skipped.adpfTotalDurationNanos > target60Ns,
+        )
+        assertEquals(
+            skipped.adpfTotalDurationNanos - skipped.adpfCpuDurationNanos,
+            skipped.adpfGpuDurationNanos,
+        )
+        assertTrue(skipped.adpfGpuDurationNanos > 0L)
+    }
+
+    @Test
     fun `GLES sun shadow map size enforces device tier, detail, overload, and battery caps`() {
         val constrainedCap = RenderTierPolicy.CONSTRAINED_MAX_SHADOW_MAP_SIZE
         assertEquals(1024, constrainedCap)

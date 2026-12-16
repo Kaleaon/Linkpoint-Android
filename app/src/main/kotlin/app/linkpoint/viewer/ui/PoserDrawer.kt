@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
@@ -76,6 +77,8 @@ fun PoserDrawer(
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
     val poseState by host.avatarPoseState.collectAsState()
+    val canUndoPose by host.canUndoAvatarPose.collectAsState()
+    val canRedoPose by host.canRedoAvatarPose.collectAsState()
     val customPresets by host.customPosePresets.collectAsState()
 
     var selectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
@@ -108,6 +111,14 @@ fun PoserDrawer(
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
+            ThemedUndoRedoHeaderActions(
+                canUndo = canUndoPose,
+                canRedo = canRedoPose,
+                onUndo = { val _ = host.undoAvatarPose() },
+                onRedo = { val _ = host.redoAvatarPose() },
+                undoTestTag = "poser_undo_button",
+                redoTestTag = "poser_redo_button",
+            )
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -249,24 +260,42 @@ fun PoserDrawer(
                 label = "${activeJoint.displayName} Pitch",
                 value = currentRot.pitchDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
+                onValueChangeFinished = { host.commitAvatarPoseEdit() },
                 valueRange = -120f..120f,
                 unit = SliderValueUnit.DEGREES,
+                precisionStep = 1f,
+                defaultValue = 0f,
+                allowDirectInput = true,
+                worldInput = host.worldInput,
+                testTagPrefix = "poser_pitch",
                 sliderModifier = Modifier.testTag("poser_pitch_slider"),
             )
             ThemedLabeledSlider(
                 label = "${activeJoint.displayName} Yaw",
                 value = currentRot.yawDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
+                onValueChangeFinished = { host.commitAvatarPoseEdit() },
                 valueRange = -120f..120f,
                 unit = SliderValueUnit.DEGREES,
+                precisionStep = 1f,
+                defaultValue = 0f,
+                allowDirectInput = true,
+                worldInput = host.worldInput,
+                testTagPrefix = "poser_yaw",
                 sliderModifier = Modifier.testTag("poser_yaw_slider"),
             )
             ThemedLabeledSlider(
                 label = "${activeJoint.displayName} Roll",
                 value = currentRot.rollDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
+                onValueChangeFinished = { host.commitAvatarPoseEdit() },
                 valueRange = -120f..120f,
                 unit = SliderValueUnit.DEGREES,
+                precisionStep = 1f,
+                defaultValue = 0f,
+                allowDirectInput = true,
+                worldInput = host.worldInput,
+                testTagPrefix = "poser_roll",
                 sliderModifier = Modifier.testTag("poser_roll_slider"),
             )
 

@@ -196,7 +196,7 @@ class VoiceLiveCaptionControllerTest {
     }
 
     @Test
-    fun recoverableErrorClearsPartialWhileFatalErrorSurfacesMessage() {
+    fun recoverableErrorClearsPartialWhileFatalErrorSurfacesTypedError() {
         val recognizer = FakeRecognizerClient()
         val controller = VoiceLiveCaptionController(
             isSupportedProvider = { true },
@@ -211,13 +211,94 @@ class VoiceLiveCaptionControllerTest {
 
         recognizer.callback?.onRecognizerError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT, recoverable = true)
         assertNull(controller.state.value.partialSegment)
-        assertNull(controller.state.value.errorMessage)
+        assertNull(controller.state.value.error)
 
         recognizer.callback?.onRecognizerError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, recoverable = false)
-        assertNotNull(controller.state.value.errorMessage)
+        assertEquals(VoiceCaptionError.LANGUAGE_UNAVAILABLE, controller.state.value.error)
 
         controller.clearTranscript()
-        assertNull(controller.state.value.errorMessage)
+        assertNull(controller.state.value.error)
         assertTrue(controller.state.value.segments.isEmpty())
+    }
+
+    @Test
+    fun mapErrorCoversAllVoiceCaptionErrorVariants() {
+        assertEquals(
+            VoiceCaptionError.LANGUAGE_UNAVAILABLE,
+            VoiceLiveCaptionController.mapError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED),
+        )
+        assertEquals(
+            VoiceCaptionError.LANGUAGE_UNAVAILABLE,
+            VoiceLiveCaptionController.mapError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE),
+        )
+        assertEquals(
+            VoiceCaptionError.RECOGNIZER_BUSY,
+            VoiceLiveCaptionController.mapError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY),
+        )
+        assertEquals(
+            VoiceCaptionError.AUDIO_INTERRUPTED,
+            VoiceLiveCaptionController.mapError(SpeechRecognizer.ERROR_AUDIO),
+        )
+        assertEquals(
+            VoiceCaptionError.UNAVAILABLE,
+            VoiceLiveCaptionController.mapError(SpeechRecognizer.ERROR_CLIENT),
+        )
+    }
+
+    @Test
+    fun refreshLocaleRestartsActivePipelinePreservingSegmentsAndNoOpsWhenIdle() {
+        val recognizer = FakeRecognizerClient()
+        var tapEnabled = false
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { enabled, _ -> tapEnabled = enabled },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = false,
+        )
+
+        // Idle and disabled -> safe no-op.
+        controller.refreshLocale()
+        assertEquals(0, recognizer.startCount)
+        assertEquals(0, recognizer.stopCount)
+        assertFalse(tapEnabled)
+
+        // Enabled but disconnected -> still a safe no-op.
+        controller.setEnabled(true)
+        controller.refreshLocale()
+        assertEquals(0, recognizer.startCount)
+        assertEquals(0, recognizer.stopCount)
+        assertFalse(tapEnabled)
+
+        // Active mid-call with finalized transcript, partial caption, and error.
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        assertEquals(1, recognizer.startCount)
+        assertTrue(tapEnabled)
+        recognizer.callback?.onFinalCaption("Hello from the welcome hub")
+        recognizer.callback?.onPartialCaption("Switching language")
+        recognizer.callback?.onRecognizerError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, recoverable = false)
+        assertEquals(1, controller.state.value.segments.size)
+        assertEquals(VoiceCaptionError.LANGUAGE_UNAVAILABLE, controller.state.value.error)
+
+        // Locale refresh restarts recognizer, preserves finalized segments, and clears stale partial/error.
+        controller.refreshLocale()
+        assertEquals(1, recognizer.stopCount)
+        assertEquals(2, recognizer.startCount)
+        assertTrue(tapEnabled)
+        assertTrue(controller.state.value.active)
+        assertFalse(controller.ringBuffer.isClosed)
+        assertEquals(1, controller.state.value.segments.size)
+        assertEquals("Hello from the welcome hub", controller.state.value.segments[0].text)
+        assertNull(controller.state.value.partialSegment)
+        assertNull(controller.state.value.error)
+
+        // Disconnected again -> refreshLocale is a safe no-op.
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CLOSED)
+        assertEquals(2, recognizer.stopCount)
+        assertFalse(tapEnabled)
+        controller.refreshLocale()
+        assertEquals(2, recognizer.stopCount)
+        assertEquals(2, recognizer.startCount)
+        assertFalse(tapEnabled)
     }
 }

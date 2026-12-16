@@ -71,6 +71,12 @@
     <string name="inventory_preview_status_playing_world_sound">Reproducido en el mundo</string>
     <string name="inventory_preview_status_sound_muted">El sonido está silenciado en los ajustes de audio</string>
     <string name="inventory_preview_stop">Detener</string>
+    <string name="mic_permission_recovery_cancel">Cancelar</string>
+    <string name="mic_permission_recovery_dictation_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y dictar mensajes de chat.</string>
+    <string name="mic_permission_recovery_dictation_title">Acceso al micrófono para dictado</string>
+    <string name="mic_permission_recovery_open_settings">Abrir ajustes</string>
+    <string name="mic_permission_recovery_voice_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y hablar en el chat de voz y las llamadas.</string>
+    <string name="mic_permission_recovery_voice_title">Acceso al micrófono para voz</string>
     <string name="notif_action_reply">Responder</string>
     <string name="notif_channel_group_chat_desc">Mensajes entrantes de chat grupal y avisos de grupo mientras Linkpoint está en segundo plano</string>
     <string name="notif_channel_group_chat_name">Chat grupal y avisos</string>
@@ -496,6 +502,10 @@
     <string name="social_voice_captions_copy_action">Copiar transcripción</string>
     <string name="social_voice_captions_copy_cd">Copiar transcripción de voz</string>
     <string name="social_voice_captions_drag_cd">Arrastrar superposición de subtítulos en vivo</string>
+    <string name="social_voice_captions_error_audio_interrupted">Se interrumpió la transmisión de audio para los subtítulos.</string>
+    <string name="social_voice_captions_error_language_unavailable">El paquete de idioma de voz en el dispositivo no está disponible.</string>
+    <string name="social_voice_captions_error_recognizer_busy">El reconocedor de voz en el dispositivo está ocupado.</string>
+    <string name="social_voice_captions_error_unavailable">Los subtítulos en vivo no están disponibles temporalmente.</string>
     <string name="social_voice_captions_hide_cd">Ocultar subtítulos en vivo</string>
     <string name="social_voice_captions_listening">Escuchando voz entrante…</string>
     <string name="social_voice_captions_reset_position">Restablecer posición de subtítulos</string>

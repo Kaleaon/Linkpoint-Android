@@ -422,6 +422,7 @@ fun AdaptiveSplitCockpitPane(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("split_cockpit_expand_fullscreen"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.OpenInFull,
