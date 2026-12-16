@@ -71,6 +71,7 @@ string:frame_rate_cap_auto
 string:group_tab_roles
 string:inventory_properties_sale_original
 string:login_disconnect_chat_tab_local
+string:notecard_asset_type_material
 string:parcel_prim_usage_label
 string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
@@ -92,6 +93,9 @@ string:chat_link_clipboard_link_label
 string:frame_rate_cap_auto
 string:inventory_properties_sale_original
 string:login_disconnect_chat_tab_local
+string:notecard_asset_type_item
+string:notecard_asset_type_material
+string:notecard_asset_type_script
 string:notif_offer_inventory_item_fallback
 string:parcel_prim_usage_label
 string:presence_widget_status_badge_cd
@@ -121,6 +125,9 @@ string:login_disconnect_chat_tab_im
 string:login_disconnect_chat_tab_local
 string:media_action_pause
 string:more_destinations_label
+string:notecard_asset_type_animation
+string:notecard_asset_type_script
+string:notecard_asset_type_texture
 string:parcel_prim_usage_label
 string:qr_summary_destination
 string:settings_controller_mapping_dia_actions
@@ -168,6 +175,8 @@ string:media_action_pause
 string:more_outfits_short
 string:more_section_viewer_system
 string:more_teleport_label
+string:notecard_asset_type_animation
+string:notecard_asset_type_material
 string:notif_channel_private_im_name
 string:parcel_prim_usage_label
 string:planet_status_subtitle
@@ -221,6 +230,7 @@ string:commerce_buy_land_subtitle
 string:frame_rate_cap_auto
 string:group_member_status_unknown
 string:login_disconnect_chat_tab_im
+string:notecard_asset_type_script
 string:offline_grid_password
 string:parcel_area_sqm_label
 string:presence_status_offline
