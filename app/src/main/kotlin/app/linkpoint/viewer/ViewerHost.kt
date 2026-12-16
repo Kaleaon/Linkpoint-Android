@@ -1959,6 +1959,12 @@ class ViewerHost(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
+        isRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated },
+        markRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated = true },
+        onChannelRevisionUpdated = { channel, nextRevision ->
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+            notificationChannelRevisions.update { it + (channel to nextRevision) }
+        },
         isGroupMuted = { isGroupMuted(it) },
     )
 
