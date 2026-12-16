@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -56,7 +52,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
@@ -225,19 +220,11 @@ fun ChatScreen(host: ViewerHost) {
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
     var showVoiceControlsSheet by rememberSaveable { mutableStateOf(false) }
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val micPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) {
-            host.session.voice.setMicrophoneMuted(true)
-        }
-        val action = pendingCallAction
-        pendingCallAction = null
-        action?.invoke()
-    }
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+    )
 
     Box(Modifier.fillMaxSize()) {
         if (liveAnnouncement.isNotBlank()) {
@@ -272,16 +259,15 @@ fun ChatScreen(host: ViewerHost) {
                             }
                             Unit
                         }
-                        val hasMic = ContextCompat.checkSelfPermission(
-                            ctx,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (hasMic) {
-                            acceptAction()
-                        } else {
-                            pendingCallAction = acceptAction
-                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
+                        micPermRequester.request(
+                            onGranted = {
+                                acceptAction()
+                            },
+                            onDenied = {
+                                host.session.voice.setMicrophoneMuted(true)
+                                acceptAction()
+                            },
+                        )
                     },
                     onDecline = {
                         host.incomingCallRingtone.stop()
@@ -1362,14 +1348,14 @@ private fun Messages(
                         host.session.setImTyping(id, false)
                     }
                 }
-                val imCtx = LocalContext.current
                 val imScope = rememberCoroutineScope()
                 var imVoiceCallFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
                 val voiceCallFailedMsg = stringResource(R.string.voice_call_start_failed)
-                val imMicPermLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission(),
-                ) { granted ->
-                    if (!granted) host.session.voice.setMicrophoneMuted(true)
+                val imMicPermRequester = rememberMicrophonePermissionRequester(
+                    host = host,
+                    reason = MicrophonePermissionReason.VOICE,
+                )
+                fun startImVoiceCall() {
                     if (sid != null) {
                         imVoiceCallFeedback = AsyncActionFeedback.Idle
                         imScope.launch {
@@ -1422,29 +1408,13 @@ private fun Messages(
                     if (id != me && sid != null) {
                         ThemedIconButton(
                             onClick = {
-                                val hasMic = ContextCompat.checkSelfPermission(
-                                    imCtx,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasMic) {
-                                    imVoiceCallFeedback = AsyncActionFeedback.Idle
-                                    imScope.launch {
-                                        try {
-                                            host.session.startVoiceCall(
-                                                sessionId = sid,
-                                                label = openName,
-                                                isGroupCall = false,
-                                                targetAgentId = id,
-                                            )
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            imVoiceCallFeedback = AsyncActionFeedback.Error(voiceCallFailedMsg)
-                                        }
-                                    }
-                                } else {
-                                    imMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
+                                imMicPermRequester.request(
+                                    onGranted = { startImVoiceCall() },
+                                    onDenied = {
+                                        host.session.voice.setMicrophoneMuted(true)
+                                        startImVoiceCall()
+                                    },
+                                )
                             },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -2346,7 +2316,6 @@ private fun GroupsChat(
                         groupError = null
                     }
                 }
-                val groupCtx = LocalContext.current
                 val groupScope = rememberCoroutineScope()
                 val groupConversationId = ChatTranslationController.groupConversationId(gid.toString())
                 val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsState()
@@ -2385,10 +2354,11 @@ private fun GroupsChat(
                         }
                     }
                 }
-                val groupMicPermLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission(),
-                ) { granted ->
-                    if (!granted) host.session.voice.setMicrophoneMuted(true)
+                val groupMicPermRequester = rememberMicrophonePermissionRequester(
+                    host = host,
+                    reason = MicrophonePermissionReason.VOICE,
+                )
+                fun startGroupVoiceCall() {
                     groupScope.launch {
                         try {
                             host.session.startVoiceCall(
@@ -2439,26 +2409,13 @@ private fun GroupsChat(
                             }
                             ThemedIconButton(
                                 onClick = {
-                                    val hasMic = ContextCompat.checkSelfPermission(
-                                        groupCtx,
-                                        Manifest.permission.RECORD_AUDIO,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (hasMic) {
-                                        groupScope.launch {
-                                            try {
-                                                host.session.startVoiceCall(
-                                                    sessionId = gid,
-                                                    label = resolvedGroupName,
-                                                    isGroupCall = true,
-                                                )
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (_: Exception) {
-                                            }
-                                        }
-                                    } else {
-                                        groupMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
+                                    groupMicPermRequester.request(
+                                        onGranted = { startGroupVoiceCall() },
+                                        onDenied = {
+                                            host.session.voice.setMicrophoneMuted(true)
+                                            startGroupVoiceCall()
+                                        },
+                                    )
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

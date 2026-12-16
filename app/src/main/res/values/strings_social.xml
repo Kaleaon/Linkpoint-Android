@@ -77,6 +77,12 @@
     <string name="inventory_preview_status_playing_world_sound">Triggered in world</string>
     <string name="inventory_preview_status_sound_muted">Sound is muted in audio settings</string>
     <string name="inventory_preview_stop">Stop</string>
+    <string name="mic_permission_recovery_cancel">Cancel</string>
+    <string name="mic_permission_recovery_dictation_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can dictate chat messages.</string>
+    <string name="mic_permission_recovery_dictation_title">Microphone access for dictation</string>
+    <string name="mic_permission_recovery_open_settings">Open Settings</string>
+    <string name="mic_permission_recovery_voice_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can speak in voice chat and calls.</string>
+    <string name="mic_permission_recovery_voice_title">Microphone access for voice</string>
     <string name="notif_action_reply">Reply</string>
     <string name="notif_channel_group_chat_desc">Incoming group chat messages and group notices while Linkpoint is in the background</string>
     <string name="notif_channel_group_chat_name">Group Chat &amp; Notices</string>

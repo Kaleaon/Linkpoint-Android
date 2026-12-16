@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -89,7 +85,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.LocalChatCommandParser
@@ -1048,17 +1043,10 @@ fun WorldChatBar(
         dictationController.startListening()
     }
 
-    val dictatePermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            startDictation()
-        } else {
-            performHaptic(HapticEffect.REJECT)
-            commandError = micPermissionDeniedMsg
-            slashErrorAnnouncement = micPermissionDeniedMsg
-        }
-    }
+    val dictateMicRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.DICTATION,
+    )
 
     LaunchedEffect(dictationState) {
         when (val ds = dictationState) {
@@ -1551,15 +1539,14 @@ fun WorldChatBar(
                                 performHaptic(HapticEffect.TOGGLE_OFF)
                                 dictationController.stopListening()
                             } else {
-                                val hasMic = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasMic) {
-                                    startDictation()
-                                } else {
-                                    dictatePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
+                                dictateMicRequester.request(
+                                    onGranted = { startDictation() },
+                                    onDenied = {
+                                        performHaptic(HapticEffect.REJECT)
+                                        commandError = micPermissionDeniedMsg
+                                        slashErrorAnnouncement = micPermissionDeniedMsg
+                                    },
+                                )
                             }
                         },
                         modifier = Modifier
