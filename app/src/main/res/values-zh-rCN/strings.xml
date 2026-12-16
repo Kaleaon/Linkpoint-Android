@@ -426,6 +426,7 @@
     <string name="inventory_settings_open_eep_desc">从此设置资产加载滑块以编辑或另存为副本</string>
     <string name="inventory_settings_use_shared">使用共享环境</string>
     <string name="inventory_settings_use_shared_desc">清除本地覆盖并恢复区域/地块光照</string>
+    <string name="inventory_share_action_short">分享</string>
     <string name="inventory_share_dialog_title">共享\"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">按名称或 UUID 搜索目录…</string>
     <string name="inventory_share_empty_friends">没有朋友跟你的过滤器吻合</string>
@@ -436,6 +437,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\"是无拷贝的,交给%2$s会永远从你的库存中移除.</string>
     <string name="inventory_share_nocopy_confirm">给定项目</string>
     <string name="inventory_share_nocopy_title">没有复制品吗?</string>
+    <string name="inventory_share_picker_close_cd">关闭分享选择器</string>
+    <string name="inventory_share_picker_empty">此处没有库存物品或文件夹。</string>
+    <string name="inventory_share_picker_folder_confirm_action">分享文件夹</string>
+    <string name="inventory_share_picker_folder_confirm_body">要将文件夹“%1$s”及其内容发送给 %2$s 吗？</string>
+    <string name="inventory_share_picker_folder_confirm_title">分享文件夹？</string>
+    <string name="inventory_share_picker_folder_share_cd">分享文件夹 %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">请选择其他居民来接收库存赠送。</string>
+    <string name="inventory_share_picker_open_cd">向 %1$s 分享库存</string>
+    <string name="inventory_share_picker_search_hint">搜索库存物品或文件夹…</string>
+    <string name="inventory_share_picker_title">分享给 %1$s</string>
     <string name="inventory_share_search_placeholder">过滤朋友或附近…</string>
     <string name="inventory_share_subtree_load_failed">无法加载所有子文件夹内容。请在分享前重试。</string>
     <string name="inventory_share_success">为%2$s提供\"%1$s\".</string>

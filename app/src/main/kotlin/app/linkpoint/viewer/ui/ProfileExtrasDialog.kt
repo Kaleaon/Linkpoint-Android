@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
@@ -53,6 +54,7 @@ import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -177,6 +179,10 @@ fun ProfileExtrasDialog(
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val currentRegion by host.session.region.collectAsState()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+    var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
     val isFriend = remember(friends, id) { friends.any { it.id == id } }
     val isBlocked = remember(mutedIds, id) { id in mutedIds }
     val avatarNameEntry = avatarNames[id]
@@ -185,6 +191,14 @@ fun ProfileExtrasDialog(
     fun setStatus(message: String, isError: Boolean = false) {
         statusIsError = isError
         statusText = message
+    }
+
+    LaunchedEffect(shareFeedbackEvent, id) {
+        val fb = shareFeedbackEvent
+        if (fb != null && fb.recipientId == id && fb.seq > lastShareFeedbackSeq) {
+            lastShareFeedbackSeq = fb.seq
+            setStatus(fb.message, isError = fb.isError)
+        }
     }
 
     LaunchedEffect(id, profileLoadAttempt) {
@@ -1629,6 +1643,18 @@ fun ProfileExtrasDialog(
                             ) {
                                 Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(stringResource(R.string.social_people_pay_l))
+                            }
+                        }
+                        if (id != Messages.NULL_UUID) {
+                            ThemedButton(
+                                enabled = isConnected,
+                                onClick = { host.openInventorySharePicker(id, resolvedTitle) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_share_btn"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.inventory_share_action_short))
                             }
                         }
                         ThemedButton(

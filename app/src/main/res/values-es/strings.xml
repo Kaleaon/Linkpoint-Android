@@ -454,6 +454,7 @@
     <string name="inventory_settings_open_eep_desc">Carga los controles de este recurso para editarlo o guardar una copia</string>
     <string name="inventory_settings_use_shared">Usar entorno compartido</string>
     <string name="inventory_settings_use_shared_desc">Borra la anulación local y restaura la iluminación de la región o parcela</string>
+    <string name="inventory_share_action_short">Compartir</string>
     <string name="inventory_share_dialog_title">Compartir \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Buscar en el directorio por nombre o UUID…</string>
     <string name="inventory_share_empty_friends">No hay amigos que coincidan con su filtro.</string>
@@ -464,6 +465,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" no es una copia. Dársela a %2$s la eliminará permanentemente de su inventario.</string>
     <string name="inventory_share_nocopy_confirm">Dar el artículo</string>
     <string name="inventory_share_nocopy_title">¿Desea no copiar el artículo?</string>
+    <string name="inventory_share_picker_close_cd">Cerrar selector de compartir</string>
+    <string name="inventory_share_picker_empty">No hay elementos ni carpetas de inventario aquí.</string>
+    <string name="inventory_share_picker_folder_confirm_action">Compartir carpeta</string>
+    <string name="inventory_share_picker_folder_confirm_body">¿Enviar la carpeta \"%1$s\" y su contenido a %2$s?</string>
+    <string name="inventory_share_picker_folder_confirm_title">¿Compartir carpeta?</string>
+    <string name="inventory_share_picker_folder_share_cd">Compartir carpeta %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">Elige a otro residente para recibir ofertas de inventario.</string>
+    <string name="inventory_share_picker_open_cd">Compartir inventario con %1$s</string>
+    <string name="inventory_share_picker_search_hint">Buscar elementos o carpetas del inventario…</string>
+    <string name="inventory_share_picker_title">Compartir con %1$s</string>
     <string name="inventory_share_search_placeholder">Filtrar amigos o cerca…</string>
     <string name="inventory_share_subtree_load_failed">No se pudo cargar todo el contenido de las subcarpetas. Inténtalo de nuevo antes de compartir.</string>
     <string name="inventory_share_success">Ofrecido \"%1$s\" a %2$s.</string>

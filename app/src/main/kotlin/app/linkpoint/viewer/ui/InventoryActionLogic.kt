@@ -1540,6 +1540,9 @@ object InventoryActionLogic {
                 val folder = target.folder
                 val isTrashRoot = folder.typeDefault == FOLDER_TYPE_TRASH || (trashId != null && folder.id == trashId)
                 when {
+                    state.isLibraryFolder(folder.id) ->
+                        "Library folders cannot be shared directly."
+
                     state.isProtectedFolder(folder.id) || isProtectedForBulkDelete(state, folder) ->
                         "System folders cannot be shared."
 
@@ -1568,6 +1571,7 @@ object InventoryActionLogic {
             is InventoryTarget.Item -> {
                 val item = target.item
                 when {
+                    state.isLibraryItem(item) -> "Library items cannot be shared directly. Copy the item to your inventory first."
                     state.isItemInCurrentOutfit(item) -> "Items in Current Outfit cannot be shared directly."
                     state.isItemInTrash(item) -> "Move this item out of Trash before sharing it."
                     item.isLink -> "Inventory links cannot be shared directly."

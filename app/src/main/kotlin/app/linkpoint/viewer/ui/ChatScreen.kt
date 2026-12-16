@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
@@ -70,6 +71,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.BackgroundNotificationManager
@@ -1249,6 +1251,20 @@ private fun Messages(
                 val imCtx = LocalContext.current
                 val imScope = rememberCoroutineScope()
                 var imVoiceCallFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+                var imShareFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+                val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+                var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
+                LaunchedEffect(shareFeedbackEvent, id) {
+                    val fb = shareFeedbackEvent
+                    if (fb != null && fb.recipientId == id && fb.seq > lastShareFeedbackSeq) {
+                        lastShareFeedbackSeq = fb.seq
+                        imShareFeedback = if (fb.isError) {
+                            AsyncActionFeedback.Error(fb.message)
+                        } else {
+                            AsyncActionFeedback.Success(fb.message)
+                        }
+                    }
+                }
                 val voiceCallFailedMsg = stringResource(R.string.voice_call_start_failed)
                 val imMicPermLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
@@ -1381,6 +1397,12 @@ private fun Messages(
                     onDismiss = { imVoiceCallFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_voice_call_feedback_banner",
                 )
+                LinkpointInlineStatusBanner(
+                    feedback = imShareFeedback,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
+                    testTag = "im_share_feedback_banner",
+                )
                 val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
                 val peerQueued = remember(queuedMessages, id) {
                     queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
@@ -1489,6 +1511,27 @@ private fun Messages(
                     onFocusChange = { focused ->
                         inputFocused = focused
                         host.worldInput.textInputFocused = focused
+                    },
+                    leadingControl = if (id != me && id != Messages.NULL_UUID) {
+                        {
+                            ThemedIconButton(
+                                enabled = isConnected,
+                                onClick = { host.openInventorySharePicker(id, openName) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("im_share_inventory_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Share,
+                                    contentDescription = stringResource(
+                                        R.string.inventory_share_picker_open_cd,
+                                        openName,
+                                    ),
+                                )
+                            }
+                        }
+                    } else {
+                        null
                     },
                     replyTranslateEnabled = replyTranslateEnabled,
                     onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },

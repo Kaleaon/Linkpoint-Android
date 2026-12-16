@@ -98,6 +98,7 @@ import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.scene.AnimFetcher
@@ -2322,6 +2323,13 @@ class ViewerHost(
     /** Active resident profile modal target (self or another resident), or null when closed. */
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** Active inventory share picker modal target (recipient resident), or null when closed. */
+    val inventoryShareTarget = MutableStateFlow<InventoryShareTarget?>(null)
+
+    /** Latest inventory share outcome reported to the originating social surface. */
+    val inventoryShareFeedback = MutableStateFlow<InventoryShareFeedback?>(null)
+    private var inventoryShareFeedbackSeq = 0L
+
     /** Active Report Abuse modal target (resident, object, or general region report), or null when closed. */
     val abuseReportTarget = MutableStateFlow<AbuseReportTarget?>(null)
 
@@ -2892,6 +2900,8 @@ class ViewerHost(
                     parcelInspectorJob?.cancel()
                     parcelInspectorState.value = null
                     paymentTarget.value = null
+                    inventoryShareTarget.value = null
+                    inventoryShareFeedback.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
                     conferenceTarget.value = null
@@ -4765,6 +4775,8 @@ class ViewerHost(
         activeBeacon.value = null
         paymentTarget.value = null
         profileTarget.value = null
+        inventoryShareTarget.value = null
+        inventoryShareFeedback.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -4844,6 +4856,52 @@ class ViewerHost(
 
     fun dismissProfile() {
         profileTarget.value = null
+    }
+
+    /** Target resident for [app.linkpoint.viewer.ui.InventorySharePickerSheet]. */
+    data class InventoryShareTarget(
+        val recipientId: UUID,
+        val recipientName: String,
+    )
+
+    /** Status feedback emitted after an inventory share attempt completes. */
+    data class InventoryShareFeedback(
+        val recipientId: UUID,
+        val message: String,
+        val isError: Boolean = false,
+        val seq: Long = 0L,
+    )
+
+    /**
+     * Open the shared inventory share picker sheet targeting [recipientId] when connected to a
+     * simulator and targeting another resident (never self or `NULL_UUID`).
+     */
+    fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
+        val resolvedName = recipientName.ifBlank { session.knownName(recipientId) ?: "Resident" }
+        inventoryShareTarget.value = InventoryShareTarget(
+            recipientId = recipientId,
+            recipientName = resolvedName,
+        )
+    }
+
+    fun dismissInventorySharePicker() {
+        inventoryShareTarget.value = null
+    }
+
+    fun reportInventoryShareFeedback(
+        recipientId: UUID,
+        message: String,
+        isError: Boolean = false,
+    ) {
+        inventoryShareFeedbackSeq += 1L
+        inventoryShareFeedback.value = InventoryShareFeedback(
+            recipientId = recipientId,
+            message = message,
+            isError = isError,
+            seq = inventoryShareFeedbackSeq,
+        )
     }
 
     /** Pre-filled target context for [app.linkpoint.viewer.ui.ReportAbuseDialog]. */
