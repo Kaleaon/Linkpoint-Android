@@ -6855,7 +6855,7 @@ private fun InviteGroupMemberDialog(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.group_invite_search_hint)) },
+                    label = { Text(stringResource(R.string.group_invite_search_hint)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                 )
