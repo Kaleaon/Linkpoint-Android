@@ -27,7 +27,7 @@ internal fun effectiveVramBudgetMb(
     totalMemBytes: Long = 0L,
     isLowRamDevice: Boolean = false,
 ): Int {
-    val heapCapMb = (maxHeapBytes / (1024L * 1024L) * 2L / 5L).toInt().coerceAtLeast(64)
+    val heapCapMb = RenderMemoryBudget.heapVramCeilingMb(maxHeapBytes)
     val physicalRamCapMb = when {
         isLowRamDevice -> 64
 
@@ -309,7 +309,9 @@ class SharedRenderResourcePool(
             newMaxTotalRetainedBytes = budget.maxGeometryScratchPoolBytes,
             newMaxRetainedSlabBytes = budget.maxGeometryScratchSlabBytes,
         )
-        synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
+        val evictedTextures = synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
+        notifyTexturesEvicted(evictedTextures)
+        textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
             evictGeometryToBudgetLocked(nextGeomCap)
             evictRiggedGeometryToBudgetLocked(minOf(nextGeomCap, nextRiggedCap))
@@ -332,7 +334,9 @@ class SharedRenderResourcePool(
         maxRiggedGeometryPoolBytes = nextRiggedCap
         textureStagingPool.updateMaxTotalRetainedBytes(profile.textureStagingPoolBytes)
         geometryScratchPool.updateMaxTotalRetainedBytes(profile.geometryScratchPoolBytes)
-        synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
+        val evictedTextures = synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
+        notifyTexturesEvicted(evictedTextures)
+        textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
             evictGeometryToBudgetLocked(nextGeomCap)
             evictRiggedGeometryToBudgetLocked(minOf(nextGeomCap, nextRiggedCap))
@@ -386,9 +390,12 @@ class SharedRenderResourcePool(
      */
     fun putTexture(id: UUID, data: TextureData): SharedTextureEntry {
         val dataBytes = estimateTextureBytes(data)
-        return synchronized(textureLock) {
-            putTextureLocked(id, data, dataBytes)
+        var evictedTextures: List<UUID> = emptyList()
+        val stored = synchronized(textureLock) {
+            putTextureLocked(id, data, dataBytes) { evictedTextures = it }
         }
+        notifyTexturesEvicted(evictedTextures)
+        return stored
     }
 
     /**
@@ -403,16 +410,22 @@ class SharedRenderResourcePool(
     ): SharedTextureEntry? {
         if (textureEpoch.get() != expectedEpoch) return null
         val dataBytes = estimateTextureBytes(data)
-        return synchronized(textureLock) {
+        var evictedTextures: List<UUID> = emptyList()
+        val stored = synchronized(textureLock) {
             if (textureEpoch.get() != expectedEpoch) return@synchronized null
-            putTextureLocked(id, data, dataBytes)
+            putTextureLocked(id, data, dataBytes) { evictedTextures = it }
+        } ?: return null
+        if (evictedTextures.isNotEmpty() && textureEpoch.get() == expectedEpoch) {
+            notifyTexturesEvicted(evictedTextures)
         }
+        return stored
     }
 
-    private fun putTextureLocked(
+    private inline fun putTextureLocked(
         id: UUID,
         data: TextureData,
         dataBytes: Long,
+        onEvicted: (List<UUID>) -> Unit,
     ): SharedTextureEntry {
         val existing = textureLru[id]
         if (existing != null && existing.data.pixelFormat == data.pixelFormat) {
@@ -438,7 +451,7 @@ class SharedRenderResourcePool(
         }
         textureLru[id] = candidate
         _texturePoolBytes += entryBytes
-        evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id)
+        onEvicted(evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id))
         return candidate
     }
 
@@ -720,9 +733,10 @@ class SharedRenderResourcePool(
                 _geometryPoolBytes = 0L
             }
         } else {
-            synchronized(textureLock) {
+            val evictedTextures = synchronized(textureLock) {
                 evictTexturesToBudgetLocked(maxTexturePoolBytes / 2L)
             }
+            notifyTexturesEvicted(evictedTextures)
             synchronized(geometryLock) {
                 evictGeometryToBudgetLocked(maxGeometryPoolBytes / 2L)
             }
@@ -797,14 +811,23 @@ class SharedRenderResourcePool(
         )
     }
 
-    private fun evictTexturesToBudgetLocked(targetBytes: Long, protectKey: UUID? = null) {
-        if (_texturePoolBytes <= targetBytes) return
+    private fun evictTexturesToBudgetLocked(targetBytes: Long, protectKey: UUID? = null): List<UUID> {
+        if (_texturePoolBytes <= targetBytes) return emptyList()
+        val evicted = ArrayList<UUID>()
         val it = textureLru.entries.iterator()
         while (it.hasNext() && _texturePoolBytes > targetBytes) {
             val next = it.next()
             if (next.key == protectKey) continue
             _texturePoolBytes = (_texturePoolBytes - next.value.totalBytes).coerceAtLeast(0L)
+            evicted += next.key
             it.remove()
+        }
+        return evicted
+    }
+
+    private fun notifyTexturesEvicted(evictedIds: List<UUID>) {
+        for (id in evictedIds) {
+            textureStreamer.onTextureEvictedFromPool(id)
         }
     }
 

@@ -57,4 +57,35 @@ class WaterRenderLayersTest {
         assertFalse(WaterRenderLayers.waterVisible(0x01))
         assertFalse(WaterRenderLayers.waterVisible(0x00))
     }
+
+    @Test fun mirrorLayerIsBitTwo() {
+        assertEquals(2, WaterRenderLayers.MIRROR_LAYER)
+        assertEquals(0x04, WaterRenderLayers.MIRROR_LAYER_MASK)
+    }
+
+    @Test fun mainViewWithMirrorShowsDefaultWaterAndMirror() {
+        assertEquals(0x07, WaterRenderLayers.MAIN_VIEW_WITH_MIRROR_LAYERS)
+        assertTrue(WaterRenderLayers.waterVisible(WaterRenderLayers.MAIN_VIEW_WITH_MIRROR_LAYERS))
+        assertTrue(WaterRenderLayers.mirrorVisible(WaterRenderLayers.MAIN_VIEW_WITH_MIRROR_LAYERS))
+    }
+
+    @Test fun mirrorAndProbeViewsExcludeMirrorLayer() {
+        assertEquals(0x03, WaterRenderLayers.MIRROR_VIEW_LAYERS)
+        assertEquals(0x03, WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS)
+        assertFalse(WaterRenderLayers.mirrorVisible(WaterRenderLayers.MIRROR_VIEW_LAYERS))
+        assertFalse(WaterRenderLayers.mirrorVisible(WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS))
+        assertTrue(WaterRenderLayers.waterVisible(WaterRenderLayers.MIRROR_VIEW_LAYERS))
+    }
+
+    @Test fun mirrorLayerSelectValuesAndMaskTransform() {
+        assertEquals(0x05, WaterRenderLayers.MIRROR_LAYER_SELECT)
+        assertEquals(0x04, WaterRenderLayers.MIRROR_LAYER_VALUES)
+        assertEquals(0x04, WaterRenderLayers.mirrorOnlyLayerMask(0x01))
+        assertEquals(0x04, WaterRenderLayers.mirrorOnlyLayerMask(0x04))
+        // Bit 0 cleared, bit 2 set, bit 1 and bits 3..7 preserved: 0xFF -> 0xFE
+        assertEquals(0xFE, WaterRenderLayers.mirrorOnlyLayerMask(0xFF))
+        assertTrue(WaterRenderLayers.isOnMirrorLayer(0x04))
+        assertTrue(WaterRenderLayers.isOnMirrorLayer(0x07))
+        assertFalse(WaterRenderLayers.isOnMirrorLayer(0x03))
+    }
 }

@@ -288,7 +288,10 @@ class PlanetScreenAccessibilityTest {
         assertTrue("PlanetScreen.kt must use ThemedButton", "ThemedButton(" in source)
         assertTrue("PlanetScreen.kt must use defaultMinSize for scalable controls", ".defaultMinSize(" in source)
         assertTrue("PlanetScreen.kt must wire SurfaceView contentDescription", "sv.contentDescription =" in source)
-        assertTrue("PlanetScreen.kt must expose Fly toggleable Role.Switch semantics", ".toggleable(" in source)
+        assertTrue(
+            "PlanetScreen.kt must expose Fly toggleable Role.Switch semantics",
+            "toggleableState = ToggleableState(fly)" in source,
+        )
         assertTrue("PlanetScreen.kt must expose Role.Switch", "Role.Switch" in source)
     }
 }
