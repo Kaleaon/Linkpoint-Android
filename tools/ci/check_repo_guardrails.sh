@@ -1070,6 +1070,8 @@ else
 end
 
 required_ci_tasks = %w[
+  :core:compileBenchmarkTestKotlin
+  :core:compileLiveTestKotlin
   :mockgrid:test
   :mockgrid:runOar
   :app:verifyDesignTokensParity
@@ -1114,6 +1116,12 @@ if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s-
   errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 
+required_verification_tasks = %w[
+  :core:compileBenchmarkTestKotlin
+  :core:compileLiveTestKotlin
+  :app:assembleDebugAndroidTest
+]
+
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   unfolded = file_text.gsub(/\\\r?\n/, " ")
@@ -1125,8 +1133,13 @@ end
   end
   if write_cmd_matches.empty?
     errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
-  elsif write_cmd_matches.any? { |cmd| !cmd.match?(/(?:^|\s):app:assembleDebugAndroidTest(?:\s|$)/) }
-    errors << "#{rel_path}: local --write-verification-metadata command must include :app:assembleDebugAndroidTest"
+  else
+    required_verification_tasks.each do |task|
+      task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
+      if write_cmd_matches.any? { |cmd| !cmd.match?(task_re) }
+        errors << "#{rel_path}: local --write-verification-metadata command must include #{task}"
+      end
+    end
   end
 end
 
@@ -1397,7 +1410,7 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 7. Ensure refresh-verification-metadata.yml resolves and strictly re-verifies :app:assembleDebugAndroidTest.
+# 7. Ensure refresh-verification-metadata.yml resolves and strictly re-verifies required test/compile tasks.
 refresh_wf_path = File.join(repo_root, ".github", "workflows", "refresh-verification-metadata.yml")
 refresh_wf = YAML.safe_load(File.read(refresh_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 refresh_job = refresh_wf.is_a?(Hash) ? (refresh_wf["jobs"] || {})["refresh-verification"] : nil
@@ -1420,12 +1433,15 @@ else
     strict_cmds.concat(cmds.select { |cmd| cmd.include?("--dependency-verification=strict") })
   end
 
-  if write_cmds.none? { |cmd| cmd.match?(/(?:^|\s):app:assembleDebugAndroidTest(?:\s|$)/) }
-    errors << "refresh-verification-metadata.yml (job refresh-verification): write-verification-metadata step must include :app:assembleDebugAndroidTest"
-  end
+  required_verification_tasks.each do |task|
+    task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
+    if write_cmds.none? { |cmd| cmd.match?(task_re) }
+      errors << "refresh-verification-metadata.yml (job refresh-verification): write-verification-metadata step must include #{task}"
+    end
 
-  if strict_cmds.none? { |cmd| cmd.match?(/(?:^|\s):app:assembleDebugAndroidTest(?:\s|$)/) }
-    errors << "refresh-verification-metadata.yml (job refresh-verification): strict re-verification step must include :app:assembleDebugAndroidTest"
+    if strict_cmds.none? { |cmd| cmd.match?(task_re) }
+      errors << "refresh-verification-metadata.yml (job refresh-verification): strict re-verification step must include #{task}"
+    end
   end
 end
 
