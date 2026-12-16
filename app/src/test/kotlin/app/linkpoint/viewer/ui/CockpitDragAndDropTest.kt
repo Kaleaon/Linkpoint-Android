@@ -8,6 +8,7 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ChatDraftKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -216,6 +217,20 @@ class CockpitDragAndDropTest {
             rlvaEnabled = false,
         )
         assertTrue(noHit is WorldDropAction.Rejected)
+
+        val uncachedProps = CockpitDropRouter.resolveWorldDropAction(
+            payload = payload,
+            inv = inv,
+            isConnected = true,
+            hit = primHit,
+            hitTargetName = "Wall",
+            hitInspectInfo = null,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+        )
+        assertTrue(uncachedProps is WorldDropAction.Rejected)
+        assertEquals("Checking prim permissions…", (uncachedProps as WorldDropAction.Rejected).reason)
     }
 
     @Test
@@ -340,5 +355,72 @@ class CockpitDragAndDropTest {
         assertEquals("Meet here: $slurl", CockpitDropRouter.appendSlurlToDraft("Meet here:   ", slurl))
         assertNotNull(CockpitDropRouter.appendSlurlToDraft("Hi", "  "))
         assertFalse(CockpitDropRouter.appendSlurlToDraft("Hi", "").endsWith(" "))
+    }
+
+    @Test
+    fun resolveActiveChatDraftKeyRoutesBySubViewAndOpenThread() {
+        val peer = otherId to "Alice"
+        val confId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val groupId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+
+        assertEquals(
+            ChatDraftKey.Im(otherId),
+            CockpitDropRouter.resolveActiveChatDraftKey("im", peer, null, groupId),
+        )
+        assertEquals(
+            ChatDraftKey.Conference(confId),
+            CockpitDropRouter.resolveActiveChatDraftKey("im", peer, confId, groupId),
+        )
+        assertEquals(
+            ChatDraftKey.Local,
+            CockpitDropRouter.resolveActiveChatDraftKey("im", null, null, groupId),
+        )
+        assertEquals(
+            ChatDraftKey.Group(groupId),
+            CockpitDropRouter.resolveActiveChatDraftKey("group", peer, confId, groupId),
+        )
+        assertEquals(
+            ChatDraftKey.Local,
+            CockpitDropRouter.resolveActiveChatDraftKey("group", peer, confId, null),
+        )
+        assertEquals(
+            ChatDraftKey.Local,
+            CockpitDropRouter.resolveActiveChatDraftKey("local", peer, confId, groupId),
+        )
+    }
+
+    @Test
+    fun resolveActiveImRecipientForDropScopesToImSubViewWithoutConference() {
+        val peer = otherId to "Alice"
+        val confId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+
+        assertEquals(
+            peer,
+            CockpitDropRouter.resolveActiveImRecipientForDrop("im", peer, openConferenceId = null),
+        )
+        assertNull(
+            CockpitDropRouter.resolveActiveImRecipientForDrop("im", peer, openConferenceId = confId),
+        )
+        assertNull(
+            CockpitDropRouter.resolveActiveImRecipientForDrop("local", peer, openConferenceId = null),
+        )
+        assertNull(
+            CockpitDropRouter.resolveActiveImRecipientForDrop("group", peer, openConferenceId = null),
+        )
+        assertNull(
+            CockpitDropRouter.resolveActiveImRecipientForDrop("im", null, openConferenceId = null),
+        )
+    }
+
+    @Test
+    fun toViewportLocalCoordinatesSubtractsRootOrigin() {
+        val (localX, localY) = CockpitDropRouter.toViewportLocalCoordinates(
+            rootX = 520f,
+            rootY = 340f,
+            viewportOriginX = 96f,
+            viewportOriginY = 64f,
+        )
+        assertEquals(424f, localX, 0.001f)
+        assertEquals(276f, localY, 0.001f)
     }
 }

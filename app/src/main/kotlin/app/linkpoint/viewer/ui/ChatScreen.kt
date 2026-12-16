@@ -158,6 +158,9 @@ fun ChatScreen(host: ViewerHost) {
     var pendingVersion by remember { mutableIntStateOf(0) }
     var activeImThreadName by rememberSaveable { mutableStateOf<String?>(null) }
     var activeGroupThreadName by rememberSaveable { mutableStateOf<String?>(null) }
+    var openImRecipient by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var openConferenceId by remember { mutableStateOf<UUID?>(null) }
+    var openGroupId by remember { mutableStateOf<UUID?>(null) }
 
     DisposableEffect(host) {
         host.setChatScreenVisible(true)
@@ -167,18 +170,23 @@ fun ChatScreen(host: ViewerHost) {
     LaunchedEffect(target) {
         if (target != null) {
             activeImThreadName = target?.second
+            openImRecipient = target
+            openConferenceId = null
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
         }
     }
     LaunchedEffect(conferenceTarget) {
         if (conferenceTarget != null) {
             activeImThreadName = conferenceTarget?.second
+            openConferenceId = conferenceTarget?.first
+            openImRecipient = null
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
         }
     }
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
             activeGroupThreadName = groupTarget?.second
+            openGroupId = groupTarget?.first
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
         }
     }
@@ -242,30 +250,22 @@ fun ChatScreen(host: ViewerHost) {
         reason = MicrophonePermissionReason.VOICE,
     )
 
-    fun activeChatDraftKey(): ChatDraftKey = when (activeSubView) {
-        "im" -> {
-            val activeConf = conferenceTarget
-            val activeIm = target
-            when {
-                activeConf != null -> ChatDraftKey.Conference(activeConf.first)
-                activeIm != null -> ChatDraftKey.Im(activeIm.first)
-                else -> ChatDraftKey.Local
-            }
-        }
-
-        "group" -> {
-            val activeGroup = groupTarget
-            if (activeGroup != null) ChatDraftKey.Group(activeGroup.first) else ChatDraftKey.Local
-        }
-
-        else -> ChatDraftKey.Local
-    }
+    fun activeChatDraftKey(): ChatDraftKey = CockpitDropRouter.resolveActiveChatDraftKey(
+        activeSubView = activeSubView,
+        openImRecipient = openImRecipient,
+        openConferenceId = openConferenceId,
+        openGroupId = openGroupId,
+    )
 
     fun evaluateChatDrop(payload: InventoryDragPayload): ChatDropAction = CockpitDropRouter.resolveChatDropAction(
         payload = payload,
         inv = host.session.inventory.value,
         isConnected = isConnected,
-        activeImRecipient = target,
+        activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
+            activeSubView = activeSubView,
+            openImRecipient = openImRecipient,
+            openConferenceId = openConferenceId,
+        ),
         selfId = host.session.selfId,
         rlvaEnabled = host.rlvaEnabled.value,
         rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
@@ -350,7 +350,14 @@ fun ChatScreen(host: ViewerHost) {
         executeChatDrop(queued)
     }
 
-    val chatDropTarget = remember(host, isConnected, target, groupTarget, conferenceTarget, activeSubView) {
+    val chatDropTarget = remember(
+        host,
+        isConnected,
+        openImRecipient,
+        openConferenceId,
+        openGroupId,
+        activeSubView,
+    ) {
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) {
                 val payload = InventoryDragPayload.fromDragEvent(event) ?: return
@@ -521,6 +528,8 @@ fun ChatScreen(host: ViewerHost) {
                         conferenceTarget = conferenceTarget,
                         onOpenFullLog = { showLogsSheet = true },
                         onActiveImChanged = { activeImThreadName = it },
+                        onActiveImRecipientChanged = { openImRecipient = it },
+                        onActiveConferenceIdChanged = { openConferenceId = it },
                     )
                 }
 
@@ -530,6 +539,7 @@ fun ChatScreen(host: ViewerHost) {
                     isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
                     onActiveGroupChanged = { activeGroupThreadName = it },
+                    onActiveGroupIdChanged = { openGroupId = it },
                     onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
             }
@@ -575,7 +585,7 @@ fun ChatScreen(host: ViewerHost) {
                         if (shareAction.requiresNoCopyConfirm) {
                             stringResource(R.string.inventory_share_nocopy_confirm)
                         } else {
-                            stringResource(R.string.inventory_share_picker_title, shareAction.recipientName)
+                            stringResource(R.string.inventory_share_action_short)
                         },
                     )
                 }
@@ -590,7 +600,15 @@ fun ChatScreen(host: ViewerHost) {
             },
         ) {
             Text(
-                text = shareAction.label,
+                text = if (shareAction.requiresNoCopyConfirm) {
+                    stringResource(
+                        R.string.inventory_share_nocopy_body,
+                        shareAction.item.name,
+                        shareAction.recipientName,
+                    )
+                } else {
+                    shareAction.label
+                },
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -1058,6 +1076,8 @@ private fun Messages(
     onOpenFullLog: (() -> Unit)? = null,
     onActiveImChanged: ((String?) -> Unit)? = null,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onActiveImRecipientChanged: ((Pair<UUID, String>?) -> Unit)? = null,
+    onActiveConferenceIdChanged: ((UUID?) -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -1105,6 +1125,21 @@ private fun Messages(
             else -> null
         }
         onActiveImChanged?.invoke(label)
+    }
+    LaunchedEffect(
+        openId,
+        openName,
+        openConferenceId,
+        onActiveImRecipientChanged,
+        onActiveConferenceIdChanged,
+    ) {
+        val activeRecipient = if (openConferenceId == null && openId != null) {
+            openId!! to openName.ifBlank { "Resident" }
+        } else {
+            null
+        }
+        onActiveImRecipientChanged?.invoke(activeRecipient)
+        onActiveConferenceIdChanged?.invoke(openConferenceId)
     }
     LaunchedEffect(openId, clearNotificationOnOpen) {
         openId?.let { peerId ->
@@ -2255,6 +2290,7 @@ private fun GroupsChat(
     onOpenFullLog: (() -> Unit)? = null,
     onActiveGroupChanged: ((String?) -> Unit)? = null,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onActiveGroupIdChanged: ((UUID?) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -2328,6 +2364,9 @@ private fun GroupsChat(
     LaunchedEffect(openGroupId, openGroupName) {
         val label = if (openGroupId != null) openGroupName.takeIf { it.isNotBlank() } else null
         onActiveGroupChanged?.invoke(label)
+    }
+    LaunchedEffect(openGroupId, onActiveGroupIdChanged) {
+        onActiveGroupIdChanged?.invoke(openGroupId)
     }
     LaunchedEffect(openGroupId, clearNotificationOnOpen) {
         if (clearNotificationOnOpen) {

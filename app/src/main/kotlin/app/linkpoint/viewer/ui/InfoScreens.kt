@@ -3367,7 +3367,7 @@ private fun ItemRow(
                     enabled = !busy,
                     role = Role.Button,
                     onClick = onPrimaryTap,
-                    onLongClick = onEnterMultiSelect,
+                    onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
                 )
             }
             ).then(

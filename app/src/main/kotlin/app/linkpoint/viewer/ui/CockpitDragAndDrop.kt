@@ -39,6 +39,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import java.util.UUID
 
@@ -241,6 +242,9 @@ internal object CockpitDropRouter {
                 if (hit == null || hit.isAvatar) {
                     return WorldDropAction.Rejected("Drop texture onto a modifiable prim.")
                 }
+                if (hitInspectInfo == null) {
+                    return WorldDropAction.Rejected("Checking prim permissions…")
+                }
                 val canModify = BuildStudioFeaturesLogic.canModifyObject(
                     inspectInfo = hitInspectInfo,
                     agentId = selfId,
@@ -323,6 +327,52 @@ internal object CockpitDropRouter {
             "$trimmed $cleanSlurl"
         }
     }
+
+    /**
+     * Resolves the active [ChatDraftKey] for the currently visible chat sub-view and open thread.
+     * Falls back to [ChatDraftKey.Local] when no thread is open in the active sub-view.
+     */
+    fun resolveActiveChatDraftKey(
+        activeSubView: String,
+        openImRecipient: Pair<UUID, String>?,
+        openConferenceId: UUID?,
+        openGroupId: UUID?,
+    ): ChatDraftKey = when (activeSubView) {
+        "im" -> when {
+            openConferenceId != null -> ChatDraftKey.Conference(openConferenceId)
+            openImRecipient != null -> ChatDraftKey.Im(openImRecipient.first)
+            else -> ChatDraftKey.Local
+        }
+
+        "group" -> if (openGroupId != null) ChatDraftKey.Group(openGroupId) else ChatDraftKey.Local
+
+        else -> ChatDraftKey.Local
+    }
+
+    /**
+     * Returns the active 1-to-1 IM recipient eligible for drag-and-drop inventory sharing,
+     * scoped strictly to the `"im"` sub-view with no active conference session.
+     */
+    fun resolveActiveImRecipientForDrop(
+        activeSubView: String,
+        openImRecipient: Pair<UUID, String>?,
+        openConferenceId: UUID?,
+    ): Pair<UUID, String>? = if (activeSubView == "im" && openConferenceId == null) {
+        openImRecipient
+    } else {
+        null
+    }
+
+    /**
+     * Converts root-window `DragEvent` coordinates into viewport-local coordinates by subtracting
+     * the viewport container's root origin recorded via `LayoutCoordinates.positionInRoot()`.
+     */
+    fun toViewportLocalCoordinates(
+        rootX: Float,
+        rootY: Float,
+        viewportOriginX: Float,
+        viewportOriginY: Float,
+    ): Pair<Float, Float> = (rootX - viewportOriginX) to (rootY - viewportOriginY)
 }
 
 /**

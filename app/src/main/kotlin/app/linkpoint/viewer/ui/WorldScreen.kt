@@ -150,7 +150,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -2607,13 +2609,19 @@ fun WorldScreen(
         }
     }
 
+    var viewportOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+
     val worldDropTarget = remember(renderer, host) {
         object : DragAndDropTarget {
             private fun updatePreview(event: DragAndDropEvent) {
                 val payload = InventoryDragPayload.fromDragEvent(event) ?: return
                 val androidEvent = event.toAndroidDragEvent()
-                val x = androidEvent.x
-                val y = androidEvent.y
+                val (localX, localY) = CockpitDropRouter.toViewportLocalCoordinates(
+                    rootX = androidEvent.x,
+                    rootY = androidEvent.y,
+                    viewportOriginX = viewportOriginInRoot.x,
+                    viewportOriginY = viewportOriginInRoot.y,
+                )
                 val inv = host.session.inventory.value
                 val item = inv.findItem(payload.itemId)
                 val effType = item?.let { inv.effectiveAssetType(it) } ?: payload.assetType
@@ -2628,7 +2636,13 @@ fun WorldScreen(
                 worldDropPickJob?.cancel()
                 worldDropPickJob = scope.launch {
                     val hit = withContext(Dispatchers.Default) {
-                        renderer.pickAtScreen(x, y)
+                        renderer.pickAtScreen(localX, localY)
+                    }
+                    if (effType == InventoryActionLogic.ASSET_TEXTURE && hit != null && !hit.isAvatar) {
+                        val targetId = hit.fullId ?: hit.obj.fullId
+                        if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                            host.session.requestObjectProperties(hit.obj.localId, targetId)
+                        }
                     }
                     activeWorldDropPreview = evaluateWorldDrop(payload, hit)
                 }
@@ -2660,11 +2674,21 @@ fun WorldScreen(
                 activeWorldDropPreview = null
                 val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
                 val androidEvent = event.toAndroidDragEvent()
-                val dropX = androidEvent.x
-                val dropY = androidEvent.y
+                val (dropX, dropY) = CockpitDropRouter.toViewportLocalCoordinates(
+                    rootX = androidEvent.x,
+                    rootY = androidEvent.y,
+                    viewportOriginX = viewportOriginInRoot.x,
+                    viewportOriginY = viewportOriginInRoot.y,
+                )
                 scope.launch {
                     val hit = withContext(Dispatchers.Default) {
                         renderer.pickAtScreen(dropX, dropY)
+                    }
+                    if (hit != null && !hit.isAvatar) {
+                        val targetId = hit.fullId ?: hit.obj.fullId
+                        if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                            host.session.requestObjectProperties(hit.obj.localId, targetId)
+                        }
                     }
                     when (val action = evaluateWorldDrop(payload, hit)) {
                         is WorldDropAction.RezObject -> {
@@ -2727,6 +2751,7 @@ fun WorldScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .onGloballyPositioned { viewportOriginInRoot = it.positionInRoot() }
             .dragAndDropTarget(
                 shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
                 target = worldDropTarget,
@@ -2751,7 +2776,11 @@ fun WorldScreen(
                                 requestViewportFocus(clearComposeFocus = true)
                             }
                             sv.onStylusHover = { action, x, y ->
-                                if (action == MotionEvent.ACTION_HOVER_EXIT || !isActive || isInPip || anyOverlayOpen) {
+                                if (action == MotionEvent.ACTION_HOVER_EXIT ||
+                                    !latestIsActive ||
+                                    latestIsInPip ||
+                                    currentAnyOverlayOpen
+                                ) {
                                     stylusHoverPickJob?.cancel()
                                     stylusHoverPickJob = null
                                     stylusHoverState = null
@@ -2771,7 +2800,17 @@ fun WorldScreen(
                                                 hudLabel to true
                                             } else {
                                                 val hit = renderer.pickAtScreen(x, y)
-                                                hit?.let { resolveWorldPickTargetName(it) to false }
+                                                if (hit != null) {
+                                                    if (!hit.isAvatar) {
+                                                        val targetId = hit.fullId ?: hit.obj.fullId
+                                                        if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                                                            host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                                        }
+                                                    }
+                                                    resolveWorldPickTargetName(hit) to false
+                                                } else {
+                                                    null
+                                                }
                                             }
                                         }
                                         if (stylusHoverState != null) {
@@ -2786,7 +2825,7 @@ fun WorldScreen(
                                 }
                             }
                             sv.onStylusHoverPrimaryButton = { x, y ->
-                                if (isActive && !isInPip && !anyOverlayOpen) {
+                                if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
                                     val _ = renderer.requestStylusContextPick(x, y)
                                 }
                             }
@@ -2855,6 +2894,8 @@ fun WorldScreen(
                         }
                     },
                     onRelease = { sv ->
+                        sv.onStylusHover = null
+                        sv.onStylusHoverPrimaryButton = null
                         sv.syncPointerCapture(false)
                         if (surfaceViewRef === sv) {
                             surfaceViewRef = null
