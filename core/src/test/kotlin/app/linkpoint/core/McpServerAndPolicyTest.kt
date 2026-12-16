@@ -10,8 +10,13 @@ import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpToolPermission
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -884,50 +889,46 @@ class McpServerAndPolicyTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `extendApproval keeps request alive past original deadline and allows late approval`() = runBlocking {
+    fun `extendApproval keeps request alive past original deadline and allows late approval`() = runTest {
+        val baseNowMs = 100_000L
         val policy = McpPolicyController(
             approvalTimeoutMs = 150L,
+            clock = { baseNowMs + testScheduler.currentTime },
             extensionIncrementMs = 500L,
             maxApprovalExtensions = McpPolicyController.MAX_APPROVAL_EXTENSIONS,
         )
         policy.setPermission("rez_prim", McpToolPermission.ASK)
         val bridge = FakeBridge()
 
-        val exec = Executors.newSingleThreadExecutor()
-        try {
-            val fut = exec.submit<McpExecutionResult> {
-                runBlocking {
-                    policy.authorizeAndExecuteTool(
-                        clientName = "AssistiveClient",
-                        toolName = "rez_prim",
-                        arguments = JsonObject(emptyMap()),
-                        bridge = bridge,
-                    )
-                }
-            }
-
-            val pending = withTimeout(3_000L) {
-                policy.pendingApprovals.first { it.isNotEmpty() }.first()
-            }
-            assertTrue(policy.extendApproval(pending.id))
-
-            // Wait past the original 150ms deadline while still within the extended 650ms window
-            Thread.sleep(250L)
-            assertFalse("Request must still be pending past original deadline", fut.isDone)
-            assertTrue(policy.resolveApproval(pending.id, McpApprovalChoice.APPROVE_ONCE))
-
-            val result = fut.get(3, TimeUnit.SECONDS)
-            assertFalse("Late approval within extended deadline must succeed", result.isError)
-            assertEquals(1, bridge.executedTools.size)
-            assertTrue(
-                policy.auditLog.value.any {
-                    it.action == "rez_prim" && it.decision == McpAuditDecision.APPROVED_ONCE
-                },
+        val authDeferred = async {
+            policy.authorizeAndExecuteTool(
+                clientName = "AssistiveClient",
+                toolName = "rez_prim",
+                arguments = JsonObject(emptyMap()),
+                bridge = bridge,
             )
-        } finally {
-            exec.shutdownNow()
         }
+
+        runCurrent()
+        val pending = policy.pendingApprovals.value.single()
+        assertTrue(policy.extendApproval(pending.id))
+
+        // Advance virtual time past the original 150ms deadline while still within the extended 650ms window.
+        advanceTimeBy(250L)
+        runCurrent()
+        assertFalse("Request must still be pending past original deadline", authDeferred.isCompleted)
+        assertTrue(policy.resolveApproval(pending.id, McpApprovalChoice.APPROVE_ONCE))
+
+        val result = authDeferred.await()
+        assertFalse("Late approval within extended deadline must succeed", result.isError)
+        assertEquals(1, bridge.executedTools.size)
+        assertTrue(
+            policy.auditLog.value.any {
+                it.action == "rez_prim" && it.decision == McpAuditDecision.APPROVED_ONCE
+            },
+        )
     }
 
     @Test
