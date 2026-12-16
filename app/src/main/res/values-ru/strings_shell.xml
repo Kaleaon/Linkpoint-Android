@@ -283,6 +283,11 @@
     <string name="parcel_audio_stop">Остановить</string>
     <string name="parcel_audio_volume_label">Громкость музыки участка</string>
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
+    <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
+    <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
+    <string name="privacy_shield_screenshot_banner_body">Щит приватности выключен. Включите его, чтобы скрыть баланс, названия регионов и предпросмотр чата.</string>
+    <string name="privacy_shield_screenshot_banner_enable">Включить</string>
+    <string name="privacy_shield_screenshot_banner_title">Обнаружен снимок экрана</string>
     <string name="qr_action_close">Закрыть панель QR</string>
     <string name="qr_action_scan">Сканировать QR</string>
     <string name="qr_action_show">Показать QR</string>

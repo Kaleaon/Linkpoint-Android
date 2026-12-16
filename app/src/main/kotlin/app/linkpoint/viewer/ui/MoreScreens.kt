@@ -64,7 +64,6 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -85,7 +84,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -113,10 +111,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
@@ -169,7 +165,6 @@ import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -181,7 +176,6 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -1125,182 +1119,6 @@ fun MoreScreen(
                 MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
             }
         }
-    }
-}
-
-@Composable
-internal fun DestinationsGuideScreen(
-    host: ViewerHost,
-    onOpenGridSearch: () -> Unit,
-    onOpenTeleport: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val activeGrid by host.activeGrid.collectAsState()
-    val sessionState by host.session.state.collectAsState()
-    val isConnected = sessionState == ConnectionState.CONNECTED
-    val destinationsUrl = remember(activeGrid) {
-        PlacesUiLogic.destinationsUrlForGrid(activeGrid)
-    }
-    var reloadNonce by remember { mutableIntStateOf(0) }
-
-    if (destinationsUrl.isBlank()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .testTag("more_destinations_empty_state"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ThemedToolPanel(
-                title = stringResource(R.string.dest_guide_empty_title),
-                subtitle = activeGrid.label,
-                accentColor = cs.primary,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedButton(
-                        onClick = onOpenGridSearch,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("destinations_empty_open_search"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.dest_guide_open_grid_search),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onOpenTeleport,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("destinations_empty_open_teleport"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Explore,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.dest_guide_open_teleport),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-
-    val webController = rememberSlurlWebViewController()
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("more_destinations_screen"),
-    ) {
-        if (!isConnected) {
-            SimulatorReconnectingBanner(
-                testTag = "destinations_reconnecting_banner",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Public,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = activeGrid.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(R.string.world_places_destinations_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedIconButton(
-                onClick = { webController.goBack() },
-                enabled = webController.canGoBack,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("more_destinations_back"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
-                    tint = if (webController.canGoBack) {
-                        cs.onSurfaceVariant
-                    } else {
-                        cs.onSurfaceVariant.copy(alpha = 0.38f)
-                    },
-                )
-            }
-            ThemedIconButton(
-                onClick = { reloadNonce++ },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("more_destinations_reload"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
-        }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-        SlurlWebView(
-            url = destinationsUrl,
-            reloadKey = "more-destinations-${activeGrid.key}-$reloadNonce",
-            gridCacheKey = GridCacheKey.fromGrid(activeGrid),
-            webViewStorage = host.webViewStorage,
-            controller = webController,
-            contentDescription = stringResource(
-                R.string.shell_grid_destinations_webview_cd,
-                activeGrid.label,
-            ),
-            onSlurlSelected = { dest ->
-                host.pendingTeleportPrompt.value = dest
-            },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("more_destinations_webview"),
-        )
     }
 }
 

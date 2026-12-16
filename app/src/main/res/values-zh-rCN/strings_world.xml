@@ -142,6 +142,8 @@
     <string name="planet_readout_grounded">地面</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · 种子 %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">隐私护盾开启时消息已隐藏</string>
+    <string name="privacy_shield_redacted_chat_sender">私密聊天</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
     <string name="quick_routines_dismiss_button">关闭</string>
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>
@@ -299,6 +301,9 @@
     <string name="world_build_studio_close">关闭</string>
     <string name="world_build_studio_copy_all_to_inventory">全部复制到库存</string>
     <string name="world_build_studio_copy_and_wear">复制并穿戴</string>
+    <string name="world_build_studio_copy_position_cd">复制位置</string>
+    <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
+    <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_custom_uuid">自定义 UUID</string>
     <string name="world_build_studio_delink">脱钩</string>
     <string name="world_build_studio_description">说明</string>
@@ -380,6 +385,9 @@
     <string name="world_build_studio_open_full_perms">打开完整圆形标签</string>
     <string name="world_build_studio_part_child_badge">子部件 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">根部件 (1 / %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">粘贴位置</string>
+    <string name="world_build_studio_paste_rotation_cd">粘贴旋转</string>
+    <string name="world_build_studio_paste_size_cd">粘贴尺寸</string>
     <string name="world_build_studio_pbr_alpha_blend">组合</string>
     <string name="world_build_studio_pbr_alpha_cutoff">阿尔法截断</string>
     <string name="world_build_studio_pbr_alpha_mask">遮罩</string>
@@ -436,6 +444,8 @@
     <string name="world_build_studio_picker_title_material">选择 PBR 材料</string>
     <string name="world_build_studio_picker_title_texture">选择纹理</string>
     <string name="world_build_studio_picker_up">上边</string>
+    <string name="world_build_studio_position_copied">已复制位置</string>
+    <string name="world_build_studio_position_pasted">已粘贴位置</string>
     <string name="world_build_studio_position_section">职位(m)</string>
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
@@ -451,6 +461,8 @@
     <string name="world_build_studio_rot_y">烂 Y</string>
     <string name="world_build_studio_rot_z">烂Z</string>
     <string name="world_build_studio_rotation">旋转</string>
+    <string name="world_build_studio_rotation_copied">已复制旋转</string>
+    <string name="world_build_studio_rotation_pasted">已粘贴旋转</string>
     <string name="world_build_studio_rotation_section">旋转( deg)</string>
     <string name="world_build_studio_script_reset">重置脚本</string>
     <string name="world_build_studio_script_reset_status">已重置 %1$s</string>
@@ -485,6 +497,8 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
+    <string name="world_build_studio_size_copied">已复制尺寸</string>
+    <string name="world_build_studio_size_pasted">已粘贴尺寸</string>
     <string name="world_build_studio_size_section">大小(米)</string>
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
@@ -743,8 +757,13 @@
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
     <string name="world_phototools_sun_elevation">太阳升华</string>
+    <string name="world_phototools_tab_camera">相机</string>
+    <string name="world_phototools_tab_capture">拍摄</string>
+    <string name="world_phototools_tab_environment">天空</string>
+    <string name="world_phototools_tab_look">风格</string>
     <string name="world_phototools_temperature">色温</string>
     <string name="world_phototools_three_way_color_grading">三向调色</string>
     <string name="world_phototools_tint">色调</string>
@@ -819,6 +838,10 @@
     <string name="world_quick_prefs_hover_text">悬浮文本</string>
     <string name="world_quick_prefs_joystick_horizontal_section">横向游戏棒</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
+    <string name="world_quick_prefs_privacy_section">隐私</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
+    <string name="world_quick_prefs_privacy_shield_summary">隐藏 L$ 余额、区域名称、名牌、悬浮文本和通知预览</string>
+    <string name="world_quick_prefs_privacy_shield_title">隐私护盾</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
     <string name="world_quick_prefs_thumbstick_section">缩略图插座</string>
