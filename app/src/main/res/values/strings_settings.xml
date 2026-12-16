@@ -120,6 +120,11 @@
     <string name="settings_abandon_land_sent">Sent request to abandon \"%1$s\".</string>
     <string name="settings_abandon_land_title">Abandon Land?</string>
     <string name="settings_advanced_rlva_panel_title">Advanced &amp; RLVa</string>
+    <plurals name="settings_advanced_subtitle_rlva_active">
+        <item quantity="one">RLVa active (%1$d restriction)</item>
+        <item quantity="other">RLVa active (%1$d restrictions)</item>
+    </plurals>
+    <string name="settings_advanced_subtitle_rlva_disabled">RLVa disabled</string>
     <string name="settings_appearance_colour_presets_title">Colour Presets (%1$d)</string>
     <string name="settings_appearance_crt_summary">Subtle retro CRT texture over Pip-Boy chrome</string>
     <string name="settings_appearance_crt_title">CRT scanlines &amp; phosphor vignette</string>
@@ -191,6 +196,22 @@
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
+    <string name="settings_cellular_data_saver_badge_active">Active</string>
+    <string name="settings_cellular_data_saver_badge_standby">Standby</string>
+    <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>
+    <string name="settings_cellular_data_saver_budget_off">Off</string>
+    <string name="settings_cellular_data_saver_budget_title">Session MB Warning Limit</string>
+    <string name="settings_cellular_data_saver_budget_warning">Session cellular usage (%1$s MB) has reached your %2$d MB warning limit.</string>
+    <string name="settings_cellular_data_saver_mode_always">Always on</string>
+    <string name="settings_cellular_data_saver_mode_auto">Auto on cellular</string>
+    <string name="settings_cellular_data_saver_mode_off">Off</string>
+    <string name="settings_cellular_data_saver_preset_balanced">Balanced (512 px)</string>
+    <string name="settings_cellular_data_saver_preset_strict">Strict (256 px)</string>
+    <string name="settings_cellular_data_saver_preset_title">Cellular Texture Preset</string>
+    <string name="settings_cellular_data_saver_summary">Caps texture resolution, pauses predictive preloading, and holds parcel audio on metered cellular networks without changing saved Wi-Fi settings</string>
+    <string name="settings_cellular_data_saver_title">Cellular Data Saver</string>
+    <string name="settings_cellular_data_saver_usage_label">Session metered usage: %1$s MB</string>
+    <string name="settings_cellular_data_saver_usage_reset">Reset</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
     <string name="settings_chat_translation_local_auto_title">Auto-translate Local Chat</string>
@@ -263,6 +284,14 @@
     <string name="settings_developer_settings_tip_while_in_the_3d">Tip: While in the 3D World view, you can close the Performance Monitor Overlay directly from its header or re-enable it anytime here.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Draw: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">Developer Settings, Diagnostics &amp; Bug Reporting</string>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_off">
+        <item quantity="one">%1$d report recorded · auto-capture off</item>
+        <item quantity="other">%1$d reports recorded · auto-capture off</item>
+    </plurals>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_on">
+        <item quantity="one">%1$d report recorded · auto-capture on</item>
+        <item quantity="other">%1$d reports recorded · auto-capture on</item>
+    </plurals>
     <string name="settings_estate_tools_abandon_land">Abandon Land</string>
     <string name="settings_estate_tools_broadcast">Broadcast</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Broadcast Region Notice Message</string>
@@ -333,6 +362,11 @@
     <string name="settings_graphics_dynamic_res_summary_constrained">Locked on (%1$d%%–%2$d%% render scale) on budget and low-RAM devices to keep framerates smooth</string>
     <string name="settings_graphics_dynamic_res_summary_off">Off — always renders at native viewport resolution</string>
     <string name="settings_graphics_dynamic_res_summary_on">Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS</string>
+    <string name="settings_graphics_game_mode_badge">Game Mode: %1$s</string>
+    <string name="settings_graphics_game_mode_battery">Battery</string>
+    <string name="settings_graphics_game_mode_custom">Custom</string>
+    <string name="settings_graphics_game_mode_performance">Performance</string>
+    <string name="settings_graphics_game_mode_standard">Standard</string>
     <string name="settings_graphics_glow_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_glow_summary_constrained">Disabled on constrained devices to keep GPU fill-rate within budget</string>
     <string name="settings_graphics_glow_summary_off">Off — disables bloom post-processing pass</string>
@@ -344,6 +378,13 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Battery Saver active — God Rays, Sky Aurora, and Bloom controls are paused until Battery Saver is turned off.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Constrained device tier active — God Rays, Sky Aurora, and Bloom controls are disabled to protect framerate.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Constrained device tier active — TAA, 4x MSAA, SSAO, and SSR are disabled; None and FXAA remain available on Filament.</string>
+    <string name="settings_graphics_preset_high">High</string>
+    <string name="settings_graphics_preset_high_ultra">High-Ultra</string>
+    <string name="settings_graphics_preset_low">Low</string>
+    <string name="settings_graphics_preset_low_mid">Low-Mid</string>
+    <string name="settings_graphics_preset_mid">Mid</string>
+    <string name="settings_graphics_preset_mid_high">Mid-High</string>
+    <string name="settings_graphics_preset_ultra">Ultra</string>
     <string name="settings_graphics_settings_detected_tier">Detected device tier: %1$s · Recommended: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Live target: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Preset name (e.g. Clubbing, Photo)</string>
@@ -369,6 +410,8 @@
     <string name="settings_graphics_ssr_summary_off">Off — uses sky IBL reflections only (faster on mobile GPUs)</string>
     <string name="settings_graphics_ssr_summary_on">Active — reflects nearby surfaces over glossy PBR floors and water</string>
     <string name="settings_graphics_ssr_title">Screen-Space Reflections (SSR)</string>
+    <string name="settings_graphics_subtitle_custom">Custom (~%1$s)</string>
+    <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Eco</string>
     <string name="settings_graphics_tier_budget">Budget</string>
     <string name="settings_graphics_tier_high_end">High-End</string>
     <string name="settings_graphics_tier_low_ram">Low-RAM</string>
@@ -752,6 +795,24 @@
     <string name="settings_search_clear_cd">Clear search</string>
     <string name="settings_search_empty_message">No settings panels match \"%1$s\".</string>
     <string name="settings_search_empty_title">No matching settings</string>
+    <string name="settings_search_keywords_advanced">advanced rlva rlv restrained love restrictions owners commands</string>
+    <string name="settings_search_keywords_appearance">appearance theme layout palette color colour crt dark light style</string>
+    <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults</string>
+    <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
+    <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
+    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network</string>
+    <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration reduce motion large type dictation</string>
+    <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
+    <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
+    <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing</string>
+    <string name="settings_search_keywords_hud_overlay_layout">hud overlay layout scale padding safe area margin</string>
+    <string name="settings_search_keywords_keyword_alerts">keyword alerts chat highlight mention tone watch trigger</string>
+    <string name="settings_search_keywords_language">language locale translation region rtl english</string>
+    <string name="settings_search_keywords_local_region">local region sandbox opensim simulator host lan grid</string>
+    <string name="settings_search_keywords_lovense">lovense haptic toy bluetooth intensity pulse lan remote</string>
+    <string name="settings_search_keywords_maturity">maturity rating general moderate adult account teleport age</string>
+    <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
+    <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account</string>
     <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Reset search</string>
     <string name="settings_security_biometric_account_summary_off">Off — saved accounts auto-fill and switch without biometric confirmation</string>
@@ -796,6 +857,8 @@
     <string name="settings_sell_land_uuid_invalid">Enter a valid resident UUID.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="sound_metered_audio_paused_notice">Parcel audio is paused by Cellular Data Saver to protect your mobile data plan.</string>
+    <string name="sound_metered_audio_play_anyway">Play anyway</string>
     <string name="sound_notif_channel_group_chat_desc">Group chat and notices</string>
     <string name="sound_notif_channel_group_chat_title">Group Chat &amp; Notices</string>
     <string name="sound_notif_channel_inventory_offers_desc">Item and landmark offers</string>
@@ -804,6 +867,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">Keyword Alerts</string>
     <string name="sound_notif_channel_local_chat_desc">Nearby chat</string>
     <string name="sound_notif_channel_local_chat_title">Local Chat</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">Pending MCP agent approval prompts</string>
+    <string name="sound_notif_channel_mcp_approvals_title">MCP Approvals</string>
     <string name="sound_notif_channel_private_im_desc">Direct and object IMs</string>
     <string name="sound_notif_channel_private_im_title">Private IMs</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tone: %2$s</string>

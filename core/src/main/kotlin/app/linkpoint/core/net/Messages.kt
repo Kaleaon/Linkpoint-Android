@@ -44,6 +44,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
@@ -139,6 +140,10 @@ sealed class Incoming {
         val terrainHeightRanges: FloatArray? = null,
         val simOwner: UUID? = null,
         val isEstateManager: Boolean = false,
+        /** Optional four glTF 2.0 PBR terrain material asset UUIDs (null where a layer uses legacy diffuse). */
+        val terrainMaterialIds: List<UUID?> = emptyList(),
+        /** Optional per-layer UV transforms for PBR terrain layers (identity when absent). */
+        val terrainMaterialTransforms: List<TextureTransform> = emptyList(),
     ) : Incoming()
     data class TerrainLayer(val type: Int, val data: ByteArray) : Incoming()
     data class AvatarProperties(
@@ -3924,13 +3929,76 @@ object Messages {
                 val water = r.f32()
                 // The terrain block is optional for our purposes: a short message still names the region.
                 try {
-                    r.f32()
-                    r.uuid() // billable factor, cache id
-                    repeat(4) { r.uuid() } // terrain base textures (unused)
+                    val _ = r.f32()
+                    val _ = r.uuid() // billable factor, cache id
+                    repeat(4) { val _ = r.uuid() } // terrain base textures (unused)
                     val detail = List(4) { r.uuid() }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
-                    Incoming.RegionHandshake(name, access, flags, water, null, detail, starts, ranges, simOwner, isEstateManager)
+                    var regionId: UUID? = null
+                    var materialIds: List<UUID?> = emptyList()
+                    var materialTransforms: List<TextureTransform> = emptyList()
+                    try {
+                        if (r.remaining >= 16) {
+                            // RegionInfo2 (Single): RegionID
+                            regionId = r.uuid().takeIf { it != NULL_UUID }
+                        }
+                        if (r.remaining >= 8) {
+                            // RegionInfo3 (Single): CPUClassID, CPURatio, ColoName, ProductSKU, ProductName
+                            val _ = r.s32()
+                            val _ = r.s32()
+                            val _ = r.str1()
+                            val _ = r.str1()
+                            val _ = r.str1()
+                        }
+                        if (r.remaining >= 1) {
+                            // RegionInfo4 (Variable): RegionFlagsExtended, RegionProtocols
+                            val info4Count = r.u8()
+                            repeat(info4Count) {
+                                val _ = r.u64()
+                                val _ = r.u64()
+                            }
+                        }
+                        if (r.remaining >= 1) {
+                            // Optional trailing PBR terrain block (Variable): 4 material UUIDs + optional 4 TextureTransforms.
+                            val pbrCount = r.u8()
+                            if (pbrCount > 0 && r.remaining >= 64) {
+                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID } }
+                                if (r.remaining >= 80) {
+                                    materialTransforms = List(4) {
+                                        val offsetU = r.f32().takeIf { it.isFinite() } ?: 0f
+                                        val offsetV = r.f32().takeIf { it.isFinite() } ?: 0f
+                                        val scaleU = r.f32().takeIf { it.isFinite() } ?: 1f
+                                        val scaleV = r.f32().takeIf { it.isFinite() } ?: 1f
+                                        val rotation = r.f32().takeIf { it.isFinite() } ?: 0f
+                                        TextureTransform(
+                                            offsetU = offsetU,
+                                            offsetV = offsetV,
+                                            scaleU = scaleU,
+                                            scaleV = scaleV,
+                                            rotation = rotation,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } catch (_: IllegalArgumentException) {
+                        // Trailing RegionInfo2-4 / PBR blocks are optional; preserve parsed RegionInfo fields.
+                    }
+                    Incoming.RegionHandshake(
+                        regionName = name,
+                        simAccess = access,
+                        regionFlags = flags,
+                        waterHeight = water,
+                        regionId = regionId,
+                        terrainDetail = detail,
+                        terrainStartHeights = starts,
+                        terrainHeightRanges = ranges,
+                        simOwner = simOwner,
+                        isEstateManager = isEstateManager,
+                        terrainMaterialIds = materialIds,
+                        terrainMaterialTransforms = materialTransforms,
+                    )
                 } catch (_: IllegalArgumentException) {
                     Incoming.RegionHandshake(name, access, flags, water, null, simOwner = simOwner, isEstateManager = isEstateManager)
                 }

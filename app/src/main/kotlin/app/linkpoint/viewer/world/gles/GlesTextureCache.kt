@@ -106,6 +106,25 @@ internal fun clampTextureForUpload(
 }
 
 /**
+ * Validate that [frame]'s dirty rectangle fits inside a GL texture of dimensions
+ * [textureWidth] x [textureHeight] (which may be clamped to `GL_MAX_TEXTURE_SIZE`) and that
+ * [frame.rgba] contains at least `dirtyWidth * dirtyHeight * 4` bytes.
+ */
+internal fun mediaSubRectFitsTexture(
+    textureWidth: Int,
+    textureHeight: Int,
+    frame: MediaFrame,
+): Boolean = textureWidth > 0 &&
+    textureHeight > 0 &&
+    frame.dirtyX >= 0 &&
+    frame.dirtyY >= 0 &&
+    frame.dirtyWidth > 0 &&
+    frame.dirtyHeight > 0 &&
+    frame.dirtyX.toLong() + frame.dirtyWidth.toLong() <= textureWidth.toLong() &&
+    frame.dirtyY.toLong() + frame.dirtyHeight.toLong() <= textureHeight.toLong() &&
+    frame.rgba.size.toLong() >= frame.dirtyWidth.toLong() * frame.dirtyHeight.toLong() * 4L
+
+/**
  * VRAM-bounded LRU OpenGL ES texture cache mirroring [app.linkpoint.viewer.world.GpuTextures].
  *
  * Supports hardware block-compressed ASTC 4x4 and ETC2 mip chains (shared with Filament via
@@ -123,6 +142,8 @@ internal class GlesTextureCache(
     private val uploadOverride: ((UUID, TextureData) -> GlesTexture)? = null,
     private val deleteOverride: ((Int) -> Unit)? = null,
     private val clockNs: () -> Long = System::nanoTime,
+    private val createMediaTextureIdOverride: ((width: Int, height: Int, backgroundColorArgb: Int) -> Int)? = null,
+    private val uploadMediaSubRectOverride: ((GlesTexture, MediaFrame) -> Unit)? = null,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -185,6 +206,14 @@ internal class GlesTextureCache(
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
 
         override fun uploadMediaSubRect(texture: GlesTexture, frame: MediaFrame) {
+            if (texture.glId == 0 || !mediaSubRectFitsTexture(texture.width, texture.height, frame)) {
+                return
+            }
+            val subRectOverride = uploadMediaSubRectOverride
+            if (subRectOverride != null) {
+                subRectOverride(texture, frame)
+                return
+            }
             uploadPool.withScratch(frame.rgba.size) { buf ->
                 buf.put(frame.rgba).flip()
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -407,6 +436,16 @@ internal class GlesTextureCache(
         coordinator.touch(id)
     }
 
+    /**
+     * Return a resident media texture for [id] without triggering asset fetches or priority
+     * queueing when no media frame has arrived yet. Refreshes media last-used timestamp on hit.
+     */
+    fun getResidentMedia(id: UUID): GlesTexture? = if (peekResident(id) != null) {
+        get(id, highPriority = false)
+    } else {
+        null
+    }
+
     fun updateMediaFrame(
         id: UUID,
         frameData: MediaFrame,
@@ -423,39 +462,48 @@ internal class GlesTextureCache(
     ): GlesTexture {
         val safeW = width.coerceIn(1, maxTextureSize)
         val safeH = height.coerceIn(1, maxTextureSize)
-        val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
-        val texId = ids[0]
-        if (texId == 0) return GlesTexture(0, true, safeW, safeH)
-        val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
-        val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
-        val b = (backgroundColorArgb and 0xFF).toByte()
-        val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
-        val pixels = ByteArray(safeW * safeH * 4)
-        var i = 0
-        while (i < pixels.size) {
-            pixels[i] = r
-            pixels[i + 1] = g
-            pixels[i + 2] = b
-            pixels[i + 3] = a
-            i += 4
-        }
-        uploadPool.withScratch(pixels.size) { buf ->
-            buf.put(pixels).flip()
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            try {
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
-            } finally {
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        val override = createMediaTextureIdOverride
+        val texId = if (override != null) {
+            override(safeW, safeH, backgroundColorArgb)
+        } else {
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            val generated = ids[0]
+            if (generated != 0) {
+                val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
+                val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
+                val b = (backgroundColorArgb and 0xFF).toByte()
+                val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
+                val pixels = ByteArray(safeW * safeH * 4)
+                var i = 0
+                while (i < pixels.size) {
+                    pixels[i] = r
+                    pixels[i + 1] = g
+                    pixels[i + 2] = b
+                    pixels[i + 3] = a
+                    i += 4
+                }
+                uploadPool.withScratch(pixels.size) { buf ->
+                    buf.put(pixels).flip()
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, generated)
+                    try {
+                        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                    } finally {
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                    }
+                }
             }
+            generated
         }
-        return GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH)
+        if (texId == 0) return GlesTexture(0, true, safeW, safeH)
+        val _ = topDownGlIds.add(texId)
+        return GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH, isTopDown = true)
     }
 
     private fun uploadTexture(

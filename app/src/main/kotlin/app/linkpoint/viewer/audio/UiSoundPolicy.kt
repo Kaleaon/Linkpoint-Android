@@ -17,6 +17,7 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     ALERT(UiSoundCategory.WORLD_EVENTS),
     DEBIT_ALERT(UiSoundCategory.WORLD_EVENTS),
     KEYWORD_ALERT(UiSoundCategory.WORLD_EVENTS),
+    MCP_APPROVAL(UiSoundCategory.WORLD_EVENTS),
     CAMERA_AND_UI(UiSoundCategory.CAMERA_AND_UI),
     ;
 

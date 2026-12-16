@@ -6,6 +6,17 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.McpAuditDecision
@@ -18,6 +29,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.AndroidMcpApprovalNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationChannelConfig
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.McpApprovalActionSecurity
 import app.linkpoint.viewer.McpApprovalNotificationActions
@@ -26,7 +38,12 @@ import app.linkpoint.viewer.McpRuntime
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.localizedCategoryLabel
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -41,6 +58,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,6 +69,9 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
 class McpApprovalNotificationRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private class FakeBridge : McpSessionBridge {
         override suspend fun executeTool(toolName: String, arguments: JsonObject): McpExecutionResult = McpExecutionResult(text = "{\"ok\":true}")
@@ -199,6 +220,86 @@ class McpApprovalNotificationRobolectricTest {
         val result = withTimeout(2_000L) { call.await() }
         assertFalse(result.isError)
         assertEquals(McpAuditDecision.APPROVED_ONCE, policy.auditLog.value.first().decision)
+    }
+
+    @Test
+    fun `SoundScreen exposes MCP Approvals controls and tone rotation propagates to foreground and background alerts`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(app)
+        app.host.setNotifyMcpApprovals(true)
+        app.host.setNotificationTone(BackgroundNotificationChannel.MCP_APPROVALS, null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NotificationAlertsAndTonesPanel(host = app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_switch").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_choose_tone").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_preview").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_os_settings").performScrollTo().assertIsDisplayed()
+
+        // Toggling switch off updates host state and Prefs.
+        val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(app.host.notifyMcpApprovals.value)
+        assertFalse(prefs.notifyMcpApprovals)
+
+        // Re-enable and rotate to a custom tone -> revision increments and notification uses rotated channel ID.
+        val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(app.host.notifyMcpApprovals.value)
+
+        val initialRev = app.host.notificationChannelRevisions.value[BackgroundNotificationChannel.MCP_APPROVALS] ?: 1
+        val customTone = "content://media/internal/audio/media/99"
+        app.host.setNotificationTone(BackgroundNotificationChannel.MCP_APPROVALS, customTone)
+        val rotatedRev = app.host.notificationChannelRevisions.value[BackgroundNotificationChannel.MCP_APPROVALS] ?: 1
+        assertEquals(initialRev + 1, rotatedRev)
+        assertEquals(customTone, app.host.notificationToneUris.value[BackgroundNotificationChannel.MCP_APPROVALS])
+
+        val poster = AndroidMcpApprovalNotificationPoster(
+            context = app,
+            ensureChannels = { app.host.backgroundNotifications.ensureChannelsRegistered() },
+            channelConfigProvider = { channel ->
+                BackgroundNotificationChannelConfig(
+                    revision = app.host.notificationChannelRevisions.value[channel] ?: 1,
+                    toneUri = app.host.notificationToneUris.value[channel],
+                )
+            },
+        )
+        val pending = McpPendingApproval(
+            id = "req-tone",
+            clientName = "Claude Desktop",
+            toolName = "send_local_chat",
+            toolTitle = "Send Local Chat",
+            category = McpToolCategory.SOCIAL,
+            argumentsSummary = "message=\"Hi\"",
+            createdAtMs = 10_000L,
+            expiresAtMs = 55_000L,
+            canApproveForSession = true,
+        )
+        val notification = poster.buildNotification(
+            McpApprovalNotificationSnapshot(
+                pending = pending,
+                queueCount = 1,
+                untrustedRelayWarning = false,
+                remainingMs = 45_000L,
+                onlyAlertOnce = false,
+            ),
+        )
+        assertEquals(
+            BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(rotatedRev),
+            notification.channelId,
+        )
+
+        // Setting tone to Silent disables preview button and silences foreground LocalUiSounds playback.
+        app.host.setNotificationTone(BackgroundNotificationChannel.MCP_APPROVALS, Prefs.NOTIFICATION_TONE_SILENT)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_preview").performScrollTo().assertIsNotEnabled()
+        assertFalse(app.host.uiSounds.play(UiSoundEffect.ALERT, channel = BackgroundNotificationChannel.MCP_APPROVALS))
     }
 
     @Test
