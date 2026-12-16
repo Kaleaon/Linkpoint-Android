@@ -114,6 +114,10 @@ open class LinkpointApp : Application() {
     private var lastObservedLocaleTag: String? = null
 
     @Volatile
+    var deviceHardwareProfile: DeviceHardwareProfile = DeviceHardwareProfile()
+        private set
+
+    @Volatile
     var deviceTier: DeviceTier = DeviceTier.STANDARD
         private set
 
@@ -134,6 +138,7 @@ open class LinkpointApp : Application() {
         val hardwareProfile = probeDeviceHardwareProfile()
         val resolvedTier = classifyDeviceTier(hardwareProfile)
         val tierDefaults = DeviceTierDefaults.forTier(resolvedTier)
+        deviceHardwareProfile = hardwareProfile
         deviceTier = resolvedTier
         deviceTierDefaults = tierDefaults
         val prefs = Prefs(this, tierDefaults)
@@ -177,6 +182,15 @@ open class LinkpointApp : Application() {
      * Overridable in tests to verify tier-dependent initialization without mutating host JVM heap.
      */
     protected open fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceCapabilityProbe.probeHardwareProfile(this)
+
+    internal fun updateRuntimeDeviceTier(
+        profile: DeviceHardwareProfile,
+        tier: DeviceTier,
+    ) {
+        deviceHardwareProfile = profile
+        deviceTier = tier
+        deviceTierDefaults = DeviceTierDefaults.forTier(tier)
+    }
 
     /**
      * Loads native Filament library on first 3D entry (invoked lazily via [NativeGraphicsLoader]).

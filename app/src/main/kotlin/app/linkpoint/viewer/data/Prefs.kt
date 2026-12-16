@@ -30,15 +30,25 @@ import java.util.UUID
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs(
     internal val sp: SharedPreferences,
-    val deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
-    val hardwareTier: DeviceHardwareTier = if (deviceTierDefaults.tier == DeviceTier.CONSTRAINED) {
+    deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    hardwareTier: DeviceHardwareTier = if (deviceTierDefaults.tier == DeviceTier.CONSTRAINED) {
         DeviceHardwareTier.CONSTRAINED
     } else {
         DeviceHardwareTier.STANDARD
     },
-    private val defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
+    defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
     internal val secrets: SecretStore = SecretStore(sp),
 ) {
+    @Volatile
+    var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
+        private set
+
+    @Volatile
+    var hardwareTier: DeviceHardwareTier = hardwareTier
+        private set
+
+    private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
+
     constructor(
         sp: SharedPreferences,
         hardwareTier: DeviceHardwareTier,
@@ -71,7 +81,20 @@ class Prefs(
         defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
     )
 
-    private val defaultUiEffectsEnabled: Boolean = UiEffectsPolicy.defaultEffectsEnabled(hardwareTier)
+    private val defaultUiEffectsEnabled: Boolean
+        get() = UiEffectsPolicy.defaultEffectsEnabled(hardwareTier)
+
+    private val effectiveDefaultKeepWorldSceneInBackground: Boolean
+        get() = deviceTierDefaults.keepWorldSceneInBackground && baseKeepWorldSceneInBackground
+
+    internal fun updateDeviceTierDefaults(next: DeviceTierDefaults) {
+        deviceTierDefaults = next
+        if (next.tier == DeviceTier.CONSTRAINED) {
+            hardwareTier = DeviceHardwareTier.CONSTRAINED
+        }
+    }
+
+    internal fun hasPersistedKey(key: String): Boolean = sp.contains(key)
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -410,7 +433,7 @@ class Prefs(
         set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
 
     var antiAliasingMode: AntiAliasingMode
-        get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", AntiAliasingMode.DEFAULT.key))
+        get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", deviceTierDefaults.antiAliasingModeKey))
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
 
     var ssaoQuality: SsaoQuality
@@ -954,9 +977,6 @@ class Prefs(
     var graphicsAutoTierApplied: Boolean
         get() = sp.getBoolean("graphics_auto_tier_applied_v1", false)
         set(v) = sp.edit { putBoolean("graphics_auto_tier_applied_v1", v) }
-
-    /** Returns true when the user has already persisted any graphics quality preference key. */
-    fun hasAnyPersistedGraphicsKeys(): Boolean = GRAPHICS_PERSISTED_KEYS.any { sp.contains(it) }
 
     /** Persist all fields of [snapshot] into SharedPreferences in a single batched edit. */
     fun applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQualitySnapshot) {
@@ -1573,7 +1593,7 @@ class Prefs(
 
     /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
-        get() = sp.getBoolean("keep_world_scene_in_background", defaultKeepWorldSceneInBackground)
+        get() = sp.getBoolean("keep_world_scene_in_background", effectiveDefaultKeepWorldSceneInBackground)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
     /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */
@@ -1631,7 +1651,7 @@ class Prefs(
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
-        get() = sp.getBoolean("aurora_god_rays_enabled", true)
+        get() = sp.getBoolean("aurora_god_rays_enabled", deviceTierDefaults.auroraGodRaysEnabled)
         set(v) = sp.edit { putBoolean("aurora_god_rays_enabled", v) }
 
     /** Crepuscular god-ray intensity multiplier in [0f, 1f]. */
@@ -1641,7 +1661,7 @@ class Prefs(
 
     /** Twilight/night northern lights sky dome aurora toggle. */
     var auroraSkyEnabled: Boolean
-        get() = sp.getBoolean("aurora_sky_enabled", true)
+        get() = sp.getBoolean("aurora_sky_enabled", deviceTierDefaults.auroraSkyEnabled)
         set(v) = sp.edit { putBoolean("aurora_sky_enabled", v) }
 
     /** Northern lights sky curtain intensity multiplier in [0f, 1f]. */
@@ -2382,53 +2402,4 @@ class Prefs(
     ) {
         sp.unregisterOnSharedPreferenceChangeListener(listener)
     }
-}
-
-private val GRAPHICS_PERSISTED_KEYS: List<String> = listOf(
-    "draw_distance_meters",
-    "max_drawn_objects",
-    "mesh_lod_factor",
-    "dynamic_resolution_enabled",
-    "shadow_detail",
-    "shadow_resolution_scale",
-    "glow_on",
-    "bounce_light_level",
-    "adaptive_exposure",
-    "dynamic_sky_ibl",
-    "gpu_skinning_enabled",
-    "vram_budget_mb",
-    "max_texture_dimension",
-    "max_avatar_complexity",
-    "anti_aliasing_mode",
-    "ssao_quality",
-    "ssr_enabled",
-    "keep_world_scene_in_background",
-    "predictive_texture_preloading",
-    "aurora_god_rays_enabled",
-    "aurora_sky_enabled",
-    "saved_graphics_presets_v1",
-)
-
-/**
- * One-time first-launch graphics preset bootstrap.
- *
- * Applies [recommendedPreset] to [prefs] only on a clean install (when
- * `graphics_auto_tier_applied_v1` is false and no graphics preference keys have
- * been persisted yet). Existing users upgrading with saved graphics settings
- * keep their custom configuration untouched.
- *
- * @return `true` when [recommendedPreset] was applied, `false` when skipped.
- */
-internal fun bootstrapFirstLaunchGraphicsPreset(
-    prefs: Prefs,
-    recommendedPreset: app.linkpoint.viewer.world.GraphicsPreset,
-): Boolean {
-    if (prefs.graphicsAutoTierApplied) return false
-    if (prefs.hasAnyPersistedGraphicsKeys()) {
-        prefs.graphicsAutoTierApplied = true
-        return false
-    }
-    prefs.applyGraphicsSnapshot(recommendedPreset.toSnapshot())
-    prefs.graphicsAutoTierApplied = true
-    return true
 }

@@ -224,7 +224,7 @@ open class ViewerService : Service() {
         if (sdkInt >= Build.VERSION_CODES.R && (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0) {
             lastVoiceActive = false
         }
-        if (sdkInt >= Build.VERSION_CODES.Q && (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0) {
+        if ((fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0) {
             lastMediaActive = false
         }
         val wasIncomingCallRinging = incomingCallRinging
@@ -982,7 +982,7 @@ open class ViewerService : Service() {
             foregroundEligible: Boolean,
         ): Int {
             var fgsType = computeBaseForegroundServiceType(sdkInt)
-            if (mediaActive && foregroundEligible && sdkInt >= Build.VERSION_CODES.Q) {
+            if (mediaActive && foregroundEligible) {
                 fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             }
             if (voiceActive && hasMicPerm && foregroundEligible && sdkInt >= Build.VERSION_CODES.R) {
@@ -1004,7 +1004,7 @@ open class ViewerService : Service() {
             baseFgsType: Int,
         ): Int? {
             val demotableMask = (if (sdkInt >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) or
-                (if (sdkInt >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             val demotedType = (currentFgsType and desiredFgsType) or baseFgsType
             val dropsRestrictedType = ((currentFgsType and demotedType.inv()) and demotableMask) != 0
             val addsNewType = (demotedType and currentFgsType.inv()) != 0

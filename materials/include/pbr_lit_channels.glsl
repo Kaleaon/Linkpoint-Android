@@ -1,7 +1,8 @@
         // Metallic-roughness map (design §6, step 5; pinned pbropaqueF.glsl:93-101):
         // G is roughness, B is metallic, each MULTIPLIED by its resolved factor;
-        // R is occlusion, carried through unmultiplied into Filament's
-        // material.ambientOcclusion. Without the map occlusion stays 1.0.
+        // R is occlusion, blended with 1.0 by glTF occlusionTexture.strength
+        // (uOcclusionStrength) into Filament's material.ambientOcclusion.
+        // Without the map occlusion stays 1.0.
         // When uLegacySpecularMode > 0.5 (legacy RenderMaterials without a glTF
         // PBR override), reuse uMetallicRoughnessMap + uKhrMrXform/Rotation for
         // SpecMap (sampled with Second Life teUv math) and derive per-texel
@@ -26,7 +27,7 @@
             vec4 mr = texture(materialParams_uMetallicRoughnessMap, mruv);
             material.roughness = mr.g * materialParams.uRoughness;
             material.metallic = mr.b * materialParams.uMetallic;
-            material.ambientOcclusion = mr.r;
+            material.ambientOcclusion = mix(1.0, mr.r, materialParams.uOcclusionStrength);
         } else {
             material.roughness = materialParams.uRoughness;
             material.metallic = materialParams.uMetallic;

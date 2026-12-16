@@ -122,6 +122,9 @@ object RenderBackendProbe {
     @Volatile
     private var cachedGpuRendererFingerprint: String? = null
 
+    @Volatile
+    internal var gpuRendererEglProbeOverrideForTests: (() -> String)? = null
+
     /** Packed Vulkan 1.1.0 version (`VK_MAKE_VERSION(1, 1, 0)`). */
     const val VULKAN_1_1_VERSION: Int = (1 shl 22) or (1 shl 12)
 
@@ -201,6 +204,7 @@ object RenderBackendProbe {
     fun detectDeviceVulkanCapability(
         context: Context,
         allowEglProbe: Boolean = true,
+        prefs: Prefs? = null,
     ): VulkanCapabilityInfo = runCatching {
         val pm = context.packageManager
         val features = pm.systemAvailableFeatures.orEmpty()
@@ -220,11 +224,12 @@ object RenderBackendProbe {
             pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL, 0) -> 0
             else -> -1
         }
-        val prefs = runCatching { Prefs(context) }.getOrNull()
+        val resolvedPrefs = prefs ?: runCatching { Prefs(context) }.getOrNull()
         val gpuRenderer = resolveGpuRenderer(
-            prefs = prefs,
+            prefs = resolvedPrefs,
             buildFingerprint = Build.FINGERPRINT.orEmpty(),
             allowEglProbe = allowEglProbe,
+            eglProbe = gpuRendererEglProbeOverrideForTests ?: ::probeGpuRendererViaEgl,
         )
         VulkanCapabilityInfo(
             supported = hasVersionFeature && major > 0,
@@ -287,6 +292,7 @@ object RenderBackendProbe {
         synchronized(gpuProbeLock) {
             cachedGpuRenderer = null
             cachedGpuRendererFingerprint = null
+            gpuRendererEglProbeOverrideForTests = null
         }
     }
 

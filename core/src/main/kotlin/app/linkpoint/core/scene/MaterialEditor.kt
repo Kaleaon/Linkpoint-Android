@@ -170,6 +170,9 @@ fun ResolvedPbr.toGltfMaterial(): GltfMaterial = GltfMaterial(
     doubleSided = doubleSided,
     textures = textures.toMap(),
     transforms = transforms.toMap(),
+    normalScale = normalScale,
+    occlusionStrength = occlusionStrength,
+    emissiveStrength = emissiveStrength,
 )
 
 /**

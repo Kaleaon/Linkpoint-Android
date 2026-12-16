@@ -230,14 +230,24 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
-    fun `computeForegroundServiceType uses remoteMessaging on API 34+ and 0 on API 26-33`() {
+    fun `computeForegroundServiceType uses remoteMessaging on API 34+ and 0 base on API 29-33`() {
         assertEquals(
             0,
             ViewerService.computeForegroundServiceType(
-                sdkInt = Build.VERSION_CODES.O,
+                sdkInt = Build.VERSION_CODES.Q,
                 voiceActive = false,
                 hasMicPerm = true,
                 mediaActive = false,
+                foregroundEligible = true,
+            ),
+        )
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            ViewerService.computeForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.Q,
+                voiceActive = false,
+                hasMicPerm = true,
+                mediaActive = true,
                 foregroundEligible = true,
             ),
         )
