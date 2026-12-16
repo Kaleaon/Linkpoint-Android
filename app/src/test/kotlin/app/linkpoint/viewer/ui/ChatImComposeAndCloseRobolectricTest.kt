@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -104,8 +105,22 @@ class ChatImComposeAndCloseRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("im_compose_resident_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("im_compose_resident_row_$friendId").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("im_compose_resident_row_$nearbyId").assertIsDisplayed()
+        val friendRow = composeRule.onNodeWithTag("im_compose_resident_row_$friendId")
+        val _ = friendRow.assertIsDisplayed()
+        val _ = friendRow.assertWidthIsAtLeast(48.dp)
+        val _ = friendRow.assertHeightIsAtLeast(48.dp)
+        val _ = friendRow.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = friendRow.assertIsFocused()
+
+        val nearbyRow = composeRule.onNodeWithTag("im_compose_resident_row_$nearbyId")
+        val _ = nearbyRow.assertIsDisplayed()
+        val _ = nearbyRow.assertWidthIsAtLeast(48.dp)
+        val _ = nearbyRow.assertHeightIsAtLeast(48.dp)
+        val _ = nearbyRow.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = nearbyRow.assertIsFocused()
+
         composeRule.onNodeWithTag("im_compose_resident_row_$selfId").assertDoesNotExist()
 
         // Search query surfaces directory results too.

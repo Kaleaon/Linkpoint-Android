@@ -105,6 +105,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -3503,7 +3504,7 @@ internal fun GroupMuteSnoozeHeaderChip(
             onDismissRequest = { menuExpanded = false },
         ) {
             if (activeRule != null) {
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                     onClick = {
                         menuExpanded = false
@@ -3514,7 +3515,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                         .testTag("group_mute_option_unmute"),
                 )
             }
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_15m)) },
                 onClick = {
                     menuExpanded = false
@@ -3524,7 +3525,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_mute_option_15m"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_1h)) },
                 onClick = {
                     menuExpanded = false
@@ -3534,7 +3535,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_mute_option_1h"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                 onClick = {
                     menuExpanded = false
@@ -3544,7 +3545,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_mute_option_until_relog"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                 onClick = {
                     menuExpanded = false

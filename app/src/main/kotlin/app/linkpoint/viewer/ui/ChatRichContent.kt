@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -915,7 +916,7 @@ internal fun ImComposeResidentSheet(
                         .testTag("im_compose_resident_list"),
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
-                        Surface(
+                        ThemedClickableSurface(
                             onClick = {
                                 onSelectResident(suggestion.agentId, suggestion.name)
                             },
