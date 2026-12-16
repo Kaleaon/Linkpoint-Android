@@ -19,6 +19,7 @@ enum class NotificationCategory {
 @Serializable
 enum class NotificationKind {
     SCRIPT_PERMISSION,
+    EXPERIENCE_PERMISSION,
     WEB_LINK,
     OFFER,
     SCRIPT_DIALOG,
