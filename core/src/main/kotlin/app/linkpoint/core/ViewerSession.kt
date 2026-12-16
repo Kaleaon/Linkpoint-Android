@@ -6,6 +6,7 @@ import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -7967,7 +7968,10 @@ class ViewerSession(
                 val (gesture, replacement) = matched
                 scope.launch { executeGestureSteps(gesture) }
                 if (replacement.isNotBlank()) {
-                    circuit!!.send(Messages.chatFromViewer(agentId, sessionId, replacement, chatType, channel))
+                    val parsed = LocalChatCommandParser.parse(replacement, defaultChatType = chatType)
+                    if (parsed != null && rlva.canSendChat(parsed.channel)) {
+                        circuit!!.send(Messages.chatFromViewer(agentId, sessionId, parsed.message, parsed.chatType, parsed.channel))
+                    }
                 }
                 return
             }
@@ -8287,6 +8291,10 @@ class ViewerSession(
     internal var gestureAnimStartAckTimeoutMs: Long = 1_500L
     internal var gestureAnimWaitTimeoutMs: Long = 15_000L
 
+    internal fun setActiveGesturesForTest(gestures: List<ActiveGesture>) {
+        _activeGestures.value = gestures
+    }
+
     internal suspend fun executeGestureSteps(gesture: ActiveGesture) {
         val c = circuit ?: return
         val here = _agentPosition.value ?: Vec3(128f, 128f, 30f)
@@ -8313,8 +8321,9 @@ class ViewerSession(
                 }
 
                 is GestureStep.Chat -> {
-                    if (step.text.isNotBlank() && rlva.canSendChat(0)) {
-                        c.send(Messages.chatFromViewer(agentId, sessionId, step.text, 1, 0))
+                    val parsed = LocalChatCommandParser.parse(step.text)
+                    if (parsed != null && rlva.canSendChat(parsed.channel)) {
+                        c.send(Messages.chatFromViewer(agentId, sessionId, parsed.message, parsed.chatType, parsed.channel))
                     }
                 }
 
