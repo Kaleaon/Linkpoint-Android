@@ -492,6 +492,10 @@
     <string name="social_voice_captions_copy_action">Copia trascrizione</string>
     <string name="social_voice_captions_copy_cd">Copia trascrizione vocale</string>
     <string name="social_voice_captions_drag_cd">Trascina sovrapposizione sottotitoli dal vivo</string>
+    <string name="social_voice_captions_error_audio_interrupted">Flusso audio dei sottotitoli vocali interrotto.</string>
+    <string name="social_voice_captions_error_language_unavailable">Pacchetto lingua vocale sul dispositivo non disponibile.</string>
+    <string name="social_voice_captions_error_recognizer_busy">Il riconoscimento vocale sul dispositivo è occupato.</string>
+    <string name="social_voice_captions_error_unavailable">Sottotitoli dal vivo temporaneamente non disponibili.</string>
     <string name="social_voice_captions_hide_cd">Nascondi sottotitoli dal vivo</string>
     <string name="social_voice_captions_listening">In ascolto della voce in arrivo…</string>
     <string name="social_voice_captions_reset_position">Ripristina posizione sottotitoli</string>
