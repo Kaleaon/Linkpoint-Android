@@ -15355,13 +15355,11 @@ class ViewerSession(
         }
     }
 
-    private suspend fun wearOutfitFolderResultInternal(
+    private suspend fun ensureOutfitAndCofLoaded(
         folderId: UUID,
-        replace: Boolean,
-        invBefore: InventoryState,
         cofId: UUID?,
-        isLibrarySourceFolder: Boolean,
-    ): OutfitActionResult {
+        invBefore: InventoryState,
+    ): OutfitActionResult.Failed? {
         val loadedBefore = invBefore.loaded
         val needOutfit = folderId !in loadedBefore
         val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
@@ -15412,6 +15410,17 @@ class ViewerSession(
                 }
             }
         }
+        return null
+    }
+
+    private suspend fun wearOutfitFolderResultInternal(
+        folderId: UUID,
+        replace: Boolean,
+        invBefore: InventoryState,
+        cofId: UUID?,
+        isLibrarySourceFolder: Boolean,
+    ): OutfitActionResult {
+        ensureOutfitAndCofLoaded(folderId, cofId, invBefore)?.let { return it }
 
         val resolvedContents = outfitFolderResolver.resolve(folderId)
         if (replace && cofId != null) {
@@ -16045,53 +16054,7 @@ class ViewerSession(
             return OutfitActionResult.Failed(msg)
         }
 
-        val loadedBefore = invBefore.loaded
-        val needOutfit = folderId !in loadedBefore
-        val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
-        when {
-            needOutfit && needCof -> {
-                try {
-                    fetchInventoryFolders(listOf(folderId, cofId))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    if (folderId !in _inventory.value.loaded) {
-                        try {
-                            fetchInventoryFolder(folderId)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            val msg = e.message ?: "Could not load outfit folder"
-                            _notices.tryEmit(ViewerNotice.Error(msg))
-                            return OutfitActionResult.Failed(msg)
-                        }
-                    }
-                    if (cofId !in _inventory.value.loaded) {
-                        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                            val _ = cofCoordinator.ensureCofLoaded(cofId)
-                        }
-                    }
-                }
-            }
-
-            needOutfit -> {
-                try {
-                    fetchInventoryFolder(folderId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val msg = e.message ?: "Could not load outfit folder"
-                    _notices.tryEmit(ViewerNotice.Error(msg))
-                    return OutfitActionResult.Failed(msg)
-                }
-            }
-
-            needCof -> {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.ensureCofLoaded(cofId)
-                }
-            }
-        }
+        ensureOutfitAndCofLoaded(folderId, cofId, invBefore)?.let { return it }
 
         val resolvedContents = outfitFolderResolver.resolve(folderId)
         if (!isConnectedForOutfitAction()) {
