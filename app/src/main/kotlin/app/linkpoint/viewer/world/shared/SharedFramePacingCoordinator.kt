@@ -56,6 +56,9 @@ class SharedFramePacingCoordinator(
     data class FrameCompletionResult(
         val presentedIntervalNanos: Long,
         val effectiveFrameDurationNanos: Long,
+        val adpfCpuDurationNanos: Long = 0L,
+        val adpfGpuDurationNanos: Long = 0L,
+        val adpfTotalDurationNanos: Long = 0L,
         val deadlineMissed: Boolean,
         val vsyncDirty: Boolean,
         val renderScaleDirty: Boolean,
@@ -235,6 +238,7 @@ class SharedFramePacingCoordinator(
         capturingCubemap: Boolean = false,
         explicitGpuFallenBehind: Boolean? = null,
         targetFps: Float = currentVSyncDecision.targetFps,
+        gpuWaitNanos: Long = 0L,
     ): FrameCompletionResult {
         val presentedIntervalNanos = if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
@@ -250,6 +254,7 @@ class SharedFramePacingCoordinator(
         }
 
         val safeWorkNanos = workNanos.coerceAtLeast(0L)
+        val safeGpuWaitNanos = gpuWaitNanos.coerceAtLeast(0L)
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
         val deadlineThresholdNanos = targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
@@ -269,6 +274,20 @@ class SharedFramePacingCoordinator(
             targetFps = targetFps,
         )
 
+        val adpfCpuDurationNanos = safeWorkNanos
+        val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
+        val baseTotalNanos = maxOf(effectiveFrameDurationNanos, safeWorkNanos + safeGpuWaitNanos)
+        val adpfTotalDurationNanos = if (backpressureActive) {
+            val backpressureFloorNanos = maxOf(deadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
+            maxOf(baseTotalNanos, backpressureFloorNanos)
+        } else {
+            baseTotalNanos
+        }
+        val adpfGpuDurationNanos = maxOf(
+            safeGpuWaitNanos,
+            (adpfTotalDurationNanos - adpfCpuDurationNanos).coerceAtLeast(0L),
+        )
+
         val previousTier = currentBudget.tier
         val nextBudget = frameGovernor.recordFrameTimeNanos(
             frameDurationNanos = effectiveFrameDurationNanos,
@@ -284,6 +303,9 @@ class SharedFramePacingCoordinator(
         return FrameCompletionResult(
             presentedIntervalNanos = presentedIntervalNanos,
             effectiveFrameDurationNanos = effectiveFrameDurationNanos,
+            adpfCpuDurationNanos = adpfCpuDurationNanos,
+            adpfGpuDurationNanos = adpfGpuDurationNanos,
+            adpfTotalDurationNanos = adpfTotalDurationNanos,
             deadlineMissed = deadlineMissed,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,
@@ -302,10 +324,23 @@ class SharedFramePacingCoordinator(
         thermalPressure: ThermalPressure,
         capturingCubemap: Boolean = false,
         targetFps: Float = currentVSyncDecision.targetFps,
+        workNanos: Long = 0L,
     ): FrameCompletionResult {
         if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
         }
+        val safeWorkNanos = workNanos.coerceAtLeast(0L)
+        val safeTargetFps = targetFps.coerceIn(24f, 144f)
+        val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
+        val deadlineThresholdNanos = targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
+        val adpfCpuDurationNanos = safeWorkNanos
+        val adpfTotalDurationNanos = maxOf(
+            safeWorkNanos,
+            deadlineThresholdNanos,
+            (targetIntervalNanos * 5L) / 4L,
+        )
+        val adpfGpuDurationNanos = (adpfTotalDurationNanos - adpfCpuDurationNanos).coerceAtLeast(0L)
+
         val effectiveBatterySaver = effectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
             vsyncController.recordFrameHealth(true)
@@ -327,6 +362,9 @@ class SharedFramePacingCoordinator(
         return FrameCompletionResult(
             presentedIntervalNanos = 0L,
             effectiveFrameDurationNanos = 0L,
+            adpfCpuDurationNanos = adpfCpuDurationNanos,
+            adpfGpuDurationNanos = adpfGpuDurationNanos,
+            adpfTotalDurationNanos = adpfTotalDurationNanos,
             deadlineMissed = true,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,

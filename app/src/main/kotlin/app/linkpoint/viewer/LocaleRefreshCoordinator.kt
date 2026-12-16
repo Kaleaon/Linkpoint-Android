@@ -17,7 +17,8 @@ object LocaleRefreshCoordinator {
     /**
      * Re-registers notification channels for [BackgroundNotificationManager],
      * [VoiceCallNotifications], [ViewerService], [LocalGridService], and [McpBridgeService],
-     * refreshes any active foreground and parcel audio media notifications, pushes an update to
+     * refreshes any active foreground and parcel audio media notifications, restarts active
+     * on-device voice live caption sessions with the updated app locale, pushes an update to
      * [PresenceGlanceWidget], requests a refresh for Quick Settings tiles, and re-publishes
      * dynamic launcher shortcuts.
      */
@@ -47,6 +48,10 @@ object LocaleRefreshCoordinator {
             refreshParcelAudioMedia = {
                 val host = app?.let { runCatching { it.host }.getOrNull() }
                 host?.refreshParcelAudioLocale()
+            },
+            refreshVoiceLiveCaptions = {
+                val host = app?.let { runCatching { it.host }.getOrNull() }
+                host?.refreshVoiceLiveCaptionsLocale()
             },
             refreshLocalGridService = {
                 LocalGridService.ensureNotificationChannel(context)
@@ -80,6 +85,7 @@ object LocaleRefreshCoordinator {
         refreshVoiceCallNotifications: () -> Unit = {},
         refreshViewerService: () -> Unit,
         refreshParcelAudioMedia: () -> Unit = {},
+        refreshVoiceLiveCaptions: () -> Unit = {},
         refreshLocalGridService: () -> Unit,
         refreshMcpBridgeService: () -> Unit,
         refreshPresenceWidget: () -> Unit,
@@ -90,6 +96,7 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshVoiceCallNotifications() }
         val _ = runCatching { refreshViewerService() }
         val _ = runCatching { refreshParcelAudioMedia() }
+        val _ = runCatching { refreshVoiceLiveCaptions() }
         val _ = runCatching { refreshLocalGridService() }
         val _ = runCatching { refreshMcpBridgeService() }
         val _ = runCatching { refreshPresenceWidget() }

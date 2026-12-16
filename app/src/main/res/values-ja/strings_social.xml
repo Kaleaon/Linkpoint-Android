@@ -61,6 +61,12 @@
     <string name="inventory_preview_status_playing_world_sound">インワールドで再生しました</string>
     <string name="inventory_preview_status_sound_muted">オーディオ設定でサウンドがミュートされています</string>
     <string name="inventory_preview_stop">停止</string>
+    <string name="mic_permission_recovery_cancel">キャンセル</string>
+    <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
+    <string name="mic_permission_recovery_dictation_title">音声入力用のマイクアクセス</string>
+    <string name="mic_permission_recovery_open_settings">設定を開く</string>
+    <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
+    <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
     <string name="notif_action_reply">返信</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
     <string name="notif_channel_group_chat_name">グループチャットと通知</string>
@@ -464,6 +470,10 @@
     <string name="social_voice_captions_copy_action">文字起こしをコピー</string>
     <string name="social_voice_captions_copy_cd">音声の文字起こしをコピー</string>
     <string name="social_voice_captions_drag_cd">ライブ字幕オーバーレイをドラッグ</string>
+    <string name="social_voice_captions_error_audio_interrupted">音声字幕のオーディオストリームが中断されました。</string>
+    <string name="social_voice_captions_error_language_unavailable">端末内の音声言語パックが利用できません。</string>
+    <string name="social_voice_captions_error_recognizer_busy">端末内の音声認識エンジンが使用中です。</string>
+    <string name="social_voice_captions_error_unavailable">ライブ字幕は一時的に利用できません。</string>
     <string name="social_voice_captions_hide_cd">ライブ字幕を非表示</string>
     <string name="social_voice_captions_listening">受信音声を聞き取っています…</string>
     <string name="social_voice_captions_reset_position">字幕の位置をリセット</string>

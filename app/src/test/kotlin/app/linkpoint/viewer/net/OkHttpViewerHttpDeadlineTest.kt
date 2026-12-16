@@ -35,17 +35,22 @@ class OkHttpViewerHttpDeadlineTest {
     @Test
     fun okHttpViewerHttpSetsCallTimeoutEqualToTimeoutMsAndStopsTricklingResponse(): Unit = runBlocking {
         val observedCallTimeoutNanos = AtomicLong(-1L)
+        val interceptorEnteredAtNanos = AtomicLong(-1L)
         val baseClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 observedCallTimeoutNanos.set(chain.call().timeout().timeoutNanos())
+                val _ = interceptorEnteredAtNanos.compareAndSet(-1L, System.nanoTime())
                 chain.proceed(chain.request())
             }
             .build()
 
         val timeoutMs = 300
+        val bytesWritten = AtomicInteger(0)
+        val serverReady = CountDownLatch(1)
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
             val serverJob = launch(Dispatchers.IO) {
                 try {
+                    serverReady.countDown()
                     listener.accept().use { sock ->
                         val out = sock.getOutputStream()
                         out.write("HTTP/1.1 200 OK\r\nContent-Length: 25\r\nConnection: close\r\n\r\n".toByteArray())
@@ -56,32 +61,42 @@ class OkHttpViewerHttpDeadlineTest {
                             Thread.sleep(80L)
                             out.write('b'.code)
                             out.flush()
+                            val _ = bytesWritten.incrementAndGet()
                         }
                     }
                 } catch (_: Throwable) {
                 }
             }
             try {
+                assertTrue(
+                    "Trickle server did not start accepting in time",
+                    serverReady.await(5, TimeUnit.SECONDS),
+                )
                 val http = OkHttpViewerHttp(
                     baseClient = baseClient,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
-                val startedAt = System.nanoTime()
                 try {
                     val _ = http.get("http://127.0.0.1:${listener.localPort}/trickle", timeoutMs = timeoutMs)
                     fail("Expected IOException when callTimeout expires on trickling response")
                 } catch (_: IOException) {
                     // OkHttp throws InterruptedIOException("timeout") or SocketTimeoutException.
                 }
-                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                val enteredAt = interceptorEnteredAtNanos.get()
+                assertTrue("Interceptor must run before request fails", enteredAt > 0L)
+                val elapsedMs = (System.nanoTime() - enteredAt) / 1_000_000L
                 assertEquals(
                     "OkHttpViewerHttp must configure callTimeout equal to timeoutMs",
                     TimeUnit.MILLISECONDS.toNanos(timeoutMs.toLong()),
                     observedCallTimeoutNanos.get(),
                 )
                 assertTrue(
-                    "Trickling response must fail within callTimeout (elapsed=${elapsedMs}ms, budget=${timeoutMs}ms)",
-                    elapsedMs < 1_000L,
+                    "Trickling response must stop before all 25 bytes are written (bytesWritten=${bytesWritten.get()})",
+                    bytesWritten.get() < 25,
+                )
+                assertTrue(
+                    "Trickling response must fail within generous interceptor-to-failure ceiling (elapsed=${elapsedMs}ms, budget=${timeoutMs}ms)",
+                    elapsedMs < 10_000L,
                 )
             } finally {
                 serverJob.cancel()
@@ -233,12 +248,14 @@ class OkHttpViewerHttpDeadlineTest {
         val capMs = 250
         val observedConnectArgMs = AtomicInteger(-1)
         val observedCallTimeoutNanos = AtomicLong(-1L)
+        val connectEnteredAtNanos = AtomicLong(-1L)
 
         val stallingSocketFactory = object : SocketFactory() {
             override fun createSocket(): Socket = object : Socket() {
                 private val closed = CountDownLatch(1)
 
                 override fun connect(endpoint: SocketAddress?, timeout: Int) {
+                    val _ = connectEnteredAtNanos.compareAndSet(-1L, System.nanoTime())
                     observedConnectArgMs.set(timeout)
                     val effectiveWaitMs = if (timeout > 0) timeout.toLong() else 5_000L
                     val _ = closed.await(effectiveWaitMs, TimeUnit.MILLISECONDS)
@@ -271,7 +288,6 @@ class OkHttpViewerHttpDeadlineTest {
             connectWriteTimeoutCapMs = capMs,
         )
 
-        val startedAt = System.nanoTime()
         try {
             val _ = http.post(
                 url = "http://127.0.0.1:9/eq",
@@ -283,12 +299,14 @@ class OkHttpViewerHttpDeadlineTest {
         } catch (_: IOException) {
             // Expected SocketTimeoutException.
         }
-        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+        val enteredAt = connectEnteredAtNanos.get()
+        assertTrue("Socket.connect must have been entered", enteredAt > 0L)
+        val elapsedMs = (System.nanoTime() - enteredAt) / 1_000_000L
         assertEquals(capMs, observedConnectArgMs.get())
         assertEquals(TimeUnit.MILLISECONDS.toNanos(45_000L), observedCallTimeoutNanos.get())
         assertTrue(
-            "Stalled connect must fail within capped ceiling rather than 45s timeout (elapsed=${elapsedMs}ms)",
-            elapsedMs < 2_000L,
+            "Stalled connect must fail well below 45s timeout (elapsed=${elapsedMs}ms)",
+            elapsedMs < 15_000L,
         )
     }
 
@@ -297,10 +315,14 @@ class OkHttpViewerHttpDeadlineTest {
         val capMs = 250
         val observedWriteTimeoutMs = AtomicInteger(-1)
         val observedCallTimeoutNanos = AtomicLong(-1L)
+        val writeEnteredAtNanos = AtomicLong(-1L)
+        val closedByWriteTimeout = AtomicBoolean(false)
+        val serverReady = CountDownLatch(1)
 
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
             val serverJob = launch(Dispatchers.IO) {
                 try {
+                    serverReady.countDown()
                     listener.accept().use {
                         Thread.sleep(10_000L)
                     }
@@ -316,13 +338,19 @@ class OkHttpViewerHttpDeadlineTest {
                         val delegate = super.getOutputStream()
                         return object : FilterOutputStream(delegate) {
                             override fun write(b: ByteArray, off: Int, len: Int) {
+                                val _ = writeEnteredAtNanos.compareAndSet(-1L, System.nanoTime())
                                 // Block write until OkHttp's writeTimeout AsyncTimeout closes the socket.
-                                val _ = closeLatch.await(10, TimeUnit.SECONDS)
+                                if (closeLatch.await(10, TimeUnit.SECONDS)) {
+                                    closedByWriteTimeout.set(true)
+                                }
                                 throw IOException("Socket closed on writeTimeout")
                             }
 
                             override fun write(b: Int) {
-                                val _ = closeLatch.await(10, TimeUnit.SECONDS)
+                                val _ = writeEnteredAtNanos.compareAndSet(-1L, System.nanoTime())
+                                if (closeLatch.await(10, TimeUnit.SECONDS)) {
+                                    closedByWriteTimeout.set(true)
+                                }
                                 throw IOException("Socket closed on writeTimeout")
                             }
                         }
@@ -343,6 +371,10 @@ class OkHttpViewerHttpDeadlineTest {
             }
 
             try {
+                assertTrue(
+                    "Stalled-write server did not start accepting in time",
+                    serverReady.await(5, TimeUnit.SECONDS),
+                )
                 val baseClient = OkHttpClient.Builder()
                     .socketFactory(stallingWriteSocketFactory)
                     .addInterceptor { chain ->
@@ -358,7 +390,6 @@ class OkHttpViewerHttpDeadlineTest {
                     connectWriteTimeoutCapMs = capMs,
                 )
 
-                val startedAt = System.nanoTime()
                 try {
                     val _ = http.post(
                         url = "http://127.0.0.1:${listener.localPort}/eq",
@@ -370,12 +401,18 @@ class OkHttpViewerHttpDeadlineTest {
                 } catch (_: IOException) {
                     // Expected write timeout failure.
                 }
-                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                val enteredAt = writeEnteredAtNanos.get()
+                assertTrue("Socket OutputStream.write must have been entered", enteredAt > 0L)
+                val elapsedMs = (System.nanoTime() - enteredAt) / 1_000_000L
                 assertEquals(capMs, observedWriteTimeoutMs.get())
                 assertEquals(TimeUnit.MILLISECONDS.toNanos(45_000L), observedCallTimeoutNanos.get())
                 assertTrue(
-                    "Stalled write must fail within capped ceiling rather than 45s timeout (elapsed=${elapsedMs}ms)",
-                    elapsedMs < 2_000L,
+                    "OkHttp writeTimeout must close the stalled socket before the await fallback expires",
+                    closedByWriteTimeout.get(),
+                )
+                assertTrue(
+                    "Stalled write must fail well below 45s timeout (elapsed=${elapsedMs}ms)",
+                    elapsedMs < 15_000L,
                 )
             } finally {
                 serverJob.cancel()

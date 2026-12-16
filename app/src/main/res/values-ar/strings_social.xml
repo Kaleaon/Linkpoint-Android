@@ -86,6 +86,12 @@
     <string name="inventory_preview_status_playing_world_sound">تم التشغيل في العالم</string>
     <string name="inventory_preview_status_sound_muted">الصوت مكتوم في إعدادات الصوت</string>
     <string name="inventory_preview_stop">إيقاف</string>
+    <string name="mic_permission_recovery_cancel">إلغاء</string>
+    <string name="mic_permission_recovery_dictation_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من إملاء رسائل الدردشة.</string>
+    <string name="mic_permission_recovery_dictation_title">إذن الميكروفون للإملاء</string>
+    <string name="mic_permission_recovery_open_settings">فتح الإعدادات</string>
+    <string name="mic_permission_recovery_voice_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من التحدث في الدردشة الصوتية والمكالمات.</string>
+    <string name="mic_permission_recovery_voice_title">إذن الميكروفون للصوت</string>
     <string name="notif_action_reply">الرد</string>
     <string name="notif_channel_group_chat_desc">رسائل دردشة المجموعة الواردة وإشعارات المجموعة أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_group_chat_name">دردشة المجموعة والإشعارات</string>
@@ -544,6 +550,10 @@
     <string name="social_voice_captions_copy_action">نسخ النص</string>
     <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
     <string name="social_voice_captions_drag_cd">سحب طبقة الترجمة المباشرة</string>
+    <string name="social_voice_captions_error_audio_interrupted">انقطع بث الصوت للترجمة المباشرة.</string>
+    <string name="social_voice_captions_error_language_unavailable">حزمة لغة التعرّف على الكلام على الجهاز غير متوفرة.</string>
+    <string name="social_voice_captions_error_recognizer_busy">مُعرّف الكلام على الجهاز مشغول.</string>
+    <string name="social_voice_captions_error_unavailable">الترجمة المباشرة غير متوفرة مؤقتًا.</string>
     <string name="social_voice_captions_hide_cd">إخفاء الترجمة المباشرة</string>
     <string name="social_voice_captions_listening">جارٍ الاستماع للصوت الوارد…</string>
     <string name="social_voice_captions_reset_position">إعادة موضع الترجمة</string>
