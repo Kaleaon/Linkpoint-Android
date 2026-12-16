@@ -3,11 +3,13 @@ package app.linkpoint.viewer.calendar
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.provider.CalendarContract
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.EventDirectoryInfo
@@ -21,9 +23,12 @@ import app.linkpoint.viewer.ViewerUriRouter
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -75,7 +80,7 @@ class EventCalendarAndReminderTest {
             eventFlags = 0L,
         )
 
-        val draft = EventCalendarIntents.fromEventDirectoryInfo(info)
+        val draft = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(info))
         val intent = EventCalendarIntents.buildCalendarInsertIntent(draft)
 
         assertEquals(Intent.ACTION_INSERT, intent.action)
@@ -466,5 +471,397 @@ class EventCalendarAndReminderTest {
             bgNotif.channelId,
         )
         assertEquals(2, bgNotif.actions.size)
+    }
+
+    @Test
+    fun collidingReminderIdsGetDistinctNumericIdsPendingIntentsAndNotifications() {
+        val shadowApp = shadowOf(app)
+        shadowApp.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        // Confirm these two IDs collide under legacy 15-bit/14-bit hash masks.
+        assertEquals("event_1000".hashCode() and 0x7FFF, "event_2331".hashCode() and 0x7FFF)
+        assertEquals("event_1000".hashCode() and 0x3FFF, "event_2331".hashCode() and 0x3FFF)
+
+        val nowMs = 1_800_000_000_000L
+        val r1 = ScheduledEventReminder(
+            id = "event_1000",
+            title = "Event One Thousand",
+            regionName = "Alpha",
+            localX = 100,
+            localY = 100,
+            localZ = 25,
+            slurl = "secondlife://Alpha/100/100/25",
+            startTimeUtcMs = nowMs + 60L * 60_000L,
+            endTimeUtcMs = nowMs + 120L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 45L * 60_000L,
+        )
+        val r2 = ScheduledEventReminder(
+            id = "event_2331",
+            title = "Event Two Three Three One",
+            regionName = "Beta",
+            localX = 120,
+            localY = 120,
+            localZ = 30,
+            slurl = "secondlife://Beta/120/120/30",
+            startTimeUtcMs = nowMs + 90L * 60_000L,
+            endTimeUtcMs = nowMs + 150L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 75L * 60_000L,
+        )
+
+        val _ = EventReminderScheduler.scheduleReminder(app, r1, nowMs = nowMs)
+        val _ = EventReminderScheduler.scheduleReminder(app, r2, nowMs = nowMs)
+
+        val stored1 = requireNotNull(EventReminderStore.findById(app, "event_1000"))
+        val stored2 = requireNotNull(EventReminderStore.findById(app, "event_2331"))
+        assertTrue(stored1.numericId > 0)
+        assertTrue(stored2.numericId > 0)
+        assertNotEquals(stored1.numericId, stored2.numericId)
+        assertNotEquals(EventReminderScheduler.alarmRequestCode(stored1), EventReminderScheduler.alarmRequestCode(stored2))
+        assertNotEquals(EventReminderNotification.notificationIdFor(stored1), EventReminderNotification.notificationIdFor(stored2))
+
+        val alarmPi1 = EventReminderScheduler.buildAlarmPendingIntent(app, stored1)
+        val alarmPi2 = EventReminderScheduler.buildAlarmPendingIntent(app, stored2)
+        assertEquals("linkpoint://event-reminder/event_1000", shadowOf(alarmPi1).savedIntent.dataString)
+        assertEquals("linkpoint://event-reminder/event_2331", shadowOf(alarmPi2).savedIntent.dataString)
+
+        val snoozePi1 = EventReminderNotification.buildSnoozePendingIntent(app, stored1)
+        val snoozePi2 = EventReminderNotification.buildSnoozePendingIntent(app, stored2)
+        assertEquals("linkpoint://event-reminder/event_1000", shadowOf(snoozePi1).savedIntent.dataString)
+        assertEquals("linkpoint://event-reminder/event_2331", shadowOf(snoozePi2).savedIntent.dataString)
+
+        val alarmManager = app.getSystemService(AlarmManager::class.java)
+        val shadowAlarm = shadowOf(alarmManager)
+        assertEquals(2, shadowAlarm.scheduledAlarms.size)
+
+        assertTrue(EventReminderNotification.post(app, stored1))
+        assertTrue(EventReminderNotification.post(app, stored2))
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = shadowOf(nm)
+        assertEquals(2, shadowNm.allNotifications.size)
+
+        // Canceling event_1000 must leave event_2331's alarm, store record, and notification intact.
+        EventReminderScheduler.cancelReminder(app, "event_1000")
+        assertNull(EventReminderStore.findById(app, "event_1000"))
+        assertNotNull(EventReminderStore.findById(app, "event_2331"))
+        assertEquals(1, shadowAlarm.scheduledAlarms.size)
+        assertEquals(1, shadowNm.allNotifications.size)
+    }
+
+    @Test
+    fun legacyJsonMigrationAssignsMonotonicNumericIdsAndDefaultsRawLocation() {
+        val nowMs = 1_800_000_000_000L
+        val legacyArray = JSONArray().apply {
+            put(
+                JSONObject().apply {
+                    put("id", "event_1000")
+                    put("title", "Legacy One")
+                    put("regionName", "LegacySim")
+                    put("localX", 128)
+                    put("localY", 128)
+                    put("localZ", 25)
+                    put("slurl", "secondlife://LegacySim/128/128/25")
+                    put("startTimeUtcMs", nowMs + 60L * 60_000L)
+                    put("endTimeUtcMs", nowMs + 120L * 60_000L)
+                    put("leadTimeMinutes", 15)
+                    put("triggerAtUtcMs", nowMs + 45L * 60_000L)
+                },
+            )
+            put(
+                JSONObject().apply {
+                    put("id", "event_2331")
+                    put("title", "Legacy Two")
+                    put("regionName", "LegacySim")
+                    put("localX", 64)
+                    put("localY", 64)
+                    put("localZ", 25)
+                    put("slurl", "secondlife://LegacySim/64/64/25")
+                    put("startTimeUtcMs", nowMs + 90L * 60_000L)
+                    put("endTimeUtcMs", nowMs + 150L * 60_000L)
+                    put("leadTimeMinutes", 15)
+                    put("triggerAtUtcMs", nowMs + 75L * 60_000L)
+                },
+            )
+        }
+        app.getSharedPreferences(EventReminderStore.PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(EventReminderStore.KEY_REMINDERS_JSON, legacyArray.toString())
+        }
+
+        val migrated = EventReminderStore.loadAll(app)
+        assertEquals(2, migrated.size)
+        assertTrue(migrated.all { it.numericId > 0 })
+        assertNotEquals(migrated[0].numericId, migrated[1].numericId)
+        assertTrue(migrated.all { it.rawLocation.isEmpty() && it.deliveredAtUtcMs == 0L })
+
+        val next = EventReminderStore.upsertAndReturn(
+            app,
+            ScheduledEventReminder(
+                id = "event_3000",
+                title = "New Event",
+                regionName = "NewSim",
+                localX = 10,
+                localY = 20,
+                localZ = 30,
+                slurl = "secondlife://NewSim/10/20/30",
+                startTimeUtcMs = nowMs + 120L * 60_000L,
+                endTimeUtcMs = nowMs + 180L * 60_000L,
+                leadTimeMinutes = 15,
+                triggerAtUtcMs = nowMs + 105L * 60_000L,
+            ),
+        )
+        assertTrue(next.numericId > migrated.maxOf { it.numericId })
+    }
+
+    @Test
+    fun bootRecoveryDeliversOverdueUpcomingRemindersOnceAndFallsBackToCatchUpAlarmWithoutPermission() {
+        val nowMs = 1_800_000_000_000L
+        val overdue = ScheduledEventReminder(
+            id = "overdue_1",
+            title = "Starting Soon Concert",
+            regionName = "Stage Island",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Stage%20Island/128/128/25",
+            startTimeUtcMs = nowMs + 10L * 60_000L,
+            endTimeUtcMs = nowMs + 70L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs - 5L * 60_000L,
+        )
+
+        val shadowApp = shadowOf(app)
+        shadowApp.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val _ = EventReminderStore.upsert(app, overdue)
+
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = shadowOf(nm)
+
+        val handledFirst = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs)
+        assertEquals(1, handledFirst)
+        assertEquals(1, shadowNm.allNotifications.size)
+        val afterFirst = requireNotNull(EventReminderStore.findById(app, "overdue_1"))
+        assertEquals(nowMs, afterFirst.deliveredAtUtcMs)
+
+        // Second boot recovery must not post a duplicate notification.
+        val handledSecond = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs + 10_000L)
+        assertEquals(0, handledSecond)
+        assertEquals(1, shadowNm.allNotifications.size)
+
+        // Without POST_NOTIFICATIONS, boot recovery schedules an immediate catch-up alarm fallback.
+        EventReminderStore.clearAllForTesting(app)
+        shadowApp.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val _ = EventReminderStore.upsert(app, overdue.copy(id = "overdue_no_perm"))
+        val alarmManager = app.getSystemService(AlarmManager::class.java)
+        val shadowAlarm = shadowOf(alarmManager)
+
+        val handledFallback = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs)
+        assertEquals(1, handledFallback)
+        assertEquals(1, shadowAlarm.scheduledAlarms.size)
+        assertEquals(nowMs + 1_000L, shadowAlarm.scheduledAlarms.first().triggerAtMs)
+    }
+
+    @Test
+    fun openSimGridHostIsPreservedInManualGroupNoticeAndReminderDrafts() {
+        val manualDraft = EventCalendarIntents.fromManualEvent(
+            title = "OSGrid Builder Jam",
+            startAt = Instant.parse("2027-04-01T18:00:00Z"),
+            durationMinutes = 45L,
+            where = "hop://grid.osgrid.org:8002/Wright%20Plaza/128/128/25",
+            details = "OpenSim meetup",
+            id = "osgrid_1",
+        )
+        assertEquals("Wright Plaza", manualDraft.regionName)
+        assertEquals("hop://grid.osgrid.org:8002/Wright%20Plaza/128/128/25", manualDraft.slurl)
+        assertEquals("", manualDraft.webSlurl)
+        assertFalse(manualDraft.descriptionWithSlurls().contains("maps.secondlife.com"))
+
+        val notice = GroupNotice(
+            id = UUID.fromString("22222222-3333-4444-5555-666666666666"),
+            groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            groupName = "OpenSim Builders",
+            senderName = "Host",
+            subject = "OSGrid Workshop 2027-04-02 19:00 UTC",
+            body = "Join us on OSGrid at hop://grid.osgrid.org:8002/Wright%20Plaza/64/96/30!",
+            timestampMs = 1_700_000_000_000L,
+        )
+        val noticeDraft = EventCalendarIntents.fromGroupNotice(
+            notice = notice,
+            defaultZone = ZoneOffset.UTC,
+            now = Instant.parse("2027-04-01T00:00:00Z"),
+        )
+        assertEquals("Wright Plaza", noticeDraft.regionName)
+        assertEquals("hop://grid.osgrid.org:8002/Wright%20Plaza/64/96/30", noticeDraft.slurl)
+        assertEquals("", noticeDraft.webSlurl)
+
+        val reminder = ScheduledEventReminder.fromDraft(manualDraft, ReminderLeadTime.MINUTES_15, nowMs = 1_700_000_000_000L)
+        val restored = EventCalendarIntents.fromReminder(reminder)
+        assertEquals("hop://grid.osgrid.org:8002/Wright%20Plaza/128/128/25", restored.slurl)
+        assertEquals("", restored.webSlurl)
+
+        var resolvedGrid: String? = null
+        val router = ViewerUriRouter(
+            object : ViewerUriRouteTarget {
+                override val isConnected: Boolean = false
+                override val customGrids = emptyList<app.linkpoint.core.login.Grid>()
+                override fun onRecordBreadcrumb(category: String, message: String) {}
+                override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
+                    resolvedGrid = resolvedGridKey
+                }
+                override fun onConfirmTeleport(destination: SlurlDestination) {}
+                override fun onOpenWorldMap(destination: SlurlDestination) {}
+                override fun onOpenProfile(agentId: UUID) {}
+                override fun onOpenIm(agentId: UUID) {}
+                override fun onOpenGroupProfile(groupId: UUID) {}
+                override fun onOpenGroupChat(groupId: UUID) {}
+                override fun onOpenParcelInfo(parcelId: UUID) {}
+                override fun onConfirmChatCommand(channel: Int, message: String) {}
+                override fun onOpenWebUrlCaution(url: String, host: String, sourceLabel: String?) {}
+            },
+        )
+        assertTrue(router.route(restored.slurl))
+        assertEquals("osgrid", resolvedGrid)
+    }
+
+    @Test
+    fun fromGroupNoticeExtractsInlineHttpsMapAndWorldMapLinksFromMultiWordProse() {
+        val httpsMapNotice = GroupNotice(
+            id = UUID.fromString("33333333-4444-5555-6666-777777777777"),
+            groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            groupName = "Reef Explorers",
+            senderName = "Guide",
+            subject = "Dive Trip 2027-05-01 20:00 UTC",
+            body = "Read notes at https://example.com/schedule then teleport via https://maps.secondlife.com/secondlife/Coral%20Reef/50/60/25.",
+            timestampMs = 1_700_000_000_000L,
+        )
+        val mapDraft = EventCalendarIntents.fromGroupNotice(
+            notice = httpsMapNotice,
+            defaultZone = ZoneOffset.UTC,
+            now = Instant.parse("2027-04-20T00:00:00Z"),
+        )
+        assertEquals("Coral Reef", mapDraft.regionName)
+        assertEquals(50, mapDraft.localX)
+        assertEquals(60, mapDraft.localY)
+        assertEquals(25, mapDraft.localZ)
+        assertEquals("secondlife://Coral%20Reef/50/60/25", mapDraft.slurl)
+        assertEquals("https://maps.secondlife.com/secondlife/Coral%20Reef/50/60/25", mapDraft.webSlurl)
+
+        val worldMapNotice = GroupNotice(
+            id = UUID.fromString("44444444-5555-6666-7777-888888888888"),
+            groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            groupName = "Starlight Club",
+            senderName = "Host",
+            subject = "Stargazing 2027-05-02 21:00 UTC",
+            body = "Find us on the map at secondlife:///app/worldmap/Starlight%20Bay/10/20/30!",
+            timestampMs = 1_700_000_000_000L,
+        )
+        val worldMapDraft = EventCalendarIntents.fromGroupNotice(
+            notice = worldMapNotice,
+            defaultZone = ZoneOffset.UTC,
+            now = Instant.parse("2027-04-20T00:00:00Z"),
+        )
+        assertEquals("Starlight Bay", worldMapDraft.regionName)
+        assertEquals(10, worldMapDraft.localX)
+        assertEquals(20, worldMapDraft.localY)
+        assertEquals(30, worldMapDraft.localZ)
+    }
+
+    @Test
+    fun fromEventDirectoryInfoReturnsNullWhenDateUtcIsMissing() {
+        val unknownDateInfo = EventDirectoryInfo(
+            eventId = 999L,
+            creator = "Host",
+            name = "TBD Event",
+            category = "General",
+            description = "Date not yet announced",
+            date = "",
+            dateUtc = 0L,
+            durationMinutes = 60L,
+            cover = 0L,
+            amount = 0L,
+            simName = "Mystery Sim",
+            globalX = 256.0 * 1000 + 128.0,
+            globalY = 256.0 * 1000 + 128.0,
+            globalZ = 25.0,
+            eventFlags = 0L,
+        )
+        assertNull(EventCalendarIntents.fromEventDirectoryInfo(unknownDateInfo))
+    }
+
+    @Test
+    fun shortDurationsBelowFifteenMinutesArePreservedDownToOneMinute() {
+        val start = Instant.parse("2027-06-01T15:00:00Z")
+        val fiveMinDraft = EventCalendarIntents.fromManualEvent(
+            title = "Quick Standup",
+            startAt = start,
+            durationMinutes = 5L,
+            where = "Sandbox",
+            details = "5 minute sync",
+            id = "short_5",
+        )
+        assertEquals(5L * 60_000L, fiveMinDraft.endTimeUtcMs - fiveMinDraft.startTimeUtcMs)
+
+        val icsEvent = fiveMinDraft.toIcsEvent()
+        assertEquals(5L * 60_000L, icsEvent.end.toEpochMilli() - icsEvent.start.toEpochMilli())
+
+        val reminder = ScheduledEventReminder.fromDraft(fiveMinDraft, ReminderLeadTime.MINUTES_15, nowMs = start.toEpochMilli() - 30L * 60_000L)
+        assertEquals(5L * 60_000L, reminder.endTimeUtcMs - reminder.startTimeUtcMs)
+
+        val roundTripped = requireNotNull(ScheduledEventReminder.fromJson(reminder.toJson()))
+        assertEquals(5L * 60_000L, roundTripped.endTimeUtcMs - roundTripped.startTimeUtcMs)
+
+        val dirInfo = EventDirectoryInfo(
+            eventId = 55L,
+            creator = "Host",
+            name = "Lightning Talk",
+            category = "Education",
+            description = "5 minute talk",
+            date = "2027-06-01 15:00:00",
+            dateUtc = start.epochSecond,
+            durationMinutes = 5L,
+            cover = 0L,
+            amount = 0L,
+            simName = "Sandbox",
+            globalX = 256.0 * 1000 + 128.0,
+            globalY = 256.0 * 1000 + 128.0,
+            globalZ = 25.0,
+            eventFlags = 0L,
+        )
+        val dirDraft = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(dirInfo))
+        assertEquals(5L * 60_000L, dirDraft.endTimeUtcMs - dirDraft.startTimeUtcMs)
+
+        val zeroDraft = EventCalendarIntents.fromManualEvent(
+            title = "Floor Check",
+            startAt = start,
+            durationMinutes = 0L,
+            where = "Sandbox",
+            details = "",
+            id = "short_1",
+        )
+        assertEquals(60_000L, zeroDraft.endTimeUtcMs - zeroDraft.startTimeUtcMs)
+    }
+
+    @Test
+    fun rawLocationRoundTripsThroughReminderPersistenceAndFromReminder() {
+        val start = Instant.parse("2027-07-01T18:00:00Z")
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Discord + In-World Afterparty",
+            startAt = start,
+            durationMinutes = 30L,
+            where = "https://example.com/club-venue",
+            details = "Free-form location",
+            id = "raw_loc_1",
+        )
+        assertEquals("", draft.regionName)
+        assertEquals("https://example.com/club-venue", draft.rawLocation)
+
+        val reminder = ScheduledEventReminder.fromDraft(draft, ReminderLeadTime.MINUTES_15, nowMs = start.toEpochMilli() - 60L * 60_000L)
+        val _ = EventReminderStore.upsert(app, reminder)
+        val reloaded = requireNotNull(EventReminderStore.findById(app, "raw_loc_1"))
+        assertEquals("https://example.com/club-venue", reloaded.rawLocation)
+
+        val rebuilt = EventCalendarIntents.fromReminder(reloaded)
+        assertEquals("https://example.com/club-venue", rebuilt.rawLocation)
+        assertEquals("https://example.com/club-venue", rebuilt.locationLabel())
     }
 }

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.calendar.EventReminderDeliveryResult
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
@@ -29,7 +30,7 @@ class EventReminderReceiver : BroadcastReceiver() {
                 val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull()
                 val isBusy = appHost?.session?.doNotDisturb?.value == true
                 val isInForeground = appHost?.appInForeground?.value == true
-                val _ = EventReminderNotification.deliver(
+                val result = EventReminderNotification.deliver(
                     context = context,
                     reminder = reminder,
                     isEnabled = isEnabled,
@@ -37,6 +38,11 @@ class EventReminderReceiver : BroadcastReceiver() {
                     isInForeground = isInForeground,
                     playForegroundChime = { appHost?.playEventReminderForegroundChime() },
                 )
+                val delivered = result == EventReminderDeliveryResult.FOREGROUND_CHIME ||
+                    result == EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
+                if (delivered && persisted != null) {
+                    val _ = EventReminderStore.markDelivered(context, reminderId)
+                }
             }
 
             ACTION_SNOOZE_REMINDER -> {

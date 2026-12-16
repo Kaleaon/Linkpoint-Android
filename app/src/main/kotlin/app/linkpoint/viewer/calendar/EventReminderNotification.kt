@@ -40,7 +40,25 @@ object EventReminderNotification {
     private const val TELEPORT_REQUEST_CODE_BASE = 650_000
     private const val SNOOZE_REQUEST_CODE_BASE = 700_000
 
-    fun notificationIdFor(reminderId: String): Int = NOTIFICATION_ID_BASE + (reminderId.hashCode() and NOTIFICATION_ID_MASK)
+    fun notificationIdFor(reminder: ScheduledEventReminder): Int = notificationIdFor(reminder.id, reminder.numericId)
+
+    fun notificationIdFor(reminderId: String, numericId: Int = 0): Int = if (numericId > 0) {
+        NOTIFICATION_ID_BASE + numericId
+    } else {
+        NOTIFICATION_ID_BASE + (reminderId.hashCode() and NOTIFICATION_ID_MASK)
+    }
+
+    private fun teleportRequestCode(reminder: ScheduledEventReminder): Int = if (reminder.numericId > 0) {
+        TELEPORT_REQUEST_CODE_BASE + reminder.numericId
+    } else {
+        TELEPORT_REQUEST_CODE_BASE + (reminder.id.hashCode() and NOTIFICATION_ID_MASK)
+    }
+
+    private fun snoozeRequestCode(reminder: ScheduledEventReminder): Int = if (reminder.numericId > 0) {
+        SNOOZE_REQUEST_CODE_BASE + reminder.numericId
+    } else {
+        SNOOZE_REQUEST_CODE_BASE + (reminder.id.hashCode() and NOTIFICATION_ID_MASK)
+    }
 
     /**
      * Ensures the versioned [BackgroundNotificationChannel.EVENT_REMINDERS] channel is registered
@@ -92,7 +110,9 @@ object EventReminderNotification {
         val intent = if (reminder.slurl.isNotBlank()) {
             Intent(Intent.ACTION_VIEW, reminder.slurl.toUri(), context, MainActivity::class.java)
         } else {
-            Intent(context, MainActivity::class.java)
+            Intent(context, MainActivity::class.java).apply {
+                data = EventReminderScheduler.reminderIntentUri(reminder.id)
+            }
         }.apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -100,10 +120,9 @@ object EventReminderNotification {
                     Intent.FLAG_ACTIVITY_SINGLE_TOP,
             )
         }
-        val requestCode = TELEPORT_REQUEST_CODE_BASE + (reminder.id.hashCode() and NOTIFICATION_ID_MASK)
         return PendingIntent.getActivity(
             context,
-            requestCode,
+            teleportRequestCode(reminder),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -116,12 +135,12 @@ object EventReminderNotification {
     ): PendingIntent {
         val intent = Intent(context, EventReminderReceiver::class.java).apply {
             action = EventReminderReceiver.ACTION_SNOOZE_REMINDER
+            data = EventReminderScheduler.reminderIntentUri(reminder.id)
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, reminder.id)
         }
-        val requestCode = SNOOZE_REQUEST_CODE_BASE + (reminder.id.hashCode() and NOTIFICATION_ID_MASK)
         return PendingIntent.getBroadcast(
             context,
-            requestCode,
+            snoozeRequestCode(reminder),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -155,7 +174,6 @@ object EventReminderNotification {
             .setContentTitle(reminder.title)
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
-            .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setSilent(silent)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
@@ -184,7 +202,7 @@ object EventReminderNotification {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         val notification = buildNotification(context, reminder, zoneId, silent = silent)
         return try {
-            nm.notify(notificationIdFor(reminder.id), notification)
+            nm.notify(notificationIdFor(reminder), notification)
             true
         } catch (_: SecurityException) {
             false
@@ -223,8 +241,8 @@ object EventReminderNotification {
     }
 
     /** Cancels any active notification for [reminderId]. */
-    fun cancel(context: Context, reminderId: String) {
+    fun cancel(context: Context, reminderId: String, numericId: Int = 0) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val _ = runCatching { nm.cancel(notificationIdFor(reminderId)) }
+        val _ = runCatching { nm.cancel(notificationIdFor(reminderId, numericId)) }
     }
 }
