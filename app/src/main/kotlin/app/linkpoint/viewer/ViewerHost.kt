@@ -2572,12 +2572,13 @@ class ViewerHost(
      * live power/thermal telemetry from [displayPowerMonitor], and reduced-motion preference.
      */
     val uiEffectsState: StateFlow<UiEffectsState> = combine(
-        crtEffectsEnabled,
-        glassEffectsEnabled,
+        combine(crtEffectsEnabled, glassEffectsEnabled, layout) { crtPref, glassPref, layoutKey ->
+            Triple(crtPref, glassPref, layoutKey)
+        },
         deviceTierState,
         displayPowerMonitor.telemetry,
         reduceMotionEnabled,
-    ) { crtPref, glassPref, tier, telemetry, reduceMotion ->
+    ) { (crtPref, glassPref, layoutKey), tier, telemetry, reduceMotion ->
         val effectiveHardwareTier = if (tier == DeviceTier.CONSTRAINED) {
             DeviceHardwareTier.CONSTRAINED
         } else {
@@ -2589,6 +2590,7 @@ class ViewerHost(
             hardwareTier = effectiveHardwareTier,
             powerState = telemetry.powerState,
             reducedMotion = reduceMotion,
+            motionProfile = LayoutPacks.byKey(layoutKey).motionProfile,
         )
     }.stateIn(
         scope = scope,
@@ -2603,6 +2605,7 @@ class ViewerHost(
             },
             powerState = displayPowerMonitor.telemetry.value.powerState,
             reducedMotion = prefs.reduceMotionEnabled,
+            motionProfile = LayoutPacks.byKey(prefs.layoutKey).motionProfile,
         ),
     )
 
