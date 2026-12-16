@@ -4415,8 +4415,8 @@ class WorldRenderer(
                 worldCenterPosOf = { it.worldCenterPos },
                 worldHalfExtentsOf = { it.worldHalfExtents },
                 scaleOf = { it.appliedScale },
-                updateFaceVertices = { gpuFace, vertexCount, positions, normals, uvs, boundsMinMax ->
-                    Geometry.updateVertices(engine, gpuFace, vertexCount, positions, normals, uvs, boundsMinMax)
+                updateFaceVertices = { gpuFace, vertexCount, positions, normals, uvs, indices, boundsMinMax ->
+                    Geometry.updateVertices(engine, gpuFace, vertexCount, positions, normals, uvs, indices, boundsMinMax)
                 },
                 onObjectBoundsUpdated = { d, minX, minY, minZ, maxX, maxY, maxZ ->
                     val ri = rm.getInstance(d.entity)
@@ -8452,7 +8452,7 @@ internal object FilamentFlexiStepper {
         worldCenterPosOf: (D) -> Vec3,
         worldHalfExtentsOf: (D) -> Vec3,
         scaleOf: (D) -> Vec3,
-        updateFaceVertices: (F, Int, FloatArray, FloatArray, FloatArray, FloatArray) -> Boolean,
+        updateFaceVertices: (F, Int, FloatArray, FloatArray, FloatArray, IntArray, FloatArray) -> Boolean,
         onObjectBoundsUpdated: (D, Float, Float, Float, Float, Float, Float) -> Unit,
     ): Int {
         if (flexDrawnIds.isEmpty()) return 0
@@ -8501,7 +8501,7 @@ internal object FilamentFlexiStepper {
                 if (n <= 0) continue
                 scratch.ensureCapacity(n)
                 val written = flex.deformFaceInto(baseFace, elapsedSeconds, scratch.positions, scratch.normals)
-                if (!updateFaceVertices(faces[i], written, scratch.positions, scratch.normals, baseFace.uvs, bounds)) {
+                if (!updateFaceVertices(faces[i], written, scratch.positions, scratch.normals, baseFace.uvs, baseFace.indices, bounds)) {
                     continue
                 }
                 minX = minOf(minX, bounds[0])
