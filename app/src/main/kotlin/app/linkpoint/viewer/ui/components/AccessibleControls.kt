@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -2160,7 +2159,7 @@ fun ThemedLabeledSlider(
                                 },
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = MaterialTheme.shapes.small,
                                 color = cs.surfaceContainerLowest,
                                 border = BorderStroke(
                                     width = 1.dp,
@@ -2212,7 +2211,7 @@ fun ThemedLabeledSlider(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = cs.surfaceContainer,
                         border = BorderStroke(
                             width = 1.dp,
@@ -2263,7 +2262,7 @@ fun ThemedLabeledSlider(
                             ),
                     )
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = cs.surfaceContainer,
                         border = BorderStroke(
                             width = 1.dp,
@@ -2410,7 +2409,7 @@ fun ThemedLabeledSlider(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = cs.surfaceContainer,
                         border = BorderStroke(
                             width = 1.dp,
@@ -2465,7 +2464,7 @@ fun ThemedLabeledSlider(
                             ),
                     )
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = cs.surfaceContainer,
                         border = BorderStroke(
                             width = 1.dp,

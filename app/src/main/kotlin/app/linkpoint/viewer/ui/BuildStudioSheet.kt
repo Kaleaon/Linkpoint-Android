@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -2764,7 +2763,7 @@ private fun AxisNudgeRowChrome(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainer,
             border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
@@ -2786,7 +2785,7 @@ private fun AxisNudgeRowChrome(
         }
         fieldContent(Modifier.weight(1f))
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainer,
             border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
@@ -2837,7 +2836,7 @@ private fun AxisNudgeStackedChrome(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainer,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier.weight(1f),
@@ -2860,7 +2859,7 @@ private fun AxisNudgeStackedChrome(
                 }
             }
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainer,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier.weight(1f),
