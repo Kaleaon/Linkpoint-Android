@@ -304,6 +304,7 @@ internal fun CustomThemeStudioTabContent(
                 },
                 singleLine = true,
                 placeholder = { Text(stringResource(R.string.theme_studio_name_placeholder)) },
+                accessibilityLabel = stringResource(R.string.theme_studio_name_label),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
