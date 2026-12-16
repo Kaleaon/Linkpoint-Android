@@ -177,7 +177,6 @@ string:commerce_grid_search_region_chip
 string:commerce_grid_search_teleport
 string:dest_guide_open_teleport
 string:dest_teleport_go
-string:dest_teleport_title
 string:frame_rate_cap_auto
 string:group_member_status_unknown
 string:inventory_properties_sale_original

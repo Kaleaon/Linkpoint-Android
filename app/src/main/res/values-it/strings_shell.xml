@@ -66,15 +66,8 @@
     <string name="dest_offline_grid_oar_runtime_status">Stato del simulatore: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Layout sandbox a regione singola incluso</string>
     <string name="dest_offline_grid_oar_title">Stato del mondo OAR</string>
-    <string name="dest_teleport_clear_history">Cancella cronologia</string>
     <string name="dest_teleport_go">Teletrasporta</string>
-    <string name="dest_teleport_landmarks_empty">Nessun segnalibro ancora caricato nell\'inventario.</string>
-    <string name="dest_teleport_landmarks_heading">Segnalibri (%1$d)</string>
-    <string name="dest_teleport_recent_empty">Nessun teletrasporto recente registrato.</string>
-    <string name="dest_teleport_recent_heading">Cronologia teletrasporti recenti (%1$d)</string>
     <string name="dest_teleport_slurl_label">Regione, SLurl o Regione/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, posizioni recenti e segnalibri</string>
-    <string name="dest_teleport_title">Teletrasporto</string>
     <string name="dest_transactions_subtitle">Saldo in tempo reale e registro trasferimenti della sessione</string>
     <string name="dest_transactions_title">Transazioni L$</string>
     <string name="dev_open_grid_console">Apri console telemetria grid</string>
