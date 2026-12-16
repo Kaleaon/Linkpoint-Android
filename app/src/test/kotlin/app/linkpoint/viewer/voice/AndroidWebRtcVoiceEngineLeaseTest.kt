@@ -278,7 +278,7 @@ class AndroidWebRtcVoiceEngineLeaseTest {
     }
 
     @Test
-    fun transientAndDuckFocusLossMuteSpeakerOnceAndGainRestoresModeAndRoutingBeforeUnmuting() {
+    fun transientFocusLossMutesSpeakerBeforeReleasingModeAndDuckKeepsVoiceActive() {
         val events = mutableListOf<String>()
         val muteCalls = mutableListOf<Boolean>()
         val bridge = object : VoiceAudioFocusController.AudioBridge by RecordingAudioBridge(
@@ -300,6 +300,10 @@ class AndroidWebRtcVoiceEngineLeaseTest {
             override fun setCommunicationDeviceByType(type: Int): Boolean {
                 events += "setCommDevice:$type"
                 return true
+            }
+
+            override fun clearCommunicationDevice() {
+                events += "clearCommDevice"
             }
 
             fun dispatchFocusChange(change: Int) {
@@ -325,11 +329,20 @@ class AndroidWebRtcVoiceEngineLeaseTest {
         assertFalse(leaseManager.isSpeakerMuted)
         assertTrue(muteCalls.isEmpty())
 
-        // AUDIOFOCUS_LOSS_TRANSIENT mutes speaker once and marks focus muted.
+        // AUDIOFOCUS_LOSS_TRANSIENT mutes speaker strictly before clearing communication device and restoring MODE_NORMAL.
+        events.clear()
         bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         assertTrue(lease.isFocusMuted)
         assertTrue(leaseManager.isSpeakerMuted)
         assertEquals(listOf(true), muteCalls)
+        assertEquals(
+            listOf(
+                "setSpeakerMute:true",
+                "clearCommDevice",
+                "setMode:${AudioManager.MODE_NORMAL}",
+            ),
+            events,
+        )
 
         // AUDIOFOCUS_GAIN restores MODE_IN_COMMUNICATION and routing strictly before unmuting speaker.
         events.clear()
@@ -346,16 +359,27 @@ class AndroidWebRtcVoiceEngineLeaseTest {
             events,
         )
 
-        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK also mutes speaker once and marks focus muted.
+        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK keeps voice active and unmuted without changing mode or routing.
         muteCalls.clear()
+        events.clear()
         bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
-        assertTrue(lease.isFocusMuted)
-        assertTrue(leaseManager.isSpeakerMuted)
-        assertEquals(listOf(true), muteCalls)
+        assertFalse(lease.isFocusMuted)
+        assertTrue(leaseManager.controller.isFocusDucked)
+        assertFalse(leaseManager.isSpeakerMuted)
+        assertTrue(muteCalls.isEmpty())
+        assertTrue(events.isEmpty())
+
+        // AUDIOFOCUS_GAIN after ducking clears isFocusDucked without mutating mode, routing, or speaker mute.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(leaseManager.controller.isFocusDucked)
+        assertFalse(lease.isFocusMuted)
+        assertFalse(leaseManager.isSpeakerMuted)
+        assertTrue(muteCalls.isEmpty())
+        assertTrue(events.isEmpty())
 
         lease.release()
         assertFalse(leaseManager.isSpeakerMuted)
-        assertEquals(listOf(true, false), muteCalls)
+        assertTrue(muteCalls.isEmpty())
     }
 
     @Test

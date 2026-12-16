@@ -1414,7 +1414,7 @@ class Materials(
     }
 
     /**
-     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.world.shared.RenderMemoryBudget]
+     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.MemoryBudgetProfile]
      * and retire excess oldest instances for safe reclamation by [reclaimUnusedRetired].
      *
      * Must be invoked on the Filament render thread.
@@ -1744,7 +1744,7 @@ class Materials(
             primLit.createInstance().also { mi ->
                 applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
                 mi.setParameter("uGlow", app.glow)
-                applyCachedLitGlobals(mi, includeFog = false)
+                applyCachedLitGlobals(mi, includeFog = true)
             }
         }
     }
@@ -1955,19 +1955,18 @@ class Materials(
 
     /**
      * The water-fog uniforms (design §6, underwater bullet; session 247,
-     * E-4): pushes the per-sync fog parameters into every cached blend (unlit
-     * transparent) and masked-lit instance — the two materials that carry the
-     * fog term (`prim_blend.mat`, `prim_lit_mask.mat`). Eye position is read
-     * directly in-shader via Filament's built-in `getWorldCameraPosition()`, so
-     * camera movement never triggers a uniform broadcast. `WorldRenderer.syncEnvironment`
-     * calls this beside [relight] when environment fog state updates; newly
-     * created instances inherit the cached values immediately via
-     * [fogStateCache]. The `instances` map mixes opaque (`prim`) and blend
-     * (`primBlend`) instances, so only blend instances take the fog uniforms —
-     * setting a parameter a material does not declare would spam Filament's
-     * log. The opaque lit instances take none: the viewer fogs no opaque
-     * object directly (`materialF` non-BLEND never calls
-     * `applySkyAndWaterFog`).
+     * E-4): pushes the per-sync fog parameters into every cached unlit-blend,
+     * lit (`prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`), and
+     * terrain (`terrain.mat`) instance — all materials that carry the
+     * per-material underwater fog term. Eye position is read directly in-shader
+     * via Filament's built-in `getWorldCameraPosition()`, so camera movement
+     * never triggers a uniform broadcast. `WorldRenderer.syncEnvironment` calls
+     * this beside [relight] when environment fog state updates; newly created
+     * instances inherit the cached values immediately via [fogStateCache]. The
+     * `instances` map mixes opaque (`prim`) and blend (`primBlend`) instances,
+     * so only non-HUD blend instances take the fog uniforms — setting a
+     * parameter a material does not declare would spam Filament's log, and
+     * opaque unlit/HUD `prim.mat` carries no water fog term.
      */
     private fun applyCachedLitGlobals(mi: MaterialInstance, includeFog: Boolean) {
         if (projectorState.hasAppliedProjector) {
@@ -2004,13 +2003,7 @@ class Materials(
             if (key.blend && !key.hud) applyFogParams(mi, l)
         }
         for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
-        for (mi in litMaskedInstances.values) applyFogParams(mi, l)
-        for (mi in retiredLitMaskedInstances) applyFogParams(mi, l)
-        for (mi in litBlendInstances.values) applyFogParams(mi, l)
-        for (mi in retiredLitBlendInstances) applyFogParams(mi, l)
-        terrainInstance?.let { mi ->
-            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
-        }
+        forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting) {

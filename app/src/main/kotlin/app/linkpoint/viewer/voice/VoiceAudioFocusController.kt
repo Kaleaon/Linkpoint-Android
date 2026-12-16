@@ -107,6 +107,9 @@ class VoiceAudioFocusController internal constructor(
     private var scoRequested: Boolean = false
 
     @Volatile
+    private var routingSuspended: Boolean = false
+
+    @Volatile
     private var defaultHandheldSpeaker: Boolean = defaultHandheldSpeaker
 
     @Volatile
@@ -114,6 +117,10 @@ class VoiceAudioFocusController internal constructor(
 
     @Volatile
     var isFocusMuted: Boolean = false
+        private set
+
+    @Volatile
+    var isFocusDucked: Boolean = false
         private set
 
     @Volatile
@@ -145,21 +152,27 @@ class VoiceAudioFocusController internal constructor(
         }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             isFocusMuted = true
+            isFocusDucked = false
+            routingSuspended = false
             acquired.set(false)
             return false
         }
         isFocusMuted = false
+        isFocusDucked = false
+        routingSuspended = false
         setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         val _ = runCatching { bridge.registerAudioBecomingNoisyReceiver { onAudioBecomingNoisy() } }
 
         if (sdkInt >= Build.VERSION_CODES.S) {
             val _ = runCatching {
                 bridge.registerCommunicationDeviceListener { type ->
-                    activeCommunicationDeviceType = type
-                    publishRoutingState(
-                        devices = runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList()),
-                        activeType = type,
-                    )
+                    if (acquired.get() && !isFocusMuted) {
+                        activeCommunicationDeviceType = type
+                        publishRoutingState(
+                            devices = runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList()),
+                            activeType = type,
+                        )
+                    }
                 }
             }
             val _ = runCatching { bridge.registerAudioDeviceCallback { refreshCommunicationRouting() } }
@@ -184,7 +197,7 @@ class VoiceAudioFocusController internal constructor(
         if (!acquired.get()) {
             return acquire()
         }
-        if (!isFocusMuted) return true
+        if (!isFocusMuted && !routingSuspended) return true
         val result = runCatching {
             bridge.requestAudioFocus { focusChange -> onAudioFocusChange(focusChange) }
         }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
@@ -192,6 +205,8 @@ class VoiceAudioFocusController internal constructor(
             return false
         }
         isFocusMuted = false
+        isFocusDucked = false
+        routingSuspended = false
         setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         if (sdkInt >= Build.VERSION_CODES.S) {
             refreshCommunicationRouting()
@@ -348,16 +363,13 @@ class VoiceAudioFocusController internal constructor(
         releaseInternal(externalLoss = false)
     }
 
-    private fun releaseInternal(externalLoss: Boolean) {
-        if (!acquired.compareAndSet(true, false)) return
+    private fun suspendRoutingAndMode() {
+        if (routingSuspended) return
+        routingSuspended = true
         activeCommunicationDeviceType = null
-        val _ = runCatching { bridge.unregisterAudioBecomingNoisyReceiver() }
-        val _ = runCatching { bridge.unregisterAudioDeviceCallback() }
         if (sdkInt >= Build.VERSION_CODES.S) {
-            val _ = runCatching { bridge.unregisterCommunicationDeviceListener() }
             val _ = runCatching { bridge.clearCommunicationDevice() }
         } else {
-            val _ = runCatching { bridge.unregisterScoStateReceiver() }
             if (scoRequested) {
                 scoRequested = false
                 val _ = runCatching { bridge.setBluetoothScoOn(false) }
@@ -365,9 +377,23 @@ class VoiceAudioFocusController internal constructor(
             }
             val _ = runCatching { bridge.setSpeakerphoneOn(previousSpeakerphoneOn) }
         }
-        val _ = runCatching { bridge.abandonAudioFocus(externalLoss = externalLoss) }
         setAudioMode(previousAudioMode)
         publishRoutingState(devices = emptyList(), activeType = null)
+    }
+
+    private fun releaseInternal(externalLoss: Boolean) {
+        if (!acquired.compareAndSet(true, false)) return
+        isFocusDucked = false
+        val _ = runCatching { bridge.unregisterAudioBecomingNoisyReceiver() }
+        val _ = runCatching { bridge.unregisterAudioDeviceCallback() }
+        if (sdkInt >= Build.VERSION_CODES.S) {
+            val _ = runCatching { bridge.unregisterCommunicationDeviceListener() }
+        } else {
+            val _ = runCatching { bridge.unregisterScoStateReceiver() }
+        }
+        suspendRoutingAndMode()
+        routingSuspended = false
+        val _ = runCatching { bridge.abandonAudioFocus(externalLoss = externalLoss) }
     }
 
     private fun setAudioMode(mode: Int) {
@@ -378,25 +404,35 @@ class VoiceAudioFocusController internal constructor(
     internal fun onAudioFocusChange(focusChange: Int) {
         if (!acquired.get()) return
         when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
-            -> {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                isFocusDucked = false
                 isFocusMuted = true
                 onFocusSuspended()
+                suspendRoutingAndMode()
+            }
+
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                isFocusDucked = true
             }
 
             AudioManager.AUDIOFOCUS_GAIN -> {
-                isFocusMuted = false
-                setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
-                if (sdkInt >= Build.VERSION_CODES.S) {
-                    refreshCommunicationRouting()
-                } else {
-                    refreshLegacyRouting()
+                val shouldRestore = isFocusMuted || routingSuspended
+                isFocusDucked = false
+                if (shouldRestore) {
+                    isFocusMuted = false
+                    routingSuspended = false
+                    setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
+                    if (sdkInt >= Build.VERSION_CODES.S) {
+                        refreshCommunicationRouting()
+                    } else {
+                        refreshLegacyRouting()
+                    }
+                    onFocusRestored()
                 }
-                onFocusRestored()
             }
 
             AudioManager.AUDIOFOCUS_LOSS -> {
+                isFocusDucked = false
                 isFocusMuted = true
                 onFocusSuspended()
                 releaseInternal(externalLoss = true)
@@ -408,7 +444,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     internal fun onAudioBecomingNoisy() {
-        if (!acquired.get()) return
+        if (!acquired.get() || isFocusMuted) return
         if (isHeadsetDeviceType(userPreferredDeviceType)) {
             userPreferredDeviceType = null
         }
@@ -439,7 +475,7 @@ class VoiceAudioFocusController internal constructor(
         state: Int,
         isInitialSticky: Boolean = false,
     ) {
-        if (isInitialSticky || !acquired.get() || sdkInt >= Build.VERSION_CODES.S) return
+        if (isInitialSticky || !acquired.get() || isFocusMuted || sdkInt >= Build.VERSION_CODES.S) return
         val devices = runCatching { bridge.getAvailableOutputDeviceDescriptors() }.getOrDefault(emptyList())
         when (state) {
             LegacyAudioApi26To30.SCO_AUDIO_STATE_CONNECTED -> {
@@ -495,7 +531,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     internal fun refreshCommunicationRouting() {
-        if (!acquired.get() || sdkInt < Build.VERSION_CODES.S) return
+        if (!acquired.get() || isFocusMuted || sdkInt < Build.VERSION_CODES.S) return
         val devices = queryCommunicationDescriptors()
         val types = devices.map { it.type }
         val userPref = userPreferredDeviceType
@@ -520,7 +556,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     internal fun refreshLegacyRouting() {
-        if (!acquired.get() || sdkInt >= Build.VERSION_CODES.S) return
+        if (!acquired.get() || isFocusMuted || sdkInt >= Build.VERSION_CODES.S) return
         val devices = queryOutputDescriptors()
         val outputs = devices.map { it.type }
         val hasBtSco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO in outputs && bridge.isBluetoothScoAvailableOffCall()
