@@ -994,17 +994,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         agents_path = fixture / "AGENTS.md"
         content = agents_path.read_text(encoding="utf-8")
-        target = "checkReleaseBuilds = false"
+        target = "checkReleaseBuilds = true"
         self.assertIn(target, content)
         agents_path.write_text(
-            content.replace(target, "checkReleaseBuilds = true", 1),
+            content.replace(target, "checkReleaseBuilds = false", 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "AGENTS.md: must document checkReleaseBuilds = false matching app/build.gradle.kts",
+            "AGENTS.md: must document checkReleaseBuilds = true matching app/build.gradle.kts",
             result.stderr,
         )
 
@@ -1026,58 +1026,28 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("must match reusable-verify.yml job app-build", result.stderr)
 
     def test_fails_when_non_lint_build_jobs_upload_lint_results(self) -> None:
-        synthetic_upload_step = (
-            "\n"
-            "      - name: Upload synthetic lint results\n"
-            "        if: failure()\n"
-            "        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0\n"
-            "        with:\n"
-            "          name: synthetic-lint-results-${{ github.run_attempt }}\n"
-            "          path: |\n"
-            "            app/build/reports/lint-results-*.*\n"
-            "          if-no-files-found: ignore\n"
-        )
-        reusable_anchor = (
-            "          :app:checkReleaseAarMetadata\n"
-            "          :app:assembleRelease\n"
-            "          --dependency-verification=strict\n"
-            "          --continue\n"
-            "          --build-cache\n"
-            "          --no-daemon\n"
-            "          --stacktrace\n"
-        )
-        publish_anchor = (
-            "      - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums\n"
-        )
-        cases = (
-            (
-                ".github/workflows/reusable-verify.yml",
-                "reusable-verify.yml (job app-build",
-                reusable_anchor,
-                reusable_anchor + synthetic_upload_step,
-            ),
-            (
-                ".github/workflows/publish.yml",
-                "publish.yml (job build",
-                publish_anchor,
-                synthetic_upload_step + "\n" + publish_anchor,
-            ),
-        )
-        for rel_path, expected_prefix, target, replacement in cases:
-            with self.subTest(workflow=rel_path):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                workflow_path = fixture / rel_path
-                content = workflow_path.read_text(encoding="utf-8")
-                self.assertIn(target, content)
-                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+        fixture = self._create_repo_fixture()
+        for rel_path in ("app/build.gradle.kts", "AGENTS.md"):
+            path = fixture / rel_path
+            content = path.read_text(encoding="utf-8")
+            self.assertIn("checkReleaseBuilds = true", content)
+            path.write_text(
+                content.replace("checkReleaseBuilds = true", "checkReleaseBuilds = false", 1),
+                encoding="utf-8",
+            )
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        for expected_prefix in (
+            "reusable-verify.yml (job app-build",
+            "publish.yml (job build",
+        ):
+            with self.subTest(expected_prefix=expected_prefix):
                 self.assertIn(expected_prefix, result.stderr)
-                self.assertIn(
-                    "non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false",
-                    result.stderr,
-                )
+        self.assertIn(
+            "non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false",
+            result.stderr,
+        )
 
     def test_fails_when_docs_claim_push_triggered_publishing(self) -> None:
         cases = (
