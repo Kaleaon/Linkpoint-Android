@@ -73,9 +73,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import kotlinx.coroutines.CancellationException
@@ -1063,7 +1065,7 @@ private fun ScriptPermissionSheetContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExperiencePermissionSheetContent(
+internal fun ExperiencePermissionSheetContent(
     host: ViewerHost,
     prompt: ExperiencePermissionPrompt,
     queueSize: Int,
@@ -1119,10 +1121,10 @@ private fun ExperiencePermissionSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "experience_permission_reconnecting_banner")
         } else if (!inlineError.isNullOrBlank()) {
-            Text(
-                text = inlineError,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = inlineError,
+                tone = StatusBadgeTone.ERROR,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("experience_permission_error"),
             )
         }
@@ -1158,12 +1160,33 @@ private fun ExperiencePermissionSheetContent(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+        val announcementText = stringResource(
+            R.string.system_dialog_experience_permission_announcement,
+            titleLabel,
+            ownerLabel,
+            explanationLabel,
+        )
+        val blockContentDescription = stringResource(
+            R.string.system_dialog_experience_block_cd,
+            titleLabel,
+            ownerLabel,
+        )
+        val ignoreContentDescription = stringResource(
+            R.string.system_dialog_experience_ignore_cd,
+            titleLabel,
+            ownerLabel,
+        )
+        val allowContentDescription = stringResource(
+            R.string.system_dialog_experience_allow_cd,
+            titleLabel,
+            ownerLabel,
+        )
         Text(
             text = explanationLabel,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.linkpointAssertiveAlert(
-                announcement = "Experience permission request for $titleLabel, owner $ownerLabel. $explanationLabel",
+                announcement = announcementText,
             ),
         )
         FlowRow(
@@ -1178,7 +1201,7 @@ private fun ExperiencePermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Block Experience $titleLabel (Owner: $ownerLabel)"
+                        contentDescription = blockContentDescription
                     }
                     .testTag("experience_permission_block"),
             ) {
@@ -1194,7 +1217,7 @@ private fun ExperiencePermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Ignore Experience $titleLabel (Owner: $ownerLabel)"
+                        contentDescription = ignoreContentDescription
                     }
                     .testTag("experience_permission_ignore"),
             ) {
@@ -1206,7 +1229,7 @@ private fun ExperiencePermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Allow Experience $titleLabel (Owner: $ownerLabel)"
+                        contentDescription = allowContentDescription
                     }
                     .testTag("experience_permission_allow"),
             ) {

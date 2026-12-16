@@ -3,14 +3,14 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.io.IOException
 import java.util.EnumSet
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Thrown by [InventoryRepository.deleteItemsWithVersions] / [InventoryRepository.deleteItems] when
@@ -114,10 +114,18 @@ class InventoryRepository(
     suspend fun moveCategory(
         folderId: String,
         targetFolderId: String,
+        sourceParentFolderId: String? = null,
     ): String = withFallback(
         operation = AisOperation.MOVE_CATEGORY,
         aisCall = { it.moveCategory(folderId, targetFolderId) },
-        udpCall = { udpDataSource.moveFolder(folderId, targetFolderId).also { onUdpFolderMutated?.invoke(targetFolderId) } },
+        udpCall = {
+            udpDataSource.moveFolder(folderId, targetFolderId).also {
+                if (sourceParentFolderId != null && sourceParentFolderId != targetFolderId) {
+                    onUdpFolderMutated?.invoke(sourceParentFolderId)
+                }
+                onUdpFolderMutated?.invoke(targetFolderId)
+            }
+        },
     )
 
     suspend fun createFolder(
@@ -142,10 +150,19 @@ class InventoryRepository(
         udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType).also { onUdpFolderMutated?.invoke(folderId) } },
     )
 
-    suspend fun deleteFolder(folderId: String): Boolean = withFallback(
+    suspend fun deleteFolder(
+        folderId: String,
+        parentFolderId: String? = null,
+    ): Boolean = withFallback(
         operation = AisOperation.DELETE_FOLDER,
         aisCall = { it.deleteFolder(folderId) },
-        udpCall = { udpDataSource.deleteFolder(folderId) },
+        udpCall = {
+            udpDataSource.deleteFolder(folderId).also { deleted ->
+                if (deleted && parentFolderId != null) {
+                    onUdpFolderMutated?.invoke(parentFolderId)
+                }
+            }
+        },
     )
 
     suspend fun purgeFolder(folderId: String): Boolean = withFallback(
@@ -158,10 +175,18 @@ class InventoryRepository(
         itemId: String,
         targetFolderId: String,
         newName: String = "",
+        sourceParentFolderId: String? = null,
     ): String = withFallback(
         operation = AisOperation.MOVE_ITEM,
         aisCall = { it.moveItem(itemId, targetFolderId, newName) },
-        udpCall = { udpDataSource.moveItem(itemId, targetFolderId, newName).also { onUdpFolderMutated?.invoke(targetFolderId) } },
+        udpCall = {
+            udpDataSource.moveItem(itemId, targetFolderId, newName).also {
+                if (sourceParentFolderId != null && sourceParentFolderId != targetFolderId) {
+                    onUdpFolderMutated?.invoke(sourceParentFolderId)
+                }
+                onUdpFolderMutated?.invoke(targetFolderId)
+            }
+        },
     )
 
     suspend fun copyItem(
@@ -249,23 +274,30 @@ class InventoryRepository(
         }
 
         if (startIndex < itemIds.size) {
-            val remainingOutcomes = coroutineScope {
-                val semaphore = Semaphore(concurrency)
-                (startIndex until itemIds.size).map { idx ->
-                    async {
-                        semaphore.withPermit {
+            val nextIndex = AtomicInteger(startIndex)
+            val workerCount = minOf(concurrency, itemIds.size - startIndex)
+            coroutineScope {
+                repeat(workerCount) {
+                    launch {
+                        while (true) {
+                            ensureActive()
+                            val idx = nextIndex.getAndIncrement()
+                            if (idx >= itemIds.size) break
                             val permit = tryAcquireAisPermit(AisOperation.DELETE_ITEM)
-                            if (permit == null) {
+                            outcomes[idx] = if (permit == null) {
                                 DeleteItemOutcome.FallbackToUdp
                             } else {
-                                executeSingleAisDelete(permit.ais, itemIds[idx], isProbe = permit.isProbe, aisDelete = aisDelete)
+                                executeSingleAisDelete(
+                                    permit.ais,
+                                    itemIds[idx],
+                                    isProbe = permit.isProbe,
+                                    aisDelete = aisDelete,
+                                )
                             }
+                            yield()
                         }
                     }
-                }.awaitAll()
-            }
-            for (offset in remainingOutcomes.indices) {
-                outcomes[startIndex + offset] = remainingOutcomes[offset]
+                }
             }
         }
 

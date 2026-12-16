@@ -346,7 +346,7 @@ internal fun ResidentPickerDialog(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = {
+                label = {
                     Text(
                         stringResource(
                             if (selectedTab == 2) {
@@ -361,7 +361,10 @@ internal fun ResidentPickerDialog(
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = null)
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
+                            )
                         }
                     }
                 },

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -766,7 +765,7 @@ fun PlacesDrawer(
                 tonalElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxSize()
-                    .systemBarsPadding()
+                    .safeAreaChromePadding()
                     .imePadding()
                     .accessibleOverlayPane(placesTitle)
                     .testTag("places_drawer"),
@@ -852,7 +851,7 @@ fun PlacesDrawer(
                                     slurlInput = it
                                     statusMessage = null
                                 },
-                                placeholder = { Text(stringResource(R.string.dest_teleport_slurl_label)) },
+                                label = { Text(stringResource(R.string.dest_teleport_slurl_label)) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -1144,7 +1143,7 @@ fun PlacesDrawer(
                                             .weight(1f)
                                             .worldTextInputFocus(host.worldInput)
                                             .testTag("places_landmarks_filter"),
-                                        placeholder = { Text(stringResource(R.string.world_places_filter_landmarks)) },
+                                        label = { Text(stringResource(R.string.world_places_filter_landmarks)) },
                                         singleLine = true,
                                     )
                                     ThemedButton(

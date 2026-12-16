@@ -51,7 +51,7 @@ sealed interface LocalGridStatus {
 
     /**
      * Explicit, reflection-free wire status label for MCP JSON payloads so status values remain
-     * stable under R8 obfuscation.
+     * stable across refactors.
      */
     val wireName: String
         get() = when (this) {
