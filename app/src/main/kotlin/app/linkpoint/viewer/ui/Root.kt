@@ -1233,7 +1233,7 @@ private fun Main(
             )
         }
         val showPlacesDrawer by host.placesDrawerOpen.collectAsState()
-        if (showPlacesDrawer) {
+        if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(
                 host = host,
                 onDismiss = host::closePlacesDrawer,
@@ -4449,6 +4449,16 @@ internal fun shouldShowRootAutoPilotChip(
     destination != NavDestination.WORLD &&
     destination != NavDestination.RADAR &&
     destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
 
 /**
  * Determines whether `worldViewport` should remain composed in `Root`.

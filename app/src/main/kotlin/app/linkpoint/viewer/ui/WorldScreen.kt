@@ -322,6 +322,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
     POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    PLACES(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT),
     OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
@@ -827,6 +828,10 @@ fun WorldScreen(
     }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    var previousActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    var placesDestinationsExpanded by remember { mutableStateOf(false) }
+    val placesDrawerOpen by host.placesDrawerOpen.collectAsState()
+    var wasActiveForPlaces by remember { mutableStateOf(isActive) }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val worldSubView = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
     LaunchedEffect(worldSubView) {
@@ -841,6 +846,13 @@ fun WorldScreen(
     val currentSplitCockpitDocked by rememberUpdatedState(isSplitCockpitDocked)
     val currentOnOpenDockedPane by rememberUpdatedState(onOpenDockedPane)
     LaunchedEffect(activeTool) {
+        if (previousActiveTool == ActiveWorldTool.PLACES && activeTool != ActiveWorldTool.PLACES) {
+            host.closePlacesDrawer()
+        }
+        if (activeTool != ActiveWorldTool.PLACES) {
+            placesDestinationsExpanded = false
+        }
+        previousActiveTool = activeTool
         host.reportWorldTool(activeTool.name)
         if (activeTool == ActiveWorldTool.NONE &&
             host.subViews.activeSubView(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD) == "gfx"
@@ -1095,6 +1107,24 @@ fun WorldScreen(
 
     fun setCameraControlsExpanded(expanded: Boolean) {
         applyOverlayState(currentOverlayState().setCameraControlsExpanded(expanded))
+    }
+
+    LaunchedEffect(isActive) {
+        if (wasActiveForPlaces && !isActive && activeTool == ActiveWorldTool.PLACES) {
+            activeTool = ActiveWorldTool.NONE
+            host.closePlacesDrawer()
+        }
+        wasActiveForPlaces = isActive
+    }
+
+    LaunchedEffect(isActive, placesDrawerOpen) {
+        if (isActive) {
+            if (placesDrawerOpen && activeTool != ActiveWorldTool.PLACES) {
+                openTool(ActiveWorldTool.PLACES)
+            } else if (!placesDrawerOpen && activeTool == ActiveWorldTool.PLACES) {
+                activeTool = ActiveWorldTool.NONE
+            }
+        }
     }
 
     LaunchedEffect(mcpWorldToolReq) {
@@ -2882,16 +2912,36 @@ fun WorldScreen(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                 )
-                val topStartAvailableWidth = computeTopStartAvailableWidth(
-                    viewportWidthDp = maxWidth,
-                    topStartEndPadding = topStartEndPadding,
-                )
                 val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
                 val pick = selectedPick
                 val banner = quickTouchBanner
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
                 val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val dockedViewportHostActive = !zenMode &&
+                    pick == null &&
+                    !showSnapshotPreview &&
+                    (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+                val dockedHostLayout = computeDockedToolHostLayout(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    hudTopClearance = hudTopClearance,
+                    extraTopPadding = extraHudPadTop,
+                    extraHorizontalPadding = extraHudPadH,
+                    extraBottomPadding = extraHudPadBottom,
+                    expandedFullWidth = activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded,
+                )
+                val dockedTrailingDrawerActive = dockedViewportHostActive &&
+                    dockedHostLayout.placement == DockedToolHostPlacement.TRAILING_SIDE_DRAWER
+                val trailingDrawerClearance = if (dockedTrailingDrawerActive) {
+                    dockedHostLayout.trailingReservedWidthDp
+                } else {
+                    0.dp
+                }
+                val topStartAvailableWidth = computeTopStartAvailableWidth(
+                    viewportWidthDp = maxWidth,
+                    topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
+                )
                 val chatBarVisible = !zenMode && pick == null
                 val hudBottomClearance = (if (chatBarVisible) 70.dp else 16.dp) + extraHudPadBottom
                 val anyBottomSheetExpanded = camControlsExpanded ||
@@ -2915,6 +2965,7 @@ fun WorldScreen(
                             ActiveWorldTool.PHOTOTOOLS,
                             ActiveWorldTool.EEP_EDITOR,
                             ActiveWorldTool.POSER,
+                            ActiveWorldTool.PLACES,
                             ActiveWorldTool.BODY_SHAPE,
                             ActiveWorldTool.OUTFITS,
                             ActiveWorldTool.AO,
@@ -3306,6 +3357,7 @@ fun WorldScreen(
                     viewportWidthDp = maxWidth,
                     minimapVisible = !zenMode && miniMapState.visible && !anyBottomSheetExpanded,
                     minimapWidthDp = minimapBudget.widthDp,
+                    trailingOcclusionWidthDp = trailingDrawerClearance,
                 )
                 if (activeTopBanner != null) {
                     Box(
@@ -3621,7 +3673,11 @@ fun WorldScreen(
                                 .align(bottomSlots.movementPadAlignment)
                                 .padding(
                                     start = 12.dp + extraHudPadH,
-                                    end = 12.dp + extraHudPadH,
+                                    end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
+                                        maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    } else {
+                                        12.dp + extraHudPadH
+                                    },
                                     top = 12.dp,
                                     bottom = hudBottomClearance,
                                 )
@@ -3913,7 +3969,11 @@ fun WorldScreen(
                             .align(bottomSlots.camFlyAlignment)
                             .padding(
                                 start = 12.dp + extraHudPadH,
-                                end = 12.dp + extraHudPadH,
+                                end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
+                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                } else {
+                                    12.dp + extraHudPadH
+                                },
                                 top = 12.dp,
                                 bottom = hudBottomClearance,
                             )
@@ -4471,11 +4531,8 @@ fun WorldScreen(
                     }
                 }
 
-                // Persistent bottom-center HUD controls (single Stand button when seated, quick-touch toast, context sheet, & non-modal docked tools/camera)
-                val dockedViewportHostActive = !zenMode &&
-                    pick == null &&
-                    !showSnapshotPreview &&
-                    (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+                // Persistent bottom-center HUD controls (single Stand button when seated, quick-touch toast, context sheet)
+                // and responsive non-modal docked viewport host (bottom sheet on < 600dp phones, 340dp trailing side drawer on >= 600dp tablets).
                 if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
                     val estimatedMinClusterHeight = if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
                         102.dp
@@ -4492,112 +4549,9 @@ fun WorldScreen(
                         bottomClustersVisible = !imeVisible,
                         minClusterHeight = estimatedMinClusterHeight,
                     )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = 12.dp,
-                                end = 12.dp,
-                                top = 12.dp,
-                                bottom = if (pick != null || dockedViewportHostActive) 12.dp else bottomCenterBandBottomPadding,
-                            )
-                            .widthIn(max = if (dockedViewportHostActive) 560.dp else 480.dp)
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (isSeated) {
-                            ThemedButton(
-                                onClick = {
-                                    performHaptic(HapticEffect.CONFIRM)
-                                    host.session.standUp()
-                                },
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
-                                    contentColor = cs.onTertiaryContainer,
-                                ),
-                                border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
-                                    .testTag("world_stand_up_button"),
-                                variant = ThemedButtonVariant.TONAL,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EventSeat,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                )
-                                Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
-                            }
-                        }
-
-                        if (banner != null && pick == null) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = cs.surface.copy(alpha = 0.92f),
-                                contentColor = cs.onSurface,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
-                                modifier = Modifier.testTag("world_quick_touch_banner"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = banner.second,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.linkpointPoliteStatus(),
-                                    )
-                                    ThemedButton(
-                                        onClick = {
-                                            quickTouchBanner = null
-                                            openPick(banner.first)
-                                        },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_quick_touch_open_sheet"),
-                                        variant = ThemedButtonVariant.TEXT,
-                                    ) { Text(stringResource(R.string.world_world_menu)) }
-                                }
-                            }
-                        }
-
-                        if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
-                            val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
-                            WorldActionSheet(
-                                host = host,
-                                hit = pick,
-                                avatarComplexity = complexityReport,
-                                onFocusCamera = { target ->
-                                    renderer.cameraRig.focusOn(target)
-                                    selectedPick = null
-                                },
-                                onOpenBuildStudio = { targetHit, tab ->
-                                    buildEditLinkedMode = false
-                                    val resolvedObj = host.session.scene.linksetRoot(targetHit.obj) ?: targetHit.obj
-                                    val resolvedHit = if (resolvedObj.localId == targetHit.obj.localId) {
-                                        targetHit
-                                    } else {
-                                        targetHit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
-                                    }
-                                    buildStudioTarget = resolvedHit to tab
-                                    buildMultiSelectedIds = listOf(resolvedObj.localId)
-                                    if (resolvedObj.localId != targetHit.obj.localId) {
-                                        val _ = runConnectedSessionAction(host.session) {
-                                            host.session.inspectObject(resolvedObj.localId)
-                                        }
-                                    }
-                                    openTool(ActiveWorldTool.BUILD_STUDIO)
-                                },
-                                onOpenSharedMedia = { targetHit, faceIndex ->
-                                    selectedPick = null
-                                    sharedMediaTarget = SharedMediaTarget(hit = targetHit, faceIndex = faceIndex)
-                                },
-                                onDismiss = { selectedPick = null },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
+                    val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
+                    val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
+                    val renderDockedViewportHost: @Composable () -> Unit = {
                         if (dockedViewportHostActive) {
                             val look = LocalLinkpointLook.current
                             val peekHeightDp = DockedViewportDetentMath.heightForDetent(
@@ -4618,8 +4572,13 @@ fun WorldScreen(
                                 targetValue = targetDetentHeight,
                                 label = "world_docked_host_height",
                             )
-                            val effectiveDockMaxHeight = if (isDockedDragging) liveHeightDp else animatedDockMaxHeight
-                            val dockedPeekCollapsed = if (isDockedDragging) {
+                            val effectiveDockMaxHeight = when {
+                                dockedTrailingDrawerActive -> dockedHostLayout.maxHeightDp
+                                activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded -> dockedHostLayout.maxHeightDp
+                                isDockedDragging -> liveHeightDp
+                                else -> animatedDockMaxHeight
+                            }
+                            val dockedPeekCollapsed = if (!dockedTrailingDrawerActive && isDockedDragging) {
                                 liveHeightDp <= peekHeightDp + 16.dp
                             } else {
                                 dockedDetent == DockedViewportDetent.PEEK
@@ -4670,72 +4629,76 @@ fun WorldScreen(
                                         reducedMotion = worldReducedMotion,
                                     )
                                     .testTag("world_docked_tool_host"),
-                                dragHandle = { handleStyle, defaultHandleColor ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .clickable(
-                                                role = Role.Button,
-                                                onClickLabel = dragHandleCd,
-                                            ) {
-                                                applyDockedDetent(DockedViewportDetentMath.nextCycleDetent(dockedDetent))
-                                            }
-                                            .draggable(
-                                                orientation = Orientation.Vertical,
-                                                state = dragState,
-                                                onDragStarted = {
-                                                    isDockedDragging = true
-                                                    dockedDragDeltaPx = 0f
-                                                },
-                                                onDragStopped = { velocity ->
-                                                    val finalHeight = (targetDetentHeight - with(density) { dockedDragDeltaPx.toDp() })
-                                                        .coerceIn(peekHeightDp, expandedHeightDp)
-                                                    isDockedDragging = false
-                                                    dockedDragDeltaPx = 0f
-                                                    applyDockedDetent(
-                                                        DockedViewportDetentMath.resolveSnapDetent(
-                                                            currentHeight = finalHeight,
-                                                            velocityPxPerSec = velocity,
-                                                            viewportHeight = viewportMaxHeight,
-                                                        ),
-                                                    )
-                                                },
-                                            )
-                                            .semantics {
-                                                contentDescription = dragHandleCd
-                                                stateDescription = detentStateLabel
-                                            }
-                                            .testTag("world_docked_drag_handle"),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            ThemedSheetDragHandle(
-                                                style = handleStyle,
-                                                color = if (isDockedDragging) cs.primary else defaultHandleColor,
-                                                secondaryColor = cs.secondary,
-                                            )
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(bottom = 4.dp),
-                                            ) {
-                                                for (detent in DockedViewportDetent.entries) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(4.dp)
-                                                            .background(
-                                                                if (detent == dockedDetent) {
-                                                                    cs.primary
-                                                                } else {
-                                                                    cs.outline.copy(alpha = 0.4f)
-                                                                },
-                                                                look.badgeShape,
+                                dragHandle = if (dockedTrailingDrawerActive) {
+                                    null
+                                } else {
+                                    { handleStyle, defaultHandleColor ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = dragHandleCd,
+                                                ) {
+                                                    applyDockedDetent(DockedViewportDetentMath.nextCycleDetent(dockedDetent))
+                                                }
+                                                .draggable(
+                                                    orientation = Orientation.Vertical,
+                                                    state = dragState,
+                                                    onDragStarted = {
+                                                        isDockedDragging = true
+                                                        dockedDragDeltaPx = 0f
+                                                    },
+                                                    onDragStopped = { velocity ->
+                                                        val finalHeight = (targetDetentHeight - with(density) { dockedDragDeltaPx.toDp() })
+                                                            .coerceIn(peekHeightDp, expandedHeightDp)
+                                                        isDockedDragging = false
+                                                        dockedDragDeltaPx = 0f
+                                                        applyDockedDetent(
+                                                            DockedViewportDetentMath.resolveSnapDetent(
+                                                                currentHeight = finalHeight,
+                                                                velocityPxPerSec = velocity,
+                                                                viewportHeight = viewportMaxHeight,
                                                             ),
-                                                    )
+                                                        )
+                                                    },
+                                                )
+                                                .semantics {
+                                                    contentDescription = dragHandleCd
+                                                    stateDescription = detentStateLabel
+                                                }
+                                                .testTag("world_docked_drag_handle"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                ThemedSheetDragHandle(
+                                                    style = handleStyle,
+                                                    color = if (isDockedDragging) cs.primary else defaultHandleColor,
+                                                    secondaryColor = cs.secondary,
+                                                )
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(bottom = 4.dp),
+                                                ) {
+                                                    for (detent in DockedViewportDetent.entries) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(4.dp)
+                                                                .background(
+                                                                    if (detent == dockedDetent) {
+                                                                        cs.primary
+                                                                    } else {
+                                                                        cs.outline.copy(alpha = 0.4f)
+                                                                    },
+                                                                    look.badgeShape,
+                                                                ),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -5232,6 +5195,19 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.PLACES -> PlacesDrawer(
+                                                host = host,
+                                                onDismiss = {
+                                                    activeTool = ActiveWorldTool.NONE
+                                                    host.closePlacesDrawer()
+                                                },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                onDestinationsExpandedChanged = { placesDestinationsExpanded = it },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.BODY_SHAPE -> BodyShapeStudioSheet(
                                                 host = host,
                                                 onClose = { activeTool = ActiveWorldTool.NONE },
@@ -5336,6 +5312,142 @@ fun WorldScreen(
                             }
                         }
                     }
+
+                    if (showBottomCenterBand) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = 12.dp,
+                                    end = if (dockedTrailingDrawerActive) maxOf(12.dp, trailingDrawerClearance) else 12.dp,
+                                    top = 12.dp,
+                                    bottom = if (pick != null || dockedBottomSheetActive) 12.dp else bottomCenterBandBottomPadding,
+                                )
+                                .widthIn(max = if (dockedBottomSheetActive) dockedHostLayout.widthDp else 480.dp)
+                                .fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (isSeated) {
+                                ThemedButton(
+                                    onClick = {
+                                        performHaptic(HapticEffect.CONFIRM)
+                                        host.session.standUp()
+                                    },
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
+                                        contentColor = cs.onTertiaryContainer,
+                                    ),
+                                    border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                                        .testTag("world_stand_up_button"),
+                                    variant = ThemedButtonVariant.TONAL,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.EventSeat,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                    )
+                                    Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
+                                }
+                            }
+
+                            if (banner != null && pick == null) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = cs.surface.copy(alpha = 0.92f),
+                                    contentColor = cs.onSurface,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+                                    modifier = Modifier.testTag("world_quick_touch_banner"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = banner.second,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.linkpointPoliteStatus(),
+                                        )
+                                        ThemedButton(
+                                            onClick = {
+                                                quickTouchBanner = null
+                                                openPick(banner.first)
+                                            },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_quick_touch_open_sheet"),
+                                            variant = ThemedButtonVariant.TEXT,
+                                        ) { Text(stringResource(R.string.world_world_menu)) }
+                                    }
+                                }
+                            }
+
+                            if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
+                                val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
+                                WorldActionSheet(
+                                    host = host,
+                                    hit = pick,
+                                    avatarComplexity = complexityReport,
+                                    onFocusCamera = { target ->
+                                        renderer.cameraRig.focusOn(target)
+                                        selectedPick = null
+                                    },
+                                    onOpenBuildStudio = { targetHit, tab ->
+                                        buildEditLinkedMode = false
+                                        val resolvedObj = host.session.scene.linksetRoot(targetHit.obj) ?: targetHit.obj
+                                        val resolvedHit = if (resolvedObj.localId == targetHit.obj.localId) {
+                                            targetHit
+                                        } else {
+                                            targetHit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
+                                        }
+                                        buildStudioTarget = resolvedHit to tab
+                                        buildMultiSelectedIds = listOf(resolvedObj.localId)
+                                        if (resolvedObj.localId != targetHit.obj.localId) {
+                                            val _ = runConnectedSessionAction(host.session) {
+                                                host.session.inspectObject(resolvedObj.localId)
+                                            }
+                                        }
+                                        openTool(ActiveWorldTool.BUILD_STUDIO)
+                                    },
+                                    onOpenSharedMedia = { targetHit, faceIndex ->
+                                        selectedPick = null
+                                        sharedMediaTarget = SharedMediaTarget(hit = targetHit, faceIndex = faceIndex)
+                                    },
+                                    onDismiss = { selectedPick = null },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            if (dockedBottomSheetActive) {
+                                renderDockedViewportHost()
+                            }
+                        }
+                    }
+
+                    if (dockedTrailingDrawerActive) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(
+                                    top = dockedHostLayout.topClearanceDp,
+                                    end = HUD_DOCKED_SIDE_DRAWER_MARGIN + extraHudPadH,
+                                    bottom = HUD_DOCKED_SIDE_DRAWER_MARGIN + extraHudPadBottom,
+                                    start = if (activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded) {
+                                        HUD_DOCKED_SIDE_DRAWER_MARGIN + extraHudPadH
+                                    } else {
+                                        0.dp
+                                    },
+                                )
+                                .width(dockedHostLayout.widthDp)
+                                .heightIn(max = dockedHostLayout.maxHeightDp)
+                                .testTag("world_docked_trailing_drawer_slot"),
+                            contentAlignment = Alignment.TopEnd,
+                        ) {
+                            renderDockedViewportHost()
+                        }
+                    }
                 }
 
                 if (!zenMode) {
@@ -5392,7 +5504,7 @@ fun WorldScreen(
                         miniMapState = miniMapState,
                         cameraYawFlow = renderer.cameraRig.yawFlow,
                         rlvaEnabled = rlvaEnabled,
-                        showMinimap = !anyBottomSheetExpanded,
+                        showMinimap = !anyBottomSheetExpanded && !dockedTrailingDrawerActive,
                         topClearance = minimapTopClearance,
                         endPadding = 10.dp + extraHudPadH,
                         compact = isCompactMinimap,
@@ -5538,8 +5650,8 @@ fun WorldScreen(
                                                             icon = Icons.Filled.Explore,
                                                             selected = false,
                                                             onClick = {
-                                                                activeTool = ActiveWorldTool.NONE
                                                                 host.openPlacesDrawer(PlacesTab.HISTORY)
+                                                                openTool(ActiveWorldTool.PLACES)
                                                             },
                                                             modifier = Modifier
                                                                 .weight(1f)
