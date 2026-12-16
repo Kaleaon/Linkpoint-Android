@@ -14,8 +14,15 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.TestLinkpointApp
+import com.google.android.filament.Camera
+import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
+import com.google.android.filament.View
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -544,11 +551,27 @@ class ViewportVideoRecorderTest {
         }
     }
 
-    private class FakeSwapChainHandle : VideoSwapChainHandle {
+    private class FakeSwapChainHandle(
+        private val onRenderFrame: (() -> Boolean)? = null,
+    ) : VideoSwapChainHandle {
         val destroyCalls = AtomicInteger(0)
         val lastDestroyThread = AtomicReference<Thread?>(null)
 
         override val filamentSwapChain: SwapChain? = null
+
+        override fun renderFrame(
+            renderer: Renderer?,
+            view: View?,
+            camera: Camera?,
+            fovDegrees: Float,
+            displayWidth: Int,
+            displayHeight: Int,
+            displayAspect: Double,
+            near: Float,
+            far: Float,
+            frameTimeNanos: Long,
+            resolution: VideoResolution,
+        ): Boolean = onRenderFrame?.invoke() ?: false
 
         override fun destroy(flushAfter: Boolean) {
             val _ = destroyCalls.incrementAndGet()
@@ -616,6 +639,7 @@ class ViewportVideoRecorderTest {
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
         )
 
         try {
@@ -695,6 +719,7 @@ class ViewportVideoRecorderTest {
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
         )
 
         try {
@@ -762,6 +787,7 @@ class ViewportVideoRecorderTest {
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
         )
 
         try {
@@ -817,6 +843,7 @@ class ViewportVideoRecorderTest {
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
         )
 
         try {
@@ -890,6 +917,7 @@ class ViewportVideoRecorderTest {
                 }
             },
             worker = worker,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
         )
 
         try {
@@ -946,6 +974,7 @@ class ViewportVideoRecorderTest {
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
         )
 
         try {
@@ -1017,6 +1046,7 @@ class ViewportVideoRecorderTest {
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
         )
 
         try {
@@ -1037,6 +1067,283 @@ class ViewportVideoRecorderTest {
         } finally {
             recorder.destroy()
             val _ = tempFile.delete()
+        }
+    }
+
+    // ---- Tier caps, storage preflight, duration/size auto-stop, and orphan cleanup ----
+
+    @Test
+    fun videoResolutionTierHelpersClampConstrainedAndPreserveStandardAndHighEnd() {
+        assertEquals(listOf(VideoResolution.SD_480P), VideoResolution.allowedForTier(DeviceTier.CONSTRAINED))
+        assertEquals(VideoResolution.SD_480P, VideoResolution.clampForTier(VideoResolution.FHD_1080P, DeviceTier.CONSTRAINED))
+        assertEquals(VideoResolution.SD_480P, VideoResolution.clampForTier(VideoResolution.HD_720P, DeviceTier.CONSTRAINED))
+        assertEquals(VideoResolution.SD_480P, VideoResolution.defaultForTier(DeviceTier.CONSTRAINED))
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(VideoResolution.allowedForTier(tier).contains(VideoResolution.FHD_1080P))
+            assertEquals(VideoResolution.FHD_1080P, VideoResolution.clampForTier(VideoResolution.FHD_1080P, tier))
+            assertEquals(VideoResolution.HD_720P, VideoResolution.defaultForTier(tier))
+        }
+    }
+
+    @Test
+    fun startRejectsWhenFreeDiskSpaceIsBelowReserveWithoutCreatingTempFile() {
+        val (context, _) = setupFakeMediaStore()
+        val _ = ViewportVideoRecorder.cleanupOrphanClips(context.cacheDir)
+        var sessionCreated = false
+        val recorder = ViewportVideoRecorder(
+            context = context,
+            deviceTier = DeviceTier.CONSTRAINED,
+            minFreeDiskBytes = 256L * 1024L * 1024L,
+            freeDiskBytesProvider = { 32L * 1024L * 1024L },
+            backend = object : VideoRecordingBackend {
+                override fun createSession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    cacheDir: File,
+                    bitrateBps: Int,
+                ): VideoEncoderSession {
+                    sessionCreated = true
+                    error("Session must not be created when storage is below reserve")
+                }
+            },
+        )
+        try {
+            val started = recorder.start(VideoResolution.FHD_1080P)
+            assertFalse(started)
+            assertFalse(sessionCreated)
+            val snap = recorder.state.value
+            assertEquals(VideoRecordingState.ERROR, snap.state)
+            assertEquals(VideoStopReason.LOW_STORAGE, snap.lastStopReason)
+            assertEquals(VideoResolution.SD_480P, snap.resolution)
+            assertNotNull(snap.errorMessage)
+            assertTrue(snap.errorMessage!!.contains("256 MB"))
+            val leftover = context.cacheDir.listFiles().orEmpty()
+                .filter { it.name.startsWith(ViewportVideoRecorder.TEMP_CLIP_PREFIX) }
+            assertTrue("No temp clip file may be created on preflight failure", leftover.isEmpty())
+        } finally {
+            recorder.destroy()
+        }
+    }
+
+    @Test
+    fun durationCapTriggersCleanAutoStopFinalizesMp4AndClampsConstrainedResolution() = runBlocking {
+        val (context, provider) = setupFakeMediaStore()
+        val destFile = File.createTempFile("linkpoint_video_dur_dst_", ".mp4")
+        val payload = byteArrayOf(0x00, 0x00, 0x00, 0x18, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte())
+        provider.openFileBehavior = {
+            ParcelFileDescriptor.open(destFile, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+        }
+
+        val capturedResolution = AtomicReference<VideoResolution?>(null)
+        val capturedFps = AtomicReference<Int?>(null)
+        val createdTempFile = AtomicReference<File?>(null)
+        val eosSignaled = CountDownLatch(1)
+        val step = AtomicInteger(0)
+
+        val recorder = ViewportVideoRecorder(
+            context = context,
+            deviceTier = DeviceTier.CONSTRAINED,
+            maxDurationMs = 1_000L,
+            minFreeDiskBytes = 1L,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+            backend = object : VideoRecordingBackend {
+                override fun createSession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    cacheDir: File,
+                    bitrateBps: Int,
+                ): VideoEncoderSession {
+                    capturedResolution.set(resolution)
+                    capturedFps.set(targetFps)
+                    val tempFile = File.createTempFile(
+                        ViewportVideoRecorder.TEMP_CLIP_PREFIX,
+                        ViewportVideoRecorder.TEMP_CLIP_SUFFIX,
+                        cacheDir,
+                    )
+                    createdTempFile.set(tempFile)
+                    val codec = FakeCodecHandle(
+                        onSignalEos = { eosSignaled.countDown() },
+                        onGetOutputBuffer = { ByteBuffer.wrap(payload.copyOf()) },
+                        onDequeue = { info ->
+                            when (step.getAndIncrement()) {
+                                0 -> MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+
+                                1 -> {
+                                    info.set(0, payload.size, 1_000L, 0)
+                                    0
+                                }
+
+                                2 -> {
+                                    assertTrue(eosSignaled.await(5, TimeUnit.SECONDS))
+                                    info.set(0, 0, 2_000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                    1
+                                }
+
+                                else -> MediaCodec.INFO_TRY_AGAIN_LATER
+                            }
+                        },
+                    )
+                    return VideoEncoderSession(
+                        codec = codec,
+                        surface = FakeSurfaceHandle(),
+                        swapChain = FakeSwapChainHandle(onRenderFrame = { true }),
+                        muxer = FakeMuxerHandle(tempFile),
+                        tempFile = tempFile,
+                    )
+                }
+            },
+        )
+        try {
+            assertTrue(recorder.start(VideoResolution.FHD_1080P))
+            assertEquals(VideoResolution.SD_480P, capturedResolution.get())
+            assertEquals(24, capturedFps.get())
+
+            val t0 = 10_000_000_000L
+            assertTrue(
+                recorder.renderFrameIfDue(null, null, null, 60f, 1280, 720, 16.0 / 9.0, 0.1f, 500f, t0),
+            )
+            // Advance past maxDurationMs (1000 ms) -> triggers clean auto-stop
+            val _ = recorder.renderFrameIfDue(
+                null,
+                null,
+                null,
+                60f,
+                1280,
+                720,
+                16.0 / 9.0,
+                0.1f,
+                500f,
+                t0 + 1_200_000_000L,
+            )
+
+            val finalState = withTimeout(5_000L) {
+                recorder.state.first { it.state == VideoRecordingState.IDLE && it.lastStopReason == VideoStopReason.MAX_DURATION_REACHED }
+            }
+            assertNotNull(finalState.lastSavedClip)
+            assertEquals(VideoResolution.SD_480P, finalState.lastSavedClip!!.resolution)
+            assertArrayEquals(payload, destFile.readBytes())
+            assertFalse("Temp clip file must be deleted after finalization", createdTempFile.get()!!.exists())
+        } finally {
+            eosSignaled.countDown()
+            recorder.destroy()
+            val _ = destFile.delete()
+        }
+    }
+
+    @Test
+    fun fileSizeCapTriggersCleanAutoStopAndFinalizesMp4() = runBlocking {
+        val (context, provider) = setupFakeMediaStore()
+        val destFile = File.createTempFile("linkpoint_video_size_dst_", ".mp4")
+        val payload = ByteArray(1024) { idx -> (idx and 0xFF).toByte() }
+        provider.openFileBehavior = {
+            ParcelFileDescriptor.open(destFile, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+        }
+
+        val frameEncodedLatch = CountDownLatch(1)
+        val createdTempFile = AtomicReference<File?>(null)
+        val step = AtomicInteger(0)
+        val recorder = ViewportVideoRecorder(
+            context = context,
+            deviceTier = DeviceTier.STANDARD,
+            maxDurationMs = 60_000L,
+            maxTempFileBytes = 512L,
+            minFreeDiskBytes = 1L,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+            dispatchAutoStop = { action -> action() },
+            backend = object : VideoRecordingBackend {
+                override fun createSession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    cacheDir: File,
+                    bitrateBps: Int,
+                ): VideoEncoderSession {
+                    val tempFile = File.createTempFile(
+                        ViewportVideoRecorder.TEMP_CLIP_PREFIX,
+                        ViewportVideoRecorder.TEMP_CLIP_SUFFIX,
+                        cacheDir,
+                    )
+                    createdTempFile.set(tempFile)
+                    val codec = FakeCodecHandle(
+                        onGetOutputBuffer = { ByteBuffer.wrap(payload.copyOf()) },
+                        onDequeue = { info ->
+                            when (step.getAndIncrement()) {
+                                0 -> {
+                                    assertTrue(frameEncodedLatch.await(5, TimeUnit.SECONDS))
+                                    MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+                                }
+
+                                1 -> {
+                                    info.set(0, payload.size, 1_000L, 0)
+                                    0
+                                }
+
+                                2 -> MediaCodec.INFO_TRY_AGAIN_LATER
+
+                                else -> {
+                                    info.set(0, 0, 2_000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                    1
+                                }
+                            }
+                        },
+                    )
+                    return VideoEncoderSession(
+                        codec = codec,
+                        surface = FakeSurfaceHandle(),
+                        swapChain = FakeSwapChainHandle(onRenderFrame = { true }),
+                        muxer = FakeMuxerHandle(tempFile),
+                        tempFile = tempFile,
+                    )
+                }
+            },
+        )
+        try {
+            assertTrue(recorder.start(VideoResolution.HD_720P))
+            assertTrue(
+                recorder.renderFrameIfDue(null, null, null, 60f, 1280, 720, 16.0 / 9.0, 0.1f, 500f, 5_000_000_000L),
+            )
+            frameEncodedLatch.countDown()
+
+            val finalState = withTimeout(5_000L) {
+                recorder.state.first { it.state == VideoRecordingState.IDLE && it.lastStopReason == VideoStopReason.MAX_FILE_SIZE_REACHED }
+            }
+            assertNotNull(finalState.lastSavedClip)
+            assertArrayEquals(payload, destFile.readBytes())
+            assertFalse("Temp clip file must be deleted after finalization", createdTempFile.get()!!.exists())
+        } finally {
+            frameEncodedLatch.countDown()
+            recorder.destroy()
+            val _ = destFile.delete()
+        }
+    }
+
+    @Test
+    fun cleanupOrphanClipsDeletesStaleTempClipsWhilePreservingActiveAndUnrelatedFiles() {
+        val tempDir = File(System.getProperty("java.io.tmpdir"), "linkpoint_orphan_test_${System.nanoTime()}")
+        assertTrue(tempDir.mkdirs())
+        val stale1 = File(tempDir, "linkpoint_clip_old1.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val stale2 = File(tempDir, "linkpoint_clip_old2.mp4").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val activeTracked = File(tempDir, "linkpoint_clip_active_tracked.mp4").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+        val activeExplicit = File(tempDir, "linkpoint_clip_active_explicit.mp4").apply { writeBytes(byteArrayOf(10, 11)) }
+        val unrelatedMp4 = File(tempDir, "other_video.mp4").apply { writeBytes(byteArrayOf(12, 13)) }
+        val unrelatedFile = File(tempDir, "linkpoint_clip_notes.txt").apply { writeText("keep") }
+
+        ViewportVideoRecorder.registerActiveTempFile(activeTracked)
+        try {
+            val deleted = ViewportVideoRecorder.cleanupOrphanClips(
+                cacheDir = tempDir,
+                activeFilePath = activeExplicit.absolutePath,
+            )
+            assertEquals(2, deleted)
+            assertFalse(stale1.exists())
+            assertFalse(stale2.exists())
+            assertTrue("Actively recording tracked file must not be deleted", activeTracked.exists())
+            assertTrue("Explicitly active file must not be deleted", activeExplicit.exists())
+            assertTrue("Unrelated MP4 must not be deleted", unrelatedMp4.exists())
+            assertTrue("Unrelated cache file must not be deleted", unrelatedFile.exists())
+        } finally {
+            ViewportVideoRecorder.unregisterActiveTempFile(activeTracked)
+            val _ = tempDir.deleteRecursively()
         }
     }
 }

@@ -642,6 +642,7 @@ class WorldInputController(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val expiryScope: CoroutineScope? = null,
     private val connectedGamepadsProvider: () -> List<String> = ::querySystemConnectedGamepads,
+    private val connectedGamepadIdsProvider: () -> List<Int> = ::querySystemConnectedGamepadIds,
 ) {
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
@@ -659,6 +660,21 @@ class WorldInputController(
                 }
             }
             return names.distinct()
+        }
+
+        private fun querySystemConnectedGamepadIds(): List<Int> {
+            val padIds = ArrayList<Int>()
+            val ids = runCatching { InputDevice.getDeviceIds() }.getOrNull() ?: IntArray(0)
+            for (id in ids) {
+                val dev = InputDevice.getDevice(id) ?: continue
+                val src = dev.sources
+                val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                if (isPad && !dev.isVirtual) {
+                    padIds += id
+                }
+            }
+            return padIds
         }
     }
     private val _config = MutableStateFlow(initialConfig)
@@ -685,6 +701,11 @@ class WorldInputController(
 
     private val _connectedGamepads = MutableStateFlow<List<String>>(emptyList())
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
+
+    private val _activeGamepadDeviceId = MutableStateFlow<Int?>(null)
+
+    /** Most recently active physical (non-virtual) gamepad `InputDevice` ID, or `null` when none is active. */
+    val activeGamepadDeviceId: StateFlow<Int?> = _activeGamepadDeviceId.asStateFlow()
 
     private val _gamepadLive = MutableStateFlow(GamepadLiveState())
 
@@ -801,17 +822,34 @@ class WorldInputController(
     }
 
     fun refreshConnectedGamepads() {
-        _connectedGamepads.value = connectedGamepadsProvider().distinct()
+        val connected = connectedGamepadsProvider().distinct()
+        _connectedGamepads.value = connected
+        val currentActive = _activeGamepadDeviceId.value
+        if (currentActive != null) {
+            val connectedIds = connectedGamepadIdsProvider()
+            if (connected.isEmpty() || (connectedIds.isNotEmpty() && currentActive !in connectedIds)) {
+                _activeGamepadDeviceId.value = null
+            }
+        }
         refreshHardwareActive()
     }
 
-    fun onHardwareDeviceRemoved() {
+    fun onHardwareDeviceRemoved(removedDeviceId: Int? = null) {
         val connected = connectedGamepadsProvider().distinct()
         _connectedGamepads.value = connected
+        val currentActive = _activeGamepadDeviceId.value
         if (connected.isEmpty()) {
+            _activeGamepadDeviceId.value = null
             lastGamepadHardwareMs = 0L
             if (!isRecentHardware(clockMs())) {
                 cancelHardwareExpiry()
+            }
+        } else if (removedDeviceId != null && currentActive == removedDeviceId) {
+            _activeGamepadDeviceId.value = null
+        } else if (currentActive != null) {
+            val connectedIds = connectedGamepadIdsProvider()
+            if (connectedIds.isNotEmpty() && currentActive !in connectedIds) {
+                _activeGamepadDeviceId.value = null
             }
         }
         clearHeld()
@@ -879,7 +917,13 @@ class WorldInputController(
     /** Called by MainActivity's Window.Callback.dispatchKeyEvent. Returns true when consumed. */
     fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
-        val isGamepadKey = isGamepadKeyEvent(keyCode, event.source, event.device?.sources ?: 0)
+        val device = event.device
+        val isGamepadKey = isGamepadKeyEvent(keyCode, event.source, device?.sources ?: 0)
+        val physicalGamepadId = if (isGamepadKey && event.deviceId > 0 && device?.isVirtual != true) {
+            event.deviceId
+        } else {
+            null
+        }
         return handleKeyEvent(
             keyCode = keyCode,
             action = event.action,
@@ -888,6 +932,7 @@ class WorldInputController(
             ctrl = event.isCtrlPressed,
             alt = event.isAltPressed,
             isGamepad = isGamepadKey,
+            gamepadDeviceId = physicalGamepadId,
         )
     }
 
@@ -946,6 +991,7 @@ class WorldInputController(
         if (!isJoystick || event.action != MotionEvent.ACTION_MOVE) return false
 
         val device = event.device
+        val physicalGamepadId = if (event.deviceId > 0 && device?.isVirtual != true) event.deviceId else null
         val rangeProvider: ((Int) -> StickAxisRange?)? = device?.let { dev ->
             val source = event.source
             { axis -> dev.getMotionRange(axis, source)?.toStickAxisRange() }
@@ -965,6 +1011,7 @@ class WorldInputController(
             rightXRange = rightAxes?.xRange,
             rightYRange = rightAxes?.yRange,
             hasRightStick = rightAxes != null,
+            gamepadDeviceId = physicalGamepadId,
         )
     }
 
@@ -983,6 +1030,7 @@ class WorldInputController(
         rightXRange: StickAxisRange? = null,
         rightYRange: StickAxisRange? = null,
         hasRightStick: Boolean = true,
+        gamepadDeviceId: Int? = null,
     ): Boolean {
         val canCapture = captureListener != null
         val canPreview = visualMapperActive
@@ -1079,6 +1127,9 @@ class WorldInputController(
             return false
         }
 
+        if (gamepadDeviceId != null && gamepadDeviceId > 0) {
+            _activeGamepadDeviceId.value = gamepadDeviceId
+        }
         applyAnalogAxes(
             lx = lx,
             ly = ly,
@@ -1160,6 +1211,7 @@ class WorldInputController(
         ctrl: Boolean = false,
         alt: Boolean = false,
         isGamepad: Boolean = false,
+        gamepadDeviceId: Int? = null,
     ): Boolean = handleKeyEvent(
         keyCode = keyCode,
         action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
@@ -1168,6 +1220,7 @@ class WorldInputController(
         ctrl = ctrl,
         alt = alt,
         isGamepad = isGamepad || isGamepadButtonCode(keyCode),
+        gamepadDeviceId = gamepadDeviceId,
     )
 
     private fun updateLiveButtonState(keyCode: Int, action: Int, fromVirtualHatOrTrigger: Boolean) {
@@ -1204,8 +1257,12 @@ class WorldInputController(
         alt: Boolean,
         isGamepad: Boolean,
         fromVirtualHatOrTrigger: Boolean = false,
+        gamepadDeviceId: Int? = null,
     ): Boolean {
         if (isGamepad) {
+            if (gamepadDeviceId != null && gamepadDeviceId > 0) {
+                _activeGamepadDeviceId.value = gamepadDeviceId
+            }
             updateLiveButtonState(keyCode, action, fromVirtualHatOrTrigger)
             // If an analog/HAT virtual press already fired for this button, adopt it into digital
             // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.

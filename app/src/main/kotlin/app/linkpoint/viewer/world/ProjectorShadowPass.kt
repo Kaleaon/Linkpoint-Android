@@ -179,6 +179,7 @@ internal class ProjectorShadowPingPong<D : Any, C : Any, RT : Any> {
 class ProjectorShadowPass(
     private val engine: Engine,
     scene: Scene,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
@@ -291,17 +292,34 @@ class ProjectorShadowPass(
     }
 
     /**
+     * Release both ping-pong render targets, both depth textures, and any fallback `R8` texture
+     * while keeping [view] and [camera] alive so a subsequent [render] can lazily reallocate them.
+     * Callers MUST unbind `uProjShadowMap` via [Materials.bindProjectorShadowMap] `(null, null)`
+     * before calling this method so no live `MaterialInstance` samples a retired texture.
+     */
+    fun releaseTargets() {
+        view.renderTarget = null
+        val destroyTexture: (Texture) -> Unit = { tex ->
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(tex)
+            } else {
+                engine.destroyTexture(tex)
+            }
+        }
+        pingPong.destroy(
+            destroyRenderTarget = { engine.destroyRenderTarget(it) },
+            destroyDepthTexture = destroyTexture,
+            destroyColorTexture = destroyTexture,
+        )
+    }
+
+    /**
      * Destroy both ping-pong render targets, both depth textures, any fallback `R8` texture,
      * the view, and the camera. Call AFTER [Materials.destroy] so no live `MaterialInstance`
      * still references either depth texture.
      */
     fun destroy() {
-        view.renderTarget = null
-        pingPong.destroy(
-            destroyRenderTarget = { engine.destroyRenderTarget(it) },
-            destroyDepthTexture = { engine.destroyTexture(it) },
-            destroyColorTexture = { engine.destroyTexture(it) },
-        )
+        releaseTargets()
         engine.destroyView(view)
         engine.destroyCameraComponent(cameraEntity)
         EntityManager.get().destroy(cameraEntity)
