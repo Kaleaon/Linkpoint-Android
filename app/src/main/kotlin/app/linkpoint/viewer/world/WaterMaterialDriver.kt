@@ -77,10 +77,10 @@ class WaterMaterialDriver(
     /** Underwater surface material instance (`materials/underwater.mat`). */
     private val underwaterMi: MaterialInstance = materials.underwater.createInstance()
 
-    /** Whether the entity currently shows the underwater material variant. */
-    private var underwaterApplied = false
+    /** Pure-Kotlin per-frame animation state (cached refraction parameters, water level, underwater swap). */
+    private val frameState = WaterFrameAnimationState()
 
-    val isUnderwater: Boolean get() = underwaterApplied
+    val isUnderwater: Boolean get() = frameState.underwaterApplied
 
     /** Normal-map ids/textures currently bound to `uNormalMap` / `uNormalMap2`. */
     private var appliedNormalMap: UUID? = null
@@ -220,13 +220,14 @@ class WaterMaterialDriver(
         val spec = WaterGlint.waterSpecular(st.lightDiffuse, st.lightDirection)
         waterMi.setParameter("uSpecular", spec[0].toFloat(), spec[1].toFloat(), spec[2].toFloat())
 
+        val eyeBelowWater = camera[2] < params.waterHeight
         val refraction = WaterPrimRefraction.resolve(
             params.refractionAbove,
             params.refractionBelow,
             params.refractionMode,
             params.refractionDepth,
             params.dispersion,
-            camera[2] < params.waterHeight,
+            eyeBelowWater,
         )
         waterMi.setParameter("uRefractionOffset", refraction.offsetScale)
         waterMi.setParameter("uRefractionEta", refraction.eta ?: 0f)
@@ -247,12 +248,70 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uLightDir", ld0, ld1, ld2)
         underwaterMi.setParameter("uVolumetric", if (params.volumetricLighting) 1f else 0f)
 
-        if (wantUnderwater != underwaterApplied) {
-            val inst = engine.renderableManager.getInstance(entity)
-            if (inst != 0) {
-                engine.renderableManager.setMaterialInstanceAt(inst, 0, if (wantUnderwater) underwaterMi else waterMi)
-            }
-            underwaterApplied = wantUnderwater
+        if (wantUnderwater != frameState.underwaterApplied) {
+            swapMaterialInstance(entity, wantUnderwater)
+        }
+        frameState.recordSync(
+            waterHeight = params.waterHeight,
+            refractionAbove = params.refractionAbove,
+            refractionBelow = params.refractionBelow,
+            refractionMode = params.refractionMode,
+            refractionDepth = params.refractionDepth,
+            dispersion = params.dispersion,
+            eyeBelowWater = eyeBelowWater,
+            underwaterApplied = wantUnderwater,
+        )
+    }
+
+    /**
+     * Lightweight per-frame uniform tick: updates `uCameraPos` and `uTime` on
+     * [waterMi], updates `uCameraPos` on [underwaterMi], refreshes refraction
+     * uniforms when the camera crosses the water plane, and swaps [entity]
+     * between [waterMi] and [underwaterMi] when [wantUnderwater] changes.
+     * Safely no-ops before the first [update] call and allocates nothing on the heap.
+     */
+    fun updateFrame(
+        entity: Int,
+        camera: FloatArray,
+        timeSeconds: Float,
+        waterHeight: Float = frameState.waterHeight,
+        wantUnderwater: Boolean,
+    ) {
+        if (!frameState.hasParams) return
+        frameState.applyFrame(
+            cameraX = camera[0],
+            cameraY = camera[1],
+            cameraZ = camera[2],
+            timeSeconds = timeSeconds,
+            waterHeight = waterHeight,
+            wantUnderwater = wantUnderwater,
+            onWaterUniforms = { camX, camY, camZ, time ->
+                waterMi.setParameter("uCameraPos", camX, camY, camZ)
+                waterMi.setParameter("uTime", time)
+            },
+            onUnderwaterCameraPos = { camX, camY, camZ ->
+                underwaterMi.setParameter("uCameraPos", camX, camY, camZ)
+            },
+            onWaterHeightChanged = { resolvedHeight ->
+                waterMi.setParameter("uWaterHeight", resolvedHeight)
+                underwaterMi.setParameter("uWaterHeight", resolvedHeight)
+            },
+            onRefractionChanged = { offsetScale, eta, dispersion, depthMeters ->
+                waterMi.setParameter("uRefractionOffset", offsetScale)
+                waterMi.setParameter("uRefractionEta", eta)
+                waterMi.setParameter("uRefractionDispersion", dispersion)
+                waterMi.setParameter("uRefractionDepth", depthMeters)
+            },
+            onSwapMaterial = { underwater ->
+                swapMaterialInstance(entity, underwater)
+            },
+        )
+    }
+
+    private fun swapMaterialInstance(entity: Int, underwater: Boolean) {
+        val inst = engine.renderableManager.getInstance(entity)
+        if (inst != 0) {
+            engine.renderableManager.setMaterialInstanceAt(inst, 0, if (underwater) underwaterMi else waterMi)
         }
     }
 
@@ -348,4 +407,92 @@ internal fun <T : Any> rebindWaterNormalMapSlots(
 ) {
     bindNormalMap(normalMapTex?.takeIf(isTextureAlive) ?: fallbackTexture)
     bindNormalMap2(normalMap2Tex?.takeIf(isTextureAlive) ?: fallbackTexture)
+}
+
+/**
+ * Pure-Kotlin per-frame animation state for [WaterMaterialDriver]: caches the
+ * latest 1 Hz refraction parameters and water level, drives allocation-free
+ * per-frame `uCameraPos`/`uTime` updates, refreshes refraction uniforms only
+ * when the camera crosses the water plane, and tracks the active material
+ * variant (`water.mat` vs `underwater.mat`).
+ */
+internal class WaterFrameAnimationState {
+    var hasParams: Boolean = false
+        private set
+    var waterHeight: Float = 0f
+        private set
+    var underwaterApplied: Boolean = false
+        private set
+    var lastRefractionEyeBelow: Boolean = false
+        private set
+
+    private var refractionAbove: Float = 0f
+    private var refractionBelow: Float = 0f
+    private var refractionMode: RefractionMode? = null
+    private var refractionDepth: Float? = null
+    private var dispersion: Float? = null
+    private var refractionInitialized: Boolean = false
+
+    fun recordSync(
+        waterHeight: Float,
+        refractionAbove: Float,
+        refractionBelow: Float,
+        refractionMode: RefractionMode?,
+        refractionDepth: Float?,
+        dispersion: Float?,
+        eyeBelowWater: Boolean,
+        underwaterApplied: Boolean,
+    ) {
+        this.hasParams = true
+        this.waterHeight = waterHeight
+        this.refractionAbove = refractionAbove
+        this.refractionBelow = refractionBelow
+        this.refractionMode = refractionMode
+        this.refractionDepth = refractionDepth
+        this.dispersion = dispersion
+        this.lastRefractionEyeBelow = eyeBelowWater
+        this.refractionInitialized = true
+        this.underwaterApplied = underwaterApplied
+    }
+
+    inline fun applyFrame(
+        cameraX: Float,
+        cameraY: Float,
+        cameraZ: Float,
+        timeSeconds: Float,
+        waterHeight: Float = this.waterHeight,
+        wantUnderwater: Boolean,
+        onWaterUniforms: (camX: Float, camY: Float, camZ: Float, timeSeconds: Float) -> Unit,
+        onUnderwaterCameraPos: (camX: Float, camY: Float, camZ: Float) -> Unit,
+        onWaterHeightChanged: (waterHeight: Float) -> Unit = {},
+        onRefractionChanged: (offsetScale: Float, eta: Float, dispersion: Float, depthMeters: Float) -> Unit,
+        onSwapMaterial: (underwater: Boolean) -> Unit,
+    ) {
+        if (!hasParams) return
+        onWaterUniforms(cameraX, cameraY, cameraZ, timeSeconds)
+        onUnderwaterCameraPos(cameraX, cameraY, cameraZ)
+        if (waterHeight != this.waterHeight) {
+            this.waterHeight = waterHeight
+            onWaterHeightChanged(waterHeight)
+        }
+        val eyeBelowWater = cameraZ < waterHeight
+        if (!refractionInitialized || eyeBelowWater != lastRefractionEyeBelow) {
+            lastRefractionEyeBelow = eyeBelowWater
+            refractionInitialized = true
+            val resolvedMode = refractionMode ?: RefractionMode.SIMPLE
+            val offsetScale = (if (eyeBelowWater) refractionBelow else refractionAbove).coerceIn(0f, 3f)
+            val depthMeters = (refractionDepth ?: WaterPrimRefraction.DEFAULT_DEPTH_METERS).coerceIn(0.1f, 50f)
+            val resolvedDispersion = (dispersion ?: 0f).coerceIn(0f, 1f)
+            val eta = if (resolvedMode == RefractionMode.IOR) {
+                if (eyeBelowWater) WaterPrimRefraction.IOR else 1f / WaterPrimRefraction.IOR
+            } else {
+                0f
+            }
+            onRefractionChanged(offsetScale, eta, resolvedDispersion, depthMeters)
+        }
+        if (wantUnderwater != underwaterApplied) {
+            underwaterApplied = wantUnderwater
+            onSwapMaterial(wantUnderwater)
+        }
+    }
 }

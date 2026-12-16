@@ -333,6 +333,9 @@
     <string name="settings_estate_top_objects_teleported">正在传送到 %1$s。</string>
     <string name="settings_estate_top_objects_title">地产高负载对象</string>
     <string name="settings_estate_top_objects_unnamed_object">未命名对象</string>
+    <string name="settings_gamepad_rumble_summary_off">已关闭 — 即使使用手柄，世界事件触觉仍保留在手机上</string>
+    <string name="settings_gamepad_rumble_summary_on">已开启 — 在 Android 12+ 上将双马达震动路由至当前活动的蓝牙手柄</string>
+    <string name="settings_gamepad_rumble_title">手柄震动</string>
     <string name="settings_graphics_aa_summary">使用 FXAA 、 时用 TAA 或 Filament 上的 4x MSAA 的平滑相接边</string>
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
@@ -835,6 +838,14 @@
     <string name="settings_sell_land_uuid_invalid">请输入有效的居民 UUID。</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint是一个开源第三方取景器,它不是由林登实验室制作,附属于林登实验室,也不是林登实验室的认可. Second Life是林登实验室的商标.</string>
     <string name="settings_settings_theme_style_v">- %1$s - v%2$s 维基月球在线解说-维基月球在线解说-维基百科中的相关条目: 维基百科</string>
+    <string name="settings_world_haptics_intensity_label">世界触觉强度</string>
+    <string name="settings_world_haptics_intensity_summary">调节世界事件手机波形与蓝牙手柄震动的强度</string>
+    <string name="settings_world_haptics_quiet_mode_summary_off">已关闭 — 世界事件振动遵循强度滑块和免打扰状态</string>
+    <string name="settings_world_haptics_quiet_mode_summary_on">已启用 — 静音世界事件振动，同时保留基础界面触控反馈</string>
+    <string name="settings_world_haptics_quiet_mode_title">静音模式</string>
+    <string name="settings_world_haptics_summary_off">已关闭 — 世界事件不会触发手机或手柄振动</string>
+    <string name="settings_world_haptics_summary_on">已开启 — 为碰撞、传送、L$ 支付、坐下与着陆播放质感振动</string>
+    <string name="settings_world_haptics_title">世界事件触觉反馈</string>
     <string name="sound_metered_audio_paused_notice">移动数据节省已暂停地块音频以保护您的流量套餐。</string>
     <string name="sound_metered_audio_play_anyway">仍然播放</string>
     <string name="sound_notif_channel_group_chat_desc">群组聊天与群组公告</string>

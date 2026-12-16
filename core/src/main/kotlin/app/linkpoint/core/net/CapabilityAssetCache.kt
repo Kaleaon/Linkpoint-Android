@@ -52,20 +52,25 @@ internal class CapabilityAssetCache<T>(
     maxConcurrent: Int = 4,
     private val headers: Map<String, String> = emptyMap(),
     private val timeoutMs: Int = 60_000,
-    private val maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
+    maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
     private val dispatcher: CoroutineContext = EmptyCoroutineContext,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val diskCache: DiskByteCache? = null,
     private val cacheKeyPrefix: String = queryParam,
     maxCachedBytes: Long = Long.MAX_VALUE,
     private val sizeOf: (T) -> Long = { 0L },
+    maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
     private val decode: (ByteArray) -> T,
 ) {
+    val maxConcurrent: Int = maxConcurrent.coerceAtLeast(1)
+    val maxPriorityConcurrent: Int = maxPriorityConcurrent.coerceAtLeast(1)
+    val maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+
     @Volatile
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
-    private val gate = Semaphore(maxConcurrent)
-    private val priorityGate = Semaphore((maxConcurrent / 2).coerceAtLeast(2))
+    private val gate = Semaphore(this.maxConcurrent)
+    private val priorityGate = Semaphore(this.maxPriorityConcurrent)
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
     private val completionCounter = AtomicLong(0L)
     private val _completionRevision = MutableStateFlow(0L)
@@ -211,6 +216,9 @@ internal class CapabilityAssetCache<T>(
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
                         if (!r.ok) throw IOException("$label $id: HTTP ${r.status}")
+                        if (r.body.size > maxResponseBytes) {
+                            throw IOException("$label $id exceeds $maxResponseBytes byte limit (${r.body.size} bytes)")
+                        }
                         diskCache?.takeIf { it.enabled }?.let { dc ->
                             withContext(ioDispatcher) {
                                 dc.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)

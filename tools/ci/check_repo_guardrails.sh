@@ -17,7 +17,7 @@
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
 #   7. Validates .githooks/pre-commit, AGENTS.md, docs/AUTO-PUBLISH.md, and README.md
-#      parity against .github/actions/setup-android-sdk/action.yml (SDK package and v2
+#      parity against .github/actions/setup-android-sdk/action.yml (SDK package and
 #      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
 #      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
 #      in preflight, and needs: [preflight] on every downstream verification job),
@@ -44,6 +44,8 @@
 #      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
 #      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
 #      files, and audit_r8_outputs.py / minifiedDebug references in .github/workflows/*.yml.
+#  15. Rejects bare apt-get invocations in .github/workflows/*.yml so Linux package
+#      installation uses retried noninteractive helper scripts.
 
 set -euo pipefail
 
@@ -68,6 +70,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
+    "tools/opensim/install_libgdiplus.sh"
 )
 
 in_git_repo=false
@@ -815,7 +818,7 @@ if File.exist?(detect_script_path)
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
-expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-v2"
+expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
@@ -986,6 +989,8 @@ required_ci_tasks = %w[
   :mockgrid:runOar
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
+  :app:testNativeJ2k
+  :app:compileDebugAndroidTestKotlin
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
@@ -995,8 +1000,7 @@ end
 
 required_local_checks = [
   "python3 -m unittest discover -s tools/ci",
-  "python3 -m unittest discover -s tools/opensim",
-  ":app:compileDebugAndroidTestKotlin"
+  "python3 -m unittest discover -s tools/opensim"
 ]
 
 [".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
@@ -1198,6 +1202,38 @@ else
       end
     end
   end
+
+  release_cmd_lines = lambda do |script|
+    uncommented = script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+    unfolded = uncommented.gsub(/\\\r?\n/, " ")
+    unfolded.lines.map(&:strip)
+  end
+
+  release_create_cmds = []
+  release_upload_cmds = []
+  release_edit_cmds = []
+  release_steps.each do |step|
+    next unless step.is_a?(Hash)
+
+    cmds = release_cmd_lines.call(step["run"].to_s)
+    release_create_cmds.concat(cmds.select { |cmd| cmd.match?(/\bgh\s+release\s+create\b/) })
+    release_upload_cmds.concat(cmds.select { |cmd| cmd.match?(/\bgh\s+release\s+upload\b/) })
+    release_edit_cmds.concat(cmds.select { |cmd| cmd.match?(/\bgh\s+release\s+edit\b/) })
+  end
+
+  if release_create_cmds.empty?
+    errors << "publish.yml (job release): missing gh release create --draft invocation"
+  elsif release_create_cmds.any? { |cmd| !cmd.match?(/(?:^|\s)--draft(?:\s|;|&&|\|\||$)/) }
+    errors << "publish.yml (job release): every gh release create invocation must pass --draft for atomic draft-then-promote publishing"
+  end
+
+  if release_upload_cmds.none? { |cmd| cmd.match?(/(?:^|\s)--clobber(?:\s|;|&&|\|\||$)/) }
+    errors << "publish.yml (job release): must upload release assets via gh release upload with --clobber"
+  end
+
+  if release_edit_cmds.none? { |cmd| cmd.match?(/(?:^|\s)--draft=false(?:\s|;|&&|\|\||$)/) }
+    errors << "publish.yml (job release): must promote draft release via gh release edit --draft=false"
+  end
 end
 
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
@@ -1232,6 +1268,11 @@ workflow_paths.each do |wf_path|
       run_script = step["run"].to_s
       if run_script.match?(/\bsdkmanager\b/)
         errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): inline sdkmanager invocation is forbidden; use ./.github/actions/setup-android-sdk"
+      end
+
+      uncommented_run = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+      if uncommented_run.match?(/\bapt-get\b/)
+        errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): bare apt-get invocation is forbidden in workflows; use a retried noninteractive helper script (e.g. ./tools/opensim/install_libgdiplus.sh)"
       end
 
       if uses.start_with?("actions/cache@")
@@ -1538,23 +1579,71 @@ repo_root = Path(sys.argv[1])
 skip_dirs = {".git", ".gradle", "build", ".idea"}
 policy_note = "R8 minification and ProGuard rules are prohibited by the no-R8 build policy (Dec 15, 2026 directive)."
 
-gradle_token_re = re.compile(
-    r"\"\"\"[\s\S]*?\"\"\""
-    r"|\"(?:\\.|[^\"\\])*\""
-    r"|'\''(?:\\.|[^'\''\\])*'\''"
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
+SINGLE_QUOTE = chr(39)
 
 
 def strip_gradle_comments(source: str) -> str:
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith(("\"", "'\''")):
-            return token
-        return "\n" * token.count("\n")
-
-    return gradle_token_re.sub(_replace, source)
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        # Triple-quoted Kotlin/Groovy string literal
+        if source.startswith("\"\"\"", i):
+            out.append("\"\"\"")
+            i += 3
+            while i < n:
+                if source.startswith("\"\"\"", i):
+                    while i + 3 < n and source[i + 3] == "\"":
+                        out.append(source[i])
+                        i += 1
+                    out.append("\"\"\"")
+                    i += 3
+                    break
+                out.append(source[i])
+                i += 1
+            continue
+        # Double-quoted or single-quoted string literal
+        if ch == "\"" or ch == SINGLE_QUOTE:
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c = source[i]
+                out.append(c)
+                i += 1
+                if c == "\\" and i < n:
+                    out.append(source[i])
+                    i += 1
+                elif c == quote:
+                    break
+            continue
+        # Line comment //
+        if ch == "/" and i + 1 < n and source[i + 1] == "/":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        # Block comment /* ... */ with Kotlin nesting depth tracking
+        if ch == "/" and i + 1 < n and source[i + 1] == "*":
+            depth = 1
+            i += 2
+            out.append(" ")
+            while i < n and depth > 0:
+                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
+                    depth += 1
+                    i += 2
+                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                    depth -= 1
+                    i += 2
+                else:
+                    if source[i] == "\n":
+                        out.append("\n")
+                    i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 gradle_rules = (
@@ -1567,7 +1656,7 @@ gradle_rules = (
         "enables R8 resource shrinking (isShrinkResources = true)",
     ),
     (
-        re.compile(r"\b(?:consumer)?proguardFiles?\b"),
+        re.compile(r"\b(?:proguardFiles?|consumerProguardFiles?)\b"),
         "declares ProGuard configuration (proguardFiles)",
     ),
     (
@@ -1605,18 +1694,28 @@ for gradle_file in sorted(gradle_files, key=lambda p: p.relative_to(repo_root).a
     rel = gradle_file.relative_to(repo_root).as_posix()
     raw = gradle_file.read_text(encoding="utf-8")
     stripped = strip_gradle_comments(raw)
-    for line_no, line in enumerate(stripped.splitlines(), start=1):
-        for pattern, reason in gradle_rules:
-            if pattern.search(line):
-                errors.append(
-                    f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
-                )
+    file_matches: list[tuple[int, int, str]] = []
+    for rule_idx, (pattern, reason) in enumerate(gradle_rules):
+        for match in pattern.finditer(stripped):
+            line_no = stripped.count("\n", 0, match.start()) + 1
+            file_matches.append((line_no, rule_idx, reason))
+    for line_no, _rule_idx, reason in sorted(file_matches):
+        errors.append(
+            f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
+        )
 
 # 2. Reject any tracked or working-tree *.pro files across the repository.
 pro_files: set[str] = set()
+for dirpath, dirnames, filenames in os.walk(repo_root):
+    dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+    for name in sorted(filenames):
+        if name.endswith(".pro"):
+            rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
+            pro_files.add(rel)
+
 if (repo_root / ".git").exists():
     proc = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "*.pro"],
+        ["git", "ls-files", "--", "*.pro"],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -1627,13 +1726,6 @@ if (repo_root / ".git").exists():
             line = line.strip()
             if line:
                 pro_files.add(line)
-else:
-    for dirpath, dirnames, filenames in os.walk(repo_root):
-        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
-        for name in sorted(filenames):
-            if name.endswith(".pro"):
-                rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
-                pro_files.add(rel)
 
 for pro_rel in sorted(pro_files):
     errors.append(

@@ -890,4 +890,171 @@ class RlvaAttachmentPolicyGateTest {
             }
         }
     }
+
+    @Test
+    fun `multi-prim HUD child prim RLVa detach lock is enforced across scene inventory replace detachAll and releases immediately on detach`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val hudRootFullId = UUID.randomUUID()
+        val hudChildFullId = UUID.randomUUID()
+        val hudGrandchildFullId = UUID.randomUUID()
+        val replacementHudItemId = UUID.randomUUID()
+        val watchItemId = UUID.randomUUID()
+        val watchFullId = UUID.randomUUID()
+
+        MiniSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        sim.agent,
+                        serialNum = 1L,
+                        wearables = emptyList(),
+                    ),
+                )
+                val hudItem = InventoryItem(hudItemId, rootId, "Multi-Prim RLV HUD", 6, 6, "", UUID.randomUUID())
+                val replacementHudItem = InventoryItem(replacementHudItemId, rootId, "Replacement HUD", 6, 6, "", UUID.randomUUID())
+                val watchItem = InventoryItem(watchItemId, rootId, "Wrist Watch", 6, 6, "", UUID.randomUUID())
+                val hudLink = InventoryItem(UUID.randomUUID(), cofId, "Multi-Prim RLV HUD", ViewerSession.AT_LINK, 6, "", hudItemId)
+                val watchLink = InventoryItem(UUID.randomUUID(), cofId, "Wrist Watch", ViewerSession.AT_LINK, 6, "", watchItemId)
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(hudItem, replacementHudItem, watchItem),
+                        cofId to listOf(hudLink, watchLink),
+                    ),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                val selfLocalId = 100L
+                val hudRootLocalId = 300L
+                val hudChildLocalId = 301L
+                val hudGrandchildLocalId = 302L
+                val watchLocalId = 400L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = hudRootLocalId,
+                        fullId = hudRootFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                        attachItemId = hudItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = hudChildLocalId,
+                        fullId = hudChildFullId,
+                        parentId = hudRootLocalId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = hudGrandchildLocalId,
+                        fullId = hudGrandchildFullId,
+                        parentId = hudChildLocalId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = watchLocalId,
+                        fullId = watchFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 5, // Left Hand
+                        attachItemId = watchItemId,
+                    ),
+                )
+
+                session.setRlvaEnabled(true)
+                // HUD child prim (not root) owns @detach=n and @fly=n; grandchild owns @sit=n.
+                val _ = session.rlva.processCommand(hudChildFullId, "HUD Child Script", "@detach=n,fly=n")
+                val _ = session.rlva.processCommand(hudGrandchildFullId, "HUD Grandchild Script", "@sit=n")
+                assertFalse(session.rlva.canFly())
+                assertFalse(session.rlva.canSit())
+
+                // 1. Scene detach by HUD root, child, or grandchild localId must be blocked.
+                assertTrue(
+                    "HUD root scene detach must be blocked by child prim @detach=n",
+                    session.detachWornObjectResult(hudRootLocalId) is OutfitActionResult.BlockedByRlva,
+                )
+                assertTrue(
+                    "HUD child scene detach must be blocked by child prim @detach=n",
+                    session.detachWornObjectResult(hudChildLocalId) is OutfitActionResult.BlockedByRlva,
+                )
+                assertTrue(
+                    "HUD grandchild scene detach must be blocked by sibling child prim @detach=n",
+                    session.detachWornObjectResult(hudGrandchildLocalId) is OutfitActionResult.BlockedByRlva,
+                )
+
+                // 2. Inventory detach by itemId or COF link ID must be blocked.
+                assertTrue(
+                    "HUD inventory item detach must be blocked by child prim @detach=n",
+                    session.detachInventoryItemResult(hudItemId) is OutfitActionResult.BlockedByRlva,
+                )
+                assertTrue(
+                    "HUD COF link detach must be blocked by child prim @detach=n",
+                    session.detachInventoryItemResult(hudLink.id) is OutfitActionResult.BlockedByRlva,
+                )
+
+                // 3. Replacing on the same HUD attachment point or default point (0) must be blocked.
+                assertTrue(
+                    "Replacing locked multi-prim HUD on HUD_TOP_RIGHT must be blocked",
+                    session.attachInventoryItemResult(
+                        replacementHudItem,
+                        attachmentPt = AttachmentPoint.HUD_TOP_RIGHT,
+                        add = false,
+                    ) is OutfitActionResult.BlockedByRlva,
+                )
+                assertTrue(
+                    "Default-point replace must be blocked while HUD child prim holds @detach=n",
+                    session.attachInventoryItemResult(
+                        replacementHudItem,
+                        attachmentPt = 0,
+                        add = false,
+                    ) is OutfitActionResult.BlockedByRlva,
+                )
+
+                // 4. detachAllAttachmentsResult(includeHuds = true) skips the locked HUD and detaches unlocked watch.
+                val detachAllRes = session.detachAllAttachmentsResult(includeHuds = true)
+                assertTrue("detachAllAttachmentsResult must detach unlocked watch, got $detachAllRes", detachAllRes is OutfitActionResult.Success)
+                val ok = detachAllRes as OutfitActionResult.Success
+                assertEquals(1, ok.itemCount)
+                assertTrue("Expected 1 locked by RLVa in detail: ${ok.detail}", ok.detail?.contains("1 locked by RLVa") == true)
+                assertFalse("HUD child prim @fly=n must remain active while HUD is still worn", session.rlva.canFly())
+
+                // Additive attach on HUD_TOP_RIGHT must still be allowed while the locked HUD is worn.
+                assertTrue(
+                    "Additive attach on HUD_TOP_RIGHT must still be allowed",
+                    session.attachInventoryItemResult(
+                        replacementHudItem,
+                        attachmentPt = AttachmentPoint.HUD_TOP_RIGHT,
+                        add = true,
+                    ).isSuccess,
+                )
+
+                // 5. Lift @detach=n and detach by scene root: child and grandchild restrictions must release immediately.
+                val _ = session.rlva.processCommand(hudChildFullId, "HUD Child Script", "@detach=y")
+                val sceneDetachRes = session.detachWornObjectResult(hudRootLocalId)
+                assertTrue("Unlocked multi-prim HUD must detach by scene root, got $sceneDetachRes", sceneDetachRes.isSuccess)
+                assertTrue("HUD child prim @fly=n must release immediately on scene detach", session.rlva.canFly())
+                assertTrue("HUD grandchild prim @sit=n must release immediately on scene detach", session.rlva.canSit())
+
+                // 6. Re-apply child restrictions and detach via inventory itemId: child restrictions must release immediately.
+                val _ = session.rlva.processCommand(hudChildFullId, "HUD Child Script", "@fly=n")
+                val _ = session.rlva.processCommand(hudGrandchildFullId, "HUD Grandchild Script", "@sit=n")
+                assertFalse(session.rlva.canFly())
+                assertFalse(session.rlva.canSit())
+                val invDetachRes = session.detachInventoryItemResult(hudItemId)
+                assertTrue("Unlocked multi-prim HUD must detach by inventory itemId, got $invDetachRes", invDetachRes.isSuccess)
+                assertTrue("HUD child prim @fly=n must release immediately on inventory detach", session.rlva.canFly())
+                assertTrue("HUD grandchild prim @sit=n must release immediately on inventory detach", session.rlva.canSit())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

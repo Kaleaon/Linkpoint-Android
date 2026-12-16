@@ -305,6 +305,75 @@ class ChatAndPeopleHubTest {
     }
 
     @Test
+    fun filterAndSortFriendsFiltersBySubViewAndQueryCaseInsensitively() {
+        val aliceId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val bobId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val caraId = UUID.fromString("33333333-3333-3333-3333-abcdefabcdef")
+        val unknownId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+
+        val friends = listOf(
+            Friend(id = bobId, name = "Bob Resident", online = false, rightsGiven = 0, rightsHas = 0),
+            Friend(id = aliceId, name = "Alice Resident", online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = caraId, name = "cara builder", online = null, rightsGiven = 0, rightsHas = 0),
+            Friend(id = unknownId, name = null, online = true, rightsGiven = 0, rightsHas = 0),
+        )
+
+        assertEquals(
+            listOf(aliceId, unknownId),
+            filterAndSortFriends(friends, "online", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(bobId, caraId),
+            filterAndSortFriends(friends, "offline", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(aliceId, unknownId, bobId, caraId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(aliceId),
+            filterAndSortFriends(friends, "all", "  ALICE  ", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(caraId),
+            filterAndSortFriends(friends, "all", "ABCDEF", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertTrue(
+            filterAndSortFriends(friends, "online", "bob", FriendSortOrder.STATUS).isEmpty(),
+        )
+    }
+
+    @Test
+    fun filterAndSortFriendsSortsByStatusNameAscNameDescAndPlacesBlankOrNullNamesLast() {
+        val zedId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val alphaId = UUID.fromString("00000000-0000-0000-0000-000000000002")
+        val betaId = UUID.fromString("00000000-0000-0000-0000-000000000003")
+        val blankId = UUID.fromString("00000000-0000-0000-0000-000000000004")
+        val nullId = UUID.fromString("00000000-0000-0000-0000-000000000005")
+
+        val friends = listOf(
+            Friend(id = nullId, name = null, online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = alphaId, name = "alpha", online = false, rightsGiven = 0, rightsHas = 0),
+            Friend(id = zedId, name = "Zed", online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = blankId, name = "   ", online = false, rightsGiven = 0, rightsHas = 0),
+            Friend(id = betaId, name = "Beta", online = true, rightsGiven = 0, rightsHas = 0),
+        )
+
+        assertEquals(
+            listOf(betaId, zedId, nullId, alphaId, blankId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.STATUS).map { it.id },
+        )
+        assertEquals(
+            listOf(alphaId, betaId, zedId, blankId, nullId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.NAME_ASC).map { it.id },
+        )
+        assertEquals(
+            listOf(zedId, betaId, alphaId, blankId, nullId),
+            filterAndSortFriends(friends, "all", "", FriendSortOrder.NAME_DESC).map { it.id },
+        )
+    }
+
+    @Test
     fun peopleScreensAdoptDisclosureSheetAndSingleRadarSelectionBar() {
         val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
 
@@ -388,6 +457,172 @@ class ChatAndPeopleHubTest {
             richSrc.contains("group_roster_sheet") &&
                 richSrc.contains("group_roster_profile_") &&
                 richSrc.contains("group_roster_block_"),
+        )
+    }
+
+    @Test
+    fun canSendImForMessageAllowsOnlyIncomingResidentMessagesWhenWiredAndEditable() {
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+
+        val incomingResident = ChatEntry(
+            id = 1L,
+            kind = ChatKind.LOCAL,
+            fromId = peerId,
+            fromName = "Alice Resident",
+            text = "Hello nearby",
+            outgoing = false,
+            timestampMs = 1_000L,
+        ).toTranscriptMessage()
+        assertTrue(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = incomingResident,
+                selfId = selfId,
+            ),
+        )
+        assertFalse(
+            canSendImForMessage(
+                readOnly = true,
+                hasSendImHandler = true,
+                msg = incomingResident,
+                selfId = selfId,
+            ),
+        )
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = false,
+                msg = incomingResident,
+                selfId = selfId,
+            ),
+        )
+
+        val outgoingMessage = ChatEntry(
+            id = 2L,
+            kind = ChatKind.LOCAL,
+            fromId = selfId,
+            fromName = "Me",
+            text = "Hi!",
+            outgoing = true,
+            timestampMs = 2_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = outgoingMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val selfAuthoredIncoming = ChatEntry(
+            id = 3L,
+            kind = ChatKind.LOCAL,
+            fromId = selfId,
+            fromName = "Me",
+            text = "Echo",
+            outgoing = false,
+            timestampMs = 3_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = selfAuthoredIncoming,
+                selfId = selfId,
+            ),
+        )
+
+        val objectMessage = ChatEntry(
+            id = 4L,
+            kind = ChatKind.OBJECT_IM,
+            fromId = peerId,
+            fromName = "Tip Jar",
+            text = "Thank you!",
+            outgoing = false,
+            timestampMs = 4_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = objectMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val systemMessage = ChatEntry(
+            id = 5L,
+            kind = ChatKind.SYSTEM,
+            fromId = peerId,
+            fromName = "Second Life",
+            text = "Region restarting",
+            outgoing = false,
+            timestampMs = 5_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = systemMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val nullUuidMessage = ChatEntry(
+            id = 6L,
+            kind = ChatKind.LOCAL,
+            fromId = Messages.NULL_UUID,
+            fromName = "Unknown",
+            text = "Broadcast",
+            outgoing = false,
+            timestampMs = 6_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = nullUuidMessage,
+                selfId = selfId,
+            ),
+        )
+
+        val incomingGroup = GroupChatEntry(
+            id = 7L,
+            groupId = UUID.randomUUID(),
+            fromId = peerId,
+            fromName = "Alice Resident",
+            text = "Group hello",
+            outgoing = false,
+            timestampMs = 7_000L,
+        ).toTranscriptMessage()
+        assertTrue(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = incomingGroup,
+                selfId = selfId,
+            ),
+        )
+
+        val systemGroupNotice = GroupChatEntry(
+            id = 8L,
+            groupId = UUID.randomUUID(),
+            fromId = Messages.NULL_UUID,
+            fromName = "System",
+            text = "Notice",
+            outgoing = false,
+            timestampMs = 8_000L,
+        ).toTranscriptMessage()
+        assertFalse(
+            canSendImForMessage(
+                readOnly = false,
+                hasSendImHandler = true,
+                msg = systemGroupNotice,
+                selfId = selfId,
+            ),
         )
     }
 
