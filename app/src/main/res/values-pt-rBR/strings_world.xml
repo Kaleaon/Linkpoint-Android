@@ -272,6 +272,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Para animações, revoga permissões de scripts e libera controles</string>
     <string name="world_avatar_health_stop_revoke_title">Parar animações e revogar permissões</string>
     <string name="world_avatar_health_title">Saúde do avatar</string>
+    <string name="world_beacon_media">Mídia</string>
+    <string name="world_beacon_media_title">Balizas de fontes de mídia</string>
+    <string name="world_beacon_particle">Partículas</string>
+    <string name="world_beacon_particle_title">Balizas de fontes de partículas</string>
+    <string name="world_beacon_physical">Físicos</string>
+    <string name="world_beacon_physical_title">Balizas físicas</string>
+    <string name="world_beacon_range_label">Alcance das balizas</string>
+    <string name="world_beacon_scripted">Com scripts</string>
+    <string name="world_beacon_scripted_title">Balizas de scripts</string>
+    <string name="world_beacon_sound">Som</string>
+    <string name="world_beacon_sound_title">Balizas de fontes de som</string>
+    <string name="world_beacon_touch_scripted">Toque</string>
+    <string name="world_beacon_touch_scripted_title">Balizas de toque com scripts</string>
+    <string name="world_beacon_width_label">Largura das balizas</string>
+    <string name="world_beacons_highlights_section">Balizas e destaques</string>
+    <string name="world_beacons_highlights_subtitle">Destaque superfícies transparentes e localize objetos com scripts, físicos, de som, partículas ou mídia em 3D</string>
     <string name="world_build_axis_decrease_cd">Diminuir %1$s em %2$s</string>
     <string name="world_build_axis_increase_cd">Aumentar %1$s em %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
@@ -526,6 +542,8 @@
         <item quantity="other">Mostrar chat local recente, %1$d mensagens não lidas</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">Abrir chat local recente</string>
+    <string name="world_clear_overlays_cd">Desativar todas as balizas de categoria e destaques transparentes</string>
+    <string name="world_clear_overlays_chip">Limpar camadas</string>
     <string name="world_confirm_delete_action">Excluir</string>
     <string name="world_confirm_delete_object_message">Apaga \"%1$s\" da região e envia para o Lixo se você tiver permissão.</string>
     <string name="world_confirm_delete_object_title">Excluir objeto no mundo?</string>
@@ -557,6 +575,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">Ative um gesto do seu inventário.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Abra sua pasta de Gestures no Inventário se seus gestos ainda não foram carregados.</string>
     <string name="world_gyro_recenter_chip">Recentralizar giroscópio</string>
+    <string name="world_highlight_transparent_summary">Aplica tom vermelho translúcido às faces invisíveis e semitransparentes de prims e malhas</string>
+    <string name="world_highlight_transparent_title">Destacar transparentes</string>
     <string name="world_hud_action_adjust">Ajustar.</string>
     <string name="world_hud_action_detach">Desanexar</string>
     <string name="world_hud_hidden_badge">Escondido</string>

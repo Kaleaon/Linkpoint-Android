@@ -267,6 +267,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Animationen stoppen, Skriptrechte widerrufen und Steuerung freigeben</string>
     <string name="world_avatar_health_stop_revoke_title">Animationen stoppen &amp; Rechte widerrufen</string>
     <string name="world_avatar_health_title">Avatar-Status</string>
+    <string name="world_beacon_media">Medien</string>
+    <string name="world_beacon_media_title">Leuchtfeuer für Medienquellen</string>
+    <string name="world_beacon_particle">Partikel</string>
+    <string name="world_beacon_particle_title">Leuchtfeuer für Partikelquellen</string>
+    <string name="world_beacon_physical">Physisch</string>
+    <string name="world_beacon_physical_title">Leuchtfeuer für physische Objekte</string>
+    <string name="world_beacon_range_label">Leuchtfeuer-Reichweite</string>
+    <string name="world_beacon_scripted">Geskriptet</string>
+    <string name="world_beacon_scripted_title">Leuchtfeuer für Skripte</string>
+    <string name="world_beacon_sound">Ton</string>
+    <string name="world_beacon_sound_title">Leuchtfeuer für Tonquellen</string>
+    <string name="world_beacon_touch_scripted">Berührung</string>
+    <string name="world_beacon_touch_scripted_title">Leuchtfeuer für Berührungsskripte</string>
+    <string name="world_beacon_width_label">Leuchtfeuer-Breite</string>
+    <string name="world_beacons_highlights_section">Leuchtfeuer &amp; Hervorhebungen</string>
+    <string name="world_beacons_highlights_subtitle">Transparente Flächen hervorheben und geskriptete, physische, Ton-, Partikel- oder Medienobjekte in 3D finden</string>
     <string name="world_build_axis_decrease_cd">%1$s um %2$s verringern</string>
     <string name="world_build_axis_increase_cd">%1$s um %2$s erhöhen</string>
     <string name="world_build_axis_step_group_cd">Schrittweite</string>
@@ -514,6 +530,8 @@
         <item quantity="other">Letzten lokalen Chat anzeigen, %1$d ungelesene Nachrichten</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">Letzten lokalen Chat öffnen</string>
+    <string name="world_clear_overlays_cd">Alle aktiven Kategorie-Leuchtfeuer und Transparenz-Hervorhebungen deaktivieren</string>
+    <string name="world_clear_overlays_chip">Overlays aus</string>
     <string name="world_confirm_delete_action">Löschen</string>
     <string name="world_confirm_delete_object_message">Löscht \"%1$s\" aus der Region und sendet es an Trash, wenn Sie die Erlaubnis haben.</string>
     <string name="world_confirm_delete_object_title">In-World-Objekt löschen?</string>
@@ -545,6 +563,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">Noch keine aktiven Gesten. Aktivieren Sie eine Geste aus Ihrem Inventar unten.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Öffnen Sie Ihren Gestenordner im Inventar, wenn Ihre Gesten noch nicht geladen sind.</string>
     <string name="world_gyro_recenter_chip">Gyro zentrieren</string>
+    <string name="world_highlight_transparent_summary">Färbt unsichtbare und halbtransparente Prim- und Mesh-Flächen durchscheinend rot</string>
+    <string name="world_highlight_transparent_title">Transparentes hervorheben</string>
     <string name="world_hud_action_adjust">Anpassen</string>
     <string name="world_hud_action_detach">Ablösung</string>
     <string name="world_hud_hidden_badge">Versteckt</string>

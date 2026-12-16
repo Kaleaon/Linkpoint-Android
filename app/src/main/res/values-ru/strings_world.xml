@@ -277,6 +277,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Остановить анимации, отозвать права скриптов и освободить управление</string>
     <string name="world_avatar_health_stop_revoke_title">Остановить анимации и отозвать права</string>
     <string name="world_avatar_health_title">Здоровье аватара</string>
+    <string name="world_beacon_media">Медиа</string>
+    <string name="world_beacon_media_title">Маяки источников медиа</string>
+    <string name="world_beacon_particle">Частицы</string>
+    <string name="world_beacon_particle_title">Маяки источников частиц</string>
+    <string name="world_beacon_physical">Физика</string>
+    <string name="world_beacon_physical_title">Маяки физических объектов</string>
+    <string name="world_beacon_range_label">Дальность маяков</string>
+    <string name="world_beacon_scripted">Скрипты</string>
+    <string name="world_beacon_scripted_title">Маяки скриптов</string>
+    <string name="world_beacon_sound">Звук</string>
+    <string name="world_beacon_sound_title">Маяки источников звука</string>
+    <string name="world_beacon_touch_scripted">Касание</string>
+    <string name="world_beacon_touch_scripted_title">Маяки скриптов касания</string>
+    <string name="world_beacon_width_label">Ширина маяков</string>
+    <string name="world_beacons_highlights_section">Маяки и подсветка</string>
+    <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
     <string name="world_build_axis_decrease_cd">Уменьшить %1$s на %2$s</string>
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
@@ -538,6 +554,8 @@
         <item quantity="other">Показать недавний локальный чат, %1$d непрочитанного сообщения</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">Открыть недавний локальный чат</string>
+    <string name="world_clear_overlays_cd">Отключить все активные маяки категорий и подсветку прозрачного</string>
+    <string name="world_clear_overlays_chip">Скрыть слои</string>
     <string name="world_confirm_delete_action">Удалить</string>
     <string name="world_confirm_delete_object_message">Удаляет «%1$s» из региона и отправляет в Корзину, если у вас есть права. Действие выполняется на симуляторе.</string>
     <string name="world_confirm_delete_object_title">Удалить объект в мире?</string>
@@ -569,6 +587,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">Активных жестов пока нет. Активируйте жест из инвентаря ниже.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Откройте папку «Жесты» в Инвентаре, если ваши жесты ещё не загрузились.</string>
     <string name="world_gyro_recenter_chip">Центрировать гироскоп</string>
+    <string name="world_highlight_transparent_summary">Окрашивает невидимые и полупрозрачные грани примов и мешей в полупрозрачный красный</string>
+    <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
     <string name="world_hud_action_adjust">Настроить</string>
     <string name="world_hud_action_detach">Снять</string>
     <string name="world_hud_hidden_badge">Скрыт</string>

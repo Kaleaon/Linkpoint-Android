@@ -266,6 +266,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
     <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
     <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_beacon_media">Media</string>
+    <string name="world_beacon_media_title">Media Source Beacons</string>
+    <string name="world_beacon_particle">Particles</string>
+    <string name="world_beacon_particle_title">Particle Source Beacons</string>
+    <string name="world_beacon_physical">Physical</string>
+    <string name="world_beacon_physical_title">Physical Beacons</string>
+    <string name="world_beacon_range_label">Beacon Range</string>
+    <string name="world_beacon_scripted">Scripted</string>
+    <string name="world_beacon_scripted_title">Scripted Beacons</string>
+    <string name="world_beacon_sound">Sound</string>
+    <string name="world_beacon_sound_title">Sound Source Beacons</string>
+    <string name="world_beacon_touch_scripted">Touch</string>
+    <string name="world_beacon_touch_scripted_title">Touch-Scripted Beacons</string>
+    <string name="world_beacon_width_label">Beacon Width</string>
+    <string name="world_beacons_highlights_section">Beacons &amp; Highlights</string>
+    <string name="world_beacons_highlights_subtitle">Highlight transparent surfaces and locate scripted, physical, sound, particle, or media objects in 3D</string>
     <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
@@ -513,6 +529,8 @@
         <item quantity="other">Show recent local chat, %1$d unread messages</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">Open recent local chat</string>
+    <string name="world_clear_overlays_cd">Clear all active category beacons and transparent highlights</string>
+    <string name="world_clear_overlays_chip">Clear Overlays</string>
     <string name="world_confirm_delete_action">Delete</string>
     <string name="world_confirm_delete_object_message">Deletes \"%1$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.</string>
     <string name="world_confirm_delete_object_title">Delete In-World Object?</string>
@@ -544,6 +562,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">No active gestures yet. Activate a gesture from your inventory below.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Open your Gestures folder in Inventory if your gestures have not loaded yet.</string>
     <string name="world_gyro_recenter_chip">Recenter Gyro</string>
+    <string name="world_highlight_transparent_summary">Tint invisible and semi-transparent prim and mesh faces in translucent red</string>
+    <string name="world_highlight_transparent_title">Highlight Transparent</string>
     <string name="world_hud_action_adjust">Adjust</string>
     <string name="world_hud_action_detach">Detach</string>
     <string name="world_hud_hidden_badge">Hidden</string>

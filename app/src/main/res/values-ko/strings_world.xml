@@ -262,6 +262,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">애니메이션 중지, 스크립트 권한 철회 및 제어 해제</string>
     <string name="world_avatar_health_stop_revoke_title">애니메이션 중지 및 권한 철회</string>
     <string name="world_avatar_health_title">아바타 상태</string>
+    <string name="world_beacon_media">미디어</string>
+    <string name="world_beacon_media_title">미디어 소스 비콘</string>
+    <string name="world_beacon_particle">파티클</string>
+    <string name="world_beacon_particle_title">파티클 소스 비콘</string>
+    <string name="world_beacon_physical">물리</string>
+    <string name="world_beacon_physical_title">물리 오브젝트 비콘</string>
+    <string name="world_beacon_range_label">비콘 범위</string>
+    <string name="world_beacon_scripted">스크립트</string>
+    <string name="world_beacon_scripted_title">스크립트 비콘</string>
+    <string name="world_beacon_sound">사운드</string>
+    <string name="world_beacon_sound_title">사운드 소스 비콘</string>
+    <string name="world_beacon_touch_scripted">터치</string>
+    <string name="world_beacon_touch_scripted_title">터치 스크립트 비콘</string>
+    <string name="world_beacon_width_label">비콘 너비</string>
+    <string name="world_beacons_highlights_section">비콘 및 강조 표시</string>
+    <string name="world_beacons_highlights_subtitle">투명한 면을 강조 표시하고 스크립트, 물리, 사운드, 파티클, 미디어 오브젝트를 3D로 찾습니다</string>
     <string name="world_build_axis_decrease_cd">%1$s을(를) %2$s만큼 감소</string>
     <string name="world_build_axis_increase_cd">%1$s을(를) %2$s만큼 증가</string>
     <string name="world_build_axis_step_group_cd">단계 크기</string>
@@ -502,6 +518,8 @@
         <item quantity="other">최근 로컬 채팅 보기, 읽지 않은 메시지 %1$d개</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">최근 로컬 채팅 열기</string>
+    <string name="world_clear_overlays_cd">활성화된 모든 카테고리 비콘과 투명 강조 표시를 해제합니다</string>
+    <string name="world_clear_overlays_chip">오버레이 해제</string>
     <string name="world_confirm_delete_action">삭제</string>
     <string name="world_confirm_delete_object_message">지역에서 \"%1$s\"를 삭제하고 권한이 있으면 Trash에 보냅니다. 이 동작은 시뮬레이터에서 실행됩니다.</string>
     <string name="world_confirm_delete_object_title">In-World 개체 삭제?</string>
@@ -533,6 +551,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
     <string name="world_gyro_recenter_chip">자이로 재중앙 정렬</string>
+    <string name="world_highlight_transparent_summary">보이지 않거나 반투명한 프림과 메시 면을 반투명 빨간색으로 표시합니다</string>
+    <string name="world_highlight_transparent_title">투명 강조 표시</string>
     <string name="world_hud_action_adjust">지원하다</string>
     <string name="world_hud_action_detach">팟캐스트</string>
     <string name="world_hud_hidden_badge">숨김</string>
