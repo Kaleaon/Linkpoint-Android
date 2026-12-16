@@ -2719,10 +2719,15 @@ class WorldRenderer(
             val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
         }
         syncEnvironment(now)
+        val waterH = session.region.value?.waterHeight ?: 20f
+        val envTimeSeconds = ((now - envStart) / 1e9).toFloat()
+        if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting)) {
+            materials.refog(lighting)
+        }
+        waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
         if (sunShadowsDirty) {
             syncSunShadows()
         }
-        val waterH = session.region.value?.waterHeight ?: 20f
         val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
         val auroraFrame = AuroraAtmosphere.evaluate(
             sample = latestEnvSample,
