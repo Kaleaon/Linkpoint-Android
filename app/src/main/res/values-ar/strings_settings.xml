@@ -485,6 +485,13 @@
     <string name="settings_maturity_synced">تمت مزامنة تصنيف نضج الحساب إلى %1$s.</string>
     <string name="settings_maturity_syncing">جارٍ مزامنة تصنيف نضج الحساب مع الشبكة…</string>
     <string name="settings_maturity_title">تصنيف نضج الحساب</string>
+    <string name="settings_mcp_category_app_control">التحكم في التطبيق والتنقل</string>
+    <string name="settings_mcp_category_creative">الطقس والتصوير</string>
+    <string name="settings_mcp_category_navigation">التنقل والكاميرا</string>
+    <string name="settings_mcp_category_read_only">فحص للقراءة فقط</string>
+    <string name="settings_mcp_category_social">التواصل والأفاتار</string>
+    <string name="settings_mcp_category_testing">اختبار التطبيق وضمان الجودة</string>
+    <string name="settings_mcp_category_world_build">بناء العالم</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="zero">سيؤدي هذا إلى إزالة %1$d إدخال تدقيق مسجل لأدوات MCP نهائيًا.</item>
         <item quantity="one">سيؤدي هذا إلى إزالة إدخال تدقيق مسجل واحد (%1$d) لأدوات MCP نهائيًا.</item>

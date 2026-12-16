@@ -435,6 +435,13 @@
     <string name="settings_maturity_synced">계정 등급이 %1$s(으)로 동기화되었습니다.</string>
     <string name="settings_maturity_syncing">그리드와 계정 등급을 동기화하는 중…</string>
     <string name="settings_maturity_title">계정 등급</string>
+    <string name="settings_mcp_category_app_control">앱 제어 및 탐색</string>
+    <string name="settings_mcp_category_creative">날씨 및 사진</string>
+    <string name="settings_mcp_category_navigation">탐색 및 카메라</string>
+    <string name="settings_mcp_category_read_only">읽기 전용 검사</string>
+    <string name="settings_mcp_category_social">소셜 및 아바타</string>
+    <string name="settings_mcp_category_testing">앱 테스트 및 QA</string>
+    <string name="settings_mcp_category_world_build">월드 제작</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="other">영구적으로 모든 %1$d 기록 MCP 도구 통화 감사 항목을 제거합니다.</item>
     </plurals>

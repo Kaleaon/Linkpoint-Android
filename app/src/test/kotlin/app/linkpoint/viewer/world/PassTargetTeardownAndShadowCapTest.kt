@@ -10,7 +10,7 @@ import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
-import app.linkpoint.viewer.world.gles.resolveGlesSunShadowTargetSize
+import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -183,26 +183,29 @@ class PassTargetTeardownAndShadowCapTest {
 
         assertEquals(
             1024,
-            resolveGlesSunShadowTargetSize(
+            resolveGlesSunShadowMapSize(
                 viewportWidth = 2400,
                 viewportHeight = 1080,
-                resolutionScale = 1.0f,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.0f,
                 deviceTier = DeviceTier.CONSTRAINED,
             ),
         )
         assertEquals(
             1024,
-            resolveGlesSunShadowTargetSize(
+            resolveGlesSunShadowMapSize(
                 viewportWidth = 3840,
                 viewportHeight = 2160,
-                resolutionScale = 1.5f,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.5f,
                 deviceTier = DeviceTier.CONSTRAINED,
             ),
         )
-        val smallConstrained = resolveGlesSunShadowTargetSize(
+        val smallConstrained = resolveGlesSunShadowMapSize(
             viewportWidth = 512,
             viewportHeight = 512,
-            resolutionScale = 0.5f,
+            shadowDetail = 3,
+            shadowResolutionScale = 0.5f,
             deviceTier = DeviceTier.CONSTRAINED,
         )
         assertTrue(
@@ -211,19 +214,21 @@ class PassTargetTeardownAndShadowCapTest {
         )
         assertEquals(
             2048,
-            resolveGlesSunShadowTargetSize(
+            resolveGlesSunShadowMapSize(
                 viewportWidth = 2400,
                 viewportHeight = 1080,
-                resolutionScale = 1.0f,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.0f,
                 deviceTier = DeviceTier.STANDARD,
             ),
         )
         assertEquals(
             2048,
-            resolveGlesSunShadowTargetSize(
+            resolveGlesSunShadowMapSize(
                 viewportWidth = 2400,
                 viewportHeight = 1080,
-                resolutionScale = 1.0f,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.0f,
                 deviceTier = DeviceTier.HIGH_END,
             ),
         )
