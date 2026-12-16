@@ -319,7 +319,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-test-
 
-      - name: Run design token parity check, native texcomp tests, app unit tests, debug AAR metadata check, and Android Lint
+      - name: Run design token parity check, native texcomp tests, app unit tests, debug AAR metadata check, and Android Debug Lint
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
@@ -329,7 +329,6 @@ jobs:
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:lintDebug
-          :app:lintRelease
           --dependency-verification=strict
           --continue
           --build-cache
@@ -345,6 +344,17 @@ jobs:
             --title "Android App Unit Tests" \
             --results-dir app/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
+
+      - name: Run Android Release Lint
+        if: always() && needs.preflight.outputs.app == 'true' && steps.app-tests.outcome != 'skipped'
+        run: >-
+          ./gradlew
+          :app:lintRelease
+          --dependency-verification=strict
+          --continue
+          --build-cache
+          --no-daemon
+          --stacktrace
 
       - name: Upload app JUnit XML and Android Lint reports
         if: failure() && needs.preflight.outputs.app == 'true'
