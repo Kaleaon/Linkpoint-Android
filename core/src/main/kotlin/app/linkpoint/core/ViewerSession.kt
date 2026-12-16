@@ -6108,80 +6108,7 @@ class ViewerSession(
                 handleUuidNames(m)
             }
 
-            is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
-                val missingAgents = ArrayList<UUID>()
-                val missingGroups = ArrayList<UUID>()
-                var namesChanged = false
-                var ownersChanged = false
-                var groupOwnedChanged = false
-                for (item in m.items) {
-                    val merged = objectPropertiesBacking.compute(item.objectId) { _, existing ->
-                        if (existing == null) {
-                            item
-                        } else {
-                            item.copy(
-                                name = item.name.ifBlank { existing.name },
-                                description = item.description.ifBlank { existing.description },
-                                ownerId = item.ownerId ?: existing.ownerId,
-                                creatorId = item.creatorId ?: existing.creatorId,
-                                groupId = item.groupId ?: existing.groupId,
-                                lastOwnerId = item.lastOwnerId ?: existing.lastOwnerId,
-                                baseMask = if (item.baseMask != 0L) item.baseMask else existing.baseMask,
-                                ownerMask = if (item.ownerMask != 0L) item.ownerMask else existing.ownerMask,
-                                groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
-                                everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
-                                nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
-                                saleType = item.saleType,
-                                salePrice = item.salePrice,
-                                touchName = item.touchName.ifBlank { existing.touchName },
-                                sitName = item.sitName.ifBlank { existing.sitName },
-                            )
-                        }
-                    }!!
-                    if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
-                        names[item.objectId] = merged.name
-                        namesChanged = true
-                    }
-                    val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                    val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                    if (validOwner != null) {
-                        if (objectOwnersBacking.put(item.objectId, validOwner) != validOwner) ownersChanged = true
-                        if (groupOwnedObjectsBacking.remove(item.objectId)) groupOwnedChanged = true
-                        scene.applyObjectOwner(item.objectId, validOwner)
-                        if (!names.containsKey(validOwner)) missingAgents += validOwner
-                    } else if (validGroup != null) {
-                        if (objectOwnersBacking.put(item.objectId, validGroup) != validGroup) ownersChanged = true
-                        if (groupOwnedObjectsBacking.add(item.objectId)) groupOwnedChanged = true
-                        missingGroups += validGroup
-                    }
-                    merged.creatorId?.let { cid ->
-                        if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
-                            missingAgents += cid
-                        }
-                    }
-                    merged.lastOwnerId?.let { lid ->
-                        if ((lid.mostSignificantBits != 0L || lid.leastSignificantBits != 0L) && !names.containsKey(lid)) {
-                            missingAgents += lid
-                        }
-                    }
-                }
-                objectPropertiesDirty.set(false)
-                _objectProperties.value = objectPropertiesBacking.toMap()
-                if (ownersChanged) {
-                    objectOwnersDirty.set(false)
-                    _objectOwners.value = objectOwnersBacking.toMap()
-                }
-                if (groupOwnedChanged) {
-                    groupOwnedObjectsDirty.set(false)
-                    _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
-                }
-                if (namesChanged) {
-                    knownNamesDirty.set(false)
-                    _knownNames.value = names.toMap()
-                }
-                if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
-                if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
-            }
+            is Incoming.ObjectProperties -> handleObjectProperties(m)
 
             is Incoming.UuidGroupNames -> {
                 val updates = m.names.filter { it.first != UUID(0, 0) && it.second.isNotBlank() }.toMap()
@@ -27285,6 +27212,82 @@ class ViewerSession(
     fun objectPropertiesFor(localId: Long, fullId: UUID? = null): ObjectPropertiesInfo? {
         val id = fullId ?: scene.get(localId)?.fullId ?: return null
         return objectPropertiesBacking[id]
+    }
+
+    internal fun handleObjectProperties(m: Incoming.ObjectProperties) {
+        if (m.items.isEmpty()) return
+        val missingAgents = ArrayList<UUID>()
+        val missingGroups = ArrayList<UUID>()
+        var namesChanged = false
+        var ownersChanged = false
+        var groupOwnedChanged = false
+        for (item in m.items) {
+            val merged = objectPropertiesBacking.compute(item.objectId) { _, existing ->
+                if (existing == null) {
+                    item
+                } else {
+                    item.copy(
+                        name = item.name.ifBlank { existing.name },
+                        description = item.description.ifBlank { existing.description },
+                        ownerId = item.ownerId ?: existing.ownerId,
+                        creatorId = item.creatorId ?: existing.creatorId,
+                        groupId = item.groupId ?: existing.groupId,
+                        lastOwnerId = item.lastOwnerId ?: existing.lastOwnerId,
+                        baseMask = if (item.baseMask != 0L) item.baseMask else existing.baseMask,
+                        ownerMask = if (item.ownerMask != 0L) item.ownerMask else existing.ownerMask,
+                        groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
+                        everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
+                        nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
+                        saleType = item.saleType,
+                        salePrice = item.salePrice,
+                        touchName = item.touchName,
+                        sitName = item.sitName,
+                    )
+                }
+            }!!
+            if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
+                names[item.objectId] = merged.name
+                namesChanged = true
+            }
+            val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            if (validOwner != null) {
+                if (objectOwnersBacking.put(item.objectId, validOwner) != validOwner) ownersChanged = true
+                if (groupOwnedObjectsBacking.remove(item.objectId)) groupOwnedChanged = true
+                scene.applyObjectOwner(item.objectId, validOwner)
+                if (!names.containsKey(validOwner)) missingAgents += validOwner
+            } else if (validGroup != null) {
+                if (objectOwnersBacking.put(item.objectId, validGroup) != validGroup) ownersChanged = true
+                if (groupOwnedObjectsBacking.add(item.objectId)) groupOwnedChanged = true
+                missingGroups += validGroup
+            }
+            merged.creatorId?.let { cid ->
+                if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
+                    missingAgents += cid
+                }
+            }
+            merged.lastOwnerId?.let { lid ->
+                if ((lid.mostSignificantBits != 0L || lid.leastSignificantBits != 0L) && !names.containsKey(lid)) {
+                    missingAgents += lid
+                }
+            }
+        }
+        objectPropertiesDirty.set(false)
+        _objectProperties.value = objectPropertiesBacking.toMap()
+        if (ownersChanged) {
+            objectOwnersDirty.set(false)
+            _objectOwners.value = objectOwnersBacking.toMap()
+        }
+        if (groupOwnedChanged) {
+            groupOwnedObjectsDirty.set(false)
+            _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+        }
+        if (namesChanged) {
+            knownNamesDirty.set(false)
+            _knownNames.value = names.toMap()
+        }
+        if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
+        if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
     }
 
     internal fun handleObjectPropertiesFamily(m: Incoming.ObjectPropertiesFamily) {
