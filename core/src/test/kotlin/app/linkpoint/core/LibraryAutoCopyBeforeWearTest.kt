@@ -60,6 +60,7 @@ class LibraryAutoCopyBeforeWearTest {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
+        val rezzedAttachmentsSignal = TestSignal()
         val activatedGestures = CopyOnWriteArrayList<UUID>()
 
         @Volatile var running = true
@@ -98,30 +99,13 @@ class LibraryAutoCopyBeforeWearTest {
                         )
                     }
 
-                    Msg.AgentWearablesRequest -> {
-                        val r = WireReader(p.body)
-                        val reqAgent = r.uuid()
-                        val reqSession = r.uuid()
-                        send(
-                            Outgoing(
-                                Msg.AgentWearablesUpdate,
-                                WireWriter()
-                                    .uuid(reqAgent)
-                                    .uuid(reqSession)
-                                    .u32(1L)
-                                    .u8(0)
-                                    .toByteArray(),
-                                true,
-                            ),
-                        )
-                    }
-
                     Msg.RezSingleAttachmentFromInv -> {
                         val r = WireReader(p.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
                         val itemId = r.uuid()
                         val _ = rezzedAttachments.add(itemId)
+                        rezzedAttachmentsSignal.signal()
                     }
 
                     Msg.RezMultipleAttachmentsFromInv -> {
@@ -144,6 +128,7 @@ class LibraryAutoCopyBeforeWearTest {
                             val _ = r.str1() // Description
                             val _ = rezzedAttachments.add(itemId)
                         }
+                        if (count > 0) rezzedAttachmentsSignal.signal()
                     }
 
                     Msg.ActivateGestures -> {
@@ -694,6 +679,9 @@ class LibraryAutoCopyBeforeWearTest {
                 assertNotNull(personalCopy)
                 assertEquals(sim.agent, personalCopy!!.ownerId)
                 assertFalse(session.inventory.value.isLibraryItem(personalCopy))
+                sim.rezzedAttachmentsSignal.awaitCondition(what = "copied attachment rezzed") {
+                    copiedObjId in sim.rezzedAttachments
+                }
                 assertEquals(listOf(copiedObjId), sim.rezzedAttachments.toList())
                 assertEquals(listOf(copiedObjId.toString()), ais.createdLinks.map { it.targetId })
             } finally {
@@ -797,6 +785,9 @@ class LibraryAutoCopyBeforeWearTest {
 
                 // Personal copies worn/attached/activated, never Library UUIDs.
                 assertEquals(listOf(expectedShirtCopy), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                sim.rezzedAttachmentsSignal.awaitCondition(what = "copied outfit attachment rezzed") {
+                    expectedHatCopy in sim.rezzedAttachments
+                }
                 assertTrue(expectedHatCopy in sim.rezzedAttachments)
                 assertFalse(libHatId in sim.rezzedAttachments)
 
