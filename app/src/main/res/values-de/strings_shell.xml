@@ -84,6 +84,10 @@
     <string name="local_grid_status_lan_visitors">LAN-Besucher können unter %1$s beitreten</string>
     <string name="local_grid_status_starting">Lokale Region wird gestartet</string>
     <string name="local_grid_status_stopping">Lokale Region wird gestoppt</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="one">+%1$d in Warteschlange</item>
+        <item quantity="other">+%1$d in Warteschlange</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">Not-Aus</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Keine WLAN-IPv4-Adresse gefunden. Verbinde dich mit WLAN oder nutze Nur Gerät / WSS-Relay.</string>
     <string name="mcp_bridge_error_session_not_initialized">Die Viewer-Sitzung ist noch nicht initialisiert.</string>
@@ -155,6 +159,8 @@
     <string name="more_teleport_subtitle">Sehenswürdigkeiten, jüngere Geschichte &amp; SLurl</string>
     <string name="more_transactions_label">Transaktionen &amp; L$</string>
     <string name="more_transactions_subtitle">Balance &amp; Session Zahlungshistorie</string>
+    <string name="notif_channel_mcp_approvals_desc">Wichtige Benachrichtigungen zum Genehmigen, Ablehnen oder Verlängern ausstehender MCP-Agent-Tool-Anfragen im Hintergrund oder Bild-in-Bild-Modus</string>
+    <string name="notif_channel_mcp_approvals_name">MCP-Genehmigungen</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_no_stream">Kein Paketmusik-Stream konfiguriert</string>
     <string name="parcel_audio_play">Spiel</string>
@@ -229,6 +235,9 @@
     <string name="service_status_reconnecting_region">Verbinde erneut mit %1$s…</string>
     <string name="service_status_region">Region: %1$s</string>
     <string name="service_status_voice_active">Sprache aktiv</string>
+    <string name="service_teleport_stage_handshaking">Verbindung zur Region wird hergestellt</string>
+    <string name="service_teleport_stage_loading_region">Region wird geladen</string>
+    <string name="service_teleport_stage_requesting">Teleport wird angefordert</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · Verbinde</string>
     <string name="service_title_connecting_grid">%1$s · Verbinde mit %2$s</string>
@@ -310,6 +319,7 @@
     <string name="shell_error_recovery_share_bug_report">Share Bug Bericht</string>
     <string name="shell_error_recovery_tried_of_3_times">Versucht %1$s von 3 mal</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
+    <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>
     <string name="shell_grid_splash_endpoint_reset_password">Passwort zurücksetzen</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrieren</string>
@@ -326,6 +336,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tippen Sie auf einen beliebigen Ziel- oder SLurl-Link unten, um Ihre Anmelderegion festzulegen.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tippen Sie auf \"Besuchen Sie diesen Ort\" oder einen beliebigen Secondlife:// / Hop://-Link, um dort beim Login zu beginnen.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Dieses Raster veröffentlicht keine Web-Splash-Seite. Überprüfen Sie die Registerkarte Grid Info für Live-Gitter-Endpunkte.</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">Tippe auf einen beliebigen SLurl-Link, um deinen Startort auszuwählen</string>
+    <string name="shell_grid_splash_webview_cd">%1$s-Startseite</string>
     <string name="shell_help_about_system_info_title">Über &amp; Systeminfos</string>
     <string name="shell_help_active_incidents_title">Aktive Grid-Hinweise &amp; Vorfälle</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -565,6 +577,10 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Stimme (%1$s)</string>
     <string name="shell_root_voice_status_cd">Sprachsteuerung</string>
+    <string name="shell_slurl_webview_back_cd">Zur vorherigen Seite zurückkehren</string>
+    <string name="shell_slurl_webview_default_cd">Eingebettete Grid-Webseite</string>
+    <string name="shell_slurl_webview_loading">Seite wird geladen…</string>
+    <string name="shell_slurl_webview_loading_progress">Seite wird geladen (%1$d%%)…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>

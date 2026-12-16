@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.compose.ui.graphics.ImageBitmap
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTier
@@ -23,6 +24,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -155,6 +157,8 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
+import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
+import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
@@ -167,6 +171,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -187,9 +192,12 @@ import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.CustomTheme
+import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.AppearanceDraftController
@@ -642,6 +650,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "shape", label = "Shape", shortLabel = "SHP", code = "04"),
                 SubViewEntry(id = "texture", label = "Texture", shortLabel = "TEX", code = "05"),
                 SubViewEntry(id = "contents", label = "Contents", shortLabel = "CNT", code = "06"),
+                SubViewEntry(id = "features", label = "Features", shortLabel = "FTR", code = "07"),
             ),
         )
 
@@ -669,6 +678,8 @@ class ViewerHost(
     internal val app: Application,
     val prefs: Prefs = Prefs(app),
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
+    private val httpOverride: Http? = null,
+    initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -693,9 +704,9 @@ class ViewerHost(
 
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
-    private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(EndpointPolicy.PUBLIC_ONLY)
+    private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(initialEndpointPolicy)
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
-    private val http: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicy)
+    private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
 
     internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy = if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
         EndpointPolicy.ALLOW_LOCAL
@@ -717,6 +728,25 @@ class ViewerHost(
     private var soundControllerRef: SoundController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
+    private var webViewStorageRef: GridWebViewStorageManager? = null
+    private var chatTranslationControllerRef: ChatTranslationController? = null
+
+    private fun queryFreeDiskBytesFor(dir: File): Long {
+        var target: File? = dir
+        while (target != null && !target.exists()) target = target.parentFile
+        val resolved = target ?: app.cacheDir
+        val androidReported = runCatching {
+            val sm = app.getSystemService(android.os.storage.StorageManager::class.java)
+            if (sm != null) {
+                sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+            } else {
+                StatFs(resolved.absolutePath).availableBytes
+            }
+        }.getOrElse {
+            runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+        }
+        return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+    }
 
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
@@ -753,24 +783,28 @@ class ViewerHost(
                 }
             }
         },
-        freeSpaceProvider = { dir ->
-            var target: File? = dir
-            while (target != null && !target.exists()) target = target.parentFile
-            val resolved = target ?: app.cacheDir
-            runCatching {
-                val sm = app.getSystemService(android.os.storage.StorageManager::class.java)
-                if (sm != null) {
-                    sm.getAllocatableBytes(sm.getUuidForPath(resolved))
-                } else {
-                    StatFs(resolved.absolutePath).availableBytes
-                }
-            }.getOrElse {
-                runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
-            }
-        },
+        freeSpaceProvider = ::queryFreeDiskBytesFor,
         initialGridKey = initialGridCacheKey,
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
+        externalStorageContributors = listOf(
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                purgePriority = 0,
+                bytesUsedProvider = { webViewStorageRef?.cachedStorageBytes() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+                purgePriority = 1,
+                bytesUsedProvider = { chatTranslationControllerRef?.cachedStorageBytes() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
+                },
+            ),
+        ),
     )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
@@ -789,7 +823,11 @@ class ViewerHost(
     private val gridCacheMutex = Mutex()
 
     /** Per-grid AndroidX WebKit profile manager isolating WebView cookies, DOM storage, and HTTP cache. */
-    val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(initialGridKey = initialGridCacheKey)
+    val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(
+        initialGridKey = initialGridCacheKey,
+        maxProfiles = prefs.deviceTierDefaults.maxWebViewProfiles,
+        context = app,
+    ).also { webViewStorageRef = it }
 
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
@@ -819,7 +857,7 @@ class ViewerHost(
         onOverviewChanged = { overview -> cacheOverview.value = overview },
     ).also { backgroundCacheRef = it }
     val backgroundCacheTelemetry = backgroundCache.telemetry
-    val savedPasswordCount = MutableStateFlow(prefs.savedPasswordCount())
+    val savedPasswordCount = MutableStateFlow(0)
     val biometricPaymentConfirmEnabled = MutableStateFlow(prefs.biometricPaymentConfirmEnabled)
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
@@ -865,9 +903,21 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
+    private val terrainTilePipeline = TerrainTileBitmapPipeline(
+        regionFlow = session.region,
+        terrainVersionFlow = session.terrainVersion,
+        heightmap = session.heightmap,
+        scope = scope,
+    )
+
+    /** Shared background-rasterized 128x128 procedural terrain tile bitmap for minimap, world map, and radar. */
+    val terrainTileBitmap: StateFlow<ImageBitmap?> = terrainTilePipeline.terrainTileBitmap
+
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
         setSessionEditingDirty = session::setAppearanceEditingDirty,
+        setSessionDirtySlots = session::setDirtyAppearanceSlots,
+        getSessionDirtySlots = { session.dirtyAppearanceSlots.value },
         avatarAppearanceProvider = session.scene::avatarAppearance,
     )
 
@@ -1271,6 +1321,7 @@ class ViewerHost(
     }
     val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
     val contacts = MutableStateFlow(prefs.loadContacts())
+    val lastSyncedMaturityRating = MutableStateFlow(prefs.loadLastSyncedMaturityRating())
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
@@ -1280,8 +1331,21 @@ class ViewerHost(
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
     val chatTranslationWifiOnly = MutableStateFlow(prefs.chatTranslationWifiOnly)
+    private val translationModelGovernance = TranslationModelGovernance(
+        targetLanguageProvider = { chatTranslationTargetLanguage.value },
+        maxModelsProvider = { prefs.deviceTierDefaults.maxTranslationModels },
+        freeDiskBytesProvider = { queryFreeDiskBytesFor(app.filesDir) },
+        minFreeDiskBytesProvider = {
+            maxOf(
+                caches.diskSpacePolicy().minFreeDiskBytes,
+                prefs.deviceTierDefaults.minFreeDiskForModelDownloadMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+            )
+        },
+        lruStore = SharedPreferencesTranslationModelLruStore.fromContext(app),
+        modelDirectoriesProvider = { TranslationModelGovernance.defaultModelDirectories(app) },
+    )
     val chatTranslationController = ChatTranslationController(
-        engine = MlKitChatTranslationEngine(),
+        engine = MlKitChatTranslationEngine(governance = translationModelGovernance),
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
@@ -1291,11 +1355,18 @@ class ViewerHost(
                 cm?.isActiveNetworkMetered ?: false
             }.getOrDefault(false)
         },
-    )
+        governance = translationModelGovernance,
+    ).also { chatTranslationControllerRef = it }
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
     )
+    val outfitLookbookStore = OutfitLookbookStore(
+        rootDir = File(app.filesDir, "outfit_lookbook"),
+        prefs = prefs,
+    )
+    val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
+    val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
@@ -1342,6 +1413,9 @@ class ViewerHost(
     )
     val unpackProgress: StateFlow<UnpackProgressState> = boxUnpackCoordinator.unpackProgress
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
+    val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
+        CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson),
+    )
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
         AppLocaleController.readInitialTag(app, prefs),
@@ -1413,8 +1487,8 @@ class ViewerHost(
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
 
-    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
-    val maxTextureDimension = MutableStateFlow(prefs.maxTextureDimension)
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, capped by memory tier). */
+    val maxTextureDimension = MutableStateFlow(textures.maxDimension)
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
@@ -1798,9 +1872,12 @@ class ViewerHost(
             systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
-            if (session.state.value != ConnectionState.DISCONNECTED) {
-                connectivityObserver.refreshNow()
-            }
+            resumeConnectivityAndReconnectOnForegroundReturn(
+                connectionState = session.state.value,
+                autoReconnectActive = autoReconnectController.isActive,
+                refreshConnectivity = { connectivityObserver.refreshNow() },
+                wakeScheduledBackoff = { autoReconnectController.wakeScheduledBackoff() },
+            )
             syncVoiceAndMediaForegroundService(foregroundEligible = true)
         }
     }
@@ -1828,6 +1905,7 @@ class ViewerHost(
             connectionState = session.state.value,
             serviceRunning = ViewerService.isRunning,
             loginInProgress = loginUi.value is LoginUi.Working,
+            autoReconnectState = autoReconnectState.value,
             onStartService = if (foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
@@ -1876,6 +1954,7 @@ class ViewerHost(
         val st = resolveForegroundServiceConnectionState(
             connectionState = session.state.value,
             loginInProgress = loginUi.value is LoginUi.Working,
+            autoReconnectState = autoReconnectState.value,
         )
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -1886,6 +1965,7 @@ class ViewerHost(
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
+            ?: if (st == ConnectionState.RECONNECTING) formatAutoReconnectStatusText(autoReconnectState.value) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         if (ViewerService.isRunning) {
@@ -2248,6 +2328,22 @@ class ViewerHost(
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
+    internal val mcpApprovalNotifications = McpApprovalNotificationController(
+        scope = scope,
+        pendingApprovals = mcpPolicy.pendingApprovals,
+        appInForeground = appInForeground,
+        isInPictureInPictureMode = isInPictureInPictureMode,
+        poster = AndroidMcpApprovalNotificationPoster(
+            context = app,
+            ensureChannels = { backgroundNotifications.ensureChannelsRegistered() },
+            channelConfigProvider = { channel ->
+                BackgroundNotificationChannelConfig(
+                    revision = notificationChannelRevisions.value[channel] ?: prefs.notificationChannelRevision(channel.channelId),
+                    toneUri = notificationToneUris.value[channel],
+                )
+            },
+        ),
+    )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
     val mcpApprovalTimeoutMs: StateFlow<Long> = mcpPolicy.approvalTimeoutMs
@@ -2258,8 +2354,9 @@ class ViewerHost(
     val mcpPublicEndpointUrl = MutableStateFlow(prefs.mcpPublicEndpointUrl)
     val mcpRelayUrl = MutableStateFlow(prefs.mcpRelayUrl)
     val mcpPort = MutableStateFlow(prefs.mcpPort)
-    val mcpBearerToken = MutableStateFlow(prefs.mcpBearerToken)
-    val mcpRelayToken = MutableStateFlow(prefs.mcpRelayToken)
+    internal val mcpTokensMutex = Mutex()
+    val mcpBearerToken = MutableStateFlow("")
+    val mcpRelayToken = MutableStateFlow("")
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
@@ -2294,6 +2391,12 @@ class ViewerHost(
         }
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
+        val _ = scope.launch(Dispatchers.IO) {
+            savedPasswordCount.value = prefs.savedPasswordCount()
+        }
+        if (prefs.mcpEnabled) {
+            ensureMcpTokensLoadedAsync()
+        }
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -2434,6 +2537,7 @@ class ViewerHost(
         ).start()
         try {
             backgroundNotifications.start()
+            mcpApprovalNotifications.start()
         } catch (t: Throwable) {
             val _ = bugReporter.captureException(
                 throwable = t,
@@ -2479,6 +2583,13 @@ class ViewerHost(
             session.scene.appearanceRevision.collect {
                 val sid = session.selfId
                 appearanceDraft.onAppearanceUpdate(sid, session.scene.avatarAppearance(sid))
+            }
+        }
+        scope.launch {
+            session.capabilitiesSettled.collect { settled ->
+                if (settled && session.state.value == ConnectionState.CONNECTED) {
+                    val _ = flushOutboundChatQueueOnConnect()
+                }
             }
         }
         scope.launch {
@@ -2532,6 +2643,7 @@ class ViewerHost(
                     val accountKey = activeAccountKey()
                     val legacyAccount = legacyActiveAccountKey()
                     chatDrafts.bindAccount(accountKey)
+                    pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
                         entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -3042,6 +3154,16 @@ class ViewerHost(
                     }
 
                     AutoReconnectState.Idle -> Unit
+                }
+            }
+        }
+        // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
+        scope.launch {
+            session.teleportSession.collect { tp ->
+                if (ViewerService.isRunning) {
+                    withContext(Dispatchers.Main) {
+                        val _ = ViewerService.syncTeleportState(app, tp)
+                    }
                 }
             }
         }
@@ -3605,6 +3727,7 @@ class ViewerHost(
                 session.connect(result, grid)
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
+                    lastSyncedMaturityRating.value = confirmed.code
                 }
                 clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
@@ -3734,6 +3857,8 @@ class ViewerHost(
 
     fun refreshCacheOverview() {
         scope.launch(Dispatchers.IO) {
+            val _ = webViewStorage.refreshStorageSnapshot()
+            val _ = chatTranslationController.refreshStorageSnapshot()
             cacheOverview.value = caches.overview()
         }
     }
@@ -3776,13 +3901,26 @@ class ViewerHost(
         }
     }
 
+    private fun reloadGridScopedPrefs(targetKey: String) {
+        avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
+        contacts.value = prefs.loadContacts(targetKey)
+        chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
+        val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
+        rlvaTrustedOwners.value = reloadedRlvaOwners
+        val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
+        lovenseConfig.value = reloadedLovenseConfig
+        lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
+        session.setRlvaTrustedOwners(reloadedRlvaOwners)
+        session.configureLovense(reloadedLovenseConfig)
+    }
+
     private suspend fun switchActiveGridCacheLocked(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
-        avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
+        reloadGridScopedPrefs(targetKey)
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -3944,6 +4082,7 @@ class ViewerHost(
         caches.clearAll()
         prefs.clearGridSessionCaches(activeScope)
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+        lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeScope)
         cachedFavoritesRevision.value += 1L
         cacheOverview.value = caches.overview()
         withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
@@ -3960,7 +4099,10 @@ class ViewerHost(
             clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             caches.clearAllGrids()
             prefs.clearAllGridSessionCaches()
+            val _ = chatTranslationController.clearNonTargetLanguagePacks()
+            val _ = webViewStorage.refreshStorageSnapshot()
             recentTeleportLocations.value = emptyList()
+            lastSyncedMaturityRating.value = ""
             cachedFavoritesRevision.value += 1L
             cacheOverview.value = caches.overview()
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
@@ -3972,7 +4114,8 @@ class ViewerHost(
      * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
      * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
      * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
-     * inactive grid directory and its session caches without disturbing active caches or media otherwise.
+     * inactive grid directory, its WebView profile, and its session caches without disturbing
+     * active caches or media otherwise.
      */
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
@@ -3986,6 +4129,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
+            val _ = webViewStorage.refreshStorageSnapshot()
             cacheOverview.value = caches.overview()
         }
     }
@@ -4176,6 +4320,13 @@ class ViewerHost(
                 requestAppNavigation(tab = "CHAT")
             },
             openWorldAlerts = { openNotificationDrawer() },
+            openMcpControlCenter = {
+                if (session.state.value == ConnectionState.DISCONNECTED) {
+                    requestAppNavigation(startupOverlay = "MCP_AGENT")
+                } else {
+                    requestAppNavigation(tab = "MORE", moreScreen = "MCP_AGENT")
+                }
+            },
         )
         if (deepLink.reconnect) {
             when (session.state.value) {
@@ -4449,6 +4600,7 @@ class ViewerHost(
         target: app.linkpoint.core.model.MaturityRating,
     ): Result<app.linkpoint.core.model.MaturityRating> = session.updateAccountMaturity(target).onSuccess { confirmed ->
         prefs.lastSyncedMaturityRating = confirmed.code
+        lastSyncedMaturityRating.value = confirmed.code
     }
 
     /**
@@ -4484,6 +4636,20 @@ class ViewerHost(
                 if (!session.teleportToHistoryEntry(entry)) {
                     session.teleport(entry.regionName, entry.x, entry.y, entry.z)
                 }
+            }
+        }
+    }
+
+    /** Resolve [parcelId] via `ParcelInfoRequest` and teleport to it on [scope] when connected. */
+    fun teleportToParcel(parcelId: UUID) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        scope.launch {
+            try {
+                val _ = session.teleportToParcel(parcelId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Session notices report teleport failures to the user.
             }
         }
     }
@@ -4561,6 +4727,10 @@ class ViewerHost(
 
             override fun onConfirmTeleport(destination: SlurlDestination) {
                 pendingTeleportPrompt.value = destination
+            }
+
+            override fun onOpenWorldMap(destination: SlurlDestination) {
+                openLocationOnMap(destination)
             }
 
             override fun onOpenProfile(agentId: UUID) {
@@ -4839,6 +5009,9 @@ class ViewerHost(
             currentGridKey = currentGridKey,
             currentAccountId = currentAccountId,
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
+            isItemReady = { queued ->
+                queued.target !is OutboundChatTarget.GroupChat || session.capabilitiesSettled.value
+            },
         ) { queued ->
             when (val target = queued.target) {
                 is OutboundChatTarget.PrivateIm -> {
@@ -4980,7 +5153,49 @@ class ViewerHost(
         val resolved = Palettes.byKey(key).key
         prefs.paletteKey = resolved
         palette.value = resolved
+        if (customTheme.value != null || prefs.customThemeJson.isNotBlank()) {
+            prefs.customThemeJson = ""
+            customTheme.value = null
+        }
         layoutPackController.updatePalette(resolved)
+    }
+
+    /** Updates the in-memory custom theme immediately for live preview across the app. */
+    fun setCustomThemePreview(theme: CustomTheme?) {
+        customTheme.value = theme?.copy(
+            version = CustomThemeCodec.SCHEMA_VERSION,
+            active = true,
+            name = theme.name.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+        )
+    }
+
+    /** Persists [theme] to [Prefs] as version 1 JSON and activates it immediately. */
+    fun saveCustomTheme(theme: CustomTheme) {
+        val normalized = theme.copy(
+            version = CustomThemeCodec.SCHEMA_VERSION,
+            active = true,
+            name = CustomThemeCodec.normalizeThemeName(theme.name),
+        )
+        prefs.customThemeJson = CustomThemeCodec.toJsonString(normalized, pretty = false)
+        customTheme.value = normalized
+    }
+
+    /**
+     * Validates and imports a version 1 custom theme JSON string.
+     * Fails closed on invalid/oversized/unsupported payloads, leaving the active theme intact.
+     */
+    fun importCustomThemeJson(json: String): ThemeValidationResult {
+        val validation = CustomThemeCodec.validateThemeJson(json)
+        if (validation.valid && validation.theme != null) {
+            saveCustomTheme(validation.theme)
+        }
+        return validation
+    }
+
+    /** Clears any active custom theme override and restores the selected base palette. */
+    fun resetCustomTheme() {
+        prefs.customThemeJson = ""
+        customTheme.value = null
     }
 
     fun setLayout(key: String) {
@@ -5197,10 +5412,10 @@ class ViewerHost(
     }
 
     internal fun applyMaxTextureDimension(dimension: Int) {
-        maxTextureDimension.value = dimension
         val prev = textures.maxDimension
         textures.updateMaxDimension(dimension)
         val current = textures.maxDimension
+        maxTextureDimension.value = current
         val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
         if (prev != current) {
             val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
@@ -5660,6 +5875,27 @@ class ViewerHost(
     }
 
     // ---- Local & Internet MCP Server Control & Safety (delegated to ViewerHostMcpController) ----
+    suspend fun ensureMcpTokensLoaded() {
+        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        withContext(Dispatchers.IO) {
+            mcpTokensMutex.withLock {
+                if (mcpBearerToken.value.isEmpty()) {
+                    mcpBearerToken.value = prefs.mcpBearerToken
+                }
+                if (mcpRelayToken.value.isEmpty()) {
+                    mcpRelayToken.value = prefs.mcpRelayToken
+                }
+            }
+        }
+    }
+
+    fun ensureMcpTokensLoadedAsync() {
+        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        val _ = scope.launch(Dispatchers.IO) {
+            ensureMcpTokensLoaded()
+        }
+    }
+
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
     fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)
@@ -6063,7 +6299,7 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
         if (wasActiveGrid) {
-            avatarOverrides.value = prefs.loadAvatarOverrides()
+            reloadGridScopedPrefs(prefs.activeGridCacheKey)
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
         }
         scope.launch(Dispatchers.IO) {
@@ -6079,6 +6315,8 @@ class ViewerHost(
                     webViewStorage.deleteGridStorage(removedCacheKey)
                 }
                 caches.clearGrid(removedCacheKey)
+                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                 cacheOverview.value = caches.overview()
             }
@@ -6551,6 +6789,7 @@ class ViewerHost(
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         if (aggressive) {
+            terrainTilePipeline.clear()
             meshes.trimMemory()
             materials.trimMemory()
             legacyMaterials.trimMemory()
@@ -6659,6 +6898,59 @@ class ViewerHost(
     fun activeAccountKey(): String {
         val (grid, name) = activeGridAndResident()
         return prefs.canonicalAccountScope(grid, name)
+    }
+
+    fun refreshOutfitLookbookState() {
+        pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(activeAccountKey())
+        outfitThumbnailRevision.value += 1L
+    }
+
+    fun togglePinnedOutfit(folderId: UUID): Boolean {
+        val updated = outfitLookbookStore.togglePinned(activeAccountKey(), folderId)
+        pinnedOutfitIds.value = updated
+        return folderId in updated
+    }
+
+    fun saveOutfitThumbnail(
+        folderId: UUID,
+        bitmap: android.graphics.Bitmap,
+    ): Boolean {
+        val ok = outfitLookbookStore.saveThumbnail(activeAccountKey(), folderId, bitmap)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
+    }
+
+    fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
+
+    fun deleteOutfitLookbookEntry(folderId: UUID) {
+        pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(activeAccountKey(), folderId)
+        outfitThumbnailRevision.value += 1L
+    }
+
+    /**
+     * Captures a downscaled (`<= 256x320`) candidate outfit thumbnail bitmap from the live 3D
+     * viewport hook if active, falling back to [lastCapturedSnapshot].
+     */
+    suspend fun captureOutfitCandidateBitmap(): android.graphics.Bitmap? {
+        val liveSnap = runCatching {
+            activeWorldCaptureHook?.invoke(false, true, false)?.snapshot
+        }.getOrNull()
+        if (liveSnap != null) {
+            lastCapturedSnapshot.value = liveSnap
+        }
+        val snapshot = liveSnap ?: lastCapturedSnapshot.value ?: return null
+        return withContext(Dispatchers.Default) {
+            val decoded = runCatching {
+                android.graphics.BitmapFactory.decodeByteArray(snapshot.jpegBytes, 0, snapshot.jpegBytes.size)
+            }.getOrNull() ?: return@withContext null
+            val scaled = OutfitLookbookStore.downscaleThumbnail(decoded)
+            if (scaled !== decoded && !decoded.isRecycled) {
+                decoded.recycle()
+            }
+            scaled
+        }
     }
 
     internal fun legacyActiveAccountKey(): String {
@@ -6986,8 +7278,11 @@ class ViewerHost(
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
+        val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+        val _ = outfitLookbookStore.clearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
+        refreshOutfitLookbookState()
     }
 
     /**
@@ -7140,18 +7435,51 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
 ): Boolean = appInForeground || serviceRunning
 
 /**
+ * Polls live connectivity and wakes any scheduled auto-reconnect backoff when the app returns to
+ * the foreground. [refreshConnectivity] runs before [wakeScheduledBackoff] so `NetworkMonitor`
+ * reflects live capabilities before the wake signal fires.
+ */
+internal fun resumeConnectivityAndReconnectOnForegroundReturn(
+    connectionState: ConnectionState,
+    autoReconnectActive: Boolean,
+    refreshConnectivity: () -> Unit,
+    wakeScheduledBackoff: () -> Unit,
+) {
+    if (connectionState != ConnectionState.DISCONNECTED || autoReconnectActive) {
+        refreshConnectivity()
+    }
+    if (autoReconnectActive) {
+        wakeScheduledBackoff()
+    }
+}
+
+/**
+ * Formats the [ViewerService] foreground notification status text for active [AutoReconnectState]
+ * phases, matching the `autoReconnectState` collector in [ViewerHost].
+ */
+internal fun formatAutoReconnectStatusText(state: AutoReconnectState): String? = when (state) {
+    is AutoReconnectState.WaitingForNetwork -> "Waiting for network…"
+    is AutoReconnectState.Scheduled -> "Reconnecting (${state.attempt}/${state.maxAttempts})…"
+    is AutoReconnectState.Attempting -> "Reconnecting (${state.attempt}/${state.maxAttempts})…"
+    AutoReconnectState.Idle, is AutoReconnectState.Exhausted -> null
+}
+
+/**
  * Resolves the effective [ConnectionState] for [ViewerService] notifications and reconciliation.
  * While `LoginClient.login()` is in flight (`loginInProgress == true`) and the session has not yet
  * entered `CONNECTING`, treats `DISCONNECTED` as `CONNECTING` so the foreground notification shows
- * connecting status without publishing online presence.
+ * connecting status without publishing online presence. While auto-reconnect is active and no login
+ * request is in progress, treats `DISCONNECTED` as `RECONNECTING` so foreground service protection
+ * and status remain intact between reconnect attempts.
  */
 internal fun resolveForegroundServiceConnectionState(
     connectionState: ConnectionState,
     loginInProgress: Boolean,
-): ConnectionState = if (connectionState == ConnectionState.DISCONNECTED && loginInProgress) {
-    ConnectionState.CONNECTING
-} else {
-    connectionState
+    autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
+): ConnectionState = when {
+    connectionState == ConnectionState.DISCONNECTED && loginInProgress -> ConnectionState.CONNECTING
+    connectionState == ConnectionState.DISCONNECTED && autoReconnectState.isActive -> ConnectionState.RECONNECTING
+    else -> connectionState
 }
 
 /**
@@ -7167,26 +7495,28 @@ internal fun shouldStopForegroundServiceOnLoginAbort(
 
 /**
  * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
- * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when a login request is in
- * progress while [connectionState] is still [ConnectionState.DISCONNECTED]). If [ViewerService] is
- * not yet running, invokes [onStartService] before [onSync] so backgrounded sessions recover
- * foreground service protection immediately on foreground return.
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when a login request or
+ * auto-reconnect loop is active while [connectionState] is still [ConnectionState.DISCONNECTED]).
+ * If [ViewerService] is not yet running, invokes [onStartService] before [onSync] so backgrounded
+ * sessions recover foreground service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
     serviceRunning: Boolean = ViewerService.isRunning,
     loginInProgress: Boolean = false,
+    autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
     val effectiveState = resolveForegroundServiceConnectionState(
         connectionState = connectionState,
         loginInProgress = loginInProgress,
+        autoReconnectState = autoReconnectState,
     )
     val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"
-        ConnectionState.RECONNECTING -> "Reconnecting…"
+        ConnectionState.RECONNECTING -> formatAutoReconnectStatusText(autoReconnectState) ?: "Reconnecting…"
         ConnectionState.CONNECTED -> "Connected"
         ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> return false
     }
@@ -7226,6 +7556,7 @@ internal fun applyNotificationDeepLink(
     openWorldAlerts: () -> Unit,
     knownConferenceName: (UUID) -> String? = { null },
     openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
+    openMcpControlCenter: () -> Unit = {},
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -7270,6 +7601,10 @@ internal fun applyNotificationDeepLink(
 
         NotificationDestination.WORLD_ALERTS -> {
             openWorldAlerts()
+        }
+
+        NotificationDestination.MCP_CONTROL_CENTER -> {
+            openMcpControlCenter()
         }
     }
 }

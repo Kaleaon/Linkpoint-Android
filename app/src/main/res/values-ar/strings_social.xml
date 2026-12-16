@@ -42,6 +42,23 @@
     <string name="chat_group_session_active_preview">الدورة النشطة - تصقل لإرسال رسالة</string>
     <string name="chat_group_session_starting">بداية جلسة المجموعة…</string>
     <string name="chat_group_tap_to_join_preview">تابوت للالتحاق بالجماعة الدردشة على الطلب</string>
+    <string name="chat_jump_to_bottom_cd">الانتقال إلى أحدث الرسائل</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="zero">لا توجد رسائل جديدة (%1$d)</item>
+        <item quantity="one">رسالة جديدة واحدة (%1$d)</item>
+        <item quantity="two">رسالتان جديدتان (%1$d)</item>
+        <item quantity="few">%1$d رسائل جديدة</item>
+        <item quantity="many">%1$d رسالة جديدة</item>
+        <item quantity="other">%1$d رسالة جديدة</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="zero">لا توجد رسائل جديدة أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="one">رسالة جديدة واحدة أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="two">رسالتان جديدتان أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="few">%1$d رسائل جديدة أدناه. الانتقال إلى الأحدث.</item>
+        <item quantity="many">%1$d رسالة جديدة أدناه. الانتقال إلى الأحدث.</item>
+        <item quantity="other">%1$d رسالة جديدة أدناه. الانتقال إلى الأحدث.</item>
+    </plurals>
     <string name="chat_message_hint">الرسالة %1$s</string>
     <string name="chat_open_profile_cd">نبذة مفتوحة</string>
     <string name="chat_previous_session_divider">الجلسة السابقة</string>
@@ -188,6 +205,8 @@
     <string name="social_chat_model_download_body">تتطلب الترجمة بين %1$s و%2$s تنزيل حزمة لغة غير متصلة (~%3$d ميغابايت). تعمل الترجمة بخصوصية على جهازك.</string>
     <string name="social_chat_model_download_cancel">إلغاء</string>
     <string name="social_chat_model_download_confirm">تنزيل</string>
+    <string name="social_chat_model_download_low_storage_body">تتطلب الترجمة بين %1$s و%2$s حزمة لغة غير متصلة (~%3$d ميجابايت)، لكن مساحة التخزين الحرة على الجهاز أقل من الحد الآمن. حرر بعض المساحة أو امسح البيانات المخزنة مؤقتًا قبل التنزيل.</string>
+    <string name="social_chat_model_download_low_storage_title">لا توجد مساحة تخزين كافية لحزمة اللغة</string>
     <string name="social_chat_model_download_metered_body">تتطلب الترجمة بين %1$s و%2$s حزمة لغة غير متصلة (~%3$d ميغابايت). التنزيل عبر Wi-Fi فقط مفعّل وأنت حاليًا على اتصال محدود.</string>
     <string name="social_chat_model_download_title">تنزيل حزمة لغة غير متصلة؟</string>
     <string name="social_chat_no_notices_received_in_during">لم يتم استلام أي إشعارات في %1$s خلال هذه الجلسة.</string>

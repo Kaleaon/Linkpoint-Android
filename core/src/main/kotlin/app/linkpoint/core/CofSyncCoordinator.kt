@@ -13,6 +13,7 @@ import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +46,8 @@ internal class CofSyncCoordinator(
     private val onItemsAddedToFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
     private val onItemsRemovedFromFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
     private val onCofVersionStale: () -> Unit = {},
+    private val maxCofLoadAttempts: Int = DEFAULT_MAX_COF_LOAD_ATTEMPTS,
+    private val cofLoadRetryDelayMs: Long = DEFAULT_COF_LOAD_RETRY_DELAY_MS,
 ) {
     private suspend inline fun <T> withOptionalLock(block: suspend () -> T): T = if (mutex != null) mutex.withLock { block() } else block()
 
@@ -95,7 +98,7 @@ internal class CofSyncCoordinator(
         deletedFolderIds: Set<UUID>,
     ): Boolean = withOptionalLock {
         if (deletedFolderIds.isEmpty()) return@withOptionalLock true
-        val cofId = currentCofId() ?: return@withOptionalLock true
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock true
         if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
         val matchingIds =
             inventoryFlow.value.items[cofId]
@@ -123,12 +126,14 @@ internal class CofSyncCoordinator(
         baseOutfitFolder: InventoryFolder? = null,
         wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
     ): Boolean = withOptionalLock {
-        val cofId = currentCofId() ?: return@withOptionalLock false
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
         if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
 
         var allSucceeded = true
         val inv = inventoryFlow.value
-        val effectiveBaseOutfitFolder = baseOutfitFolder?.takeUnless { it.id == cofId || inv.isCurrentOutfitFolder(it.id) }
+        val effectiveBaseOutfitFolder = baseOutfitFolder?.takeUnless {
+            it.id == cofId || inv.isCurrentOutfitFolder(it.id) || inv.isLibraryFolder(it.id)
+        }
         val existingCof = inv.items[cofId].orEmpty()
         val staleLinks = buildList {
             if (replacedItemIds.isNotEmpty()) {
@@ -185,6 +190,7 @@ internal class CofSyncCoordinator(
         val pendingLinks = mutableListOf<PendingCofLink>()
         for (rawItem in itemsToLink) {
             val resolved = inv.resolveItem(rawItem)
+            if (inv.isLibraryItem(resolved)) continue
             val targetId = inv.linkTargetId(rawItem)
             if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
@@ -375,7 +381,7 @@ internal class CofSyncCoordinator(
         orderedTargetItemIds: List<UUID>,
     ): Boolean = withOptionalLock {
         if (!slot.allowsMultipleLayers) return@withOptionalLock true
-        val cofId = currentCofId() ?: return@withOptionalLock false
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
         if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
 
         val currentCof = inventoryFlow.value.items[cofId].orEmpty()
@@ -455,30 +461,61 @@ internal class CofSyncCoordinator(
         !anyFailed
     }
 
+    private suspend fun resolveCofIdLocked(): UUID? {
+        currentCofId()?.let { return it }
+        val rootId = inventoryFlow.value.rootId ?: return null
+        if (rootId !in inventoryFlow.value.loaded) {
+            try {
+                fetchFolder(rootId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warning("Failed to fetch inventory root ($rootId) while resolving Current Outfit Folder: ${e.message}")
+            }
+        }
+        return currentCofId()
+    }
+
     private suspend fun ensureCofLoadedLocked(
         cofId: UUID,
         notifyOnFailure: Boolean = false,
     ): Boolean {
-        if (cofId in inventoryFlow.value.loaded) return true
+        val attempts = maxCofLoadAttempts.coerceAtLeast(1)
         var loadError: Exception? = null
-        val loaded = try {
-            fetchFolder(cofId)
-            cofId in inventoryFlow.value.loaded
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            loadError = e
-            logger.warning("Failed to fetch unloaded Current Outfit Folder ($cofId): ${e.message}")
-            false
+        for (attempt in 1..attempts) {
+            if (cofId in inventoryFlow.value.loaded) return true
+            loadError = null
+            val loaded = try {
+                fetchFolder(cofId)
+                cofId in inventoryFlow.value.loaded
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loadError = e
+                logger.warning(
+                    "Failed to fetch unloaded Current Outfit Folder ($cofId) " +
+                        "(attempt $attempt/$attempts): ${e.message}",
+                )
+                false
+            }
+            if (loaded) return true
+            if (attempt < attempts && canFetchCof()) {
+                if (cofLoadRetryDelayMs > 0L) {
+                    delay(cofLoadRetryDelayMs * attempt)
+                }
+                continue
+            }
+            break
         }
-        if (!loaded && notifyOnFailure) {
+        if (cofId in inventoryFlow.value.loaded) return true
+        if (notifyOnFailure) {
             val msg = "Failed to load Current Outfit Folder before updating outfit"
             if (loadError == null) {
                 logger.warning("$msg ($cofId): folder remained unloaded after fetch")
             }
             onSyncFailure(msg, loadError)
         }
-        return loaded
+        return false
     }
 
     private data class PendingCofLink(
@@ -579,5 +616,7 @@ internal class CofSyncCoordinator(
 
     companion object {
         private val logger: Logger = Logger.getLogger("CofSyncCoordinator")
+        internal const val DEFAULT_MAX_COF_LOAD_ATTEMPTS: Int = 2
+        internal const val DEFAULT_COF_LOAD_RETRY_DELAY_MS: Long = 250L
     }
 }

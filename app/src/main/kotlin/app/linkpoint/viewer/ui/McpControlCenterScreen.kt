@@ -130,6 +130,9 @@ fun McpControlCenterScreen(
     var publicUrlInput by remember(publicUrlStored) { mutableStateOf(publicUrlStored) }
     var relayUrlInput by remember(relayUrlStored) { mutableStateOf(relayUrlStored) }
 
+    LaunchedEffect(Unit) {
+        host.ensureMcpTokensLoadedAsync()
+    }
     LaunchedEffect(publicUrlStored) {
         if (publicUrlInput != publicUrlStored) publicUrlInput = publicUrlStored
     }

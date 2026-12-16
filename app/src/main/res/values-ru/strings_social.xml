@@ -36,6 +36,19 @@
     <string name="chat_group_session_active_preview">Сессия активна — нажмите, чтобы отправить сообщение</string>
     <string name="chat_group_session_starting">Запуск сессии группы…</string>
     <string name="chat_group_tap_to_join_preview">Нажмите, чтобы присоединиться к чату группы</string>
+    <string name="chat_jump_to_bottom_cd">Перейти к последним сообщениям</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d новое сообщение</item>
+        <item quantity="few">%1$d новых сообщения</item>
+        <item quantity="many">%1$d новых сообщений</item>
+        <item quantity="other">%1$d нового сообщения</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d новое сообщение ниже. Перейти к последним.</item>
+        <item quantity="few">%1$d новых сообщения ниже. Перейти к последним.</item>
+        <item quantity="many">%1$d новых сообщений ниже. Перейти к последним.</item>
+        <item quantity="other">%1$d нового сообщения ниже. Перейти к последним.</item>
+    </plurals>
     <string name="chat_message_hint">Сообщение для %1$s</string>
     <string name="chat_open_profile_cd">Открыть профиль</string>
     <string name="chat_previous_session_divider">Предыдущая сессия</string>
@@ -168,6 +181,8 @@
     <string name="social_chat_model_download_body">Для перевода между %1$s и %2$s требуется загрузить офлайн-пакет языка (~%3$d МБ). Переводы выполняются приватно на вашем устройстве.</string>
     <string name="social_chat_model_download_cancel">Отмена</string>
     <string name="social_chat_model_download_confirm">Загрузить</string>
+    <string name="social_chat_model_download_low_storage_body">Для перевода между %1$s и %2$s требуется офлайн-пакет языка (~%3$d МБ), но свободное место на устройстве ниже безопасного порога. Освободите память или очистите кэш перед загрузкой.</string>
+    <string name="social_chat_model_download_low_storage_title">Недостаточно памяти для языкового пакета</string>
     <string name="social_chat_model_download_metered_body">Для перевода между %1$s и %2$s требуется офлайн-пакет языка (~%3$d МБ). Включена загрузка только по Wi-Fi, а сейчас используется лимитное подключение.</string>
     <string name="social_chat_model_download_title">Загрузить офлайн-пакет языка?</string>
     <string name="social_chat_no_notices_received_in_during">За эту сессию в %1$s не получено объявлений.</string>

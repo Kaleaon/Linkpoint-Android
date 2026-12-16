@@ -33,6 +33,17 @@
     <string name="chat_group_session_active_preview">Sesión activa — toque para enviar un mensaje</string>
     <string name="chat_group_session_starting">Sesión de grupo inicial…</string>
     <string name="chat_group_tap_to_join_preview">Pulse para unirse al chat de grupo bajo demanda</string>
+    <string name="chat_jump_to_bottom_cd">Ir a los mensajes más recientes</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d mensaje nuevo</item>
+        <item quantity="many">%1$d mensajes nuevos</item>
+        <item quantity="other">%1$d mensajes nuevos</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d mensaje nuevo abajo. Ir a los más recientes.</item>
+        <item quantity="many">%1$d mensajes nuevos abajo. Ir a los más recientes.</item>
+        <item quantity="other">%1$d mensajes nuevos abajo. Ir a los más recientes.</item>
+    </plurals>
     <string name="chat_message_hint">Mensaje %1$s</string>
     <string name="chat_open_profile_cd">Perfil abierto</string>
     <string name="chat_previous_session_divider">Sesión anterior</string>
@@ -158,6 +169,8 @@
     <string name="social_chat_model_download_body">Traducir entre %1$s y %2$s requiere descargar un paquete de idioma sin conexión (~%3$d MB). Las traducciones se ejecutan de forma privada en tu dispositivo.</string>
     <string name="social_chat_model_download_cancel">Cancelar</string>
     <string name="social_chat_model_download_confirm">Descargar</string>
+    <string name="social_chat_model_download_low_storage_body">Traducir entre %1$s y %2$s requiere un paquete de idioma sin conexión (~%3$d MB), pero el almacenamiento libre del dispositivo está por debajo del límite de seguridad. Libera espacio o borra la caché antes de descargar.</string>
+    <string name="social_chat_model_download_low_storage_title">No hay suficiente almacenamiento para el paquete de idioma</string>
     <string name="social_chat_model_download_metered_body">Traducir entre %1$s y %2$s requiere un paquete de idioma sin conexión (~%3$d MB). Las descargas solo por Wi-Fi están activadas y estás en una conexión medida.</string>
     <string name="social_chat_model_download_title">¿Descargar paquete de idioma sin conexión?</string>
     <string name="social_chat_no_notices_received_in_during">No se recibieron avisos en %1$s durante este período de sesiones.</string>

@@ -33,6 +33,17 @@
     <string name="chat_group_session_active_preview">Sessione attiva — tocca per inviare un messaggio</string>
     <string name="chat_group_session_starting">Avvio sessione di gruppo…</string>
     <string name="chat_group_tap_to_join_preview">Tocca per unirti alla chat di gruppo su richiesta</string>
+    <string name="chat_jump_to_bottom_cd">Vai ai messaggi più recenti</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d nuovo messaggio</item>
+        <item quantity="many">%1$d nuovi messaggi</item>
+        <item quantity="other">%1$d nuovi messaggi</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d nuovo messaggio sotto. Vai ai più recenti.</item>
+        <item quantity="many">%1$d nuovi messaggi sotto. Vai ai più recenti.</item>
+        <item quantity="other">%1$d nuovi messaggi sotto. Vai ai più recenti.</item>
+    </plurals>
     <string name="chat_message_hint">Messaggio a %1$s</string>
     <string name="chat_open_profile_cd">Apri profilo</string>
     <string name="chat_previous_session_divider">Sessione precedente</string>
@@ -158,6 +169,8 @@
     <string name="social_chat_model_download_body">La traduzione tra %1$s e %2$s richiede il download di un pacchetto lingua offline (~%3$d MB). Le traduzioni vengono eseguite in privato sul tuo dispositivo.</string>
     <string name="social_chat_model_download_cancel">Annulla</string>
     <string name="social_chat_model_download_confirm">Scarica</string>
+    <string name="social_chat_model_download_low_storage_body">La traduzione tra %1$s e %2$s richiede un pacchetto lingua offline (~%3$d MB), ma lo spazio libero sul dispositivo è inferiore al limite di sicurezza. Libera spazio o svuota la cache prima di scaricare.</string>
+    <string name="social_chat_model_download_low_storage_title">Spazio di archiviazione insufficiente per il pacchetto lingua</string>
     <string name="social_chat_model_download_metered_body">La traduzione tra %1$s e %2$s richiede un pacchetto lingua offline (~%3$d MB). Il download solo su Wi-Fi è attivo e al momento sei su una connessione a consumo.</string>
     <string name="social_chat_model_download_title">Scaricare il pacchetto lingua offline?</string>
     <string name="social_chat_no_notices_received_in_during">Nessun avviso ricevuto in %1$s durante questa sessione.</string>

@@ -508,6 +508,26 @@ class WorldRenderer(
             mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         },
     )
+    private val videoRecorder: ViewportVideoRecorder = ViewportVideoRecorder(context, engine)
+
+    override val supportsViewportVideoRecording: Boolean = true
+    override val videoRecordingState: StateFlow<VideoRecordingSnapshot>
+        get() = videoRecorder.state
+
+    override fun startVideoRecording(
+        resolution: VideoResolution,
+        metadata: SnapshotMetadata?,
+    ): Boolean {
+        if (destroyed) return false
+        if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
+            return false
+        }
+        return videoRecorder.start(resolution = resolution, metadata = metadata)
+    }
+
+    override fun stopVideoRecording(reason: VideoStopReason) {
+        videoRecorder.stop(reason)
+    }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
     private val materials = Materials(
@@ -1561,6 +1581,7 @@ class WorldRenderer(
 
     private var lastStructuralVersion = -1L
     private var lastMaterialCompletionVersion = -1L
+    private var lastLegacyMaterialCompletionVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
 
@@ -1867,6 +1888,10 @@ class WorldRenderer(
     }
 
     override fun stop() {
+        val currentVideoState = videoRecorder.state.value.state
+        if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
+            videoRecorder.stop(VideoStopReason.BACKGROUNDED)
+        }
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrame = 0L
@@ -2432,6 +2457,25 @@ class WorldRenderer(
             } finally {
                 renderer.endFrame()
             }
+            val currentVideoState = videoRecorder.state.value.state
+            if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
+                if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
+                    videoRecorder.stop(VideoStopReason.SEVERE_THERMAL)
+                } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
+                    val _ = videoRecorder.renderFrameIfDue(
+                        renderer = renderer,
+                        view = view,
+                        camera = camera,
+                        fovDegrees = fovDegrees,
+                        displayWidth = viewportWidth,
+                        displayHeight = viewportHeight,
+                        displayAspect = aspect,
+                        near = CAMERA_NEAR,
+                        far = CAMERA_FAR,
+                        frameTimeNanos = frameTimeNanos,
+                    )
+                }
+            }
             val workNanos = System.nanoTime() - workStartNs
             performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
             if (!batterySaverEnabled && cubemapPoseOverride == null) {
@@ -2599,7 +2643,9 @@ class WorldRenderer(
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
-        val materialChanged = materialVer != lastMaterialCompletionVersion
+        val legacyMaterialVer = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
+        val materialChanged = materialVer != lastMaterialCompletionVersion ||
+            legacyMaterialVer != lastLegacyMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
         if (motionBatch.overflowed) {
             projectorShadowSceneMotionDirty = true
@@ -2619,6 +2665,7 @@ class WorldRenderer(
         if (shouldSyncNow) {
             lastStructuralVersion = structuralVer
             lastMaterialCompletionVersion = materialVer
+            lastLegacyMaterialCompletionVersion = legacyMaterialVer
             lastSync = now
             forceSync = false
             syncObjects(now, dt)
@@ -3428,7 +3475,11 @@ class WorldRenderer(
         val hasPreviewMips = staticInstancePool.hasPreviewMips || drawn.values.any { d ->
             d.appliedPreview.any { it } || d.appliedPbrPreview.any { it }
         }
-        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || materialFetcher.pending > 0 || hasPreviewMips
+        hasPendingStreams = pending > 0 ||
+            textureFetcherRef.pending > 0 ||
+            materialFetcher.pending > 0 ||
+            hasPendingLegacyMaterials(legacyMaterialFetcher) ||
+            hasPreviewMips
         if (created >= budget.maxCreatePerSync || gpuTextures.uploadsDeferredThisFrame) {
             forceSync = true
         }
@@ -6612,8 +6663,17 @@ class WorldRenderer(
         val dof = View.DepthOfFieldOptions()
         dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
         if (dof.enabled) {
-            dof.cocScale = grade.dofCocScale
+            val exposure = FilamentRenderPolicy.resolveDofCameraExposure(grade.dofApertureFStop)
+            camera.setExposure(exposure.aperture, exposure.shutterSpeed, exposure.sensitivity)
+            dof.cocScale = 1.0f
             camera.setFocusDistance(grade.dofFocusDistanceMeters)
+        } else {
+            val defaultExposure = FilamentRenderPolicy.DEFAULT_CAMERA_EXPOSURE
+            camera.setExposure(
+                defaultExposure.aperture,
+                defaultExposure.shutterSpeed,
+                defaultExposure.sensitivity,
+            )
         }
         view.setDepthOfFieldOptions(dof)
 
@@ -7472,6 +7532,7 @@ class WorldRenderer(
         destroyed = true
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
+        videoRecorder.destroy()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         viewportPicker.shutdown()
@@ -7490,6 +7551,7 @@ class WorldRenderer(
         cpuSkinRequiredIds.clear()
         hasPendingStreams = false
         lastMaterialCompletionVersion = -1L
+        lastLegacyMaterialCompletionVersion = -1L
         if (beaconEntity != 0) {
             if (beaconAddedToScene) scene.remove(beaconEntity)
             engine.destroyEntity(beaconEntity)
@@ -7891,3 +7953,18 @@ internal fun resolveWorldViewAntiAliasing(
         msaaSampleCount = msaaSampleCount,
     )
 }
+
+/**
+ * Pure-Kotlin helper returning the current [LegacyMaterialFetcher.completionVersion], or `0L` when
+ * legacy material fetching is disabled (null fetcher).
+ */
+internal fun resolveLegacyMaterialCompletionVersion(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Long = legacyMaterialFetcher?.completionVersion ?: 0L
+
+/**
+ * Pure-Kotlin helper reporting whether [legacyMaterialFetcher] has queued or in-flight requests.
+ */
+internal fun hasPendingLegacyMaterials(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Boolean = (legacyMaterialFetcher?.pending ?: 0) > 0

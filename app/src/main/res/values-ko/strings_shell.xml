@@ -80,6 +80,9 @@
     <string name="local_grid_status_lan_visitors">LAN 방문자는 %1$s에서 참여할 수 있습니다</string>
     <string name="local_grid_status_starting">로컬 리전 시작 중</string>
     <string name="local_grid_status_stopping">로컬 리전 중지 중</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="other">+%1$d개 대기 중</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">긴급 차단</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Wi-Fi IPv4 주소를 찾을 수 없습니다. Wi-Fi에 연결하거나 기기 전용 / WSS 릴레이 모드를 사용하세요.</string>
     <string name="mcp_bridge_error_session_not_initialized">뷰어 세션이 아직 초기화되지 않았습니다.</string>
@@ -151,6 +154,8 @@
     <string name="more_teleport_subtitle">랜드마크, 최근 역사 &amp; SLurl</string>
     <string name="more_transactions_label">거래 및 L$</string>
     <string name="more_transactions_subtitle">균형 및 세션 결제 내역</string>
+    <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
+    <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
     <string name="parcel_area_sqm_label">모델 번호: %1$s m2</string>
     <string name="parcel_audio_no_stream">소포 음악 스트림 구성</string>
     <string name="parcel_audio_play">재생</string>
@@ -225,6 +230,9 @@
     <string name="service_status_reconnecting_region">%1$s에 다시 연결 중…</string>
     <string name="service_status_region">리전: %1$s</string>
     <string name="service_status_voice_active">음성 활성화됨</string>
+    <string name="service_teleport_stage_handshaking">리전과 핸드셰이크 중</string>
+    <string name="service_teleport_stage_loading_region">리전 불러오는 중</string>
+    <string name="service_teleport_stage_requesting">텔레포트 요청 중</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · 연결 중</string>
     <string name="service_title_connecting_grid">%1$s · %2$s에 연결 중</string>
@@ -304,6 +312,7 @@
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
     <string name="shell_error_recovery_tried_of_3_times">3 배의 %1$s</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
+    <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>
     <string name="shell_grid_splash_endpoint_reset_password">비밀번호 재설정</string>
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
@@ -320,6 +329,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">모든 목적지 또는 SLurl 링크를 눌러 로그인 지역을 설정하십시오.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">탭 \"이 위치\"또는 두 번째 라이프:// / hop:// 로그인에 시작 링크.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">이 그리드는 웹 스플래시 페이지를 게시하지 않습니다. 그리드 정보 탭을 라이브 그리드 엔드 포인트에 확인하십시오.</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">SLurl 링크를 탭하여 시작 위치를 선택하세요</string>
+    <string name="shell_grid_splash_webview_cd">%1$s 시작 페이지</string>
     <string name="shell_help_about_system_info_title">정보 및 시스템 정보</string>
     <string name="shell_help_active_incidents_title">활성 그리드 공지 및 장애</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -557,6 +568,10 @@
     <string name="shell_root_uid">모델 번호: %1$s</string>
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
+    <string name="shell_slurl_webview_back_cd">이전 페이지로 돌아가기</string>
+    <string name="shell_slurl_webview_default_cd">내장 그리드 웹 페이지</string>
+    <string name="shell_slurl_webview_loading">페이지 불러오는 중…</string>
+    <string name="shell_slurl_webview_loading_progress">페이지 불러오는 중(%1$d%%)…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>
