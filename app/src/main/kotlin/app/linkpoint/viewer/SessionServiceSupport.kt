@@ -38,7 +38,6 @@ internal fun resolveForegroundServiceCapabilities(
     mediaActive: Boolean,
     hasRecordAudioPermission: Boolean,
 ): Set<ForegroundServiceCapability> {
-    if (sdkInt < Build.VERSION_CODES.Q) return emptySet()
     val result = linkedSetOf<ForegroundServiceCapability>()
     if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         result += ForegroundServiceCapability.REMOTE_MESSAGING
