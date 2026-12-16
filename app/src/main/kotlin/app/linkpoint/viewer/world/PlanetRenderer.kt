@@ -5,7 +5,9 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
+import android.view.Display
 import android.view.SurfaceHolder
+import android.view.SurfaceView
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FaceAppearance
@@ -425,6 +427,9 @@ class PlanetRenderer(
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private var indirectLight: IndirectLight? = null
     private var swapChain: SwapChain? = null
+
+    @Volatile
+    private var attachedSurface: SurfaceView? = null
     private var attachedHolder: SurfaceHolder? = null
     private var width = 1
     private var height = 1
@@ -817,11 +822,34 @@ class PlanetRenderer(
         return upload(pos, nrm, uv, idx, litInstance(0.95f, 0.55f, 0.15f), 2f)
     }
 
+    override fun attachSurface(surfaceView: SurfaceView) {
+        if (destroyed) return
+        val previous = attachedSurface
+        if (previous != null && previous !== surfaceView) {
+            previous.holder.removeCallback(this)
+            if (attachedHolder === previous.holder) {
+                attachedHolder = null
+            }
+        }
+        attachedSurface = surfaceView
+        displayPowerMonitor.updateDisplay(surfaceView.display)
+        vsyncDirty = true
+        surfaceView.holder.addCallback(this)
+    }
+
+    override fun updateDisplay(display: Display?) {
+        if (destroyed) return
+        displayPowerMonitor.updateDisplay(display)
+        if (display != null) {
+            vsyncDirty = true
+        }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed || !holder.surface.isValid) return
         attachedHolder = holder
         started = true
-        displayPowerMonitor.start()
+        displayPowerMonitor.start(attachedSurface?.display)
         if (swapChain == null) swapChain = engine.createSwapChain(holder.surface)
         surfaceFrameRateApplier.reset()
         vsyncDirty = true
@@ -837,6 +865,9 @@ class PlanetRenderer(
         this.height = height.coerceAtLeast(1)
         view.viewport = Viewport(0, 0, this.width, this.height)
         camera?.setProjection(60.0, this.width.toDouble() / this.height.toDouble(), 0.1, 2000.0, Camera.Fov.VERTICAL)
+        displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        vsyncDirty = true
+        syncVSyncAndDisplayInfo()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -917,6 +948,8 @@ class PlanetRenderer(
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)
         attachedHolder = null
+        attachedSurface?.holder?.removeCallback(this)
+        attachedSurface = null
         engine.flushAndWait()
         val sc = scene
         entities.forEach { e ->
